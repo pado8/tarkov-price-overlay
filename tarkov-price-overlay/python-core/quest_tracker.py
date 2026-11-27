@@ -327,7 +327,18 @@ def _classify_mode_word(word: str) -> SessionMode:
     # 0건) — 무해하여 동승. docs/SEASON_PHASE2.md 참조.
     if w in ("pvpseason", "pvp-season", "seasonal", "szn"):
         return "season"
+    # 11-27 시즌 2 대비: 새 시즌에 'PvpSeason2'·'pvp-season-2' 처럼 이름표가 바뀌면 그 세션을 통째로 건너뛰어 시즌 퀘스트 연동이
+    # 아무 표시 없이 멈췄다(시즌 1 출시 때 실제로 83일간 연동 0). 'season' 이 들어가면 시즌으로 — 단 'pve' 와 같이 있으면
+    # (PvE 시즌 같은 새 모드일 수 있음) 단정하지 않는다. 모르는 이름표는 기억해 두고 상태 응답·계측(umw)으로 알린다.
+    if "season" in w and "pve" not in w:
+        return "season"
+    if len(_UNKNOWN_MODE_WORDS) < 8:
+        _UNKNOWN_MODE_WORDS.add(re.sub(r"[^A-Za-z0-9_-]", "", word)[:24])
     return "unknown"
+
+
+# 판정하지 못한 모드 이름표(원문, 최대 8개) — get_status 의 unknown_mode_words 로. 새 모드·새 시즌 이름을 당일 알기 위해.
+_UNKNOWN_MODE_WORDS: set[str] = set()
 
 
 def detect_session_mode(folder: Path) -> SessionMode:
@@ -734,6 +745,7 @@ class QuestTracker:
             # Session folders whose game mode we couldn't classify (likely a
             # new mode after a game update). >0 = time to add mode support.
             "unknown_mode_folders": unknown_folders,
+            "unknown_mode_words": sorted(w for w in _UNKNOWN_MODE_WORDS if w)[:4],
             # 한 세션 폴더에서 서로 다른 모드 라인이 발견된 수(혼합 세션).
             # >0이면 재시작 없는 캐릭터 전환이 실재한다는 뜻 — 해당 세션의
             # 퀘스트 이벤트는 안전하게 버려진다.
