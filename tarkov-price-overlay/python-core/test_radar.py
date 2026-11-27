@@ -478,6 +478,21 @@ if _md:
     eq("옛 주유소 한 줄", len(_og), 1)
     eq("옛 주유소 조명탄 조건", "flare" in (_og[0].get("cond") or []) if _og else None, True)
 
+# 11-27 시즌 2 대비: 시즌은 pvp-season 문서를 먼저, 빠진 것은 일반 문서로(시즌 문서 실패 = 일반 그대로)
+_real_doc = r._doc
+_fake = {"regular/tasks": {"tasks": {"a": {"n": "일반 a"}, "b": {"n": "일반 b"}}},
+         "pvp-season/tasks": {"tasks": {"b": {"n": "시즌 b"}, "s": {"n": "시즌 전용"}}}}
+r._doc = lambda p: _fake.get(p)
+r._jdoc_cache.clear()
+_m = r._jdoc("pvp-season", "tasks")["tasks"]
+eq("시즌 문서 우선 + 일반으로 채움", sorted((k, v["n"]) for k, v in _m.items()), [("a", "일반 a"), ("b", "시즌 b"), ("s", "시즌 전용")])
+_fake.pop("pvp-season/tasks")
+r._jdoc_cache.clear()
+eq("시즌 문서 없으면 일반 그대로", sorted(r._jdoc("pvp-season", "tasks")["tasks"]), ["a", "b"])
+eq("일반·PVE 는 그대로", (r._mode_doc("regular"), r._mode_doc("pve"), r._mode_doc("pvp-season")), ("regular", "pve", "pvp-season"))
+r._doc = _real_doc
+r._jdoc_cache.clear()
+
 # 11-27 스토리 목표·챕터 이름 번역(data/story_loc.json) — 번역표에 없는 키만 채우고, 있는 값은 그대로
 _sm = r.story_doc()
 _mark = _sm["marks"][0]["id"]

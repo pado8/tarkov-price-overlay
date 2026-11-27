@@ -649,8 +649,34 @@ def _disp_name(loc_maps: dict, loc_en: Optional[dict], key) -> str:
 
 
 def _mode_doc(game_mode: str) -> str:
-    """퀘스트 데이터를 받을 json 경로의 모드 — 시즌은 일반 퀘스트를 쓴다"""
-    return "pve" if (game_mode or "").lower() == "pve" else "regular"
+    """퀘스트 데이터를 받을 json 경로의 모드. 11-27 시즌은 'pvp-season'(문서는 _jdoc 이 일반 문서와 합쳐 준다)."""
+    g = (game_mode or "").lower()
+    return "pve" if g == "pve" else "pvp-season" if g == "pvp-season" else "regular"
+
+
+_jdoc_cache: dict[str, tuple[int, int, dict]] = {}
+
+
+def _jdoc(jmode: str, suffix: str):
+    """모드별 json 문서(tasks·tasks_<lang>·items…). 11-27 시즌 2 대비: 시즌은 pvp-season 문서를 먼저 쓰고 빠진 것은 일반(regular)
+    문서로 채운다 — 전엔 시즌도 일반 문서만 읽어, 시즌 전용 퀘스트가 생기면 지도·열쇠·이름에서 빠질 수 있었다(11-27 기준 시즌 462개는
+    모두 일반 503개 안에 있음). 시즌 문서를 못 받으면 일반 문서 그대로(지금과 같음). 한 단계 아래 dict(tasks·items)도 합친다."""
+    if jmode != "pvp-season":
+        return _doc(f"{jmode}/{suffix}")
+    base = _doc(f"regular/{suffix}")
+    s = _doc(f"pvp-season/{suffix}")
+    if not isinstance(s, dict) or not s:
+        return base
+    if not isinstance(base, dict) or not base:
+        return s
+    hit = _jdoc_cache.get(suffix)
+    if hit and hit[0] == id(base) and hit[1] == id(s):
+        return hit[2]
+    out = dict(base)
+    for k, v in s.items():
+        out[k] = {**out[k], **v} if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    _jdoc_cache[suffix] = (id(base), id(s), out)
+    return out
 
 
 _key_names_cache: dict[tuple, tuple[float, dict]] = {}
@@ -672,9 +698,9 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
     out: dict = {}
     if ids:
         try:
-            items = (_doc(f"{jmode}/items") or {}).get("items") or {}
-            loc = _doc(f"{jmode}/items_{lang}") or {}
-            loc_en = loc if lang == "en" else (_doc(f"{jmode}/items_en") or {})
+            items = (_jdoc(jmode, "items") or {}).get("items") or {}
+            loc = _jdoc(jmode, f"items_{lang}") or {}
+            loc_en = loc if lang == "en" else (_jdoc(jmode, "items_en") or {})
         except Exception as e:
             log.warning(f"[radar] 열쇠 이름 문서 로드 실패: {e}")
             items, loc, loc_en = {}, {}, {}
@@ -2157,7 +2183,7 @@ class RadarService:
                  if mm.get("normalizedName") != "ground-zero-tutorial" and mm.get("normalizedName") not in EVENT_MAPS),
                 key=lambda x: x["name"] or "")
             try:
-                loc_story = _doc(f"{jmode}/tasks_{lang}") or {}
+                loc_story = _jdoc(jmode, f"tasks_{lang}") or {}
                 if lang == "ko":
                     loc_story = quest_ko.overlay(loc_story)
                 loc_story = with_story_loc(loc_story, lang)
@@ -2206,8 +2232,8 @@ class RadarService:
                 except Exception:  # noqa: BLE001
                     pass
                 try:
-                    tasks_doc = _doc(f"{jmode}/tasks") or {}
-                    loc_tasks = _doc(f"{jmode}/tasks_{lang}") or {}
+                    tasks_doc = _jdoc(jmode, "tasks") or {}
+                    loc_tasks = _jdoc(jmode, f"tasks_{lang}") or {}
                     if lang == "ko":
                         loc_tasks = quest_ko.overlay(loc_tasks)  # 영어로 남은 퀘스트 이름·목표를 한국어 보정 표로
                     loc_tasks = with_story_loc(loc_tasks, lang)  # 스토리 목표·챕터 이름(번역표에 없음)
@@ -2267,8 +2293,8 @@ def quest_candidates(lang: str, game_mode: str, slug: str) -> list[dict]:
     man = manual_quests.get(qt._normalize_request_mode(game_mode))
     maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
-    tasks = all_tasks(_doc(f"{jmode}/tasks") or {})
-    loc_tasks = _doc(f"{jmode}/tasks_{lang}") or {}
+    tasks = all_tasks(_jdoc(jmode, "tasks") or {})
+    loc_tasks = _jdoc(jmode, f"tasks_{lang}") or {}
     if lang == "ko":
         loc_tasks = quest_ko.overlay(loc_tasks)
     open_ids = {tid for tid in tasks if st.get(tid) not in ("completed", "failed")}
