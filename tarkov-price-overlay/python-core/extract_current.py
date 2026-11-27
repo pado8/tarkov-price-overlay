@@ -26,18 +26,26 @@ def _data_path(name: str = "extracts_ours.json") -> Path:
 
 
 _cache: Optional[dict] = None
+_removed: Optional[dict] = None
 
 
 def table() -> dict:
     """{slug: {정규화 이름: faction}} · 자료가 없으면 빈 dict(필터 안 함)."""
-    global _cache
+    global _cache, _removed
     if _cache is None:
         try:
             raw = json.loads(_data_path().read_text(encoding="utf-8"))
             _cache = {slug: {norm(r["name"]): r.get("faction") for r in rows} for slug, rows in (raw.get("maps") or {}).items()}
+            _removed = {slug: {norm(n) for n in names} for slug, names in ((raw.get("evidence") or {}).get("removed") or {}).items()}
         except Exception:  # noqa: BLE001
-            _cache = {}
+            _cache, _removed = {}, {}
     return _cache
+
+
+def removed() -> dict:
+    """{slug: {정규화 이름}} — 개편 때 없어졌다고 적어 둔 탈출구(extracts_ours.json evidence.removed)."""
+    table()
+    return _removed or {}
 
 
 def norm(s: Optional[str]) -> str:
@@ -55,4 +63,9 @@ def lookup(map_slug: str, en_name: Optional[str]) -> tuple[bool, Optional[str], 
     for cand in (k, ALIASES.get(k, ""), k[3:] if k.startswith("the") else ""):
         if cand and cand in rows:
             return True, rows[cand], cand
-    return False, None, ""
+    # 11-27 시즌 2 대비: 전엔 표에 없는 탈출구를 모두 버려, 새 시즌·패치로 생긴 탈출구가 지도에서 사라졌다(표는 11-10 기준).
+    # 없어졌다고 적어 둔 것(evidence.removed)만 버리고, 처음 보는 이름은 tarkov.dev 값 그대로 남긴다(진영은 문서 값).
+    # 11-27 대조: 지금 자료엔 표에도 없어진 목록에도 없는 탈출구가 0개라 오늘 지도는 그대로.
+    if k in removed().get(map_slug or "", set()):
+        return False, None, ""
+    return True, None, k
