@@ -664,6 +664,9 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {moreControls}
     </>
   );
+  // 11-27 시즌 2 대비 하루 요약(세션당 1번): 스토리 '자동'인데 로그로 추정한 챕터가 없음 sa0 · 있음 sau — 게임 패치로 스토리 경고 줄이
+  // 없어지면(story_progress 가 읽는 신호) sa0 만 늘어 조용한 고장을 다음 날 알 수 있다
+  if (story === "auto" && data.story_auto) statEmpty(data.story_auto.length ? "sau" : "sa0");
   // 11-06 친구 시험 피드백 '맵을 고르기 전엔 지도 옵션이 안 뜬다' — 스크린샷 폴더·스크린샷·맵이 아직 없어도 안내 문구 아래에
   // 맵 선택·크기·고정·내 위치 크게·불투명도·파티·미니맵을 그대로 보여 준다(레이드 전에 파티 방부터 들어가는 경우 등).
   // 전엔 이 세 경우에 패널이 옵션을 만들기 전에 끝나 머리글과 안내 한 줄만 보였다.
