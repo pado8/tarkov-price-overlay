@@ -899,20 +899,28 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                     "x": round(float(pos["x"]), 1), "y": round(float(pos.get("y") or py), 1), "z": round(float(pos["z"]), 1),
                     **extra})
 
-    seen_ex: set[str] = set()
+    seen_ex: dict[str, dict] = {}
     for ex in m.get("extracts") or []:
         # 1.0 개편 때 없어진 탈출구는 tarkov.dev 문서에 그대로 남아 있다 → 위키 현재 표(extract_current)로 걸러내고 진영도 표 값으로.
         # PMC·스캐브 두 줄로 든 같은 탈출구(위키는 'All' 하나)는 하나만
         keep, wfac, wkey = extract_current.lookup(map_slug, _loc(loc_en, ex.get("name"), None)) if loc_en else (True, None, "")
-        if not keep or (wkey and wkey in seen_ex):
+        if not keep:
             continue
-        if wkey:
-            seen_ex.add(wkey)
-        fac = wfac or ex.get("faction") or "shared"
         # 조건은 extract_conditions 의 사실 자료(우리 문장 틀) — 데이터의 switches 는 맵 전체 스위치가 모든 탈출구에 붙어 있어 쓰면 틀린다
         tags, _text, _give = extract_conditions.conditions(map_slug, ex)
+        if wkey and wkey in seen_ex:
+            # 11-27 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 PMC 줄에만 있는 조명탄 조건이 빠졌다
+            prev = seen_ex[wkey]
+            prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
+            prev["switch"] = "lever" in prev["cond"]
+            prev["paid"] = "paid" in prev["cond"]
+            continue
+        fac = wfac or ex.get("faction") or "shared"
+        n0 = len(out)
         add("extract", _disp_name(loc_maps, loc_en, ex.get("name")), ex.get("position"),
             faction=fac, switch="lever" in tags, paid="paid" in tags, cond=sorted(tags))
+        if wkey and len(out) > n0:  # 좌표가 없어 안 들어간 줄은 기억하지 않는다(다음 줄이 대신 들어가게)
+            seen_ex[wkey] = out[-1]
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest

@@ -469,6 +469,15 @@ eq("D-2 스위치 좌표", [round(w["p"][0]) for w in _ex["EXFIL_Bunker_D2"]["sw
 eq("벙커 문은 스위치 좌표가 문서에 없으면 sw 없음", "sw" in _ex["EXFIL_Bunker"], False)
 eq("switches 는 id 와 좌표", sorted(_doc["switches"][0].keys()), ["id", "p"])
 
+# 11-27 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저라 PMC 줄의 조명탄이 빠졌다
+_md = (r._doc("regular/maps") or {}).get("maps") or {}
+if _md:
+    _men = r._doc("regular/maps_en") or {}
+    _bt = r.build_targets(_md, "customs", _men, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=_men)
+    _og = [t for t in _bt if t["kind"] == "extract" and "Old Gas" in (t["name"] or "")]
+    eq("옛 주유소 한 줄", len(_og), 1)
+    eq("옛 주유소 조명탄 조건", "flare" in (_og[0].get("cond") or []) if _og else None, True)
+
 # 11-27 스토리 목표·챕터 이름 번역(data/story_loc.json) — 번역표에 없는 키만 채우고, 있는 값은 그대로
 _sm = r.story_doc()
 _mark = _sm["marks"][0]["id"]
