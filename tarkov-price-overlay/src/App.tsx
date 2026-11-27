@@ -80,6 +80,8 @@ const HIDEOUT_LEVELS_KEY = "tarkov.hideoutLevels";
 const MANUAL_QUEST_DONE_KEY = "tarkov.manualQuestDone";
 // 이미 안내한 프레스티지 시각(모드별) — 같은 프레스티지로 두 번 묻지 않도록.
 const PRESTIGE_SEEN_KEY = "tarkov.prestigeSeen";
+// 11-27 이미 처리한 퀘스트 초기화(와이프·새 시즌) 감지 시각(모드별) — 엔진 reset_by_mode
+const RESET_SEEN_KEY = "tarkov.questResetSeen";
 
 function loadAutoCheckUpdate(): boolean {
   const v = localStorage.getItem(UPDATE_CHECK_KEY);
@@ -979,6 +981,7 @@ type QuestStatus = {
   // 모드별 마지막 프레스티지 감지 시각(epoch 초, 0=없음). 사이드카가 감지하면
   // 그 모드 퀘스트 기록을 그 시각부터 새로 센다(자동 와이프 리셋).
   prestige_by_mode?: Record<string, number>;
+  reset_by_mode?: Record<string, number>; // 11-27 엔진이 감지한 퀘스트 초기화(와이프·새 시즌) 시각
   ignore_before_by_mode?: Record<string, number>; // 11-26 피드백 진단 한 줄(프레스티지·와이프 리셋 기준 시각)
 };
 
@@ -4916,6 +4919,40 @@ function App() {
     }
   };
 
+  // 11-27 시즌 2 대비: 엔진이 '완료였던 퀘스트가 다시 시작됨' 몰림으로 초기화(와이프·새 시즌)를 감지해 그 모드 기록을 새로 셌다.
+  // 최근(3일 안) 것만 손 달성 표시를 정리하고, PVP·PVE 면 은신처 초기화를 묻는다(은신처 레벨은 PVP·PVE 공용 — 시즌은 묻지 않음).
+  // 1.3.8 을 처음 켠 날 몇 달 전 초기화가 잡혀도 아무것도 지우지 않게 '최근'만. 하루 요약 rsd = 새로 감지한 모드 수.
+  const handleQuestReset = async (rs?: Record<string, number>) => {
+    if (!rs) return;
+    let seen: Record<string, number> = {};
+    try {
+      seen = JSON.parse(localStorage.getItem(RESET_SEEN_KEY) ?? "{}");
+    } catch {
+      seen = {};
+    }
+    const fresh = (["pvp", "pve", "season"] as const).filter((m) => (rs[m] ?? 0) > (seen[m] ?? 0));
+    if (fresh.length === 0) return;
+    try {
+      localStorage.setItem(RESET_SEEN_KEY, JSON.stringify({ ...seen, ...rs }));
+    } catch {
+      // ignore
+    }
+    dailyAdd("rsd", fresh.length);
+    const recent = fresh.filter((m) => Date.now() / 1000 - (rs[m] ?? 0) < 3 * 86400);
+    if (recent.length === 0) return;
+    recent.forEach((m) => clearManualQuestDone(m));
+    let hasHideout = false;
+    try {
+      hasHideout = Object.keys(JSON.parse(localStorage.getItem(HIDEOUT_LEVELS_KEY) ?? "{}")).length > 0;
+    } catch {
+      hasHideout = false;
+    }
+    if (hasHideout && recent.some((m) => m !== "season")) {
+      const yes = await ask(t.resetHideoutAsk, { title: t.resetDetected, kind: "info" });
+      if (yes) resetHideoutLevels();
+    }
+  };
+
   // Quest tracker helpers — talk to the localhost FastAPI server.
   const fetchQuestStatus = async (): Promise<boolean> => {
     try {
@@ -4945,6 +4982,7 @@ function App() {
       // Keep the user-set path field in sync with the server's view.
       setQuestPathInput(data.install_path ?? "");
       void handlePrestige(data.prestige_by_mode);
+      void handleQuestReset(data.reset_by_mode);
       return true;
     } catch (e) {
       log(`quest: status fetch failed — ${String(e)}`);
