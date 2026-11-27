@@ -749,6 +749,26 @@ def story_doc() -> dict:
     return _STORY
 
 
+_STORY_LOC: Optional[dict] = None
+
+
+def with_story_loc(loc_tasks: dict, lang: str) -> dict:
+    """11-27 tarkov.dev 번역표(tasks_<lang>)에는 스토리 목표·챕터 이름이 없어 지도 스토리 목표가 늘 영어로 나왔다(1.3.7 점검).
+    data/story_loc.json(같은 게임 문구, 가이드 사이트 스토리 스냅샷에서 뽑음)으로 번역표에 없는 키만 채운 새 dict. 영어는 그대로."""
+    global _STORY_LOC
+    if _STORY_LOC is None:
+        try:
+            base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            _STORY_LOC = json.loads((base / "data" / "story_loc.json").read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[radar] 스토리 번역 로드 실패: {e}")
+            _STORY_LOC = {}
+    extra = _STORY_LOC.get(lang) if isinstance(_STORY_LOC.get(lang), dict) else None
+    if not extra:
+        return loc_tasks
+    return {**extra, **{k: v for k, v in (loc_tasks or {}).items() if isinstance(v, str) and v.strip()}}
+
+
 def story_chapters(loc_tasks: dict) -> list[dict]:
     """지도 패널의 챕터 선택 목록 [{id, name}] — 순서는 스토리 순."""
     out = []
@@ -2132,6 +2152,7 @@ class RadarService:
                 loc_story = _doc(f"{jmode}/tasks_{lang}") or {}
                 if lang == "ko":
                     loc_story = quest_ko.overlay(loc_story)
+                loc_story = with_story_loc(loc_story, lang)
             except Exception:
                 loc_story = {}
             res["story_chapters"] = story_chapters(loc_story)
@@ -2181,6 +2202,7 @@ class RadarService:
                     loc_tasks = _doc(f"{jmode}/tasks_{lang}") or {}
                     if lang == "ko":
                         loc_tasks = quest_ko.overlay(loc_tasks)  # 영어로 남은 퀘스트 이름·목표를 한국어 보정 표로
+                    loc_tasks = with_story_loc(loc_tasks, lang)  # 스토리 목표·챕터 이름(번역표에 없음)
                 except Exception:
                     tasks_doc, loc_tasks = {}, {}
                 try:

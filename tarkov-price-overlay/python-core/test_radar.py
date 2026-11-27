@@ -469,6 +469,17 @@ eq("D-2 스위치 좌표", [round(w["p"][0]) for w in _ex["EXFIL_Bunker_D2"]["sw
 eq("벙커 문은 스위치 좌표가 문서에 없으면 sw 없음", "sw" in _ex["EXFIL_Bunker"], False)
 eq("switches 는 id 와 좌표", sorted(_doc["switches"][0].keys()), ["id", "p"])
 
+# 11-27 스토리 목표·챕터 이름 번역(data/story_loc.json) — 번역표에 없는 키만 채우고, 있는 값은 그대로
+_sm = r.story_doc()
+_mark = _sm["marks"][0]["id"]
+_chap = f"{_sm['chapters'][0]['questId']} name"
+_ko = r.with_story_loc({}, "ko")
+eq("스토리 목표 한국어 채움", bool(r._HANGUL.search(_ko.get(_mark, ""))), True)
+eq("스토리 챕터 이름 키 채움", _chap in _ko, True)
+eq("번역표에 있는 값은 덮지 않음", r.with_story_loc({_mark: "원래 값"}, "ko")[_mark], "원래 값")
+eq("영어는 그대로(같은 dict)", r.with_story_loc({"a": "b"}, "en"), {"a": "b"})
+eq("러시아어도 채움", _mark in r.with_story_loc({}, "ru"), True)
+
 print(f"\n{'전부 통과' if not fails else str(fails) + '건 실패'}")
 import sys as _sys
 _sys.exit(1 if fails else 0)
