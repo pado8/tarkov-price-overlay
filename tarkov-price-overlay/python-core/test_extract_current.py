@@ -19,7 +19,9 @@ def test_exact_and_faction():
 
 
 def test_removed_extracts_are_dropped():
-    for old in ("Old Road Gate", "Sniper Roadblock", "Factory Shacks", "Warehouse 4", "Beyond Fuel Tank"):
+    # 11-27 'Beyond Fuel Tank' 은 뺌 — 없어진 목록(evidence.removed)에도 지금 tarkov.dev 자료에도 없는 이름이라, 새 규칙(처음 보는
+    # 이름은 남김)에선 남는다. 실제 자료 162줄은 고치기 전후 판정이 모두 같음(11-27 대조).
+    for old in ("Old Road Gate", "Sniper Roadblock", "Factory Shacks", "Warehouse 4"):
         assert ec.lookup("customs", old)[0] is False
     assert ec.lookup("shoreline", "Rock Passage")[0] is False
 
@@ -30,6 +32,12 @@ def test_alias_and_the_prefix():
     keep, fac, key = ec.lookup("woods", "The Boat")
     assert keep and key == "boat"
     assert ec.lookup("woods", "Boat")[2] == "boat"  # 앞의 'The' 빼고도 같은 키
+
+
+def test_new_extract_on_known_map_is_kept():
+    # 11-27 시즌 2 대비: 표에도 '없어진 목록'에도 없는 새 탈출구는 남긴다(진영은 문서 값) — 전엔 버려 지도에서 사라졌다
+    assert ec.lookup("customs", "Brand New Season Exit") == (True, None, "brandnewseasonexit")
+    assert ec.lookup("customs", "") == (False, None, "")
 
 
 def test_unknown_map_is_not_filtered():
