@@ -73,5 +73,12 @@ eq("⑥ 받기 실패 = 옛 값 + error", (len(r["traders"]), bool(r["error"]), 
 r = svc.get("regular", "ko", {"skier"}, now=BASE + 6000 + 61 + 560)
 eq("⑥ 실패 뒤에도 2분 안엔 다시 안 받는다", r["error"], None)
 
+# ⑦ 11-27 시즌 모드는 시즌 자료로(전엔 regular 로 바꿔 틀린 시각) · 모르는 모드는 regular
+_asked = []
+svc2 = T.TraderResets(fetch=lambda mode: (_asked.append(mode) or {"traders": []}), names=lambda mode, lang: {})
+svc2.get("pvp-season", "ko", None, now=BASE)
+svc2.get("이상한값", "ko", None, now=BASE)
+eq("⑦ 시즌은 pvp-season 자료, 모르는 모드는 regular", _asked, ["pvp-season", "regular"])
+
 print("실패", fails) if fails else print("전부 통과")
 raise SystemExit(1 if fails else 0)
