@@ -23,8 +23,26 @@ const PING = '{"t":"ping"}'; // 서버가 글자 그대로 자동 응답(객체�
 // 시험용으로만 localStorage tarkov.party.pingMs 로 줄일 수 있다(2~60초).
 const PING_MS = 60000;
 const PONG_WAIT_MS = 10000;
+// 11-27 시즌 2 대비(1.3.8) 재접속 상한 — 전엔 실패하면 2·4·8…30초 간격으로 끝없이 다시 접속했다. 파티 서버(또는 DO 하루 한도)가
+// 고장 난 날 파티 중 30명이면 하루 ~8.6만 = Cloudflare Workers 하루 10만을 거의 다 써서 통계·지도 자료까지 같이 멈출 수 있었다.
+// 이제 간격은 5분까지 늘리고, 연속 10번 실패하면 멈춘 뒤 '다시 연결' 버튼을 보인다. '접속 받고 바로 끊기'가 되풀이돼도
+// 간격이 0으로 돌아가지 않게, 연결이 1분 넘게 살아 있었을 때만 실패 횟수·간격을 되돌린다.
+const MAX_FAILS = 10;
+const RETRY_MAX_MS = 5 * 60 * 1000;
+const STABLE_MS = 60 * 1000;
+// 2시간 넘게 아무 활동(위치 보내기·받기·참가) 없이 있던 연결이 끊기면 다시 잇지 않는다(밤새 켜 둔 PC 의 재접속 반복 방지)
+const IDLE_MS = 2 * 3600 * 1000;
+// 서버(공지 응답 party_off)가 파티 방을 끌 수 있다 — App 이 공지를 읽고 setPartyRemoteOff 를 부른다
+let remoteOff = false;
+const offSubs = new Set<(off: boolean) => void>();
+export function setPartyRemoteOff(v: boolean): void {
+  if (v === remoteOff) return;
+  remoteOff = v;
+  offSubs.forEach((f) => f(v));
+}
 
-export type PartyStatus = "off" | "connecting" | "on" | "full" | "error";
+export type PartyStatus = "off" | "connecting" | "on" | "full" | "error" | "paused";
+export type PartyPauseWhy = "fail" | "idle" | "server";
 export type Friend = {
   mid: string;
   name: string; // 별명이 있으면 별명(11-07)
@@ -68,7 +86,8 @@ export function defaultPartyName(): string {
   return `Player-${memberId().slice(-4).toUpperCase()}`;
 }
 
-type Opts = { onCount?: (key: "pc" | "pj" | "ps" | "pr") => void; onHello?: () => void };
+// prx = 다시 접속 시도 · prg = 재접속을 멈춤(상한·오래 쉼·서버 끔) — 11-27 하루 요약
+type Opts = { onCount?: (key: "pc" | "pj" | "ps" | "pr" | "prx" | "prg") => void; onHello?: () => void };
 
 export function useParty({ onCount, onHello }: Opts = {}) {
   const [code, setCode] = useState<string | null>(null);
@@ -77,6 +96,9 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   const [status, setStatus] = useState<PartyStatus>("off");
   const [me, setMe] = useState<{ mid: string; color: string } | null>(null);
   const [friends, setFriends] = useState<Friend[]>([]);
+  const [pauseWhy, setPauseWhy] = useState<PartyPauseWhy | null>(null);
+  const failRef = useRef(0); // 연속 실패(1분 넘게 산 연결이 나오면 0)
+  const activeRef = useRef(Date.now()); // 마지막 활동 — 위치 보내기·받기·참가·다시 연결
   const wsRef = useRef<WebSocket | null>(null);
   const codeRef = useRef<string | null>(null);
   const retryRef = useRef(0);
@@ -121,6 +143,12 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   const connect = useCallback((c: string) => {
     stopSocket();
     codeRef.current = c;
+    if (remoteOff) {
+      setPauseWhy("server");
+      setStatus("paused");
+      return;
+    }
+    setPauseWhy(null);
     setStatus("connecting");
     const base = (get(K.url) || PARTY_URL).replace(/\/$/, "");
     const nm = (nameRef.current || "").trim() || defaultPartyName();
@@ -135,6 +163,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     }
     wsRef.current = ws;
     let full = false;
+    let openedAt = 0;
     // 연결을 잃었을 때(닫힘·퐁 없음) — 2·4·8…최대 30초 간격으로 다시 접속(방 코드는 그대로)
     const lost = () => {
       window.clearInterval(pingRef.current);
@@ -150,15 +179,34 @@ export function useParty({ onCount, onHello }: Opts = {}) {
         }
         return;
       }
+      if (openedAt && Date.now() - openedAt > STABLE_MS) {
+        failRef.current = 0; // 한동안 잘 붙어 있던 연결 — 처음부터 다시 센다
+        retryRef.current = 0;
+      }
+      failRef.current += 1;
+      const why: PartyPauseWhy | null = remoteOff
+        ? "server"
+        : failRef.current >= MAX_FAILS
+          ? "fail"
+          : Date.now() - activeRef.current > IDLE_MS
+            ? "idle"
+            : null;
+      if (why) {
+        setPauseWhy(why);
+        setStatus("paused");
+        cbRef.current.onCount?.("prg");
+        return;
+      }
       setStatus("connecting");
-      const wait = Math.min(30000, 2000 * 2 ** retryRef.current);
-      retryRef.current = Math.min(retryRef.current + 1, 5);
+      const wait = Math.min(RETRY_MAX_MS, 2000 * 2 ** retryRef.current);
+      retryRef.current = Math.min(retryRef.current + 1, 8);
+      cbRef.current.onCount?.("prx");
       timerRef.current = window.setTimeout(() => {
         if (codeRef.current === c) connect(c);
       }, wait);
     };
     ws.onopen = () => {
-      retryRef.current = 0;
+      openedAt = Date.now(); // 간격·실패 횟수는 1분 넘게 살아 있을 때 lost() 에서 되돌린다
       window.clearInterval(pingRef.current);
       const every = Math.max(2000, Math.min(PING_MS, Number(get("tarkov.party.pingMs")) || PING_MS));
       pingRef.current = window.setInterval(() => {
@@ -211,6 +259,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
       } else if (d.t === "pos") {
         if (![d.x, d.z, d.yaw, d.at].every((v) => typeof v === "number" && Number.isFinite(v)) || typeof d.map !== "string") return;
         cbRef.current.onCount?.("pr");
+        activeRef.current = Date.now();
         set(K.at, String(Date.now()));
         setFriends((F) => {
           const rest = F.filter((f) => f.mid !== d.mid);
@@ -235,6 +284,8 @@ export function useParty({ onCount, onHello }: Opts = {}) {
       setFriends([]);
       cbRef.current.onCount?.(created ? "pc" : "pj");
       retryRef.current = 0;
+      failRef.current = 0;
+      activeRef.current = Date.now();
       connect(c);
       return true;
     },
@@ -246,6 +297,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     stopSocket();
     setCode(null);
     setStatus("off");
+    setPauseWhy(null);
     setMe(null);
     setFriends([]);
     set(K.code, null);
@@ -267,6 +319,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     try {
       ws.send(msg);
       lastSentRef.current = Date.now();
+      activeRef.current = lastSentRef.current;
       cbRef.current.onCount?.("ps");
     } catch {}
   }, []);
@@ -299,6 +352,28 @@ export function useParty({ onCount, onHello }: Opts = {}) {
       connect(c);
     }
   }, [connect]);
+  // 11-27 멈춘 뒤 '다시 연결' 버튼 — 처음부터 다시 센다(서버가 꺼 둔 동안은 connect 가 다시 멈춤)
+  const resume = useCallback(() => {
+    const c = codeRef.current;
+    if (!c) return;
+    failRef.current = 0;
+    retryRef.current = 0;
+    activeRef.current = Date.now();
+    connect(c);
+  }, [connect]);
+  // 서버가 파티를 끄면 지금 연결도 끊는다
+  useEffect(() => {
+    const f = (off: boolean) => {
+      if (!off || !codeRef.current) return;
+      stopSocket();
+      setPauseWhy("server");
+      setStatus("paused");
+    };
+    offSubs.add(f);
+    return () => {
+      offSubs.delete(f);
+    };
+  }, []);
   const setAlias = useCallback((mid: string, v: string) => {
     const t = [...v.replace(/[\u0000-\u001f\u007f]/g, "")].slice(0, 16).join("").trim();
     setAliases((A) => {
@@ -331,7 +406,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   }, [connect]);
 
   const shown = friends.map((f) => (aliases[f.mid] ? { ...f, name: aliases[f.mid], orig: f.name } : f));
-  return { code, name, setName, applyName, share, setShare, status, me, friends: shown, setAlias, create, join, leave, sendPos };
+  return { code, name, setName, applyName, share, setShare, status, pauseWhy, resume, me, friends: shown, setAlias, create, join, leave, sendPos };
 }
 
 function pickPos(f: Friend): Partial<Friend> {

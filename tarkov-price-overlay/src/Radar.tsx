@@ -806,6 +806,12 @@ function PartyPanel({ party, t, maps, mapId }: { party: PartyApi; t: Strings; ma
             <button type="button" onClick={() => party.leave()}>{t.partyLeave}</button>
             {party.status === "connecting" && <span className="party-warn">{t.partyConnecting}</span>}
             {party.status === "error" && <span className="party-warn">{t.partyError}</span>}
+            {party.status === "paused" && (
+              <>
+                <span className="party-warn">{party.pauseWhy === "server" ? t.partyPausedServer : party.pauseWhy === "idle" ? t.partyPausedIdle : t.partyPausedFail}</span>
+                <button type="button" onClick={() => party.resume()}>{t.partyRetry}</button>
+              </>
+            )}
           </div>
           <label className="radar-chk">
             <input type="checkbox" checked={party.share} onChange={(e) => party.setShare(e.target.checked)} /> {t.partyShare}
