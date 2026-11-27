@@ -961,6 +961,8 @@ type QuestModeCounts = {
 type QuestStatus = {
   enabled: boolean;
   game_build?: number | null; // 11-25 가장 최근 게임 로그 폴더의 빌드 번호(하루 요약 gvb)
+  unknown_mode_folders?: number; // 11-27 모드 이름표를 모르는 로그 폴더 수(하루 요약 umf)
+  unknown_mode_words?: string[]; // 11-27 그 이름표 원문(최대 4개)
   faction_by_mode?: Record<string, string | null>; // 11-06 설정 '진영: 자동 (USEC)' 표시용
   install_path: string | null;
   auto_detected_path: string | null;
@@ -4935,6 +4937,10 @@ function App() {
         // 11-15 T/B(지도 위/아래, 피드백 #62) 추가 — 고른 값 그대로(왼쪽·오른쪽인데 세로 창이라 쌓인 경우는 L/R)
         const ws = localStorage.getItem(WIDE_KEY) === "1" ? wideSideCode(loadWideMapSide(localStorage)) : "0";
         reportEvent("config", `qs=${data.enabled ? 1 : 0};qp=${data.effective_path_valid ? 1 : 0};qn=${Number(data.quest_count) || 0};ac=${loadAutoCheckUpdate() ? 1 : 0};ai=${autoInstallRef.current ? 1 : 0};ws=${ws};msn=${localStorage.getItem(MINI_SNAP_KEY) === "0" ? 0 : 1};mww=${localStorage.getItem(MINI_WITH_WIDE_KEY) === "1" ? 1 : 0};mts=${loadMapTextScale()}`);
+        // 11-27 시즌 2 대비: 모드를 모르는 로그 폴더 수(하루 요약 umf, 있을 때만) — 새 시즌·새 모드 이름표를 당일 알려고.
+        // config 상세는 서버가 64자에서 자르므로(넘으면 통째로 버림) 거기 붙이지 않는다. 이름표 원문은 엔진 /quests/status unknown_mode_words.
+        const umf = Number(data.unknown_mode_folders) || 0;
+        if (umf > 0) dailySample("umf", umf);
       }
       // Keep the user-set path field in sync with the server's view.
       setQuestPathInput(data.install_path ?? "");
