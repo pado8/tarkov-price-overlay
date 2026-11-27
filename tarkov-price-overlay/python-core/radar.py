@@ -1688,9 +1688,10 @@ def annotate_loot(doc: dict, loc: dict, loc_en: dict) -> None:
 
 _MAP_USER: Optional[dict] = None
 MAP_USER_LAYERS = ("extracts", "transits", "hazards")
-# 11-27 사용자 결정(1.3.7 에서 뺌): 지도 고침 기록은 아직 편집 중이라 공개판에서는 파일이 있어도 읽지 않는다(빌드가 data 폴더를
-# 통째로 넣어 미커밋 파일도 섞이므로 스위치로 막음). 지도 제작 세션 시험은 환경변수 TPO_MAP_USER=1 로 켠다. 다 고치면 기본값을 켠다.
-MAP_USER_ON = os.environ.get("TPO_MAP_USER") == "1"
+# 11-27 사용자 결정(1.3.7 에서 뺌): 지도 고침 기록은 아직 편집 중이라 공개판에서는 파일이 있어도 읽지 않았다(빌드가 data 폴더를
+# 통째로 넣어 미커밋 파일도 섞이므로 스위치로 막음). 11-27 1.3.8 사용자 '뺐던 것 다시 넣어줘' → 기본 켜짐. 끄기 = TPO_MAP_USER=0.
+# 빌드 묶음 해시가 data/ 도 보게 됐으므로(51fe37108) 고친 자료가 커밋되면 다음 빌드에 그대로 실린다 — 릴리즈 전 data/ 가 커밋 상태인지 볼 것.
+MAP_USER_ON = os.environ.get("TPO_MAP_USER", "1") != "0"
 
 
 def map_user_doc() -> dict:
