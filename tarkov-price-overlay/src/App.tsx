@@ -11,7 +11,7 @@ import { open as openFolderDialog, message, ask } from "@tauri-apps/plugin-dialo
 import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_MAX_BYTES, type PendingRestore, type ProgressBackup } from "./backup";
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
-import { useParty } from "./party";
+import { useParty, setPartyRemoteOff } from "./party";
 import { setStatSink, stat } from "./statBus";
 import { holdStep, HOLD_START, type HoldState } from "./cursorHold";
 import { effectiveFaction, filterFactionQuests, type FactionSetting } from "./factionQuests";
@@ -440,6 +440,22 @@ type EventPayload = {
 // "immediate" send is exactly the isolated wake we're trying to avoid, and
 // delaying it costs nothing now that occurrence time travels with the event.
 const STATS_FLUSH_MS = 30 * 60 * 1000; // aligned window: :00 and :30
+// 11-27 시즌 2 대비(1.3.8): 공지 응답의 stats_flush_min(60·120)으로 칸을 늘릴 수 있다 — Cloudflare Workers 하루 10만·
+// Vercel CDN 월 100만·Neon 을 앱 배포 없이 줄이는 레버. 칸이 길어져도 처리량은 30분 때와 같게 칸마다 묶음을 여러 개 보낸다.
+let statsFlushMs = STATS_FLUSH_MS;
+function setStatsFlushMin(min: unknown): void {
+  const m = Number(min);
+  const next = m === 60 || m === 120 ? m * 60 * 1000 : STATS_FLUSH_MS;
+  if (next === statsFlushMs) return;
+  statsFlushMs = next;
+  // 이미 잡힌 타이머는 옛 칸 기준 — 다시 잡는다(빈 큐면 다음 이벤트가 잡음)
+  if (statsFlushTimer != null) {
+    clearTimeout(statsFlushTimer);
+    statsFlushTimer = null;
+    if (statsQueue.length) scheduleStatsFlush();
+  }
+}
+const statsFlushMin = () => Math.round(statsFlushMs / 60000);
 // Small jitter so a few hundred clients don't hit the edge in the same
 // millisecond; still well inside one DB wake window.
 const STATS_JITTER_MS = 20_000;
@@ -492,7 +508,9 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
     const bp = await buildProof();
     const r = await fetch(STATS_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // 11-27(1.3.8) text/plain = CORS '단순 요청' → 보내기 전 확인 요청(OPTIONS)이 안 나간다(Workers·CDN 요청 최대 ~20%↓).
+      // 서버(ops/events-worker)는 Content-Type 을 보지 않고 req.json() 으로 읽는다.
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify(bp ? { events, bp } : { events }),
       keepalive: true,
     });
@@ -507,13 +525,15 @@ async function flushStats(): Promise<void> {
   statsFlushInFlight = true;
   try {
     // Snapshot the head of the queue; anything enqueued mid-flight stays put.
-    const batch = statsQueue.slice(0, STATS_MAX_BATCH);
-    const ok = await postStats(batch);
-    if (ok) {
+    // 11-27: 칸이 60·120분이면 칸마다 2·4묶음까지 — 30분 칸과 같은 처리량(묶음이 남을 때만 더 보냄)
+    const rounds = Math.max(1, Math.round(statsFlushMs / STATS_FLUSH_MS));
+    for (let i = 0; i < rounds && statsQueue.length; i++) {
+      const batch = statsQueue.slice(0, STATS_MAX_BATCH);
+      const ok = await postStats(batch);
+      if (!ok) break; // On failure the queue is untouched — the next aligned window retries.
       statsQueue = statsQueue.slice(batch.length);
       persistStatsQueue();
     }
-    // On failure the queue is untouched — the next aligned window retries.
   } finally {
     statsFlushInFlight = false;
   }
@@ -522,7 +542,7 @@ async function flushStats(): Promise<void> {
 /** Milliseconds until the next wall-clock-aligned flush window. */
 function msToNextFlushWindow(): number {
   const now = Date.now();
-  const next = Math.ceil(now / STATS_FLUSH_MS) * STATS_FLUSH_MS;
+  const next = Math.ceil(now / statsFlushMs) * statsFlushMs;
   return next - now + Math.floor(Math.random() * STATS_JITTER_MS);
 }
 
@@ -2909,6 +2929,11 @@ function App() {
           log(`update: forced — ${APP_VERSION} < min ${a.min_version}`);
           reportEvent("update_apply", `blocked:${a.min_version.slice(0, 16)}`);
         }
+        // 11-27 시즌 2 대비 레버(1.3.8): 서버가 통계 칸 간격·파티 방 끄기를 내려 줄 수 있다(없으면 기본 30분·켜짐)
+        setStatsFlushMin(a.stats_flush_min);
+        setPartyRemoteOff(a.party_off === true);
+        dailySample("sfm", statsFlushMin()); // 하루 요약: 적용 중인 통계 칸(분)
+        if (a.stats_flush_min || a.party_off) log(`levers: stats_flush_min=${statsFlushMin()} party_off=${a.party_off === true}`);
         const nb = a.notice_below;
         if (nb && typeof nb === "object" && typeof nb.version === "string" && /^\d+(\.\d+)*$/.test(nb.version)
             && cmpVersion(APP_VERSION, nb.version) < 0) {
