@@ -36,5 +36,39 @@ with tempfile.TemporaryDirectory() as d:
         "2026-12-20 10:00:01.000|1.4.0.0.50000|Info|application|Session mode: PvpSeason2\n", encoding="utf-8")
     eq("시즌 2 로그 폴더 → season", qt.detect_session_mode(f), "season")
 
+# 초기화 자동 감지(_apply_detected_restart) — 완료였던 퀘스트가 다시 시작된 것이 6시간 안에 3개 이상
+import os  # noqa: E402
+
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()  # 시험 상태 파일은 임시 폴더에
+T0 = 1_800_000_000
+
+
+def tracker_with(hits):
+    t = qt.QuestTracker()
+    t._status["season"] = {"q1": {"status": "started", "ts": T0}}
+    t._restart_hits["season"] = dict(hits)
+    return t
+
+
+t = tracker_with({"a": (T0, T0 - 600), "b": (T0 + 60, T0 - 600)})
+eq("2개면 감지 안 함", (t._apply_detected_restart(), t._reset_detected["season"]), (False, 0))
+t = tracker_with({"a": (T0, T0 - 600), "b": (T0 + 60, T0 - 600), "c": (T0 + 7 * 3600, T0 - 600)})
+eq("6시간 넘게 벌어지면 감지 안 함", t._apply_detected_restart(), False)
+t = tracker_with({"a": (T0, T0 - 600), "b": (T0 + 60, T0 - 600), "c": (T0 + 120, T0 - 600)})
+eq("3개 몰리면 감지", t._apply_detected_restart(), True)
+eq("기준선 = 세션 시작(재시작 5분 전보다 이르면)", (t._ignore_before["season"], t._reset_detected["season"]), (T0 - 600, T0 - 600))
+eq("그 모드 기록 비움", t._status["season"], {})
+eq("다른 모드 기준선은 그대로", (t._ignore_before["pvp"], t._ignore_before["pve"]), (0, 0))
+t2 = tracker_with({"a": (T0, 0), "b": (T0 + 60, 0), "c": (T0 + 120, 0)})
+t2._apply_detected_restart()
+eq("세션 시각 모르면 재시작 5분 전", t2._ignore_before["season"], T0 - qt.RESTART_SLACK_SEC)
+# 수동 동기화(기준선 0)로 되돌린 뒤 같은 초기화가 다시 잡혀도 다시 적용하지 않는다
+t._ignore_before["season"] = 0
+t._restart_hits["season"] = {"a": (T0, T0 - 600), "b": (T0 + 60, T0 - 600), "c": (T0 + 120, T0 - 600)}
+eq("되돌린 뒤 같은 초기화는 다시 안 함", (t._apply_detected_restart(), t._ignore_before["season"]), (False, 0))
+t._restart_hits["season"] = {"a": (T0 + 90 * 86400, 0), "b": (T0 + 90 * 86400 + 5, 0), "c": (T0 + 90 * 86400 + 9, 0)}
+eq("그보다 새 초기화는 감지", t._apply_detected_restart(), True)
+eq("상태 응답에 reset_by_mode", "reset_by_mode" in t.get_status(), True)
+
 print(f"\n{'전부 통과' if not fails else str(fails) + '건 실패'}")
 raise SystemExit(1 if fails else 0)

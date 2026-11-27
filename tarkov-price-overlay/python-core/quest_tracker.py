@@ -53,6 +53,10 @@ from typing import Literal, Optional
 
 # Quest event message type codes (from EFT push-notifications schema).
 MSG_STARTED = 10
+# 11-27 초기화 자동 감지(_apply_detected_restart): 완료 → 다시 시작이 6시간 안에 3개 이상이면
+RESTART_MIN_QUESTS = 3
+RESTART_WINDOW_SEC = 6 * 3600
+RESTART_SLACK_SEC = 300
 MSG_FAILED = 11
 MSG_COMPLETED = 12
 
@@ -586,6 +590,10 @@ class QuestTracker:
         self._backend_done: set[str] = set()
         # 모드별 마지막으로 감지한 프레스티지 시각(epoch). 0 = 없음.
         self._prestige: dict[GameMode, int] = {m: 0 for m in MODES}
+        # 11-27 모드별 마지막으로 감지한 초기화(와이프·새 시즌) 시각(epoch). 0 = 없음. '완료 → 다시 시작'이 몰려 오면 감지.
+        self._reset_detected: dict[GameMode, int] = {m: 0 for m in MODES}
+        # 감지 후보: 모드 → {퀘스트 id: (완료였다가 다시 시작된 시각, 그 로그 폴더 시작 시각)}
+        self._restart_hits: dict[GameMode, dict[str, tuple[int, int]]] = {m: {} for m in MODES}  # (재시작 시각, 그 세션 폴더 시작 시각)
         # User-configurable; falls back to auto-detect.
         self._install_path: Optional[str] = None
         # Background poll thread.
@@ -660,10 +668,19 @@ class QuestTracker:
                     prestige[mode] = max(0, int(raw_prestige.get(mode, 0)))
                 except (TypeError, ValueError):
                     pass
+        reset_det: dict[GameMode, int] = {m: 0 for m in MODES}
+        raw_reset = data.get("reset_by_mode")
+        if isinstance(raw_reset, dict):
+            for mode in MODES:
+                try:
+                    reset_det[mode] = max(0, int(raw_reset.get(mode, 0)))
+                except (TypeError, ValueError):
+                    pass
         with self._lock:
             self._status = normalized
             self._ignore_before = ignore_before
             self._prestige = prestige
+            self._reset_detected = reset_det
             self._install_path = data.get("install_path") or None
             self._enabled = bool(data.get("enabled", True))
         print(
@@ -679,6 +696,7 @@ class QuestTracker:
                 "status_by_mode": {m: dict(self._status[m]) for m in MODES},
                 "ignore_before": dict(self._ignore_before),
                 "prestige_by_mode": dict(self._prestige),
+                "reset_by_mode": dict(self._reset_detected),
                 "install_path": self._install_path,
                 "enabled": self._enabled,
             }
@@ -704,6 +722,7 @@ class QuestTracker:
             counts_by_mode = {m: self._count(m) for m in MODES}
             ignore_before = dict(self._ignore_before)
             prestige_by_mode = dict(self._prestige)
+            reset_by_mode = dict(self._reset_detected)
             unknown_folders = sum(
                 1 for v in self._folder_mode.values() if v == "unknown"
             )
@@ -742,6 +761,8 @@ class QuestTracker:
             # 모드별 마지막 프레스티지 감지 시각(epoch, 0=없음). 감지되면 그 모드의
             # 퀘스트 기록을 그 시각부터 새로 센다(자동 와이프 리셋).
             "prestige_by_mode": prestige_by_mode,
+            # 11-27 모드별 마지막으로 감지한 초기화(와이프·새 시즌, '완료 → 다시 시작' 몰림) 시각(epoch, 0=없음) — 화면이 손 달성 표시를 정리.
+            "reset_by_mode": reset_by_mode,
             # Session folders whose game mode we couldn't classify (likely a
             # new mode after a game update). >0 = time to add mode support.
             "unknown_mode_folders": unknown_folders,
@@ -931,6 +952,49 @@ class QuestTracker:
             )
             self._save_state()
 
+    def _apply_detected_restart(self) -> bool:
+        """11-27 시즌 2 대비 — 같은 모드에서 '완료였던 퀘스트가 다시 시작됨'이 RESTART_WINDOW_SEC 안에 RESTART_MIN_QUESTS 개 이상이면
+        초기화(와이프·새 시즌·프로필 초기화)로 보고 그 모드 기록을 그 무렵부터 새로 센다(프레스티지 자동 처리와 같은 방식, 먼저 백업).
+        프레스티지는 backend 로그에 확정 줄이 있지만 와이프·새 시즌 캐릭터는 그런 줄이 없어 전엔 사용자가 '퀘스트 진행 새로 시작'을
+        눌러야 했다(안 누르면 지난 시즌 완료·진행 중 퀘스트가 카드·지도에 남음 — 피드백 #66 과 같은 증상). 한두 개는 로그 모드 판정
+        잡음일 수 있어 3개부터. 기준선 = 가장 이른 재시작이 나온 게임 세션(로그 폴더) 시작과 재시작 RESTART_SLACK_SEC 전 중 이른 쪽 — 새 캐릭터가 첫 재시작 전에 받은 새
+        퀘스트도 살린다(이 PC 10-25 프레스티지 재현: 재시작 첫 줄 20:41 vs 실제 20:17). 폴더 시각을 모르면 재시작 RESTART_SLACK_SEC 전."""
+        applied = False
+        for mode in MODES:
+            with self._lock:
+                hits = sorted(self._restart_hits[mode].values())
+            if len(hits) < RESTART_MIN_QUESTS:
+                continue
+            start = None
+            for i in range(len(hits) - RESTART_MIN_QUESTS + 1):
+                if hits[i + RESTART_MIN_QUESTS - 1][0] - hits[i][0] <= RESTART_WINDOW_SEC:
+                    start = hits[i]
+                    break
+            if start is None:
+                continue
+            first_ts, folder_start = start
+            ts = min(folder_start, first_ts - RESTART_SLACK_SEC) if 0 < folder_start <= first_ts else first_ts - RESTART_SLACK_SEC
+            with self._lock:
+                # 이미 감지했던 것과 같거나 이른 초기화는 다시 안 함 — 사용자가 수동 동기화(기준선 0)로 되돌리면 그대로 둔다
+                apply = ts > self._ignore_before[mode] and ts > self._reset_detected[mode]
+                self._restart_hits[mode].clear()
+            if not apply:
+                continue
+            self._backup_pre_wipe()
+            with self._lock:
+                self._status[mode].clear()
+                self._ignore_before[mode] = ts
+                self._reset_detected[mode] = ts
+                self._file_offsets.clear()
+            print(
+                f"[quest] reset detected ({mode}) at "
+                f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ts))} "
+                f"- {len(hits)} completed quests restarted; {mode} progress restarts from that moment"
+            )
+            self._save_state()
+            applied = True
+        return applied
+
     # ---------- scanning ----------
 
     def _effective_install_path(self) -> Optional[str]:
@@ -1040,12 +1104,22 @@ class QuestTracker:
                         # ts=0 (legacy entries) gets overwritten by any real
                         # event, and ties (same-second events) prefer the
                         # later-read one in scan order.
+                        # 11-27 시즌 2 대비: 완료였던 퀘스트가 더 늦게 '시작'으로 오면 초기화(와이프·새 시즌·프로필 초기화) 신호 —
+                        # 보통 플레이에선 완료 퀘스트가 다시 시작되지 않는다(실패 → 재시작은 별개). 몰려 오면 _apply_detected_restart.
+                        if (isinstance(prev, dict) and prev.get("status") == "completed"
+                                and new_status == "started" and new_ts > prev_ts):
+                            hits = self._restart_hits[mode]
+                            if qid not in hits or new_ts < hits[qid][0]:
+                                age = _folder_age_sec(folder)
+                                hits[qid] = (new_ts, int(time.time() - age) if age != float("inf") else 0)
                         if prev is None or new_ts >= prev_ts:
                             self._status[mode][qid] = {
                                 "status": new_status,
                                 "ts": new_ts,
                             }
                             new_events += 1
+        if self._apply_detected_restart():
+            return new_events  # 기록을 비우고 읽은 위치를 되돌렸다 — 다음 폴링이 기준선부터 다시 읽는다
         if new_events:
             self._save_state()
             self._last_scan_count += new_events
