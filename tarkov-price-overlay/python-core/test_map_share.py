@@ -147,6 +147,22 @@ srv["closed"] = False
 r = M.send(force=True, lines=more3, http=http_srv, now=T9 + 76 * 3600 + 5)
 eq("⑨ 직접 보내기는 /status 없이 POST, 열려 있으면 닫힘 지움", (r["sent"], calls9[-1][0], "closed" in M.load_state()), (1, "POST", False))
 
+# ⑩ 11-27(1.3.8) 보내기 실패 뒤 간격 — 1·2·4…24시간(전엔 매시간 영원히). '지금 보내기'는 간격 무시, 성공하면 지움
+M.save_state({"anon_id": "t10", "sent": [], "last_send": 0, "last_result": None})
+T10 = T0 + 500 * 3600
+bad = lambda m, u, b: (503, {"error": "busy"})
+m10 = ["customs_preset|7.0, 7.0, 7.0_0, 0, 0, 1"]
+M.send(lines=m10, http=bad, now=T10)
+eq("⑩ 첫 실패 = 1시간 뒤", (M.load_state()["fail_n"], M.load_state()["retry_at"] - T10), (1, 3600))
+eq("⑩ 1시간 안 자동은 건너뜀(요청 없음)", M.send(lines=m10, http=bad, now=T10 + 1800)["skipped"], "backoff")
+M.send(lines=m10, http=bad, now=T10 + 3600)
+eq("⑩ 두 번째 실패 = 2시간 뒤", M.load_state()["retry_at"] - (T10 + 3600), 7200)
+for i in range(8):
+    M.send(force=True, lines=m10, http=bad, now=T10 + 10 * 3600 + i)
+eq("⑩ 간격 상한 24시간", M.load_state()["retry_at"] - (T10 + 10 * 3600 + 7), 24 * 3600)
+eq("⑩ 지금 보내기는 간격 무시", M.send(force=True, lines=m10, http=http_ok, now=T10 + 10 * 3600 + 20)["sent"], 1)
+eq("⑩ 성공하면 실패 기록 지움", ("fail_n" in M.load_state(), "retry_at" in M.load_state()), (False, False))
+
 if len(sys.argv) > 1:
     # ⑧ 친구용 스크립트 결과(같은 PC·같은 폴더)와 비교 — 실제 스크린샷 폴더·로그로
     friend = json.load(open(sys.argv[1], encoding="utf-8-sig"))["shots"]

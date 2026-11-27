@@ -29,6 +29,7 @@ import radar
 SHARE_URL = os.environ.get("TPO_MAPSHARE_URL") or "https://aquapado-mapshare.aquapado.workers.dev/mapshare"
 STATUS_URL = urllib.parse.urljoin(SHARE_URL, "/status")  # {ok, closed} — 5분 캐시(Worker)
 MIN_INTERVAL_SEC = 24 * 3600  # 자동 보내기 최소 간격(직접 '지금 보내기'는 무시) — 11-19 사용자 '켠 사람은 하루 한 번'(12→24시간) · 11-10 사용자 12→3시간, 11-13 사용자 '자료 많이 쌓였다(4일 161명·2.7만 줄)' → 다시 12시간(서버는 익명 ID 당 하루 20묶음까지)
+BACKOFF_MAX_SEC = 24 * 3600  # 11-27 실패 뒤 다시 보내기 간격 상한
 MAX_LINES = 5000  # 한 번에 보내는 최대 줄 수 — 넘으면 다음 번에 이어서
 TIMEOUT_SEC = 15
 
@@ -228,6 +229,9 @@ def send(force: bool = False, lines: Optional[list[str]] = None, http: Http = _h
         s = load_state()
         if not force and now - float(s["last_send"] or 0) < MIN_INTERVAL_SEC:
             return {"ok": True, "skipped": "interval", "sent": 0}
+        # 11-27(1.3.8) 보내기 실패 뒤엔 1·2·4·8·16·24시간 뒤에만 다시(전엔 매시간 영원히 — Workers 하루 10만 절약)
+        if not force and now < float(s.get("retry_at") or 0):
+            return {"ok": True, "skipped": "backoff", "sent": 0}
     reopened = False
     if s.get("closed") and not force:
         try:
@@ -274,8 +278,14 @@ def send(force: bool = False, lines: Optional[list[str]] = None, http: Http = _h
         s = load_state()
         if ok:
             s.pop("closed", None)
+            s.pop("fail_n", None)
+            s.pop("retry_at", None)
             s["sent"] = sorted(set(s["sent"]) | {_hash(l) for l in new})
             s["last_send"] = now
+        else:
+            n = int(s.get("fail_n") or 0) + 1
+            s["fail_n"] = n
+            s["retry_at"] = now + min(BACKOFF_MAX_SEC, 3600 * 2 ** (n - 1))
         s["last_result"] = {"at": now, "ok": ok, "sent": len(new) if ok else 0, **({} if ok else {"error": j.get("error") or status})}
         save_state(s)
     return {"ok": ok, "sent": len(new) if ok else 0, **({} if ok else {"error": j.get("error") or status}), **({"reopened": True} if reopened else {})}
