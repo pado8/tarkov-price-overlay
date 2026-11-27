@@ -1465,7 +1465,7 @@ def traders_resets(game_mode: str = "regular", lang: str = "en", keys: str = "")
     import trader_reset
 
     ks = {k for k in (keys or "").split(",") if re.fullmatch(r"[a-z0-9-]{1,40}", k)} or set(trader_reset.DEFAULT_KEYS)
-    return trader_reset.get_service().get("pve" if game_mode == "pve" else "regular",
+    return trader_reset.get_service().get(game_mode if game_mode in ("pve", "pvp-season") else "regular",
                                           lang if lang in ("ko", "en", "ru", "zh") else "en", ks)
 
 

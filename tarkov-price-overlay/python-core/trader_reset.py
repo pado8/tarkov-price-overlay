@@ -89,7 +89,9 @@ class TraderResets:
     def get(self, mode: str = "regular", lang: str = "en", keys: Optional[set] = None, now: Optional[float] = None) -> dict:
         """{traders: [{key, name, reset}], fetched_at, stale, error} — stale = 지켜보는 상인 중 초기화 시각이 이미 지난 값이 있다
         (tarkov.dev 가 아직 새 값을 안 냄 → 앱이 간격을 늘려 다시 묻는다)."""
-        mode = "pve" if mode == "pve" else "regular"
+        # 11-27 시즌(pvp-season)도 상인 초기화 시각이 따로다(json.tarkov.dev 실측: 16명 모두 regular 와 −9~+105분 차이) —
+        # 전엔 regular 로 바꿔 시즌 사용자에게 틀린 시각을 알렸다(시즌 2 대비 점검)
+        mode = mode if mode in ("pve", "pvp-season") else "regular"
         now = time.time() if now is None else now
         err = None
         with self._lock:
