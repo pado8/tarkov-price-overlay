@@ -71,7 +71,10 @@ $stagedSidecar = "$staged\tarkov-server-$platform.exe"
 $pyHashFile = "$staged\.pybuild-hash"
 # -Exclude bench_*: benchmark scripts aren't bundled (PyInstaller follows
 # main.py imports only) so editing them must not bust the cache.
+# 11-27 python-core/data/ 도 묶음에 그대로 들어가므로(spec datas) 해시에 넣는다 — 1.3.7 점검에서 자료만 바뀐 빌드가
+# 옛 묶음을 재사용할 수 있고, 추적 안 되는 자료(map_user.json)가 미리보기 빌드 묶음째 실려 나간 것을 확인.
 $pyInputs = @(Get-ChildItem "$root\python-core\*.py" -Exclude "bench_*.py" -ErrorAction SilentlyContinue) +
+            @(Get-ChildItem "$root\python-core\data" -Recurse -File -ErrorAction SilentlyContinue) +
             @(Get-Item "$root\tarkov-server.spec", "$root\runtime-hook-torch.py",
                        "$root\python-core\requirements.txt" -ErrorAction SilentlyContinue)
 $pyHash = (($pyInputs | Sort-Object FullName | ForEach-Object {
