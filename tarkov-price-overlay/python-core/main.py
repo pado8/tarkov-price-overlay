@@ -69,6 +69,7 @@ import guide_index
 import item_usage  # 11-06 거래 불가 아이템 쓰임새 표
 import faction  # 11-06 PMC 진영(BEAR/USEC) — 진영 전용 퀘스트 표·추정
 from tarkov_api import catalog_age as _catalog_age
+from tarkov_api import market_age as _market_age
 from radar import get_service as get_radar
 from tarkov_api import (
     get_item_price,
@@ -443,6 +444,9 @@ class LookupResponse(BaseModel):
     # 이 응답의 시세가 몇 초 전 카탈로그인지와 출처(json/graphql/disk). 디스크 복원·오래된 캐시면 카드가 "N시간 전 시세" 를 단다.
     price_age_sec: int | None = None
     price_source: str | None = None
+    # 11-28 시즌 종료 대비: 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(원본 updated 최댓값 기준, 모르면 None).
+    # 받은 시각(price_age_sec)은 새로워도 시장이 멈췄을 수 있다 — 12-07 시즌 모드가 닫히면 시즌 시세가 그렇게 된다.
+    market_age_sec: int | None = None
     # Caliber for ammo / weapons. Raw is the tarkov.dev id ("Caliber545x39");
     # display is the human-friendly form ("5.45x39"). Both None for non-
     # weapon, non-ammo items, which suppresses the ammo-matrix panel.
@@ -700,6 +704,7 @@ def _build_response(
         gunsmith=[GunsmithRef(**g) for g in gunsmith.for_item(price.get("id"), lang)],
         price_age_sec=_catalog_age(lang, game_mode)[0],
         price_source=_catalog_age(lang, game_mode)[1],
+        market_age_sec=(lambda a: None if a is None else int(a))(_market_age(lang, game_mode)),
         caliber=price.get("caliber"),
         caliber_display=price.get("caliber_display"),
         ammo_pack_round_id=price.get("ammo_pack_round_id"),

@@ -299,6 +299,8 @@ _names_lock = threading.Lock()
 # (lang, game_mode) -> {item_name: entry_dict}
 _price_cache: dict[tuple[str, str], dict[str, dict]] = {}
 _price_cache_ts: dict[tuple[str, str], float] = {}
+# 11-28 시즌 종료 대비: (언어, 모드) → 시장 가격이 마지막으로 갱신된 epoch(원본 아이템 updated 최댓값). 받은 시각(_price_cache_ts)과 다르다
+_price_market_ts: dict[tuple[str, str], float] = {}
 # (lang, game_mode) -> {canonical_name: entry | None}. None marks an
 # AMBIGUOUS canonical form (two different items fold to the same key) —
 # never used for matching. See _canon().
@@ -993,7 +995,8 @@ def _snapshot_path(lang: str, game_mode: str) -> Path:
     return _snapshot_dir() / f"{lang}_{game_mode}.json.gz"
 
 
-def _save_snapshot(lang: str, game_mode: str, by_name: dict[str, dict], hideout_pair: tuple | None, source: str) -> None:
+def _save_snapshot(lang: str, game_mode: str, by_name: dict[str, dict], hideout_pair: tuple | None, source: str,
+                   market_ts: float | None = None) -> None:
     """갱신 성공 직후 호출. 가공된 엔트리를 저장한다(원본 아이템 목록은 1.6GB라 불가, 엔트리는 ~6MB → gzip 1MB).
     별칭(짧은 이름·라틴 변환)은 같은 dict 를 가리키므로 고유 엔트리 목록 + 이름→번호 표로 푼다.
     실패해도 조회엔 영향 없게 삼키고, 임시 파일에 쓰고 교체해 반쯤 쓰인 파일을 남기지 않는다."""
@@ -1010,7 +1013,7 @@ def _save_snapshot(lang: str, game_mode: str, by_name: dict[str, dict], hideout_
             names[n] = i
         hp = list(hideout_pair) if hideout_pair else [{}, []]
         doc = {"v": 2, "ts": time.time(), "source": source, "lang": lang, "mode": game_mode,
-               "entries": entries, "names": names, "hideout": hp}
+               "entries": entries, "names": names, "hideout": hp, "mts": market_ts}
         p = _snapshot_path(lang, game_mode)
         tmp = p.with_suffix(".tmp")
         with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
@@ -1135,9 +1138,22 @@ def _forced_refresh(lang: str, game_mode: str) -> None:
 def _refresh_one(lang: str, game_mode: str) -> int:
     items, hideout_pair, source = _fetch_catalog_items(lang, game_mode)
     by_name = _install_catalog(lang, game_mode, items, hideout_pair, source)
+    mts = None
+    if source == "json":
+        try:
+            import tarkov_json_fallback
+
+            mts = tarkov_json_fallback.market_ts(game_mode)
+        except Exception:  # noqa: BLE001 — 시장 시각은 덤
+            mts = None
+    with _price_cache_lock:
+        if mts:
+            _price_market_ts[(lang, game_mode)] = mts
+        else:
+            _price_market_ts.pop((lang, game_mode), None)  # GraphQL 은 updated 를 안 받는다 — 모름
     with _hideout_index_lock:
         pair = (_hideout_index_cache.get(lang, {}), _hideout_station_list_cache.get(lang, []))
-    _save_snapshot(lang, game_mode, by_name, pair, source)
+    _save_snapshot(lang, game_mode, by_name, pair, source, mts)
     return len(by_name)
 
 
@@ -1177,6 +1193,12 @@ def load_snapshots() -> int:
                         _hideout_index_cache.setdefault(lang, hp[0] or {})
                         _hideout_station_list_cache.setdefault(lang, hp[1] or [])
                 _finish_install(lang, game_mode, by_name, "disk", ts=float(doc.get("ts") or time.time()))
+                try:
+                    if doc.get("mts"):
+                        with _price_cache_lock:
+                            _price_market_ts[(lang, game_mode)] = float(doc["mts"])
+                except (TypeError, ValueError):
+                    pass
                 n += 1
             except Exception as e:  # noqa: BLE001
                 print(f"[cache] snapshot install failed ({lang},{game_mode}): {e!r}")
@@ -1367,6 +1389,13 @@ _active_lock = threading.Lock()
 _active_used: dict[tuple[str, str], float] = {}
 _active_announced: tuple[str, str] | None = None
 _refreshing_now: set[tuple[str, str]] = set()
+
+
+def market_age(lang: str, game_mode: str) -> float | None:
+    """11-28 그 (언어, 모드) 시장 가격이 마지막으로 갱신된 뒤 지난 초. 모르면(GraphQL·옛 스냅샷) None. 네트워크 없음."""
+    with _price_cache_lock:
+        ts = _price_market_ts.get((lang, game_mode))
+    return max(0.0, time.time() - ts) if ts else None
 
 
 def _catalog_age(lang: str, game_mode: str) -> float:

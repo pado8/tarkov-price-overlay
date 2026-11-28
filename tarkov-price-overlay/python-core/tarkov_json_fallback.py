@@ -361,6 +361,35 @@ def _remember_flea_fee_rates(mode: str, items_doc: dict) -> None:
         _flea_fee_rates[mode] = (ti, tr)
 
 
+_market_ts: dict[str, float] = {}
+
+
+def _remember_market_ts(mode: str, items: dict) -> None:
+    """11-28 시즌 종료 대비: 아이템별 가격 갱신 시각(updated, ISO)의 최댓값 = 그 모드 시장이 마지막으로 움직인 때.
+    12-07 시즌 1 이 끝나 시즌 모드가 닫히면 시즌 시세가 멈출 텐데, 우리가 목록을 받은 시각(price_age)은 그대로 새로워
+    카드가 멈춘 값을 아무 표시 없이 보였을 것이다. 아이템 하나라도 갱신되면 살아 있는 시장으로 본다."""
+    from datetime import datetime
+
+    best = 0.0
+    for it in (items or {}).values():
+        u = it.get("updated") if isinstance(it, dict) else None
+        if isinstance(u, str) and len(u) >= 19:
+            try:
+                ts = datetime.fromisoformat(u.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            if ts > best:
+                best = ts
+    if best > 0:
+        _market_ts[mode] = best
+
+
+def market_ts(game_mode: str) -> float | None:
+    """그 모드 시장 가격이 마지막으로 갱신된 epoch(마지막으로 받은 목록 기준). 아직 모르면 None. 네트워크를 타지 않는다."""
+    mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
+    return _market_ts.get(mode)
+
+
 def flea_fee_rates(game_mode: str) -> tuple[float, float] | None:
     """판매 수수료 계수 (Ti=sellOfferFeeRate, Tr=sellRequirementFeeRate). 카탈로그를 아직 안 받았으면 None.
     네트워크를 타지 않는다 — 카드 조회 경로에서 부른다."""
@@ -388,6 +417,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
     if not items:
         raise RuntimeError("json.tarkov.dev returned no items")
     _remember_flea_fee_rates(mode, items_doc)
+    _remember_market_ts(mode, items)
 
     # Name/shortName/description are translation KEYS; resolve via the locale
     # file. English is the universal fallback for a missing locale.

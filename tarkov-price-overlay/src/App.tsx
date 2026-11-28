@@ -876,8 +876,21 @@ const RADAR_POLL_MS = 400; // 새 스크린샷(지도·파티 위치) 확인 주
 
 // 시세 나이 배지 — 사이드카가 네트워크 대신 디스크 스냅샷을 쓰고 있거나(패치 당일 등) 카탈로그가 3시간 넘게 못 갱신됐을 때만
 const STALE_PRICE_SEC = 3 * 3600;
-function staleNote(result: { price_age_sec?: number | null; price_source?: string | null }, t: { priceStaleHours: string; priceStaleMinutes: string; priceStaleHint: string }) {
+// 11-28 시장 가격 자체가 이만큼 멈춰 있으면(원본 updated 최댓값 기준 — tarkov.dev 장애·시즌 모드 닫힘) 받은 시각이 새로워도 표시
+const MARKET_STALE_SEC = 6 * 3600;
+// 11-28 시즌 설정인데 시즌 시장이 이만큼 멈췄으면 'PVP·PVE 로 바꾸기' 안내(12-07 시즌 1 종료 대비 — 시즌 모드가 닫힌 뒤 시즌 2 전까지)
+const SEASON_FROZEN_SEC = 12 * 3600;
+
+function staleNote(result: { price_age_sec?: number | null; price_source?: string | null; market_age_sec?: number | null }, t: { priceStaleHours: string; priceStaleMinutes: string; priceStaleHint: string; marketStaleHours: string }) {
   const age = result.price_age_sec;
+  const mAge = result.market_age_sec;
+  if (mAge != null && mAge >= MARKET_STALE_SEC && (age == null || age < STALE_PRICE_SEC || mAge > age)) {
+    return (
+      <div className="price-stale" title={t.priceStaleHint}>
+        <Icon name="clock" /> {t.marketStaleHours.replace("{n}", String(Math.floor(mAge / 3600)))}
+      </div>
+    );
+  }
   if (age == null) return null;
   if (result.price_source !== "disk" && age < STALE_PRICE_SEC) return null;
   const text = age >= 3600
@@ -1113,6 +1126,7 @@ type LookupResult = {
   catalog_refreshing?: boolean;
   game_updated_hours?: number | null;
   live_game_mode?: GameMode | null; // 11-26 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
+  market_age_sec?: number | null; // 11-28 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
   price_source?: string | null;
   // Caliber for ammo / weapons. Drives auto-expansion of the Ammo Matrix
   // panel and pre-selects the relevant caliber. null for everything else.
@@ -1744,6 +1758,17 @@ function App() {
       dailyAdd("gmh"); // 하루 요약: 모드 다름 안내를 본 세션
     }
   }, [modeMismatch]);
+  // 11-28 12-07 시즌 1 종료 대비: 시즌 설정인데 시즌 시장이 멈춤 → PVP·PVE 로 바꾸기 안내(모드 다름 안내가 떠 있으면 그쪽이 우선)
+  const [seasonHintClosed, setSeasonHintClosed] = useState(false);
+  const seasonHintCountedRef = useRef(false);
+  const seasonFrozen =
+    region.gameMode === "pvp-season" && (result?.market_age_sec ?? 0) >= SEASON_FROZEN_SEC && !modeMismatch && !seasonHintClosed;
+  useEffect(() => {
+    if (seasonFrozen && !seasonHintCountedRef.current) {
+      seasonHintCountedRef.current = true;
+      dailyAdd("ssf"); // 하루 요약: 시즌 시세 멈춤 안내를 본 세션
+    }
+  }, [seasonFrozen]);
   const scanStreakRef = useRef<ScanStreak | null>(null); // 11-19 넓은 범위 찾기로 연달아 읽은 툴팁 위치
   // 11-19 사용자: '내 탈출구만' 인식이 잘 안 됨 → 게임에서 O(탈출구 목록)를 누른 시각을 받아 그 뒤 스크린샷을 목록으로 읽게 한다
   const gameKeyOAtRef = useRef(0);
@@ -8546,6 +8571,38 @@ function App() {
                           onClick={() => {
                             setModeHintClosed(true);
                             dailyAdd("gmx"); // 하루 요약: 안내를 닫은 횟수
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  {seasonFrozen && (() => {
+                    const hours = Math.floor((result.market_age_sec ?? 0) / 3600);
+                    const toMode = (g: GameMode, key: string) => (
+                      <button
+                        type="button"
+                        className="reset-btn"
+                        onClick={() => {
+                          updateRegion("gameMode", g);
+                          setModeHintSwitched(g);
+                          dailyAdd(key); // 하루 요약: 시즌 멈춤 안내에서 바꾼 모드 ssp=PVP·ssv=PVE
+                        }}
+                      >
+                        {t.modeMismatchSwitch.replace("{mode}", g === "pve" ? t.gameModePve : t.gameModePvp)}
+                      </button>
+                    );
+                    return (
+                      <div className="price-modehint">
+                        {t.seasonFrozenHint.replace("{n}", String(hours))} {toMode("regular", "ssp")} {toMode("pve", "ssv")}
+                        <button
+                          type="button"
+                          className="price-modehint-x"
+                          aria-label="✕"
+                          onClick={() => {
+                            setSeasonHintClosed(true);
+                            dailyAdd("ssx"); // 하루 요약: 시즌 멈춤 안내를 닫은 횟수
                           }}
                         >
                           ✕
