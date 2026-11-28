@@ -112,12 +112,13 @@ export type MapDoc = {
   cultists?: BossZone[]; // 11-25 광신도(사제) — 보스와 따로, '광신도' 층·두건 표식
   weapons: Pt[];
   switches: { id: string; p: Pt }[];
+  btr?: { name: string; p: Pt }[]; // 11-28 BTR 정류장(삼림·시내) — 내리는 자리와 이름
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number] };
-export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
-export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: false, spawns: false, cult: false, locks: false, trail: true, names: true }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
+export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
+export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: false, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
 
 type Strings = { [k: string]: string };
 type Props = {
@@ -166,7 +167,7 @@ const PREP_ON = false;
 // 11-20 통계: 지도 표시 칩을 켠 횟수를 칩마다(하루 요약). 합계 mly 는 예전 값과 비교하려고 그대로 둔다
 const CHIP_STAT: Record<string, string> = {
   pmc: "mlp", scav: "mls", transit: "mlt", quest: "mlq", hazard: "mlh", spawn: "mlb",
-  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli",
+  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv",
 };
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
@@ -1137,6 +1138,19 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
+            {layers.btr &&
+              (doc.btr ?? []).map((x, i) => {
+                // 11-28 BTR 정류장: 사용자 '누르면 내리는 위치와 이름이 보이게' — 표식 + 이름표(늘 보임)
+                const s = toScreen(x.p[0], x.p[2]);
+                return (
+                  <g key={`btr${i}`} className="radar-btr" onClick={() => pick({ name: `BTR · ${x.name}`, p: x.p })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                    <circle cx={s.x} cy={s.y} r={10} fill="transparent" />
+                    <rect x={s.x - 10} y={s.y - 5.5} width={20} height={11} rx={2.5} fill="#d9a86c" stroke="#000" strokeWidth={0.9} />
+                    <text x={s.x} y={s.y + 2.6} textAnchor="middle" fontSize={7} fontWeight={800} fill="#2a1a05">BTR</text>
+                    <text x={s.x + 13} y={s.y + 3.5} className="radar-maplabel radar-btrname">{x.name}</text>
+                  </g>
+                );
+              })}
             {doc.extracts.map((x, i) => {
                   if (!showEx(x)) return null; // 이름표 키(ex{i})가 원본 인덱스라 filter 로 줄이면 안 됨
                   const s = toScreen(x.p[0], x.p[2]);
@@ -1433,6 +1447,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {chip(showScav, "scav", t.radarLayerScav, () => onToggleScav(!showScav))}
         {mine && chip(myExitsOnly, "mine", t.radarMyExits.replace("{n}", String(mine.size)), toggleMyExits)}
         {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
+        {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
         {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
