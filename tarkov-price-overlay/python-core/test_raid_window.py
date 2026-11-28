@@ -75,5 +75,21 @@ eq("build_lines: 레이드 안 1줄만(은신처·메뉴 카메라 빠짐)", [l.
 lines_old = map_share.build_lines(d, events)
 eq("marks 없이 events 만 주면 끝 판정 없음(메뉴 카메라만 빠짐)", len(lines_old), 2)
 
+# 11-28 #67 지금 게임 세션의 레이드 상태(_LogMaps.raid_state) — 레이드가 끝나면 앱이 미니맵을 숨긴다
+from pathlib import Path  # noqa: E402
+
+def rs_of(loads, marks):
+    L = radar._LogMaps()
+    L._read = lambda folders: [([(t, "preset", "woods") for t in loads], [], list(marks))]
+    return L.raid_state([Path("x")])
+
+
+eq("로그인 메뉴만 → menu", rs_of([], [(100, "menu")]), {"state": "menu", "ts": None})
+eq("맵 로딩 중 → raid(로딩 시각)", rs_of([200], [(100, "menu")]), {"state": "raid", "ts": 200})
+eq("레이드 시작 뒤 → raid(로딩 시각 그대로)", rs_of([200], [(100, "menu"), (300, "started")]), {"state": "raid", "ts": 200})
+eq("레이드 뒤 메뉴 → out", rs_of([200], [(100, "menu"), (300, "started"), (900, "menu"), (901, "menu")]), {"state": "out", "ts": 900})
+eq("다음 레이드 로딩 → 다시 raid", rs_of([200, 1000], [(100, "menu"), (300, "started"), (900, "menu")]), {"state": "raid", "ts": 1000})
+eq("폴더 없음 → None", radar._LogMaps().raid_state([]), None)
+
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)
