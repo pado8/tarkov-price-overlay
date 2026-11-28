@@ -286,6 +286,10 @@ eq("고침 기록: 손대지 않은 층은 그대로", _u1["transits"], [{"name"
 r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "z1", "kind": "zone", "p": [0, 0], "outline": [[-10, -10], [10, -10], [10, 10], [-10, 10]]}]}}}}
 eq("고침 기록: 빨간 박스(zone)는 이름 없이 영역만", [(x["type"], x["name"], len(x["outline"])) for x in r.apply_map_user(_ud(), "m", "ko")["hazards"] if x["type"] == "zone"], [("zone", "", 4)])
 r._MAP_USER = {}
+# BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
+eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
+                                       {"k1": "정류장"}, {"k2": "Stop"})["btr"],
+   [{"name": "정류장", "p": [1.0, 2.0, 3.0]}, {"name": "Stop", "p": [5.0, 0.0, 6.0]}, {"name": "BTR", "p": [7.0, 0.0, 8.0]}])
 # 군즈: Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵에서만 무리 이름으로
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],
        "spawnLocations": [{"spawnKey": "G", "name": "G", "chance": 1, "positions": [{"x": 1, "z": 1}]}]}]}

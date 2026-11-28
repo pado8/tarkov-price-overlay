@@ -1522,13 +1522,15 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         spawns.append(note(pt(s["position"])) + [code])
     weapons = [note(pt(w["position"])) for w in m.get("stationaryWeapons") or [] if ok(w.get("position"))]
     switches = [{"id": i, "p": p} for i, p in sw_pos.items()]
+    # 11-28 BTR 정류장(삼림·시내) — 이름은 게임 로케일(한국어 클라이언트도 영어 원문)
+    btr = [{"name": _loc(loc_maps, b.get("name")) or _loc(loc_en or {}, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
     # 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0) — 좌표 변환값은 data/td_maps.json(scripts/td_maps.py). bounds 는 좌표만의 경계(그림 경계는 img.bounds, '전체' 보기가 합친다)
     img = map_image_meta(slug)
     bounds = {"minx": min(xs), "maxx": max(xs), "minz": min(zs), "maxz": max(zs)} if xs else None
     return {"slug": m.get("normalizedName"), "name": _loc(loc_maps, m.get("name"), m.get("normalizedName")),
             "rot": m.get("coordinateToCardinalRotation"), "bounds": bounds, "img": img,
             "extracts": extracts, "transits": transits, "hazards": hazards, "locks": locks,
-            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches,
+            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches, "btr": btr,
             "bosses": boss_zones(m, loc_maps, loc_en), "cultists": boss_zones(m, loc_maps, loc_en, cult=True)}
 
 
