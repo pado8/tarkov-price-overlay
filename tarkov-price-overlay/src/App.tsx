@@ -293,8 +293,10 @@ function getRemoteAnnouncementText(lang: Lang, a: RemoteAnnouncement): string {
       return a.en || a.ko;
   }
 }
-const openStatusPage = (lang: Lang) => {
-  openUrl(`${STATUS_PAGE_URL}?lang=${lang}&src=app&${appUtm("status")}`).catch((e) => {
+// 11-28 통계 세션 요청(사람들이 서비스 상태를 본 이유): where = 아래 줄(status_bar)·오류 안내(status_err) — GA4 utm_content.
+// why = 오류 안내일 때 그 오류 종류 한 단어(개인정보 아님)
+const openStatusPage = (lang: Lang, where = "status", why = "") => {
+  openUrl(`${STATUS_PAGE_URL}?lang=${lang}&src=app&${appUtm(where)}${why ? `&why=${encodeURIComponent(why)}` : ""}`).catch((e) => {
     log(`status: openUrl failed — ${String(e)}`);
   });
 };
@@ -6764,7 +6766,10 @@ function App() {
               </button>
               <button
                 className="reset-btn status-btn"
-                onClick={() => openStatusPage(region.lang)}
+                onClick={() => {
+                  dailyAdd("stb"); // 하루 요약: 아래 줄 '서비스 상태' 누름
+                  openStatusPage(region.lang, "status_bar");
+                }}
                 title={t.statusPageHint}
               >
                 <Icon name="globe" /> {t.statusPage}
@@ -8264,7 +8269,11 @@ function App() {
             )}
             <button
               className="status-link"
-              onClick={() => openStatusPage(region.lang)}
+              onClick={() => {
+                dailyAdd("ste"); // 하루 요약: 오류 안내의 '서비스 상태 확인' 누름
+                const why = error === t.sidecarMissing ? "sidecarMissing" : error === t.sidecarDead ? "sidecarDead" : error.startsWith(t.connError) ? "connError" : "other";
+                openStatusPage(region.lang, "status_err", why);
+              }}
               title={t.statusPageHint}
             >
               {t.statusPageCheck}
