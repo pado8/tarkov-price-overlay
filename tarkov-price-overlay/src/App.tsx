@@ -1338,6 +1338,8 @@ const RADAR_MIN_OPACITY = 90;
 const WIDE_KEY = "tarkov.wideMode";
 const MINI_WITH_WIDE_KEY = "tarkov.radar.miniWithWide"; // "1" = 나란히 보기 중에 게임 화면에도 미니맵 창(11-12 피드백 #61-5, 기본 끔)
 const MINI_SNAP_KEY = "tarkov.radar.miniSnap"; // "0" = 미니맵 자석 끔(기본 켬, 11-12 피드백 #61)
+// 11-28 피드백 #67: "0" = 레이드가 끝나도 미니맵 그대로(기본 = 레이드 끝에 숨기고 다음 레이드 로딩 때 다시 띄움)
+const MINI_AUTO_HIDE_KEY = "tarkov.radar.miniAutoHide";
 const WIDE_PREV_POS_KEY = "tarkov.wideMode.prevPos";
 // 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체(11-04 피드백 #54)
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
@@ -2367,6 +2369,16 @@ function App() {
   miniSnapRef.current = miniSnap;
   // 11-12 피드백 #61-5: 나란히 보기(옆 모니터 큰 지도)를 켠 채 게임 화면 위에도 작은 미니맵 — 따로 띄운 창(MiniWindow.tsx)
   const [miniWithWide, setMiniWithWide] = useState<boolean>(() => localStorage.getItem(MINI_WITH_WIDE_KEY) === "1");
+  // 11-28 피드백 #67 레이드가 끝나면 미니맵 숨기기(기본 켬) · miniAutoHiddenRef = 지금 미니맵이 '우리가 숨긴' 상태(다음 레이드에 다시 띄움)
+  const [miniAutoHide, setMiniAutoHide] = useState<boolean>(() => localStorage.getItem(MINI_AUTO_HIDE_KEY) !== "0");
+  const miniAutoHideRef = useRef(miniAutoHide);
+  miniAutoHideRef.current = miniAutoHide;
+  const miniAutoHiddenRef = useRef(false);
+  const raidStateRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!miniAutoHide) dailyAdd("mao"); // 하루 요약: 이 설정을 끈 채 켠 세션
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pickMiniWithWide = (v: boolean) => {
     setMiniWithWide(v);
     try {
@@ -2434,6 +2446,7 @@ function App() {
   const miniReturnRef = useRef(false);
   useEffect(() => {
     if (pipActive) miniReturnRef.current = false; // 작은 지도로 돌아옴(또는 스크린샷으로 다시 열림)
+    if (pipActive) miniAutoHiddenRef.current = false; // 11-28 #67 어떤 길로든 미니맵이 다시 떴으면 '우리가 숨긴 것' 표시를 푼다
   }, [pipActive]);
   const paneRef = useRef<HTMLDivElement>(null);
   const wideResizeRef = useRef<HTMLDivElement>(null);
@@ -4077,7 +4090,28 @@ function App() {
           log(`radar: map loading ${d.loading!.map}`);
           prefetchMap(d.loading!.map, region.lang);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
-          void loadRadar();
+          if (miniAutoHiddenRef.current && radarMiniRef.current && !wideModeRef.current) {
+            // 11-28 #67 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
+            miniAutoHiddenRef.current = false;
+            log("radar: mini auto-show (raid loading)");
+            dailyAdd("mas"); // 하루 요약: 다음 레이드에 미니맵을 다시 띄움
+            void openRadar(false, false);
+          } else {
+            void loadRadar();
+          }
+        }
+        // 11-28 #67 레이드 중 → 끝(은신처·메뉴로 돌아옴)으로 바뀌는 순간에만 — 미니맵이 떠 있으면 숨긴다(앱을 켠 직후 첫 값은 기준만)
+        const rst = d.raid?.state ?? null;
+        const prevRst = raidStateRef.current;
+        raidStateRef.current = rst;
+        // 사용자가 토글 단축키로 이미 숨긴 미니맵(cardVisible 꺼짐)은 건드리지 않는다 — '우리가 숨김' 표시가 없으니 다음 레이드에도 안 띄움
+        if (prevRst === "raid" && rst === "out" && miniAutoHideRef.current && pipActiveRef.current && cardVisibleRef.current) {
+          log("radar: mini auto-hide (raid ended)");
+          dailyAdd("mah"); // 하루 요약: 레이드 끝에 미니맵을 자동으로 숨김
+          miniAutoHiddenRef.current = true;
+          cancelHideTimer();
+          setRadarActive(false);
+          setCardVisible(false);
         }
         const id = d.shot?.id ?? null;
         const first = radarLastShotRef.current === undefined;
@@ -7213,6 +7247,22 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.radarMiniSnapHint}</div>
+            <div className="settings-row" title={t.radarMiniAutoHideHint}>
+              <label htmlFor="mini-autohide">{t.radarMiniAutoHide}</label>
+              <input
+                id="mini-autohide"
+                type="checkbox"
+                checked={miniAutoHide}
+                onChange={(e) => {
+                  setMiniAutoHide(e.target.checked);
+                  if (!e.target.checked) miniAutoHiddenRef.current = false;
+                  try {
+                    localStorage.setItem(MINI_AUTO_HIDE_KEY, e.target.checked ? "1" : "0");
+                  } catch {}
+                }}
+              />
+            </div>
+            <div className="settings-sub">{t.radarMiniAutoHideHint}</div>
             <div className="settings-row" title={t.radarMiniWithWideHint}>
               <label htmlFor="mini-with-wide">{t.radarMiniWithWide}</label>
               <input id="mini-with-wide" type="checkbox" checked={miniWithWide} onChange={(e) => pickMiniWithWide(e.target.checked)} />
