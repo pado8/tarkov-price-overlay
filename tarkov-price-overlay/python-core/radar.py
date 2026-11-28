@@ -524,19 +524,38 @@ class _LogMaps:
                 if not (hit and hit[0] == size):
                     try:
                         text = lf.read_text(encoding="utf-8", errors="ignore")
-                        hit = (size, parse_preset_lines(text), parse_side_lines(text))
+                        hit = (size, parse_preset_lines(text), parse_side_lines(text), parse_raid_marks(text))
                     except OSError:
-                        hit = (size, [], [])
+                        hit = (size, [], [], [])
                     self._files[key] = hit
-                out.append((hit[1], hit[2]))
+                out.append((hit[1], hit[2], hit[3]))
         return out
 
     def events(self, folders: list[Path]) -> list[tuple[float, str, str]]:
-        return sorted(e for evs, _ in self._read(folders) for e in evs)
+        return sorted(e for evs, _, _ in self._read(folders) for e in evs)
 
     def sides(self, folders: list[Path]) -> list[tuple[float, str, str]]:
         """[(시각, 'sel'|'raid', 프로필 id)] — 레이드 진영 판정용(raid_side_at)"""
-        return sorted(e for _, sd in self._read(folders) for e in sd)
+        return sorted(e for _, sd, _ in self._read(folders) for e in sd)
+
+    def raid_state(self, folders: list[Path]) -> Optional[dict]:
+        """11-28 피드백 #67(레이드가 끝나면 미니맵 숨기기): 가장 최근 로그 폴더(지금 게임 세션)의 application 로그로
+        {'state': 'raid'|'out'|'menu', 'ts': 그 상태가 된 시각}. 맵 로딩·레이드 시작 뒤 메뉴(PrepareSelectedProfileLocally)가
+        나오면 'out'(레이드가 끝나 은신처·메뉴) — 11-26(1.3.5.0)·11-28(1.3.5.1) 이 PC 로그에서 레이드 끝 몇 초 안에 늘 찍힘.
+        backend 의 /client/match/local/end 는 레이드 5번 중 2번만 찍혀 쓰지 않는다. 로딩·시작이 마지막이면 'raid',
+        세션에 레이드가 없었으면 'menu'. 폴더가 없으면 None."""
+        if not folders:
+            return None
+        rows = self._read(folders[-1:])
+        seq = sorted([(t, "load") for evs, _, _ in rows for (t, _p, _m) in evs] +
+                     [(t, k) for _, _, mk in rows for (t, k) in mk if k in ("started", "menu")])
+        state, ts = "menu", None
+        for t, k in seq:
+            if k in ("load", "started"):
+                state, ts = "raid", t if state != "raid" else ts
+            elif k == "menu" and state == "raid":
+                state, ts = "out", t
+        return {"state": state, "ts": ts}
 
 
 # ── tarkov.dev 데이터 ─────────────────────────────────────────────
@@ -2113,6 +2132,9 @@ class RadarService:
                 inst = tr._effective_install_path()
                 folders = qt._list_log_folders(inst)[-3:] if inst else []
                 evs = self._logs.events(folders)  # 파일 크기가 그대로면 다시 안 읽는다(0.4초 폴링도 가볍다)
+                rs = self._logs.raid_state(folders)  # 11-28 #67 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
+                if rs:
+                    res["raid"] = rs
                 now = time.time()
                 nxt = loading_after(evs, shot["ts"] if shot else None, now)
                 if nxt:
