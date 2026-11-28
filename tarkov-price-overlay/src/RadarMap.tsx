@@ -1093,6 +1093,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const p = hazardPt(x);
                 if (!p) return null;
                 const s = toScreen(p[0], p[2]);
+                if (x.type === "zone") {
+                  // 11-28 지도 고침 기록(map_user.json)의 '빨간 박스' — 이름·표시 없이 위험한 곳 영역만
+                  return x.outline.length >= 3 ? <polygon key={`hz${i}`} className="radar-edhz" points={poly(x.outline)} fill="rgba(229,72,77,0.2)" stroke="#e5484d" strokeWidth={1.2} opacity={op(p[0], p[1], p[2])} /> : null;
+                }
                 if (x.type === "sniper" || x.type === "rogue") {
                   // 저격수 스캐브: tarkov.dev 처럼 조준점 하나(구역 윤곽은 안 그림 — 빨간 표시가 너무 많아진다)
                   // 로그(11-04): 보스가 아니라 보스 구역에서 빼고 같은 조준점으로 — 색만 달리(노랑)

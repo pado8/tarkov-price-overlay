@@ -283,6 +283,8 @@ eq("고침 기록: 숨김은 빠지고·종류·윤곽 바꿈·새 탈출구", [
 eq("고침 기록: 위험 구역 종류를 바꾸면 이름도 그 종류로·새 항목 이름은 같은 종류에서·망가진 추가는 건너뜀", [(x["type"], x["name"], x["p"]) for x in _u1["hazards"]],
    [("minefield", "지뢰", None), ("minefield", "지뢰", [0.0, 9.0, 0.0]), ("sniper", "sniper", [3.0, 0.0, 4.0])])
 eq("고침 기록: 손대지 않은 층은 그대로", _u1["transits"], [{"name": "환승", "p": [5.4, 1.0, -5.6], "outline": [], "k": "tr:5,-6"}])
+r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "z1", "kind": "zone", "p": [0, 0], "outline": [[-10, -10], [10, -10], [10, 10], [-10, 10]]}]}}}}
+eq("고침 기록: 빨간 박스(zone)는 이름 없이 영역만", [(x["type"], x["name"], len(x["outline"])) for x in r.apply_map_user(_ud(), "m", "ko")["hazards"] if x["type"] == "zone"], [("zone", "", 4)])
 r._MAP_USER = {}
 # 군즈: Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵에서만 무리 이름으로
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],

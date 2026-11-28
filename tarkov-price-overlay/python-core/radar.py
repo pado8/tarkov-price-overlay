@@ -1847,7 +1847,7 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                 p = [round(float(a["p"][0]), 1), round(float(a.get("y") or 0), 1), round(float(a["p"][1]), 1)]
                 ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
                 same = next((x for x in out if layer == "hazards" and x.get("type") == kind), None)
-                name = str(a.get("label") or "")[:60] or (same["name"] if same else kind or layer)
+                name = str(a.get("label") or "")[:60] or ("" if kind == "zone" else same["name"] if same else kind or layer)  # zone = 이름 없는 빨간 박스
                 it = {"name": name, "p": p, "outline": ol, "k": "add:" + str(a.get("id") or len(out))}
                 if layer == "extracts":
                     it.update({"en": name, "faction": kind if kind in ("pmc", "scav", "shared") else "shared", "switch": False})
