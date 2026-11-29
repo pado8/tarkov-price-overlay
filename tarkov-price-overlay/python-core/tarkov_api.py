@@ -305,6 +305,10 @@ _price_market_ts: dict[tuple[str, str], float] = {}
 # AMBIGUOUS canonical form (two different items fold to the same key) —
 # never used for matching. See _canon().
 _canon_cache: dict[tuple[str, str], dict[str, dict | None]] = {}
+# 11-30 (lang, game_mode) -> {단어 묶음 키: entry | None} — 단어 순서만 다른 이름을 확실히 찾는 색인. None = 모호. _tokkey() 참고
+_tokset_cache: dict[tuple[str, str], dict[str, dict | None]] = {}
+# 11-30 (lang, game_mode) -> 한·영 반쪽 이름 키(_finish_install). 정확 일치 전용 — 퍼지·앞부분 후보에서 뺀다
+_half_keys_cache: dict[tuple[str, str], set[str]] = {}
 _price_cache_lock = threading.Lock()
 # (lang, game_mode) -> "json" | "graphql" | "disk" — 마지막으로 카탈로그를 채운 출처(진단·"N시간 전 시세" 표시용)
 _price_cache_source: dict[tuple[str, str], str] = {}
@@ -490,6 +494,45 @@ _CANON_TABLE = str.maketrans(
 
 def _canon(s: str) -> str:
     return "".join(s.lower().translate(_CANON_TABLE).split())
+
+
+_TOKKEY_PUNCT = re.compile(r"[()\[\],]")
+
+
+def _tokkey(s: str) -> str:
+    """단어 묶음 키 — 소문자·괄호/쉼표 뺌·단어 정렬. '기숙사 306호실 열쇠 (Dorm room 306 key)' 와
+    'Dorm room 306 key 기숙사 306호실 열쇠' 가 같은 키가 된다."""
+    return " ".join(sorted(_TOKKEY_PUNCT.sub(" ", s.lower()).split()))
+
+
+_HANGUL_RE = re.compile(r"[가-힣]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_PAREN_NAME_RE = re.compile(r"^(.*?\S)\s*\(([^()]+)\)$")
+
+
+def _bilingual_halves(name: str, entry: dict) -> tuple[str, str] | None:
+    """한국어판 이름 'English 한국어'(Soap 비누) / '한국어 (English)'(서류 가방 (Document case)) → (영어, 한국어).
+    영어 쪽이 그 아이템 위키 제목(= 영어 이름)과 같을 때만 — 'PP-19-01 Vityaz 9x19 총구 제동기' 처럼 앞부분이
+    다른 아이템(총) 이름인 경우를 거른다. 위키 제목은 색상 변형끼리 같이 쓰기도 해서 그런 것도 여기서 빠진다."""
+    m = _PAREN_NAME_RE.match(name)
+    if m and _HANGUL_RE.search(m.group(1)) and not _LATIN_RE.search(m.group(1)) and not _HANGUL_RE.search(m.group(2)):
+        eng, kor = m.group(2).strip(), m.group(1).strip()
+    else:
+        toks = name.split()
+        i = next((k for k, t in enumerate(toks) if _HANGUL_RE.search(t)), 0)
+        if i == 0:
+            return None
+        eng, kor = " ".join(toks[:i]), " ".join(toks[i:])
+        if _LATIN_RE.search(kor):
+            return None
+    wiki = entry.get("wiki") or ""
+    if "/wiki/" not in wiki:
+        return None
+    from urllib.parse import unquote
+
+    if eng.lower() != unquote(wiki.rsplit("/wiki/", 1)[1]).replace("_", " ").strip().lower():
+        return None
+    return eng, kor
 
 
 # 라틴과 모양이 똑같은 키릴 글자 → 라틴. 업스트림 ko 로케일 일부 이름에 키릴이
@@ -1354,6 +1397,39 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
                 added += 1
         if added:
             print(f"[cache] aliases ({lang}): {added}/{len(aliases)} attached")
+    # 11-30 조회 전수 점검: 한국어판 이름의 영어·한국어 반쪽만으로도 찾게 한다. 영어 이름만 넣으면 퍼지가 영어 목록에서
+    # 비슷한 다른 아이템을 골랐고('Dorm room 303 key' → 203호 열쇠 — 틀린 시세), 한국어만 읽히면('전선 묶음') 못 찾았다.
+    # 반쪽 글자가 다른 아이템 이름 어디에도 안 들어 있을 때만('개머리판' 같은 흔한 말은 수십 개 이름에 들어 있어 빠진다),
+    # 기존 이름(전체·짧은 이름·별칭)은 덮지 않는다. 반쪽은 정확·정규화·단어 묶음 일치에만 쓰고 퍼지·앞부분 후보에는
+    # 넣지 않는다 — 짧은 반쪽이 퍼지 후보가 되면 '청어 통조림' 이 '곰사연어 통조림' 에 끌려갔다.
+    half_keys: set[str] = set()
+    if lang != "en":
+        halves: dict[str, dict] = {}
+        for n, entry in by_name.items():
+            if entry.get("name") != n or not entry.get("id"):
+                continue
+            for p in _bilingual_halves(n, entry) or ():
+                if len(p) >= 2 and p not in by_name:
+                    halves[p] = entry
+        # 정규화(_canon: 소문자·띄어쓰기 뺌·혼동 글자 접기)한 글자로 본다 — '개머리판 (빨간색)' 과 '개머리판(빨간색)' 은 같은 말
+        blob = "\n".join(_canon(n) for n, e in by_name.items() if e.get("name") == n)
+        for p, entry in halves.items():
+            cp = _canon(p)
+            if cp and blob.count(cp) == _canon(entry["name"]).count(cp):  # 자기 이름 밖에는 안 나온다
+                by_name[p] = entry
+                half_keys.add(p)
+        if half_keys:
+            print(f"[cache] bilingual halves ({lang}): {len(half_keys)} attached")
+    # 단어 묶음 색인(순서만 다른 이름) — 서로 다른 아이템이 같은 키면 None(모호).
+    tok_map: dict[str, dict | None] = {}
+    for n, entry in by_name.items():
+        if len(n.split()) < 2:
+            continue
+        key = _tokkey(n)
+        if key in tok_map and tok_map[key] is not entry:
+            tok_map[key] = None
+        elif key not in tok_map:
+            tok_map[key] = entry
     # Canonical (OCR-confusion-folded) index for the last-resort exact match.
     # Built once per refresh so the hot path pays a single dict lookup.
     canon_map: dict[str, dict | None] = {}
@@ -1371,11 +1447,13 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
     with _price_cache_lock:
         _price_cache[(lang, game_mode)] = by_name
         _canon_cache[(lang, game_mode)] = canon_map
+        _tokset_cache[(lang, game_mode)] = tok_map
+        _half_keys_cache[(lang, game_mode)] = half_keys
         _price_cache_ts[(lang, game_mode)] = ts if ts is not None else time.time()
         _price_cache_source[(lang, game_mode)] = source
     # Reuse the populated names for fuzzy matching too (one source of truth).
     with _names_lock:
-        _names_cache[lang] = list(by_name.keys())
+        _names_cache[lang] = [n for n in by_name if n not in half_keys]
     print(f"[cache] refreshed ({lang},{game_mode}) - {len(by_name)} items [{source}]")
 
 
@@ -1616,6 +1694,15 @@ def _cache_lookup(
             print(f"[cache] canon: {item_name!r} -> {entry['name']!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "f"}  # 정규화
 
+    # 11-30 단어 묶음이 똑같은 이름이 하나뿐이면 확실한 일치 — 퍼지(0.6)보다 먼저. OCR 이 영어를 먼저 읽어
+    # 'Dorm room 306 key 기숙사 306호실 열쇠' 가 되면 퍼지가 'Dorm room 204 key' 를 골랐다(전수 점검).
+    if n_chars >= 8 and len(item_name.split()) >= 2:
+        tok_map = _tokset_cache.get((lang, game_mode))
+        entry = tok_map.get(_tokkey(item_name)) if tok_map else None
+        if entry is not None:
+            print(f"[cache] token-set: {item_name!r} -> {entry['name']!r}")
+            return {**entry, "matched_from": matched_from or item_name, "match_kind": "f"}  # 정규화(단어 묶음)
+
     # Fuzzy match against cached names. Re-use the pre-built names list
     # populated by _refresh_one() so we don't rebuild list(cache.keys())
     # (~5k entries) on every fuzzy fallback. Falls back to the live keys
@@ -1623,7 +1710,8 @@ def _cache_lookup(
     with _names_lock:
         names = _names_cache.get(lang)
     if not names:
-        names = list(cache.keys())
+        halfk = _half_keys_cache.get((lang, game_mode)) or ()
+        names = [n for n in cache if n not in halfk]
     # 짧은 조각은 더 엄격하게(11-03 스크린샷 QA 354장): 'SPACE'→PACA(0.67), 'Jnatt'→Wyatt(0.60) 같은
     # 거짓 양성은 전부 5~7자 조각이 0.6 기준을 턱걸이로 넘은 것. 글자 수가 적을수록 한두 글자 차이가
     # 비율을 크게 흔들므로 길이별 기준을 둔다. 'Bolte'→'Bolts'(0.80), 4자 1글자 오독(0.75)은 그대로 통과.
@@ -1666,9 +1754,10 @@ def _cache_lookup(
     item_stripped = item_name.strip()
     if len(item_stripped) >= 6:
         prefix_lower = item_stripped.lower()
+        half_keys = _half_keys_cache.get((lang, game_mode)) or ()
         prefix_candidates = [
             n for n in cache
-            if n.lower().startswith(prefix_lower)
+            if n not in half_keys and n.lower().startswith(prefix_lower)
             and len(prefix_lower) >= 0.3 * len(n)
         ]
         if prefix_candidates:
@@ -1786,7 +1875,8 @@ def get_item_price(
     # Reject obvious junk OCR *after* corrections (so user-trained
     # mappings still work) but *before* cold-path GraphQL + fuzzy. Spares
     # us the 10s-per-network-call cost when capture region is misaligned.
-    if _is_junk_ocr(item_name):
+    # 11-30 목록에 정확히 있는 이름은 잡문자로 보지 않는다 — 80자가 넘는 이름(A.P. 아파트 키카드 3종)이 정확한 이름으로도 안 나왔다.
+    if _is_junk_ocr(item_name) and not (len(item_name.strip()) > 80 and item_name in (_price_cache.get((lang, game_mode)) or {})):
         print(f"[tarkov_api] junk OCR rejected: {item_name!r}")
         return _empty_result(matched_from)
 
