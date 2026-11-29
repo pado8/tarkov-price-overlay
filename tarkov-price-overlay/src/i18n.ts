@@ -665,7 +665,7 @@ export const T = {
     donateCopyUrl: "URL 복사",
     donateCopied: "복사됨!",
     donateClose: "닫기",
-    statsConsentOpenSource: "이 프로그램은 오픈소스로 투명하게 공개되어있습니다.",
+    statsConsentOpenSource: "이 프로그램은 오픈소스로 투명하게 공개되어 있습니다.",
     statsConsentBody:
       "더 나은 개선을 위해 익명 사용 통계(실행·조회 횟수, 조회한 아이템 종류)를 보냅니다. 화면·검색어·위치·개인 정보는 보내지 않으며, 설정에서 언제든 끌 수 있어요. 자세한 항목은 README에 있습니다.",
     statsConsentAccept: "확인",
