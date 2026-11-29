@@ -22,7 +22,7 @@ import { buildProofFor, setPartyIdent } from "./buildIdent";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import { MAP_SHARE_ASKED_KEY, MAP_SHARE_KEY, MapShareSettings, fetchMapShareClosed, loadMapShareAsked, loadMapShareOn, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
-import { viewAfterLookup, shotAction, nomatchCategory, pressView } from "./lookupOutcome";
+import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
 import { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
@@ -8476,7 +8476,7 @@ function App() {
             {/* 11-06 인게임: 글자는 읽었는데 못 찾으면(「183/218」처럼) 안내가 하나도 없거나, 아무 글자에나 '목록 받는 중'만 떴다
                 → 흔한 원인(이름이 뜨기 전·빈 곳)을 먼저 알리고, 목록 재갱신 중이면 '처음·새 아이템이면 목록 받는 중'을 덧붙인다 */}
             {!result.item_name && result.raw_text.trim() && result.attempt !== "wide" && (
-              <div className="hint">{t.noMatchHint}</div>
+              <div className="hint">{isUnexaminedText(result.raw_text) ? t.unexaminedHint : t.noMatchHint}</div>
             )}
             {/* 11-04 새 아이템: 못 찾으면 사이드카가 목록을 바로 다시 받는다 · 게임 업데이트 직후면 그 사실을 알린다 */}
             {!result.item_name && result.catalog_refreshing && (

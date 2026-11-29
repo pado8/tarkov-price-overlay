@@ -68,7 +68,16 @@ export function shotAction(o: { wideMode: boolean; passthrough: boolean; lookupI
 export function nomatchCategory(raw?: string | null): string {
   const t = (raw || "").trim();
   if (!t) return "empty";
+  if (isUnexaminedText(t)) return "unexamined";
   const minLen = /[一-鿿]/.test(t) ? 2 : 3;
   if (t.length < minLen || !/[a-zA-Z가-힣Ѐ-ӿ一-鿿]/.test(t)) return "junk";
   return "no_match";
+}
+
+/** 11-30 조회 전수 점검: 게임에서 아직 검사하지 않은 아이템은 툴팁 이름이 '알 수 없는 아이템' 이라 찾을 수 없다
+ *  (진단 기록 5건). 일반 '못 찾음' 안내 대신 '검사하면 이름이 보인다' 를 알린다. 한국어는 진단 기록에서 확인,
+ *  영어 'Unknown item' 은 추정(틀려도 일반 안내가 뜰 뿐). */
+export function isUnexaminedText(raw?: string | null): boolean {
+  const t = raw || "";
+  return t.includes("알 수 없는 아이템") || /\bunknown item\b/i.test(t);
 }
