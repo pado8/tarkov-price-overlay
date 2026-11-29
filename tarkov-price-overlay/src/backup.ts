@@ -17,7 +17,7 @@ export const BACKUP_KEYS: readonly string[] = [
   // 지도
   "tarkov.radar.enabled", "tarkov.radar.bigMe", "tarkov.radar.fixed", "tarkov.radar.hiddenQuests", "tarkov.radar.lootGroups",
   "tarkov.radar.mapAlpha", "tarkov.radar.mapHold", "tarkov.radar.mapImg", "tarkov.radar.mapLayers", "tarkov.radar.mapRot.v2",
-  "tarkov.radar.mapSpan", "tarkov.radar.mini", "tarkov.radar.miniSize", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
+  "tarkov.radar.mapSpan", "tarkov.radar.mapSpans", "tarkov.radar.mini", "tarkov.radar.miniAutoHide", "tarkov.radar.miniSize", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
   "tarkov.radar.myKeys", "tarkov.radar.myLabels", "tarkov.radar.planSel", "tarkov.radar.plans", "tarkov.radar.showScav",
   "tarkov.radar.size", "tarkov.radar.story", "tarkov.radar.width",
   "tarkov.wideMode", "tarkov.wideMode.mapCap", "tarkov.wideMode.mapCapW", "tarkov.wideMode.mapSide",

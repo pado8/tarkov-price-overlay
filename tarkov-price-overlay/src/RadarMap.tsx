@@ -284,6 +284,34 @@ function loadSpan(): number {
   } catch {}
   return SPAN_DEFAULT;
 }
+// 11-29 통계 세션 넘김(사용자): 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
+// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 예전 공통 값(SPAN_KEY)
+const SPANS_KEY = "tarkov.radar.mapSpans";
+const spanKeyOf = (slug: string | null, mini: boolean) => (slug ? `${mini ? "m" : "b"}:${slug}` : "");
+function loadSpans(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(SPANS_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+/** 그 맵·화면(미니/큰)에 기억한 배율 — [배율, 맵별로 기억한 값인가] */
+function loadSpanFor(slug: string | null, mini: boolean): [number, boolean] {
+  const n = Number(loadSpans()[spanKeyOf(slug, mini)]);
+  if (slug && Number.isFinite(n) && n > 0) return [Math.max(SPAN_MIN, Math.min(SPAN_MAX, n)), true];
+  return [loadSpan(), false];
+}
+function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
+  try {
+    localStorage.setItem(SPAN_KEY, String(sp)); // 예전 공통 값도 갱신 — 처음 여는 맵의 시작 배율
+    const k = spanKeyOf(slug, mini);
+    if (!k) return;
+    const all = loadSpans();
+    all[k] = sp;
+    localStorage.setItem(SPANS_KEY, JSON.stringify(all));
+  } catch {}
+}
 
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
 function useMapDoc(slug: string | null, lang: string): { doc: MapDoc | null; err: boolean } {
@@ -563,7 +591,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 기본 회전 = tarkov.dev 지도 그림 방향(coordinateRotation, /radar 의 map.rot) — 사용자가 ↻로 돌린 값이 있으면 그걸로
   const defRot = data.map?.rot ?? 0;
   const [rot, setRot] = useState<number>(() => loadMapRot(slug, defRot));
-  const [span, setSpan] = useState<number>(loadSpan);
+  const [span, setSpan] = useState<number>(() => loadSpanFor(slug, !!mini)[0]);
+  const spanSlugRef = useRef(slug); // 휠 처리(한 번만 등록)가 지금 맵·화면을 알게
+  spanSlugRef.current = slug;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 300, h: size });
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
@@ -592,7 +622,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     setView(null);
     setSel(null);
     setFloorState((slug && floorMemo[slug]) || "auto");
-  }, [slug]);
+    const [sp, saved] = loadSpanFor(slug, !!mini);
+    setSpan(sp);
+    if (saved) stat("mzr"); // 하루 요약: 그 맵에 기억한 배율로 지도를 시작
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const me = data.shot;
   const myY = me?.y ?? 0;
@@ -739,9 +772,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       setView({ cx: gx - (nsx * Math.cos(a) + nsy * Math.sin(a)), cz: gz - (-nsx * Math.sin(a) + nsy * Math.cos(a)), s: ns });
       const sp = Math.round(short / ns);
       setSpan(sp);
-      try {
-        localStorage.setItem(SPAN_KEY, String(sp));
-      } catch {}
+      saveSpanFor(spanSlugRef.current, !!mini, sp);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
