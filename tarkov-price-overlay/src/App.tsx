@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { syncManualStarted, onManualStartedChange } from "./manualStarted";
+import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -5004,6 +5004,7 @@ function App() {
     });
   };
   const clearManualQuestDone = (mode?: "pvp" | "pve" | "season") => {
+    clearManualStarted(mode); // 11-30 #66: 손 '진행 중' 표시도 같이(프레스티지·초기화·와이프 리셋 모두 여기를 지난다)
     setManualQuestDone((prev) => {
       const next = mode ? { ...prev, [mode]: [] } : {};
       try {
