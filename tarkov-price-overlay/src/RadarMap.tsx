@@ -5,6 +5,7 @@
 // 좌표계: 게임 x → 오른쪽, 게임 z → 위. 북쪽이 어디인지는 보장하지 않으므로(맵마다 다름) 사용자가 90°씩 돌릴 수 있고,
 // '고정' 을 끄면 바라보는 쪽이 위가 되게 지도가 돈다.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { loadManualStarted, toggleManualStarted, pruneManualStarted, onManualStartedChange, questModeKey } from "./manualStarted";
 import { PYTHON_API } from "./engine";
 import type { RadarState, RadarTarget } from "./Radar";
@@ -947,6 +948,29 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 층: 자동이면 내 높이·위치로, 아니면 고른 층. 그림은 사이드카가 그 층만 켠 SVG 변형으로 준다(?layer=). 이름표 자리 판정(왼쪽 위 층 이름 칸)에도 쓰여 여기서 정한다
   const floorAuto = doc?.img && me ? autoFloor(doc.img.layers, me.x, me.y, me.z) : null;
   const floorNow = floor === "auto" ? floorAuto : floor === "base" ? null : floor;
+  // 11-29 층 단축키(설정 › 단축키, 기본 끔): 아래 → 위 순서 = 지하층 · 바닥 · 위층들(높이순). '자동'이면 지금 보이는 층에서 한 칸 —
+  // 칩으로 고른 것과 같은 손 선택(맵별 기억, 다음 레이드엔 자동). 하루 요약 mfk
+  const floorStepRef = useRef<(dir: 1 | -1) => void>(() => {});
+  floorStepRef.current = (dir) => {
+    const ls = doc?.img?.layers ?? [];
+    if (!ls.length) return;
+    const lo = (l: (typeof ls)[number]) => Math.min(...l.ext.map((e) => e.h[0]), Infinity);
+    // 지하층 = 이름(지하·벙커·터널…) 또는 높이 구간이 아주 낮은 층(연구소 Technical -10000) — 10맵 실제 메타로 순서 확인(11-29)
+    const under = ls.filter((l) => /under|bunker|basement|tunnel|sewer/i.test(`${l.g} ${l.name ?? ""}`) || lo(l) < -100).sort((a, b) => lo(a) - lo(b));
+    const above = ls.filter((l) => !under.includes(l)).sort((a, b) => lo(a) - lo(b));
+    const seq = [...under.map((l) => l.g), "base", ...above.map((l) => l.g)];
+    const cur = floor === "auto" ? floorAuto ?? "base" : floor;
+    const i = Math.max(0, seq.indexOf(cur));
+    const next = seq[Math.min(seq.length - 1, Math.max(0, i + dir))];
+    stat("mfk");
+    if (next !== cur || floor === "auto") setFloor(next);
+  };
+  useEffect(() => {
+    const offs = [listen("hotkey-floor-up", () => floorStepRef.current(1)), listen("hotkey-floor-down", () => floorStepRef.current(-1))];
+    return () => {
+      offs.forEach((p) => p.then((fn) => fn()).catch(() => {}));
+    };
+  }, []);
   // 맵 전역 보스·광신도(정해진 자리 없음: 파르티잔·아무 스캐브 스폰)를 놓는 자리 = 지도(그림, 없으면 좌표 범위)의 화면상 왼쪽 맨 위 모서리 안쪽.
   // 지도 안에 그리므로 지도와 같이 움직인다(11-25 사용자 '지도 안 왼쪽 맨위 검은 곳에' — 화면 틀에 고정한 칩은 뺌). i 번째는 아래로 한 줄씩
   const anyZones = [...(layers.spawns ? (doc?.bosses ?? []).map((z) => ({ z, cult: false })) : []), ...(layers.cult ? (doc?.cultists ?? []).map((z) => ({ z, cult: true })) : [])].filter((x) => x.z.anywhere);
