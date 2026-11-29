@@ -2403,6 +2403,21 @@ function App() {
   const miniAutoHideRef = useRef(miniAutoHide);
   miniAutoHideRef.current = miniAutoHide;
   const miniAutoHiddenRef = useRef(false);
+  // 11-29 나란히 보기 창을 레이드 끝에 '우리가 내린' 상태 — 다음 레이드 로딩·첫 스크린샷에 다시 띄운다
+  const wideAutoHiddenRef = useRef(false);
+  const wideAutoShow = async (why: string) => {
+    wideAutoHiddenRef.current = false;
+    try {
+      const win = getCurrentWindow();
+      if (!(await win.isVisible())) {
+        log(`radar: wide auto-show (${why})`);
+        dailyAdd("was"); // 하루 요약: 다음 레이드에 나란히 보기 창을 다시 띄움
+        await invoke("show_overlay_passive"); // 포커스를 뺏지 않고(게임 입력 그대로)
+      }
+    } catch (e) {
+      log(`radar: wide auto-show failed ${String(e)}`);
+    }
+  };
   const raidStateRef = useRef<string | null>(null);
   useEffect(() => {
     if (!miniAutoHide) dailyAdd("mao"); // 하루 요약: 이 설정을 끈 채 켠 세션
@@ -4119,6 +4134,7 @@ function App() {
           log(`radar: map loading ${d.loading!.map}`);
           prefetchMap(d.loading!.map, region.lang);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
+          if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("loading");
           if (miniAutoHiddenRef.current && radarMiniRef.current && !wideModeRef.current) {
             // 11-28 #67 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
             miniAutoHiddenRef.current = false;
@@ -4142,6 +4158,22 @@ function App() {
           setRadarActive(false);
           setCardVisible(false);
         }
+        // 11-29 사용자 '나란히 모드에서 게임이 끝나면 자동으로 최소화': 같은 설정·같은 순간에 나란히 보기 창을 내린다(창 숨김 —
+        // 최소화는 작업 표시줄에 안 보이게 한 사람이 되살릴 길이 없고, 최소화 창은 '보이는 창'이라 다음 스크린샷이 다시 못 띄움).
+        // 다음 레이드 로딩·첫 스크린샷에 포커스를 뺏지 않고 다시 띄운다. 트레이·단축키로도 되살아난다. 이미 숨긴 창은 안 건드림
+        if (prevRst === "raid" && rst === "out" && miniAutoHideRef.current && wideModeRef.current && cardVisibleRef.current) {
+          try {
+            const win = getCurrentWindow();
+            if (await win.isVisible()) {
+              log("radar: wide auto-hide (raid ended)");
+              dailyAdd("wah"); // 하루 요약: 레이드 끝에 나란히 보기 창을 자동으로 내림
+              wideAutoHiddenRef.current = true;
+              await win.hide();
+            }
+          } catch (e) {
+            log(`radar: wide auto-hide failed ${String(e)}`);
+          }
+        }
         const id = d.shot?.id ?? null;
         const first = radarLastShotRef.current === undefined;
         if (id !== radarLastShotRef.current) {
@@ -4163,6 +4195,7 @@ function App() {
               void loadRadar();
             } else if (act === "refresh") {
               // 나란히 모드(지도가 오른쪽에 늘 있음) 또는 같은 키로 방금 누른 스크린샷(조회 결과가 화면을 정함) — 데이터만 갱신
+              if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("screenshot"); // 11-29 로딩을 놓쳤어도 첫 스크린샷에
               if (wideModeRef.current) showCard();
               dailyAdd("rsh"); // 11-19 이벤트 radar_shot 대신 하루 요약
               void loadRadar();
