@@ -1,7 +1,16 @@
 {
-  "_note": "게임 툴팁 표기와 tarkov.dev 카탈로그 이름이 다른 아이템의 별칭 → 아이템 id. 11-03 스크린샷 QA 에서 발견. 카탈로그 설치(_finish_install)에서 by_name 에 붙는다(기존 이름은 절대 덮지 않음).",
+  "_note": "게임 툴팁 표기와 tarkov.dev 카탈로그 이름이 다른 아이템의 별칭 → 아이템 id. 11-03 스크린샷 QA 에서 발견. 11-29 화폐(달러·유로·루블): 한국어 목록 이름에 영어가 없어 Dollars·USD 로 검색하면 못 찾던 것. 카탈로그 설치(_finish_install)에서 by_name 에 붙는다(기존 이름은 절대 덮지 않음).",
   "ko": {
     "Wires 전선": "5c06779c86f77426e00dd782",
-    "Moonshine 문샤인 \"맹렬한 도끼런\" 밀주": "5d1b376e86f774252519444e"
+    "Moonshine 문샤인 \"맹렬한 도끼런\" 밀주": "5d1b376e86f774252519444e",
+    "Dollars": "5696686a4bdc2da3298b456a",
+    "Dollars 달러": "5696686a4bdc2da3298b456a",
+    "USD": "5696686a4bdc2da3298b456a",
+    "Euros": "569668774bdc2da2298b4568",
+    "Euros 유로": "569668774bdc2da2298b4568",
+    "EUR": "569668774bdc2da2298b4568",
+    "Roubles": "5449016a4bdc2d6f028b456f",
+    "Roubles 루블": "5449016a4bdc2d6f028b456f",
+    "RUB": "5449016a4bdc2d6f028b456f"
   }
 }

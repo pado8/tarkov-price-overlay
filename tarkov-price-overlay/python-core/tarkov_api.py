@@ -1550,6 +1550,36 @@ def _empty_result(matched_from: str | None = None) -> dict:
     }
 
 
+_TOKSORT_CACHE: dict[int, dict[str, str]] = {}  # id(names 목록) → {단어 정렬 키: 이름} — 목록이 바뀌면(새로 받으면) 새로 만든다
+
+
+def _toksort(s: str) -> str:
+    return " ".join(sorted(s.lower().split()))
+
+
+def _token_sort_match(item_name: str, names: list[str]) -> str | None:
+    """단어 순서를 무시한 퍼지 — 양쪽 단어를 정렬해 견준다. 기준 0.8, 1·2등이 0.05 안이면 None(모호)."""
+    key = id(names)
+    idx = _TOKSORT_CACHE.get(key)
+    if idx is None:
+        idx = {}
+        for n in names:
+            if len(n.split()) >= 2:
+                idx.setdefault(_toksort(n), n)
+        _TOKSORT_CACHE.clear()  # 옛 목록 것은 버린다(언어별로 하나씩만 쓰므로 작게 유지)
+        _TOKSORT_CACHE[key] = idx
+    q = _toksort(item_name)
+    cands = difflib.get_close_matches(q, list(idx.keys()), n=2, cutoff=0.8)
+    if not cands:
+        return None
+    if len(cands) == 2:
+        r1 = difflib.SequenceMatcher(None, q, cands[0]).ratio()
+        r2 = difflib.SequenceMatcher(None, q, cands[1]).ratio()
+        if r1 - r2 < 0.05:
+            return None
+    return idx[cands[0]]
+
+
 def _cache_lookup(
     item_name: str, lang: str, game_mode: str, matched_from: str | None
 ) -> dict | None:
@@ -1611,6 +1641,17 @@ def _cache_lookup(
         if entry is not None:
             print(f"[cache] fuzzy: {item_name!r} -> {hit!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "p"}  # 퍼지
+
+    # 11-29 단어 순서가 뒤바뀐 OCR — '20x1mm toy gun' 툴팁을 EasyOCR 가 조각 순서를 'gun','toy' 로 돌려줘 '2Dxlmm gun toy'
+    # 가 됐고 퍼지 0.571(기준 0.6)로 못 찾았다(사용자 제보). 양쪽 단어를 정렬해 다시 견주면 0.857. 순서를 무시하는 만큼
+    # 엄격하게: 단어 2개 이상·8자 이상만, 기준 0.8, 1·2등이 0.05 안이면 모호해서 안 고른다.
+    if n_chars >= 8 and len(item_name.split()) >= 2:
+        hit = _token_sort_match(item_name, names)
+        if hit is not None:
+            entry = cache.get(hit)
+            if entry is not None:
+                print(f"[cache] token-sort: {item_name!r} -> {hit!r}")
+                return {**entry, "matched_from": matched_from or item_name, "match_kind": "p"}  # 퍼지(단어 순서)
 
     # Prefix fallback for long item names that don't fit the user's capture
     # box. When the box is narrow, OCR catches only the start of the item
