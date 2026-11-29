@@ -1427,6 +1427,14 @@ const screenMaxH = (): number => {
 
 const DEFAULT_HOTKEY = "F2";
 const DEFAULT_TOGGLE_HOTKEY = "Shift+F2";
+// 11-29 지도 층 단축키(통계 세션 넘김 — 게임 중 층 칩을 마우스로만 바꿨다). 기본 끔: 전역 단축키는 앱이 켜진 동안 다른
+// 프로그램에서 그 키를 가로채므로(Ctrl+PageUp = 브라우저 탭 이동·Ctrl+숫자패드 +/- = 브라우저 확대) 고른 사람만. 값 = 아래 표의 id
+const FLOOR_HOTKEY_KEY = "tarkov.floorHotkey";
+const FLOOR_HOTKEYS: Record<string, { up: string; down: string; label: string }> = {
+  ctrlpg: { up: "Ctrl+PageUp", down: "Ctrl+PageDown", label: "Ctrl + PageUp / PageDown" },
+  ctrlnum: { up: "Ctrl+NumpadAdd", down: "Ctrl+NumpadSubtract", label: "Ctrl + Num + / Num −" },
+  altpg: { up: "Alt+PageUp", down: "Alt+PageDown", label: "Alt + PageUp / PageDown" },
+};
 const MAX_HISTORY = 15;
 
 type HistoryEntry = {
@@ -2371,6 +2379,25 @@ function App() {
   miniSnapRef.current = miniSnap;
   // 11-12 피드백 #61-5: 나란히 보기(옆 모니터 큰 지도)를 켠 채 게임 화면 위에도 작은 미니맵 — 따로 띄운 창(MiniWindow.tsx)
   const [miniWithWide, setMiniWithWide] = useState<boolean>(() => localStorage.getItem(MINI_WITH_WIDE_KEY) === "1");
+  // 11-29 지도 층 단축키(설정 › 단축키) — 본 창만 등록한다(전역 단축키는 앱에 하나)
+  const [floorHotkey, setFloorHotkey] = useState<string>(() => {
+    const v = localStorage.getItem(FLOOR_HOTKEY_KEY) || "";
+    return FLOOR_HOTKEYS[v] ? v : "";
+  });
+  const [floorHotkeyFailed, setFloorHotkeyFailed] = useState(false);
+  useEffect(() => {
+    if (!IS_MAIN_WINDOW) return;
+    const k = FLOOR_HOTKEYS[floorHotkey];
+    invoke("register_floor_hotkeys", { up: k?.up ?? "", down: k?.down ?? "" })
+      .then(() => {
+        setFloorHotkeyFailed(false);
+        if (k) log(`React: floor hotkeys = ${k.up} / ${k.down}`);
+      })
+      .catch((e) => {
+        setFloorHotkeyFailed(true);
+        log(`React: floor hotkeys FAILED (${floorHotkey}): ${e}`);
+      });
+  }, [floorHotkey]);
   // 11-28 피드백 #67 레이드가 끝나면 미니맵 숨기기(기본 켬) · miniAutoHiddenRef = 지금 미니맵이 '우리가 숨긴' 상태(다음 레이드에 다시 띄움)
   const [miniAutoHide, setMiniAutoHide] = useState<boolean>(() => localStorage.getItem(MINI_AUTO_HIDE_KEY) !== "0");
   const miniAutoHideRef = useRef(miniAutoHide);
@@ -7199,6 +7226,26 @@ function App() {
                   : <>{isMouseHotkey(toggleHotkey) && <Icon name="mouse" />} {formatHotkeyLabel(toggleHotkey, t)}</>}
               </button>
             </div>
+            <div className="settings-row" title={t.floorHotkeyHint}>
+              <label htmlFor="floor-hotkey">{t.floorHotkey}</label>
+              <select
+                id="floor-hotkey"
+                value={floorHotkey}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFloorHotkey(v);
+                  try {
+                    localStorage.setItem(FLOOR_HOTKEY_KEY, v);
+                  } catch {}
+                }}
+              >
+                <option value="">{t.floorHotkeyOff}</option>
+                {Object.entries(FLOOR_HOTKEYS).map(([id, k]) => (
+                  <option key={id} value={id}>{k.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="settings-sub">{floorHotkeyFailed ? t.floorHotkeyFail : t.floorHotkeyHint}</div>
             <div className="settings-row" title={t.hotkeyPassthroughHint}>
               <label>{t.hotkeyPassthrough}</label>
               <input

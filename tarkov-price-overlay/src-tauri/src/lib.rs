@@ -311,6 +311,9 @@ struct TrayNotifShown(AtomicBool);
 struct HotkeyConfig {
     lookup: Option<Shortcut>,
     toggle: Option<Shortcut>,
+    // 11-29 지도 층 단축키(위층·아래층) — 조회·토글과 달리 게임 전달(엿듣기)·마우스 없이 일반 등록만. 비우면 끔(기본)
+    floor_up: Option<Shortcut>,
+    floor_down: Option<Shortcut>,
 }
 struct Hotkeys(Mutex<HotkeyConfig>);
 
@@ -667,6 +670,36 @@ fn register_lookup_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<
 #[tauri::command]
 fn register_toggle_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
     apply_keyboard_hotkey(&app, "toggle", &accelerator)
+}
+
+/// 11-29 지도 층 단축키(통계 세션 넘김 — 층 칩을 게임 중에 마우스로만 바꿨다). 빈 문자열 = 끔.
+/// 조회·토글 키와 같으면 거절한다(그 키가 먹통이 되지 않게). 실패해도 다른 단축키는 그대로.
+#[tauri::command]
+fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    let state = app.state::<Hotkeys>();
+    let mut cfg = state.0.lock().unwrap();
+    for old in [cfg.floor_up.take(), cfg.floor_down.take()].into_iter().flatten() {
+        let _ = gs.unregister(old);
+    }
+    if up.is_empty() && down.is_empty() {
+        println!("[hotkey] floor cleared");
+        return Ok(());
+    }
+    let pu = parse_accel(&up)?;
+    let pd = parse_accel(&down)?;
+    if pu == pd || [Some(&pu), Some(&pd)].iter().any(|k| cfg.lookup.as_ref() == *k || cfg.toggle.as_ref() == *k) {
+        return Err("floor hotkey clashes with another hotkey".into());
+    }
+    gs.register(pu.clone()).map_err(|e| format!("register floor_up({up}) failed: {e}"))?;
+    if let Err(e) = gs.register(pd.clone()) {
+        let _ = gs.unregister(pu);
+        return Err(format!("register floor_down({down}) failed: {e}"));
+    }
+    cfg.floor_up = Some(pu);
+    cfg.floor_down = Some(pd);
+    println!("[hotkey] floor registered: {up} / {down}");
+    Ok(())
 }
 
 /// Set or clear the mouse-button hotkey for a slot. `button` is one of
@@ -1992,10 +2025,20 @@ pub fn run() {
                             Some("hotkey-lookup")
                         } else if cfg.toggle.as_ref() == Some(shortcut) {
                             Some("hotkey-toggle")
+                        } else if cfg.floor_up.as_ref() == Some(shortcut) {
+                            Some("hotkey-floor-up")
+                        } else if cfg.floor_down.as_ref() == Some(shortcut) {
+                            Some("hotkey-floor-down")
                         } else {
                             None
                         }
                     };
+                    // 11-29 층 단축키는 지도(본 창·미니맵 창)에만 알린다 — 창을 띄우거나 커서를 읽지 않는다(조회와 달리 화면이 바뀌면 안 됨)
+                    if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down")) = kind {
+                        println!("[hotkey] {ev}");
+                        let _ = app.emit(ev, ());
+                        return;
+                    }
                     let Some(event_name) = kind else {
                         println!("[hotkey] {shortcut:?} pressed but unmapped");
                         return;
@@ -2055,6 +2098,7 @@ pub fn run() {
             log_msg,
             register_lookup_hotkey,
             register_toggle_hotkey,
+            register_floor_hotkeys,
             sidecar_missing_state,
             sidecar_blocked_state,
             sidecar_port_busy_state,
@@ -2298,5 +2342,22 @@ mod sidecar_err_tag_tests {
         assert_eq!(sidecar_err_tag("  File \"C:\\Users\\someone\\main.py\", line 3, in <module>"), None);
         assert_eq!(sidecar_err_tag("Traceback (most recent call last):"), None);
         assert_eq!(sidecar_err_tag(""), None);
+    }
+}
+
+#[cfg(test)]
+mod floor_hotkey_tests {
+    use super::parse_accel;
+
+    // 11-29 설정 › 지도 층 바꾸기 단축키의 선택지(App.tsx FLOOR_HOTKEYS)가 모두 읽히고 위·아래가 서로 다른 키인지
+    #[test]
+    fn floor_hotkey_choices_parse() {
+        for (up, down) in [("Ctrl+PageUp", "Ctrl+PageDown"), ("Ctrl+NumpadAdd", "Ctrl+NumpadSubtract"), ("Alt+PageUp", "Alt+PageDown")] {
+            let u = parse_accel(up).unwrap_or_else(|e| panic!("{up}: {e}"));
+            let d = parse_accel(down).unwrap_or_else(|e| panic!("{down}: {e}"));
+            assert_ne!(u, d, "{up} / {down}");
+            assert_ne!(u, parse_accel("F2").unwrap());
+            assert_ne!(u, parse_accel("Shift+F2").unwrap());
+        }
     }
 }
