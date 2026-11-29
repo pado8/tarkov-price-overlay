@@ -581,6 +581,11 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     setFloorState(f);
     if (slug) floorMemo[slug] = f;
   };
+  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(통계 세션)
+  const pickFloorChip = (f: string) => {
+    if (f !== floor) stat("mfc");
+    setFloor(f);
+  };
   const toggleImg = () => {
     setShowImg((v) => {
       try {
@@ -1562,12 +1567,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       {!mini && doc?.img && showImg && doc.img.layers.length > 0 && (
         <div className="radar-layers radar-floors">
           <span className="radar-kind">{t.radarFloor}</span>
-          <button type="button" className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => setFloor("auto")}>
+          <button type="button" className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => pickFloorChip("auto")}>
             {t.radarFloorAuto}{floor === "auto" ? ` · ${floorName(floorAuto)}` : ""}
           </button>
-          <button type="button" className={`radar-chip${floor === "base" ? " on" : ""}`} aria-pressed={floor === "base"} onClick={() => setFloor("base")}>{t.radarFloorBase}</button>
+          <button type="button" className={`radar-chip${floor === "base" ? " on" : ""}`} aria-pressed={floor === "base"} onClick={() => pickFloorChip("base")}>{t.radarFloorBase}</button>
           {doc.img.layers.map((l) => (
-            <button key={l.g} type="button" className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => setFloor(l.g)}>{floorName(l.g)}</button>
+            <button key={l.g} type="button" className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => pickFloorChip(l.g)}>{floorName(l.g)}</button>
           ))}
         </div>
       )}
