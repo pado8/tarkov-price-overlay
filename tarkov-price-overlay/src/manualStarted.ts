@@ -58,6 +58,15 @@ export function pruneManualStarted(resolved?: Record<string, string[]> | null): 
   if (changed) save(all);
 }
 
+/** 11-30 피드백 #66: 프레스티지·초기화(자동 감지)·와이프 리셋으로 그 모드 진행도를 새로 세면 손 '진행 중' 표시도 비운다 —
+ *  전엔 손 달성 표시만 비워, 프레스티지 전에 손으로 표시한 퀘스트가 지도에 계속 남았다. mode 가 없으면 모든 모드. */
+export function clearManualStarted(mode?: QuestModeKey): void {
+  const all = loadManualStarted();
+  const modes = mode ? [mode] : Object.keys(all);
+  if (!modes.some((m) => (all[m] ?? []).length)) return;
+  save(mode ? { ...all, [mode]: [] } : {});
+}
+
 /** 엔진에 지금 목록을 넘긴다(엔진은 메모리에만 들고 있어 시작 때·바뀔 때·몇 분마다).
  *  11-23 점검: 한 번에 하나씩만 보낸다 — 빠르게 두 번 누르면 먼저 보낸 옛 목록이 나중에 처리돼 엔진 목록을 덮을 수 있었다.
  *  보내는 중에 또 불리면 끝난 뒤 그때의 최신 목록으로 한 번 더 보낸다. */

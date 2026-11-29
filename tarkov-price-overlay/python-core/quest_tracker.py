@@ -320,7 +320,9 @@ _MODE_PENDING_GRACE_SEC = 30 * 60
 
 
 def _classify_mode_word(word: str) -> SessionMode:
-    w = word.lower()
+    # 11-30 피드백 #66: backend 게이트웨이는 번호가 붙기도 한다(이 PC 2026-02 로그: gw-pve-02·gw-pve-04·gw-pvp-01). 전엔 'pve-02' 가
+    # unknown 이라 그 주소로 간 프레스티지 확정(prestige/obtain)을 버려, 프레스티지 전 퀘스트가 카드·지도에 계속 남았다.
+    w = re.sub(r"-\d+$", "", word.lower())
     if w == "pve":
         return "pve"
     if w in ("pvp", "regular"):
