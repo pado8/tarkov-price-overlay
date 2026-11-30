@@ -318,7 +318,30 @@ eq("위험 구역 합치기: 겹친 지뢰 2 → 1(표시 하나), 떨어진 지
    sorted((h["type"], h.get("parts", 1)) for h in _mz), [("minefield", 1), ("minefield", 2), ("sniper", 1), ("zone", 1)])
 _mm = next(h for h in _mz if h.get("parts") == 2)
 eq("합친 지뢰: 키 = mz:종류:가장 작은 구성원 키 · 자리는 영역 안", (_mm["k"], 0 <= _mm["p"][0] <= 19 and 0 <= _mm["p"][2] <= 10), ("mz:minefield:minefield:14,5", True))
+# 11-30 지도 그림 경계에 맞추기(사용자 '지도 밖이면 지도까지 다 빨간색 — 튀어나간 건 들어가게, 모자란 건 채우고')
+r._HAZARD_BORDER = {"limits": {"lm": [[[0, 0], [200, 0], [200, 200], [0, 200]]]}}
+r._MAP_LIMIT = {}
+_rect = lambda xa, za, xb, zb: [[xa, za], [xb, za], [xb, zb], [xa, zb]]
+_mid = {"name": "지뢰", "type": "minefield", "p": [100, 0, 100], "outline": _rect(90, 90, 110, 110), "k": "minefield:100,100"}
+_fit = {h["k"]: h for h in r.fit_hazards_to_map({"hazards": [
+    {"name": "맵 밖", "type": "border", "p": [0, 1, 100], "outline": _rect(-30, 80, 30, 120), "k": "a"},     # 그림 밖으로 30 m 튀어나감
+    {"name": "맵 밖", "type": "border", "p": [30, 1, 40], "outline": _rect(15, 140, 45, 160), "k": "b"},     # 그림 끝과 15 m 틈
+    {"name": "맵 밖", "type": "border", "p": [-25, 1, 160], "outline": _rect(-40, 30, -10, 50), "k": "c"},    # 통째로 밖(끝에서 10 m)
+    {"name": "맵 밖", "type": "border", "p": [-175, 1, 100], "outline": _rect(-200, 90, -150, 110), "k": "d"},  # 통째로 밖·멀리
+    _mid, {"name": "", "type": "zone", "p": [0, 0, 0], "outline": _rect(-50, -50, 10, 10), "k": "add:z"}]}, "lm")["hazards"]}
+_xs = lambda k: [q[0] for q in _fit[k]["outline"]]
+_area = lambda ol: abs(sum(ol[i][0] * ol[i - 1][1] - ol[i - 1][0] * ol[i][1] for i in range(len(ol)))) / 2
+_zs = lambda k: [q[1] for q in _fit[k]["outline"]]
+# (끝과 만나는 모서리는 둥글게 메워져 넓이가 조금 늘어남)
+eq("그림 맞추기: 튀어나간 건 그림 끝에서 잘림(넓이 ≈ 그림 안쪽 30×40)", (min(_xs("a")) >= -0.5, max(_xs("a")) <= 31, 1150 < _area(_fit["a"]["outline"]) < 1500), (True, True, True))
+eq("그림 맞추기: 그림 끝과 사이 좁은 틈은 끝까지 채움", (min(_xs("b")) <= 1.0, max(_xs("b")) <= 46), (True, True))
+eq("그림 맞추기: 통째로 밖이면 가장자리 10 m 띠로 들여놓고(그 자리만), 멀면 뺌",
+   (min(_xs("c")) <= 1.0, 6 <= max(_xs("c")) <= 16, min(_zs("c")) >= 5, max(_zs("c")) <= 75, "d" in _fit), (True, True, True, True, False))
+eq("그림 맞추기: 그림 끝에서 먼 지뢰·빨간 박스는 그대로", (_fit["minefield:100,100"] is _mid, _fit["add:z"]["outline"]), (True, _rect(-50, -50, 10, 10)))
+eq("그림 맞추기: 표시 자리는 맞춘 영역 안·높이 그대로", [(0 <= _fit[k]["p"][0] <= 45, _fit[k]["p"][1]) for k in "abc"], [(True, 1)] * 3)
 r._HAZARD_BORDER = {}
+r._MAP_LIMIT = {}
+eq("그림 경계가 없는 맵은 그대로", r.fit_hazards_to_map({"hazards": [dict(_mid)]}, "lm")["hazards"][0]["outline"], _mid["outline"])
 eq("표가 없으면 전부 저격수 그대로", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], ["sniper"])
 # BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
