@@ -29,6 +29,16 @@ eq("모르는 모드는 regular 칸(없음)", tj.market_ts("arena"), None)
 tj._remember_market_ts("regular", {"x": {"updated": None}})
 eq("updated 가 하나도 없으면 기록 안 함", tj.market_ts("regular"), None)
 
+# 11-30 실측(PVE 11-27 부터 수집 멈춤): updated 는 파일을 다시 만들 때마다 새로 찍히고 실제 수집 시각은 lastScan
+tj._remember_market_ts("pve", {
+    "a": {"updated": "2026-11-30T01:38:04.000Z", "lastScan": "2026-11-27T09:18:04.000Z", "avg24hPrice": 50700},
+    "b": {"updated": "2026-11-30T02:08:00.000Z", "lastScan": "2026-11-27T10:58:00.000Z", "avg24hPrice": 1200},
+    "c": {"updated": "2026-11-30T02:08:00.000Z", "lastScan": "2026-11-30T02:00:00.000Z", "avg24hPrice": None},  # 시세 없는 것은 안 봄
+})
+eq("updated 는 새것·lastScan 은 3일 전 → lastScan(멈춤)", tj.market_ts("pve"), 1795777080.0)  # 2026-11-27T10:58Z
+tj._remember_market_ts("pve", {"a": {"updated": "2026-11-30T01:38:04.000Z", "avg24hPrice": 50700}})
+eq("lastScan 이 하나도 없으면 updated 로", tj.market_ts("pve"), 1796002684.0)  # 2026-11-30T01:38:04Z
+
 # tarkov_api: 목록 받은 시각과 따로 — (언어, 모드)별 시장 나이
 with T._price_cache_lock:
     T._price_market_ts[("ko", "pvp-season")] = time.time() - 30 * 3600
