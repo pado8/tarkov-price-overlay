@@ -367,19 +367,28 @@ _market_ts: dict[str, float] = {}
 def _remember_market_ts(mode: str, items: dict) -> None:
     """11-28 시즌 종료 대비: 아이템별 가격 갱신 시각(updated, ISO)의 최댓값 = 그 모드 시장이 마지막으로 움직인 때.
     12-07 시즌 1 이 끝나 시즌 모드가 닫히면 시즌 시세가 멈출 텐데, 우리가 목록을 받은 시각(price_age)은 그대로 새로워
-    카드가 멈춘 값을 아무 표시 없이 보였을 것이다. 아이템 하나라도 갱신되면 살아 있는 시장으로 본다."""
+    카드가 멈춘 값을 아무 표시 없이 보였을 것이다. 아이템 하나라도 갱신되면 살아 있는 시장으로 본다.
+    11-30 통계 세션 실측: tarkov.dev 는 값이 그대로여도 파일을 다시 만들 때마다 updated 를 새로 찍는다(PVE updated 최댓값
+    11-30 11:08 · 5,498개 전부 새것) — 실제 플리 수집 시각은 lastScan(최댓값 11-27 19:58, PVE 수집이 멈춘 때). 그래서
+    시세(avg24hPrice)가 있는 아이템의 lastScan 최댓값을 쓰고, lastScan 이 하나도 없을 때만 updated 로 물러난다."""
     from datetime import datetime
 
-    best = 0.0
-    for it in (items or {}).values():
-        u = it.get("updated") if isinstance(it, dict) else None
-        if isinstance(u, str) and len(u) >= 19:
-            try:
-                ts = datetime.fromisoformat(u.replace("Z", "+00:00")).timestamp()
-            except ValueError:
+    def newest(key: str, priced_only: bool) -> float:
+        best = 0.0
+        for it in (items or {}).values():
+            if not isinstance(it, dict) or (priced_only and not it.get("avg24hPrice")):
                 continue
-            if ts > best:
-                best = ts
+            u = it.get(key)
+            if isinstance(u, str) and len(u) >= 19:
+                try:
+                    ts = datetime.fromisoformat(u.replace("Z", "+00:00")).timestamp()
+                except ValueError:
+                    continue
+                if ts > best:
+                    best = ts
+        return best
+
+    best = newest("lastScan", True) or newest("updated", False)
     if best > 0:
         _market_ts[mode] = best
 
