@@ -1773,8 +1773,11 @@ function App() {
   // 11-28 12-07 시즌 1 종료 대비: 시즌 설정인데 시즌 시장이 멈춤 → PVP·PVE 로 바꾸기 안내(모드 다름 안내가 떠 있으면 그쪽이 우선)
   const [seasonHintClosed, setSeasonHintClosed] = useState(false);
   const seasonHintCountedRef = useRef(false);
+  // 11-30: 목록을 방금(3시간 안) 받았을 때만 — 오래된 디스크 목록으로 시작한 첫 조회는 시장 나이가 그 목록만큼 늙어 보여
+  // (이 PC 실측: 11-27 에 저장된 시즌 목록 → 첫 조회 49시간, 새로 받은 뒤 9.3시간) 정상인 시즌에 '모드 바꾸기'를 잘못 권했다
   const seasonFrozen =
-    region.gameMode === "pvp-season" && (result?.market_age_sec ?? 0) >= SEASON_FROZEN_SEC && !modeMismatch && !seasonHintClosed;
+    region.gameMode === "pvp-season" && (result?.market_age_sec ?? 0) >= SEASON_FROZEN_SEC &&
+    result?.price_age_sec != null && result.price_age_sec < STALE_PRICE_SEC && !modeMismatch && !seasonHintClosed;
   useEffect(() => {
     if (seasonFrozen && !seasonHintCountedRef.current) {
       seasonHintCountedRef.current = true;
