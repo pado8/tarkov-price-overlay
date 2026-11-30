@@ -1898,6 +1898,81 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
     return doc
 
 
+HZ_MERGE_TYPES = ("border", "minefield")
+HZ_MERGE_RES = 1.0   # 합칠 때 그리는 칸(m)
+# 이 안으로 붙은 같은 종류 구역은 한 영역 — 맵 밖 저격 구역은 같은 가장자리 띠를 하나로(삼림 왼쪽 띠가 3 m 로는 9조각이었음),
+# 지뢰는 너무 넓게 이으면 지뢰 없는 땅까지 덮으므로 조금만
+HZ_MERGE_GAP = {"border": 25.0, "minefield": 8.0}
+
+
+def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
+    """11-30 사용자: '삼림 위험 구역에 너무 많은 글씨 — 하나로 만들어, 여러 개 겹쳐서 하지 말고'.
+    같은 종류(맵 밖 저격 구역끼리 25 m·지뢰끼리 8 m) 윤곽이 겹치거나 그 안이면 한 영역으로 합친다(윤곽 = 합친 모양, 표시·이름표 하나 —
+    자리는 영역 안 가장 깊은 곳). 사용자가 그린 빨간 박스(zone)와 20% 넘게 겹치는 맵 밖 구역은 뺀다(직접 한 작업이 우선 — 세관).
+    하나뿐인 구역은 그대로(고침 기록 키 유지). 합친 영역 키 = 'mz:종류:가장 작은 구성원 키' — 그 키로 숨김·윤곽·이름 고침 가능."""
+    hz = doc.get("hazards") or []
+    if not any(h.get("type") in HZ_MERGE_TYPES and len(h.get("outline") or []) >= 3 for h in hz):
+        return doc
+    try:
+        import cv2
+        import numpy as np
+    except Exception:  # noqa: BLE001 — 없으면 합치지 않고 그대로
+        return doc
+    R = HZ_MERGE_RES
+    zones = [h for h in hz if h.get("type") == "zone" and len(h.get("outline") or []) >= 3]
+    pa_all = ((((map_user_doc().get("maps") or {}).get(slug) or {}).get("hazards") or {}).get("patch") or {})
+    out = [h for h in hz if not (h.get("type") in HZ_MERGE_TYPES and len(h.get("outline") or []) >= 3)]
+    for t in HZ_MERGE_TYPES:
+        items = [h for h in hz if h.get("type") == t and len(h.get("outline") or []) >= 3]
+        if not items:
+            continue
+        allp = np.array([q for h in items for q in h["outline"]] + [q for z in zones for q in z["outline"]], float)
+        x0, z0 = allp.min(0) - 10
+        x1, z1 = allp.max(0) + 10
+        W, H = int((x1 - x0) / R) + 2, int((z1 - z0) / R) + 2
+        to_px = lambda ol: np.array([[(q[0] - x0) / R, (q[1] - z0) / R] for q in ol], np.int32)
+        m = np.zeros((H, W), np.uint8)
+        for h in items:
+            cv2.fillPoly(m, [to_px(h["outline"])], 1)
+        zm = np.zeros_like(m)
+        for z in zones:
+            cv2.fillPoly(zm, [to_px(z["outline"])], 1)
+        kk = int(HZ_MERGE_GAP[t] / R) | 1
+        mc = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk)))
+        n, lab = cv2.connectedComponents(mc, connectivity=8)
+        groups: dict = {}
+        for h in items:
+            u, v = to_px(h["outline"][:1])[0]
+            groups.setdefault(int(lab[min(max(v, 0), H - 1), min(max(u, 0), W - 1)]), []).append(h)
+        for gi, mem in groups.items():
+            comp = (lab == gi).astype(np.uint8) if gi else None
+            if comp is not None and t == "border" and zones and int((comp & zm).sum()) >= 0.2 * int(comp.sum()):
+                continue  # 사용자가 그린 빨간 박스 자리
+            if comp is None or len(mem) == 1:
+                out.extend(mem)
+                continue
+            cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            c = cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.5 / R, True)
+            outline = [[round(x0 + float(q[0][0]) * R, 1), round(z0 + float(q[0][1]) * R, 1)] for q in c]
+            dt = cv2.distanceTransform(comp, cv2.DIST_L2, 5)
+            vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
+            ys = [float(h["p"][1]) for h in mem if h.get("p")]
+            key = f"mz:{t}:{min(str(h.get('k') or '') for h in mem)}"
+            it = {"name": mem[0].get("name") or "", "type": t, "outline": outline, "k": key, "parts": len(mem),
+                  "p": [round(x0 + vx * R, 1), round(sorted(ys)[len(ys) // 2], 1) if ys else 0.0, round(z0 + vy * R, 1)]}
+            pa = pa_all.get(key)
+            if isinstance(pa, dict):
+                if pa.get("hide"):
+                    continue
+                if pa.get("outline") is not None:
+                    it["outline"] = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in pa["outline"]]
+                if pa.get("label") and lang == "ko":
+                    it["name"] = str(pa["label"])[:60]
+            out.append(it)
+    doc["hazards"] = out
+    return doc
+
+
 def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     """전체 지도용 정적 좌표 문서(맵·언어별 캐시). 없는 맵이면 None."""
     slug = EVENT_MAPS.get(slug, slug)
@@ -1920,6 +1995,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
             h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
+    merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
     fix = BOSS_NAME_FALLBACK.get(lang) or {}
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):
         for x in z["bosses"]:

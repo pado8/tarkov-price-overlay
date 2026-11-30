@@ -304,6 +304,20 @@ r._MAP_USER = {"maps": {"hb": {"hazards": {"patch": {"sniper:100,200": {"p": [50
 _hbm = r.apply_map_user(_hbd, "hb", "ko")["hazards"][0]
 eq("사용자가 옮긴 맵 밖 구역 = 저격수(윤곽 없이·저격수 이름)", (_hbm["type"], _hbm["outline"], _hbm["name"], _hbm["p"][0]), ("sniper", [], "저격수", 500.0))
 r._MAP_USER = {}
+# 11-30 같은 종류 위험 구역 합치기(사용자 '너무 많은 글씨 — 하나로')
+_sq = lambda x, z, s=10: [[x, z], [x + s, z], [x + s, z + s], [x, z + s]]
+_mz = r.merge_hazards({"hazards": [
+    {"name": "지뢰", "type": "minefield", "p": [5, 1, 5], "outline": _sq(0, 0), "k": "minefield:5,5"},
+    {"name": "지뢰", "type": "minefield", "p": [14, 3, 5], "outline": _sq(9, 0), "k": "minefield:14,5"},
+    {"name": "지뢰", "type": "minefield", "p": [205, 0, 5], "outline": _sq(200, 0), "k": "minefield:205,5"},
+    {"name": "맵 밖", "type": "border", "p": [505, 0, 505], "outline": _sq(500, 500, 20), "k": "sniper:505,505"},
+    {"name": "맵 밖", "type": "border", "p": [515, 0, 515], "outline": _sq(510, 510, 20), "k": "sniper:515,515"},
+    {"name": "", "type": "zone", "p": [515, 0, 515], "outline": _sq(498, 498, 34), "k": "add:z"},
+    {"name": "저격수", "type": "sniper", "p": [1, 0, 1], "outline": [], "k": "sniper:1,1"}]}, "nomap", "ko")["hazards"]
+eq("위험 구역 합치기: 겹친 지뢰 2 → 1(표시 하나), 떨어진 지뢰·저격수·빨간 박스는 그대로, 박스와 겹친 맵 밖 구역은 뺌",
+   sorted((h["type"], h.get("parts", 1)) for h in _mz), [("minefield", 1), ("minefield", 2), ("sniper", 1), ("zone", 1)])
+_mm = next(h for h in _mz if h.get("parts") == 2)
+eq("합친 지뢰: 키 = mz:종류:가장 작은 구성원 키 · 자리는 영역 안", (_mm["k"], 0 <= _mm["p"][0] <= 19 and 0 <= _mm["p"][2] <= 10), ("mz:minefield:minefield:14,5", True))
 r._HAZARD_BORDER = {}
 eq("표가 없으면 전부 저격수 그대로", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], ["sniper"])
 # BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
