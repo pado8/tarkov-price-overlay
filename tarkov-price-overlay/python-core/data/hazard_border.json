@@ -1,0 +1,537 @@
+{
+ "_note": "tarkov.dev hazardType=sniper 가르기 — border=true 면 앱이 '맵 밖 저격 구역'(위험 구역)으로, false 면 저격수로 그림. 만든 도구: 우리 지도 넘김 11-12/code/hazard_border.py(사람들이 다닌 좌표 8방향·거리)",
+ "updated": "2026-11-30 14:20",
+ "maps": {
+  "customs": {
+   "139,-248": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 51.1
+   },
+   "167,-288": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 78.3
+   },
+   "209,-298": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 67.6
+   }
+  },
+  "woods": {
+   "566,-159": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 114.1
+   },
+   "-566,251": {
+    "border": false,
+    "sectors": 7,
+    "dmin": 26.7
+   },
+   "-653,224": {
+    "border": false,
+    "sectors": 5,
+    "dmin": 11.2
+   },
+   "-575,124": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 35.6
+   },
+   "-666,-256": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 81.3
+   },
+   "330,-824": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 125.9
+   },
+   "-576,-46": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 23.6
+   },
+   "-665,-183": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 94.9
+   },
+   "-610,207": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 31.9
+   },
+   "-570,122": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 40.4
+   },
+   "146,-883": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 106.3
+   },
+   "-504,-532": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 34.6
+   },
+   "-559,-38": {
+    "border": false,
+    "sectors": 7,
+    "dmin": 24.6
+   },
+   "65,-860": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 93.9
+   },
+   "-680,129": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 6.3
+   },
+   "-637,171": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 9.6
+   },
+   "82,-850": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 84.4
+   },
+   "393,-794": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 94.9
+   },
+   "-507,-527": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 32.1
+   },
+   "-621,136": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 5.7
+   },
+   "-573,296": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 18.7
+   },
+   "575,-89": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 74.4
+   },
+   "109,-854": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 92.8
+   },
+   "346,402": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 56.1
+   },
+   "596,-40": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 93.1
+   },
+   "-578,284": {
+    "border": false,
+    "sectors": 5,
+    "dmin": 12.8
+   },
+   "-497,-536": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 35.4
+   },
+   "-569,-40": {
+    "border": false,
+    "sectors": 6,
+    "dmin": 19.8
+   },
+   "93,-847": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 84.7
+   },
+   "-624,88": {
+    "border": false,
+    "sectors": 6,
+    "dmin": 37.6
+   },
+   "-674,73": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 31.4
+   },
+   "246,-867": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 121.9
+   },
+   "-581,183": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 38.6
+   },
+   "-663,-238": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 92.6
+   },
+   "-692,180": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 32.1
+   },
+   "-703,189": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 45.3
+   },
+   "324,390": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 44.0
+   },
+   "373,400": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 59.1
+   },
+   "181,-897": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 120.6
+   }
+  },
+  "lighthouse": {
+   "-346,-747": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 65.6
+   },
+   "167,520": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 15.1
+   },
+   "162,538": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 28.0
+   },
+   "155,-1008": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 82.4
+   },
+   "58,-988": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 42.5
+   },
+   "-22,-999": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 98.0
+   },
+   "-339,-818": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 75.8
+   },
+   "-382,-782": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 108.5
+   },
+   "121,525": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 39.0
+   },
+   "-102,-985": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 83.3
+   },
+   "83,-1032": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 87.1
+   },
+   "163,503": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 24.1
+   },
+   "136,-1025": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 88.5
+   }
+  },
+  "shoreline": {
+   "-919,307": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 41.6
+   },
+   "-964,367": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 82.9
+   },
+   "-969,288": {
+    "border": false,
+    "sectors": 5,
+    "dmin": 13.1
+   },
+   "-880,401": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 39.8
+   },
+   "111,-419": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 74.0
+   },
+   "190,-382": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 73.0
+   },
+   "236,-357": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 71.2
+   },
+   "-556,-411": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 34.3
+   },
+   "-578,-385": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 32.4
+   },
+   "-512,-427": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 46.0
+   }
+  },
+  "reserve": {
+   "268,-137": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 50.0
+   },
+   "286,-62": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 43.1
+   },
+   "244,-221": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 38.6
+   }
+  },
+  "interchange": {
+   "-430,46": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 72.1
+   },
+   "587,73": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 34.6
+   },
+   "-431,-143": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 98.1
+   },
+   "-433,-75": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 74.8
+   },
+   "590,122": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 53.9
+   },
+   "-334,-395": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 65.3
+   },
+   "-428,-11": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 66.1
+   },
+   "-430,111": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 57.6
+   },
+   "-352,-222": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 51.5
+   },
+   "-335,-274": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 54.8
+   },
+   "-330,-329": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 55.6
+   },
+   "568,152": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 34.2
+   },
+   "584,330": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 114.7
+   },
+   "-428,169": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 63.8
+   },
+   "-383,-181": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 61.2
+   },
+   "-429,229": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 71.7
+   },
+   "581,376": {
+    "border": true,
+    "sectors": 1,
+    "dmin": 153.7
+   },
+   "579,353": {
+    "border": true,
+    "sectors": 2,
+    "dmin": 131.5
+   }
+  },
+  "streets-of-tarkov": {
+   "-262,439": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 70.3
+   },
+   "81,0": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 13.9
+   },
+   "5,497": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 36.0
+   },
+   "16,472": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 19.4
+   },
+   "-254,43": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 64.8
+   },
+   "-72,1": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 19.1
+   },
+   "307,8": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 61.0
+   },
+   "10,-9": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 5.3
+   },
+   "219,-198": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 80.1
+   },
+   "274,246": {
+    "border": false,
+    "sectors": 6,
+    "dmin": 45.9
+   },
+   "-14,492": {
+    "border": true,
+    "sectors": 5,
+    "dmin": 31.8
+   },
+   "-13,-11": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 9.1
+   },
+   "-150,21": {
+    "border": false,
+    "sectors": 8,
+    "dmin": 2.6
+   }
+  },
+  "ground-zero": {
+   "228,-42": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 34.1
+   },
+   "-88,138": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 74.0
+   },
+   "-46,296": {
+    "border": true,
+    "sectors": 4,
+    "dmin": 49.8
+   },
+   "-69,289": {
+    "border": true,
+    "sectors": 3,
+    "dmin": 70.7
+   }
+  }
+ }
+}
