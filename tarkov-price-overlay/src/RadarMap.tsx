@@ -1173,6 +1173,45 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                     </g>
                   );
                 }
+                if (x.type === "minefield") {
+                  // 11-30 사용자: '지뢰 구역은 빨간색으로 지뢰 표시' — 빨간 영역 + 가운데 가시 달린 지뢰
+                  return (
+                    <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
+                      {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(229,72,77,0.22)" stroke="#e5484d" strokeWidth={1.2} />}
+                      <circle cx={s.x} cy={s.y} r={11} fill="transparent" />
+                      {/* 가시 — 빨간 영역 위에서도 보이게 검은 테두리를 먼저 깔고 빨간 선(11-30 QA 화면에서 점처럼만 보였음) */}
+                      {[0, 45, 90, 135].map((a) => {
+                        const dx = Math.cos((a * Math.PI) / 180) * 8.5;
+                        const dy = Math.sin((a * Math.PI) / 180) * 8.5;
+                        return (
+                          <g key={a}>
+                            <line x1={s.x - dx} y1={s.y - dy} x2={s.x + dx} y2={s.y + dy} stroke="#1a0000" strokeWidth={3.4} strokeLinecap="round" />
+                            <line x1={s.x - dx} y1={s.y - dy} x2={s.x + dx} y2={s.y + dy} stroke="#ff5a5f" strokeWidth={1.6} strokeLinecap="round" />
+                          </g>
+                        );
+                      })}
+                      <circle cx={s.x} cy={s.y} r={5.2} fill="#e5484d" stroke="#1a0000" strokeWidth={1.2} />
+                      <circle cx={s.x - 1.6} cy={s.y - 1.6} r={1.3} fill="#ffd2d2" />
+                      {label(`hz${i}`)}
+                    </g>
+                  );
+                }
+                if (x.type === "border") {
+                  // 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 그냥 위험 구역 표시로' — 저격수 조준점이 아니라
+                  // 빨간 점선 영역(들어가면 맞는 곳) + '!'(python-core data/hazard_border.json 이 맵 밖 구역만 border 로 줌)
+                  return (
+                    <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
+                      {x.outline.length >= 3 ? (
+                        <polygon points={poly(x.outline)} fill="rgba(229,72,77,0.16)" stroke="#e5484d" strokeWidth={1.2} strokeDasharray="5 3" />
+                      ) : (
+                        <circle cx={s.x} cy={s.y} r={7} fill="rgba(229,72,77,0.22)" stroke="#e5484d" strokeWidth={1.2} strokeDasharray="3 2" />
+                      )}
+                      <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
+                      <text x={s.x} y={s.y + 3.5} textAnchor="middle" fontSize={10} fill="#ff6b6b" fontWeight={800}>!</text>
+                      {label(`hz${i}`)}
+                    </g>
+                  );
+                }
                 return (
                   <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
                     {x.outline.length >= 3 ? (

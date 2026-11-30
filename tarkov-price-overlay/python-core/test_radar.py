@@ -286,6 +286,26 @@ eq("고침 기록: 손대지 않은 층은 그대로", _u1["transits"], [{"name"
 r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "z1", "kind": "zone", "p": [0, 0], "outline": [[-10, -10], [10, -10], [10, 10], [-10, 10]]}]}}}}
 eq("고침 기록: 빨간 박스(zone)는 이름 없이 영역만", [(x["type"], x["name"], len(x["outline"])) for x in r.apply_map_user(_ud(), "m", "ko")["hazards"] if x["type"] == "zone"], [("zone", "", 4)])
 r._MAP_USER = {}
+# 11-30 맵 밖 저격 구역(hazard_border.json) — 표에서 border 인 sniper 구역은 'border'(위험 구역), 키는 원래 종류(sniper) 그대로,
+# 사용자가 옮긴 것은 저격수로 돌아옴, 맵 밖 구역 옆 저격수 스폰은 지우지 않음
+r._HAZARD_BORDER = {"maps": {"hb": {"100,200": {"border": True}, "300,0": {"border": False}}}}
+_hb = r.compact_map_features({"normalizedName": "hb", "hazards": [
+    {"name": "ScavRole/Marksman", "hazardType": "sniper", "position": {"x": 100.2, "y": 5, "z": 200.4}, "outline": [{"x": 90, "z": 190}, {"x": 110, "z": 190}, {"x": 110, "z": 210}]},
+    {"name": "ScavRole/Marksman", "hazardType": "sniper", "position": {"x": 300, "y": 5, "z": 0}, "outline": []},
+    {"name": "Mines", "hazardType": "minefield", "position": {"x": 0, "y": 0, "z": 0}, "outline": [{"x": 0, "z": 0}, {"x": 5, "z": 0}, {"x": 5, "z": 5}]}],
+    "spawns": [{"position": {"x": 110, "y": 5, "z": 205}, "categories": ["sniper"], "sides": ["scav"]},
+               {"position": {"x": 310, "y": 5, "z": 5}, "categories": ["sniper"], "sides": ["scav"]}]},
+    {"ScavRole/Marksman": "저격수", "Mines": "지뢰밭"})["hazards"]
+eq("맵 밖 저격 구역: 표의 border = 위험 구역, 맵 안은 저격수, 지뢰 그대로", [(h["type"], h.get("ktype")) for h in _hb[:3]], [("border", "sniper"), ("sniper", None), ("minefield", None)])
+eq("맵 밖 구역 옆 저격수 스폰은 남고, 맵 안 저격수 25 m 안 스폰은 합침", [(h["type"], h["p"][0]) for h in _hb[3:]], [("sniper", 110.0)])
+_hbd = {"hazards": [dict(h, outline=list(h["outline"])) for h in _hb]}
+eq("맵 밖 구역 고침 키 = 원래 종류(sniper)", [h["k"] for h in r.apply_map_user({"hazards": [dict(h) for h in _hb]}, "hb", "ko")["hazards"]][:1], ["sniper:100,200"])
+r._MAP_USER = {"maps": {"hb": {"hazards": {"patch": {"sniper:100,200": {"p": [500, 500]}}}}}}
+_hbm = r.apply_map_user(_hbd, "hb", "ko")["hazards"][0]
+eq("사용자가 옮긴 맵 밖 구역 = 저격수(윤곽 없이·저격수 이름)", (_hbm["type"], _hbm["outline"], _hbm["name"], _hbm["p"][0]), ("sniper", [], "저격수", 500.0))
+r._MAP_USER = {}
+r._HAZARD_BORDER = {}
+eq("표가 없으면 전부 저격수 그대로", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], ["sniper"])
 # BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],

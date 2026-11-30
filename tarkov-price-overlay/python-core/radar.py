@@ -1476,19 +1476,26 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
                          "outline": outline(t.get("outline"))})
     hazards = []
+    border_of = (hazard_border_doc().get("maps") or {}).get(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))) or {}
     for h in m.get("hazards") or []:
         ol = outline(h.get("outline"))
         if not ol and not ok(h.get("position")):
             continue
-        hazards.append({"name": _loc(loc_maps, h.get("name"), h.get("hazardType") or "hazard"),
-                        "type": h.get("hazardType") or "", "p": note(pt(h["position"])) if ok(h.get("position")) else None,
-                        "outline": ol})
+        item = {"name": _loc(loc_maps, h.get("name"), h.get("hazardType") or "hazard"),
+                "type": h.get("hazardType") or "", "p": note(pt(h["position"])) if ok(h.get("position")) else None,
+                "outline": ol}
+        # 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로, 게임 안 저격수 스캐브 스폰은 저격수로'.
+        # tarkov.dev 의 sniper 구역은 이름이 다 Marksman 이라 data/hazard_border.json(사람들이 다닌 좌표로 가른 표)으로 맵 밖을 가린다.
+        # 고침 기록 키는 원래 종류(sniper)로 계속 붙게 ktype 을 남긴다(세관에서 사용자가 옮긴 저격수 4개).
+        if item["type"] == "sniper" and item["p"] and (border_of.get(f"{round(item['p'][0])},{round(item['p'][2])}") or {}).get("border"):
+            item.update({"type": "border", "ktype": "sniper"})  # 이름은 map_features 가 언어별로(BORDER_NAME)
+        hazards.append(item)
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
     # 저격 스캐브 자리(zoneName 에 'Snipe' — 해안선 요양원 북쪽 ZoneBunkeSniper 등, categories 에 sniper 가 빠진 경우가 많다)가
     # 지도에 아예 안 나왔다(11-03 사용자 지적: 해안선 마스터키 퀘스트 쪽 저격수 표시 없음). 같은 '저격수' 표시로 합친다.
     # 서로 25m 안의 점·기존 저격 구역에서 25m 안의 점은 하나로(같은 자리 겹침 방지).
     snipe_name = _loc(loc_maps, "ScavRole/Marksman") or _loc(loc_en, "ScavRole/Marksman") or "Sniper"
-    snipe_pts = [h["p"] for h in hazards if h["type"] == "sniper" and h.get("p")]
+    snipe_pts = [h["p"] for h in hazards if h["type"] == "sniper" and h.get("p")]  # 맵 밖 구역(border)은 빼고 — 그 옆 스폰까지 지우지 않게(11-30)
     for s in m.get("spawns") or []:
         if not ok(s.get("position")):
             continue
@@ -1788,6 +1795,28 @@ def map_user_doc() -> dict:
     return _MAP_USER
 
 
+_HAZARD_BORDER: Optional[dict] = None
+# 11-30 맵 밖 저격 구역(tarkov.dev sniper 중 사람들이 다닌 자리 바깥) 이름 — 게임 자료엔 없는 우리 말
+BORDER_NAME = {"ko": "맵 밖 저격 구역", "en": "Out-of-bounds sniper zone", "ru": "Снайпер за границей карты", "zh": "地图边界外狙击区"}
+SNIPER_NAME = {"ko": "저격수", "en": "Sniper", "ru": "Снайпер", "zh": "狙击手"}
+
+
+def hazard_border_doc() -> dict:
+    """data/hazard_border.json — tarkov.dev hazardType=sniper 를 '맵 밖 저격 구역'(border)과 '맵 안 저격수'로 가른 표.
+    {maps: {맵: {'x,z': {border, sectors, dmin}}}} (지도 제작 폴더 code/hazard_border.py 가 사람들이 다닌 좌표로 만듦). 없으면 전부 저격수 그대로."""
+    global _HAZARD_BORDER
+    if _HAZARD_BORDER is None:
+        try:
+            base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            _HAZARD_BORDER = json.loads((base / "data" / "hazard_border.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            _HAZARD_BORDER = {}
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[radar] 맵 밖 저격 구역 표 로드 실패: {e}")
+            _HAZARD_BORDER = {}
+    return _HAZARD_BORDER
+
+
 def _user_item_xz(it: dict) -> Optional[list]:
     """항목의 자리 [x, z] — p 가 없으면(윤곽만 있는 위험 구역) 윤곽 가운데."""
     p = it.get("p")
@@ -1803,7 +1832,8 @@ def _user_key(layer: str, it: dict, seen: dict) -> str:
         base = "ex:" + str(it.get("en") or it.get("name") or "")
     else:
         xz = _user_item_xz(it) or [0.0, 0.0]
-        base = f"{'tr' if layer == 'transits' else (it.get('type') or 'hz')}:{round(xz[0])},{round(xz[1])}"
+        # ktype = 원래 종류(11-30 맵 밖 저격 구역은 type 이 border 로 바뀌어도 키는 sniper 그대로 — 예전 고침 기록이 계속 붙게)
+        base = f"{'tr' if layer == 'transits' else (it.get('ktype') or it.get('type') or 'hz')}:{round(xz[0])},{round(xz[1])}"
     n = seen.get(base, 0)
     seen[base] = n + 1
     return base if n == 0 else f"{base}#{n}"
@@ -1832,6 +1862,12 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                         it["p"] = [round(nx, 1), (it.get("p") or [0, 0.0, 0])[1], round(nz, 1)]
                     if pa.get("outline") is not None:
                         it["outline"] = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in pa["outline"]]
+                    if layer == "hazards" and it.get("type") == "border" and pa.get("p") and not pa.get("kind"):
+                        # 11-30: 사용자가 옮긴 맵 밖 저격 구역 = 저격수로 쓴 것(세관 — 남쪽 가장자리 구역을 실제 저격수 자리로 옮김) → 저격수 표시로
+                        it["type"] = "sniper"
+                        it["outline"] = []
+                        it["name"] = next((x["name"] for x in doc.get(layer) or [] if x.get("type") == "sniper" and x.get("name")),
+                                          SNIPER_NAME.get(lang, SNIPER_NAME["en"]))
                     if pa.get("kind"):
                         it["faction" if layer == "extracts" else "type"] = str(pa["kind"])
                         if layer == "hazards":  # 종류를 바꾸면 이름도 그 종류의 것으로(같은 종류 항목이 있으면)
@@ -1879,6 +1915,9 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     annotate_locks(doc, lang)
     annotate_loot(doc, loc_maps, _doc("regular/maps_en") or {})
     doc["zones"] = map_labels.zone_labels(m, lang)  # 구역 이름표(스폰 구역 코드에 붙인 우리 이름)
+    for h in doc.get("hazards") or []:  # 11-30 맵 밖 저격 구역 이름(게임 자료엔 없는 우리 말) — 사용자 고침 label 이 있으면 아래에서 덮음
+        if h.get("type") == "border":
+            h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
     fix = BOSS_NAME_FALLBACK.get(lang) or {}
