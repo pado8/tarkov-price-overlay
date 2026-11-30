@@ -36,6 +36,14 @@ tj._remember_market_ts("pve", {
     "c": {"updated": "2026-11-30T02:08:00.000Z", "lastScan": "2026-11-30T02:00:00.000Z", "avg24hPrice": None},  # 시세 없는 것은 안 봄
 })
 eq("updated 는 새것·lastScan 은 3일 전 → lastScan(멈춤)", tj.market_ts("pve"), 1795777080.0)  # 2026-11-27T10:58Z
+# 11-30 오후: PVE 수집이 일부만 다시 돎(새 값 1개·옛 값 4개) — 최댓값이면 '방금'이지만 중앙값은 아직 11-27
+_old = {"updated": "2026-11-30T05:00:00.000Z", "lastScan": "2026-11-27T10:58:00.000Z", "avg24hPrice": 100}
+tj._remember_market_ts("pve", {"n1": {"updated": "2026-11-30T05:00:00.000Z", "lastScan": "2026-11-30T04:50:00.000Z", "avg24hPrice": 100},
+                               "o1": _old, "o2": _old, "o3": _old, "o4": _old})
+eq("일부만 새로 수집(1/5) → 중앙값은 아직 멈춘 때", tj.market_ts("pve"), 1795777080.0)
+_new = {"updated": "2026-11-30T05:00:00.000Z", "lastScan": "2026-11-30T04:50:00.000Z", "avg24hPrice": 100}
+tj._remember_market_ts("pve", {"n1": _new, "n2": _new, "n3": _new, "o1": _old, "o2": _old})
+eq("절반 넘게 새로 수집(3/5) → 중앙값이 새 시각(풀림)", tj.market_ts("pve"), 1796014200.0)  # 2026-11-30T04:50Z
 tj._remember_market_ts("pve", {"a": {"updated": "2026-11-30T01:38:04.000Z", "avg24hPrice": 50700}})
 eq("lastScan 이 하나도 없으면 updated 로", tj.market_ts("pve"), 1796002684.0)  # 2026-11-30T01:38:04Z
 

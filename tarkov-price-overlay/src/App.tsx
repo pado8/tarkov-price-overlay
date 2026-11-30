@@ -879,9 +879,9 @@ const RADAR_POLL_MS = 400; // 새 스크린샷(지도·파티 위치) 확인 주
 // 시세 나이 배지 — 사이드카가 네트워크 대신 디스크 스냅샷을 쓰고 있거나(패치 당일 등) 카탈로그가 3시간 넘게 못 갱신됐을 때만
 const STALE_PRICE_SEC = 3 * 3600;
 // 11-28 시장 가격 자체가 이만큼 멈춰 있으면(원본 updated 최댓값 기준 — tarkov.dev 장애·시즌 모드 닫힘) 받은 시각이 새로워도 표시
-const MARKET_STALE_SEC = 6 * 3600;
+const MARKET_STALE_SEC = 24 * 3600; // 11-30 6→24시간: 시장 나이를 lastScan 중앙값으로 바꿈(시즌은 평소에도 중앙 ~9시간)
 // 11-28 시즌 설정인데 시즌 시장이 이만큼 멈췄으면 'PVP·PVE 로 바꾸기' 안내(12-07 시즌 1 종료 대비 — 시즌 모드가 닫힌 뒤 시즌 2 전까지)
-const SEASON_FROZEN_SEC = 12 * 3600;
+const SEASON_FROZEN_SEC = 48 * 3600; // 11-30 12→48시간: 위와 같은 이유 — 정상인 날 '모드 바꾸기' 안내가 잘못 뜨지 않게
 
 function staleNote(result: { price_age_sec?: number | null; price_source?: string | null; market_age_sec?: number | null }, t: { priceStaleHours: string; priceStaleMinutes: string; priceStaleHint: string; marketStaleHours: string }) {
   const age = result.price_age_sec;
