@@ -1973,6 +1973,113 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
     return doc
 
 
+HZ_FIT_TYPES = ("border", "minefield")
+# 11-30 사용자(삼림): '맵 밖 위험 지역 중 지도 그림 밖이면 지도까지 다 빨간색으로 — 튀어나간 건 들어가게 하고 모자란 건 채우고'.
+# 구역과 지도 그림 끝 사이 틈이 이보다 좁으면(m) 끝까지 채운다. 지뢰는 좁게(지뢰 없는 땅을 덮지 않게).
+HZ_FIT_GAP = {"border": 40.0, "minefield": 30.0}
+HZ_FIT_MIN_M2 = 25.0  # 그림 안에 남는 게 이보다 작으면(거의 다 그림 밖) 뺀다
+HZ_FIT_MIN_HALF = 5.0  # 잘라 낸 뒤 이보다 얇으면(반폭, m) 그림 안쪽으로 넓혀 최소 10 m 띠로 — 가장자리 실선처럼 안 보이게
+_MAP_LIMIT: dict = {}
+
+
+def _map_limit(slug: str):
+    """지도 그림 경계(hazard_border.json limits — 그림에서 어둡지 않은 땅 자리, 게임 좌표 다각형) → (1 m 칸 마스크, x0, z0). 없으면 None."""
+    if slug in _MAP_LIMIT:
+        return _MAP_LIMIT[slug]
+    res = None
+    polys = [p for p in ((hazard_border_doc().get("limits") or {}).get(slug) or []) if len(p) >= 3]
+    if polys:
+        try:
+            import cv2
+            import numpy as np
+            a = np.array([q for p in polys for q in p], float)
+            x0, z0 = a.min(0) - 10
+            x1, z1 = a.max(0) + 10
+            m = np.zeros((int(z1 - z0) + 1, int(x1 - x0) + 1), np.uint8)
+            cv2.fillPoly(m, [np.round(np.array(p, float) - [x0, z0]).astype(np.int32) for p in polys], 1)
+            res = (m, float(x0), float(z0))
+        except Exception as e:  # noqa: BLE001 — 없으면 맞추지 않고 그대로
+            log.warning(f"[radar] 지도 그림 경계 읽기 실패({slug}): {e}")
+    _MAP_LIMIT[slug] = res
+    return res
+
+
+def fit_hazards_to_map(doc: dict, slug: str) -> dict:
+    """맵 밖 저격 구역·지뢰 구역을 지도 그림에 맞춘다(11-30 사용자, 삼림) — 그림 밖(어두운 곳)으로 튀어나간 부분은 잘라 내고,
+    구역과 그림 끝 사이 틈이 HZ_FIT_GAP 보다 좁으면 그림 끝까지 채운다(맵 밖은 끝까지 다 위험). 잘라 내고 실선처럼 얇게 남거나
+    통째로 그림 밖(끝에서 HZ_FIT_GAP 안)인 구역은 그 자리 그림 가장자리에 10 m 띠로 들여놓고, 더 먼 것은 뺀다.
+    표시 자리(p)는 맞춘 영역 안 가장 깊은 곳. 1 m 칸으로 그려 계산. 그림 경계(limits)가 없는 맵·사용자 빨간 박스는 그대로."""
+    hz = doc.get("hazards") or []
+    if not any(h.get("type") in HZ_FIT_TYPES and len(h.get("outline") or []) >= 3 for h in hz):
+        return doc
+    lim = _map_limit(slug)
+    if lim is None:
+        return doc
+    import cv2
+    import numpy as np
+    L, x0, z0 = lim
+    H, W = L.shape
+    out = []
+    for h in hz:
+        t = h.get("type")
+        ol = h.get("outline") or []
+        if t not in HZ_FIT_TYPES or len(ol) < 3:
+            out.append(h)
+            continue
+        gap = HZ_FIT_GAP[t]
+        pts = np.array([[float(q[0]) - x0, float(q[1]) - z0] for q in ol])
+        pad = int(gap) + 4
+        u0, v0 = (np.floor(pts.min(0)) - pad).astype(int)
+        u1, v1 = (np.ceil(pts.max(0)) + pad).astype(int)
+        win = np.zeros((v1 - v0 + 1, u1 - u0 + 1), np.uint8)  # 그림 땅 자리(창이 경계 마스크 밖이면 그림 밖)
+        a0, b0, a1, b1 = max(u0, 0), max(v0, 0), min(u1 + 1, W), min(v1 + 1, H)
+        if a0 < a1 and b0 < b1:
+            win[b0 - v0:b1 - v0, a0 - u0:a1 - u0] = L[b0:b1, a0:a1]
+        zm = np.zeros_like(win)
+        cv2.fillPoly(zm, [np.round(pts - [u0, v0]).astype(np.int32)], 1)
+        core = zm & win
+        ell = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(d) | 1, int(d) | 1))
+        near = cv2.dilate(zm, ell(2 * gap))  # 구역에서 gap 안
+        if not (near & (1 - win)).any():
+            out.append(h)  # 그림 끝에서 먼 구역(맵 안쪽 지뢰 줄 등)은 손대지 않음
+            continue
+        clipped = int(core.sum()) < 0.95 * int(zm.sum())
+        if int(core.sum()) >= HZ_FIT_MIN_M2:
+            # 그림 밖과 구역 사이 좁은 틈 메움 — 구역에서 gap 안에서만(도시 맵 가장자리 홈을 따라 길게 번지지 않게)
+            cl = cv2.morphologyEx(zm | (1 - win), cv2.MORPH_CLOSE, ell(gap)) & win & near
+            _, lab = cv2.connectedComponents(cl, connectivity=8)
+            keep = np.unique(lab[core > 0])
+            reg = np.isin(lab, keep[keep > 0]).astype(np.uint8)
+        else:  # 통째로 그림 밖 — 그림 끝에서 gap 안이면 그 자리 가장자리 띠로 들여놓고, 더 멀면 뺀다
+            edge = (cv2.distanceTransform(win, cv2.DIST_L2, 5) <= 2 * HZ_FIT_MIN_HALF).astype(np.uint8)
+            dz = cv2.distanceTransform(1 - zm, cv2.DIST_L2, 5)  # 구역에서 떨어진 거리 — 그림까지 닿는 만큼 + 띠 두께만 넓힘(가장자리를 따라 길게 늘지 않게)
+            reach = float(dz[win > 0].min()) + 2 * HZ_FIT_MIN_HALF if (win > 0).any() else 0.0
+            reg = (dz <= reach).astype(np.uint8) & win & edge
+            if int(reg.sum()) < HZ_FIT_MIN_M2:
+                continue
+        cs, _ = cv2.findContours(reg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        c = max(cs, key=cv2.contourArea) if cs else None
+        hw = cv2.contourArea(c) / max(cv2.arcLength(c, True), 1.0) if c is not None else 0.0  # 평균 반폭(띠면 넓이/둘레 ≈ 폭/2)
+        if c is not None and clipped and hw < HZ_FIT_MIN_HALF:  # 거의 다 그림 밖이라 가장자리에 실선처럼만 남음 → 그림 안쪽으로 넓혀 최소 두께로
+            reg = cv2.dilate(reg, ell(2 * (2 * (HZ_FIT_MIN_HALF - hw)) + 1)) & win
+            cs, _ = cv2.findContours(reg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            c = max(cs, key=cv2.contourArea) if cs else None
+        c = cv2.approxPolyDP(c, 1.0, True) if c is not None else None
+        if c is None or len(c) < 3:
+            out.append(h)
+            continue
+        fill = np.zeros_like(reg)
+        cv2.drawContours(fill, [c], -1, 1, -1)
+        dt = cv2.distanceTransform(fill, cv2.DIST_L2, 5)
+        vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
+        it = dict(h)
+        it["outline"] = [[round(x0 + u0 + float(q[0][0]), 1), round(z0 + v0 + float(q[0][1]), 1)] for q in c]
+        it["p"] = [round(x0 + u0 + float(vx), 1), (h.get("p") or [0, 0.0, 0])[1], round(z0 + v0 + float(vy), 1)]
+        out.append(it)
+    doc["hazards"] = out
+    return doc
+
+
 def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     """전체 지도용 정적 좌표 문서(맵·언어별 캐시). 없는 맵이면 None."""
     slug = EVENT_MAPS.get(slug, slug)
@@ -1996,6 +2103,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
     merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
+    fit_hazards_to_map(doc, slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
     fix = BOSS_NAME_FALLBACK.get(lang) or {}
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):
         for x in z["bosses"]:
