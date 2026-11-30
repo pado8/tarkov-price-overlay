@@ -365,30 +365,33 @@ _market_ts: dict[str, float] = {}
 
 
 def _remember_market_ts(mode: str, items: dict) -> None:
-    """11-28 시즌 종료 대비: 아이템별 가격 갱신 시각(updated, ISO)의 최댓값 = 그 모드 시장이 마지막으로 움직인 때.
+    """11-28 시즌 종료 대비: 그 모드 시장 가격이 마지막으로 갱신된 때(처음엔 updated 최댓값 — 아래 11-30 두 번 고침).
     12-07 시즌 1 이 끝나 시즌 모드가 닫히면 시즌 시세가 멈출 텐데, 우리가 목록을 받은 시각(price_age)은 그대로 새로워
     카드가 멈춘 값을 아무 표시 없이 보였을 것이다. 아이템 하나라도 갱신되면 살아 있는 시장으로 본다.
     11-30 통계 세션 실측: tarkov.dev 는 값이 그대로여도 파일을 다시 만들 때마다 updated 를 새로 찍는다(PVE updated 최댓값
     11-30 11:08 · 5,498개 전부 새것) — 실제 플리 수집 시각은 lastScan(최댓값 11-27 19:58, PVE 수집이 멈춘 때). 그래서
-    시세(avg24hPrice)가 있는 아이템의 lastScan 최댓값을 쓰고, lastScan 이 하나도 없을 때만 updated 로 물러난다."""
+    시세(avg24hPrice)가 있는 아이템의 lastScan 을 쓰고, lastScan 이 하나도 없을 때만 updated 최댓값으로 물러난다.
+    11-30 오후(사용자 '중앙값 정도가 적당'): lastScan 은 **최댓값이 아니라 중앙값**으로 본다. PVE 수집이 일부만 다시 돌자
+    (6시간 안 수집 22% · 나머지는 11-27 값) 최댓값은 '방금'이 되어 정상으로 판정했다. 중앙값 = 시세 있는 아이템의 절반이
+    그 시각 뒤에 수집됐다는 뜻. 그날 실측 중앙값: 일반 1.8시간 · PVE 66.4시간 · 시즌 9.3시간(시즌은 평소에도 느림 —
+    그래서 화면 기준 MARKET_STALE_SEC·SEASON_FROZEN_SEC 도 24·48시간으로 올림)."""
     from datetime import datetime
 
-    def newest(key: str, priced_only: bool) -> float:
-        best = 0.0
+    def stamps(key: str, priced_only: bool) -> list[float]:
+        out: list[float] = []
         for it in (items or {}).values():
             if not isinstance(it, dict) or (priced_only and not it.get("avg24hPrice")):
                 continue
             u = it.get(key)
             if isinstance(u, str) and len(u) >= 19:
                 try:
-                    ts = datetime.fromisoformat(u.replace("Z", "+00:00")).timestamp()
+                    out.append(datetime.fromisoformat(u.replace("Z", "+00:00")).timestamp())
                 except ValueError:
                     continue
-                if ts > best:
-                    best = ts
-        return best
+        return out
 
-    best = newest("lastScan", True) or newest("updated", False)
+    scans = sorted(stamps("lastScan", True))
+    best = scans[len(scans) // 2] if scans else max(stamps("updated", False), default=0.0)
     if best > 0:
         _market_ts[mode] = best
 
