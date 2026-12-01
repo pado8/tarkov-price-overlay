@@ -1047,7 +1047,10 @@ def _save_snapshot(lang: str, game_mode: str, by_name: dict[str, dict], hideout_
         seen: dict[int, int] = {}
         entries: list[dict] = []
         names: dict[str, int] = {}
+        halves = _half_keys_cache.get((lang, game_mode)) or ()  # 12-01 반쪽 이름은 설치 때마다 다시 만든다 — 저장하지 않음
         for n, e in by_name.items():
+            if n in halves:
+                continue
             i = seen.get(id(e))
             if i is None:
                 i = len(entries)
@@ -1418,6 +1421,21 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
             if cp and blob.count(cp) == _canon(entry["name"]).count(cp):  # 자기 이름 밖에는 안 나온다
                 by_name[p] = entry
                 half_keys.add(p)
+        # 12-01 QA: 11-30 빌드는 반쪽까지 디스크 스냅샷에 저장했다 → 다시 읽으면 '이미 있는 이름'이라 위에서 빠지고 퍼지 후보에
+        # 섞였다('알 수 없는 아이템' → 퍼지로 '알 수 없는 열쇠'). 같은 아이템을 가리키는 반쪽 모양 키는 반쪽으로 되돌리고,
+        # 지금 목록에서 유일하지 않으면 지운다. 저장 쪽(_save_snapshot)은 이제 반쪽을 안 쓴다.
+        for n, entry in list(by_name.items()):
+            if entry.get("name") != n or not entry.get("id"):
+                continue
+            for p in _bilingual_halves(n, entry) or ():
+                old = by_name.get(p)
+                if p in half_keys or old is None or old.get("id") != entry["id"] or p in (old.get("name"), old.get("short_name")):
+                    continue
+                cp = _canon(p)
+                if cp and blob.count(cp) == _canon(n).count(cp):
+                    half_keys.add(p)
+                else:
+                    del by_name[p]
         if half_keys:
             print(f"[cache] bilingual halves ({lang}): {len(half_keys)} attached")
     # 단어 묶음 색인(순서만 다른 이름) — 서로 다른 아이템이 같은 키면 None(모호).
