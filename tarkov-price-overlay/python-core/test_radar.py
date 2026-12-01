@@ -323,12 +323,14 @@ r._HAZARD_BORDER = {"limits": {"lm": [[[0, 0], [200, 0], [200, 200], [0, 200]]]}
 r._MAP_LIMIT = {}
 _rect = lambda xa, za, xb, zb: [[xa, za], [xb, za], [xb, zb], [xa, zb]]
 _mid = {"name": "지뢰", "type": "minefield", "p": [100, 0, 100], "outline": _rect(90, 90, 110, 110), "k": "minefield:100,100"}
-_fit = {h["k"]: h for h in r.fit_hazards_to_map({"hazards": [
+_fit = {}  # 하나씩 맞춤(a·b·c 는 서로 25 m 안이라 같이 넣으면 한 영역으로 합쳐짐 — 실제로는 merge_hazards 가 먼저 합침)
+for _h in [
     {"name": "맵 밖", "type": "border", "p": [0, 1, 100], "outline": _rect(-30, 80, 30, 120), "k": "a"},     # 그림 밖으로 30 m 튀어나감
     {"name": "맵 밖", "type": "border", "p": [30, 1, 40], "outline": _rect(15, 140, 45, 160), "k": "b"},     # 그림 끝과 15 m 틈
     {"name": "맵 밖", "type": "border", "p": [-25, 1, 160], "outline": _rect(-40, 30, -10, 50), "k": "c"},    # 통째로 밖(끝에서 10 m)
     {"name": "맵 밖", "type": "border", "p": [-175, 1, 100], "outline": _rect(-200, 90, -150, 110), "k": "d"},  # 통째로 밖·멀리
-    _mid, {"name": "", "type": "zone", "p": [0, 0, 0], "outline": _rect(-50, -50, 10, 10), "k": "add:z"}]}, "lm")["hazards"]}
+        _mid, {"name": "", "type": "zone", "p": [0, 0, 0], "outline": _rect(-50, -50, 10, 10), "k": "add:z"}]:
+    _fit.update({_o["k"]: _o for _o in r.fit_hazards_to_map({"hazards": [_h]}, "lm")["hazards"]})
 _xs = lambda k: [q[0] for q in _fit[k]["outline"]]
 _area = lambda ol: abs(sum(ol[i][0] * ol[i - 1][1] - ol[i - 1][0] * ol[i][1] for i in range(len(ol)))) / 2
 _zs = lambda k: [q[1] for q in _fit[k]["outline"]]
@@ -339,6 +341,15 @@ eq("그림 맞추기: 통째로 밖이면 가장자리 10 m 띠로 들여놓고(
    (min(_xs("c")) <= 1.0, 6 <= max(_xs("c")) <= 16, min(_zs("c")) >= 5, max(_zs("c")) <= 75, "d" in _fit), (True, True, True, True, False))
 eq("그림 맞추기: 그림 끝에서 먼 지뢰·빨간 박스는 그대로", (_fit["minefield:100,100"] is _mid, _fit["add:z"]["outline"]), (True, _rect(-50, -50, 10, 10)))
 eq("그림 맞추기: 표시 자리는 맞춘 영역 안·높이 그대로", [(0 <= _fit[k]["p"][0] <= 45, _fit[k]["p"][1]) for k in "abc"], [(True, 1)] * 3)
+# 12-01 업데이트 세션 QA(해안선): 합칠 땐 8 m 넘게 떨어진 지뢰 둘이 그림 끝까지 채워지며 겹침 → 한 영역으로
+_rj = r.fit_hazards_to_map({"hazards": [
+    {"name": "지뢰", "type": "minefield", "p": [130, 2, 185], "outline": _rect(120, 180, 140, 190), "k": "mz:minefield:minefield:130,185", "parts": 2},
+    {"name": "지뢰", "type": "minefield", "p": [159, 4, 185], "outline": _rect(149, 180, 169, 190), "k": "minefield:159,185"},
+    dict(_mid)]}, "lm")["hazards"]
+_rjm = [h for h in _rj if h["type"] == "minefield" and h["k"] != "minefield:100,100"]
+eq("그림 맞추기 뒤 겹친 같은 종류는 한 영역(키 = 가장 작은 구성원·구성원 수 합·그림 안)",
+   (len(_rjm), _rjm[0]["k"], _rjm[0]["parts"], max(q[1] for q in _rjm[0]["outline"]) <= 200.5, 120 <= _rjm[0]["p"][0] <= 169),
+   (1, "mz:minefield:minefield:130,185", 3, True, True))
 r._HAZARD_BORDER = {}
 r._MAP_LIMIT = {}
 eq("그림 경계가 없는 맵은 그대로", r.fit_hazards_to_map({"hazards": [dict(_mid)]}, "lm")["hazards"][0]["outline"], _mid["outline"])
@@ -347,6 +358,16 @@ eq("표가 없으면 전부 저격수 그대로", [h["type"] for h in r.compact_
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],
    [{"name": "정류장", "p": [1.0, 2.0, 3.0]}, {"name": "Stop", "p": [5.0, 0.0, 6.0]}, {"name": "BTR", "p": [7.0, 0.0, 8.0]}])
+# 12-01 업데이트 세션 QA: ko 자료가 영어 그대로인 정류장·구역·보스 이름은 한국어로(영어 화면·한글 이름·사용자 이름표·OLI 는 그대로)
+_fn = lambda lang: r.fallback_names({"btr": [{"name": "Pinewood Hotel"}, {"name": "정류장"}, {"name": "Stop"}],
+                                     "bosses": [{"name": "Car Dealership", "bosses": [{"name": "Kaban"}]}, {"name": "OLI", "bosses": [{"name": "킬라"}]}],
+                                     "cultists": [{"name": "Rundown Village", "label": "광신도 오두막", "bosses": [{"name": "Goons"}]}]}, lang)
+_fk = _fn("ko")
+eq("영어로 남은 지도 이름 → 한국어", ([b["name"] for b in _fk["btr"]], [(z["name"], z["bosses"][0]["name"]) for z in _fk["bosses"]], _fk["cultists"][0]["name"]),
+   (["파인우드 호텔", "정류장", "Stop"], [("자동차 대리점", "카반"), ("OLI", "킬라")], "광신도 오두막"))
+_fe = _fn("en")
+eq("영어 화면은 그대로", ([b["name"] for b in _fe["btr"]][0], _fe["bosses"][0]["name"], _fe["bosses"][0]["bosses"][0]["name"], _fe["cultists"][0]["name"]),
+   ("Pinewood Hotel", "Car Dealership", "Kaban", "Rundown Village"))
 # 군즈: Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵에서만 무리 이름으로
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],
        "spawnLocations": [{"spawnKey": "G", "name": "G", "chance": 1, "positions": [{"x": 1, "z": 1}]}]}]}
