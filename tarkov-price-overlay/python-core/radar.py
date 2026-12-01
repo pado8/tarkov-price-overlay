@@ -1509,7 +1509,6 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
                          "outline": outline(t.get("outline"))})
     hazards = []
-    border_of = (hazard_border_doc().get("maps") or {}).get(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))) or {}
     for h in m.get("hazards") or []:
         ol = outline(h.get("outline"))
         if not ol and not ok(h.get("position")):
@@ -1520,7 +1519,9 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         # 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로, 게임 안 저격수 스캐브 스폰은 저격수로'.
         # tarkov.dev 의 sniper 구역은 이름이 다 Marksman 이라 data/hazard_border.json(사람들이 다닌 좌표로 가른 표)으로 맵 밖을 가린다.
         # 고침 기록 키는 원래 종류(sniper)로 계속 붙게 ktype 을 남긴다(세관에서 사용자가 옮긴 저격수 4개).
-        if item["type"] == "sniper" and item["p"] and (border_of.get(f"{round(item['p'][0])},{round(item['p'][2])}") or {}).get("border"):
+        # 12-01 사용자: '저격수 아이콘은 실제 스캐브가 있어서 잡을 수 있는 것만'(삼림 오른쪽 아래 기찻길 저격수 13개는 이 구역 자료였음) →
+        # tarkov.dev 저격 구역(Marksman)은 맵 안이든 밖이든 전부 위험 구역으로, 저격수 아이콘은 아래 스폰 자료에서만.
+        if item["type"] == "sniper" and item["p"]:
             item.update({"type": "border", "ktype": "sniper"})  # 이름은 map_features 가 언어별로(BORDER_NAME)
         hazards.append(item)
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
@@ -1528,7 +1529,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
     # 지도에 아예 안 나왔다(11-03 사용자 지적: 해안선 마스터키 퀘스트 쪽 저격수 표시 없음). 같은 '저격수' 표시로 합친다.
     # 서로 25m 안의 점·기존 저격 구역에서 25m 안의 점은 하나로(같은 자리 겹침 방지).
     snipe_name = _loc(loc_maps, "ScavRole/Marksman") or _loc(loc_en, "ScavRole/Marksman") or "Sniper"
-    snipe_pts = [h["p"] for h in hazards if h["type"] == "sniper" and h.get("p")]  # 맵 밖 구역(border)은 빼고 — 그 옆 스폰까지 지우지 않게(11-30)
+    snipe_pts: list = []  # 저격 구역(border)은 아이콘이 아니므로 스폰끼리만 25m 겹침을 합친다(12-01)
     for s in m.get("spawns") or []:
         if not ok(s.get("position")):
             continue
