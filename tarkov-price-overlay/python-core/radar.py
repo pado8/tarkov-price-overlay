@@ -660,12 +660,10 @@ _HANGUL = re.compile(r"[가-힣]")
 def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> str:
     """탈출구 표시 이름. 한국어 로케일이 번역 없이 옛 영어 이름을 그대로 둔 경우('Warehouse 17'·'Scav checkpoint')가 있어,
     한글이 없는 문자열이면 영어 로케일(현재 이름)을 쓴다. 한글 번역('Klimov Street (조명탄 탈출구)')은 그대로.
-    12-01 사용자 '탈출구도 해줘': 그 언어 보충 표(EXTRACT_NAME_FALLBACK — 영어 이름 기준)에 있으면 그것을 쓴다."""
+    12-02 사용자: 게임 한국어판이 탈출구 이름을 영어로 보여 줘서 일부러 영어(게임 표기) — 12-01 에 넣은 한국어 보충 표는 걷어냄.
+    lang 은 받기만 한다(다른 호출부가 넘김)."""
     ko = _loc(loc_maps, key, None)
     en = _loc(loc_en, key, None) if loc_en else None
-    fb = (EXTRACT_NAME_FALLBACK.get(lang) or {}).get(en or key or "") if lang else None
-    if fb:
-        return fb
     if ko and (_HANGUL.search(ko) or not en):
         return ko
     return en or ko or (key or "")
@@ -925,7 +923,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
                   key_names: Optional[dict] = None, lang: str = "") -> list[dict]:
     """맵의 탈출구·트랜짓·진행 중 퀘스트 목표 → 내 위치 기준 거리·상대 각도·높이 차.
-    lang = 탈출구 이름 보충 표(EXTRACT_NAME_FALLBACK) 언어 — 지도(map_features)와 같은 이름이 되게(12-01)."""
+    lang = 받기만 한다(12-02 탈출구 이름은 게임 표기 그대로 — _disp_name)."""
     maps = maps_doc or {}
     by_slug = {m.get("normalizedName"): (mid, m) for mid, m in maps.items()}
     if map_slug not in by_slug:
@@ -1278,58 +1276,6 @@ PLACE_NAME_FALLBACK: dict = {"ko": {
     "Parking Gate": "주차장 출입구", "Hangar Gate": "격납고 출입구", "Armory": "무기고", "GreenOffice": "초록 사무실",
     "Kitchen": "주방", "Front": "뱃머리", "Front2": "뱃머리", "Stern": "선미", "SternTop": "선미 위층", "EngineHide": "기관실",
     "RoomsFour": "선실(4층)", "RoomsThird": "선실(3층)", "RoomsThirdKitchen": "3층 주방",
-}}
-# 12-01 사용자 '탈출구도 해줘'(한국어 화면에 탈출구 이름이 영어). 게임 한국어판은 탈출구 이름을 번역하지 않는다 — 로케일도 영어 그대로이고
-# 퀘스트 문장도 'Dorms V-Ex를 통해 탈출하기'. 그래서 공식 한국어 이름이 없어 뜻을 옮긴 우리 이름이고, 지명은 퀘스트 번역 표기를 따른다
-# (옛 주유소·밀수업자·클리모프 거리·프리모르스키 대로·미라 대로·카디널 아파트 단지). 게임 표기(영어)는 extracts[].en·목록 en 에 그대로 있어
-# 앱이 같이 보여 주고, 내 탈출구·화면 읽기·고침 기록 키·퀘스트 탈출 목표는 모두 영어·내부 이름으로 맞춘다(표시 이름과 무관).
-# ZB-1011·D-2 같은 코드 이름은 그대로. (Co-op) = 협동, V-Ex = 차량 탈출, (Flare) = 게임 번역 '(조명탄 탈출구)'.
-EXTRACT_NAME_FALLBACK: dict = {"ko": {
-    # 세관
-    "Old Gas Station": "옛 주유소", "Railroad to Reserve": "리저브행 철도", "Crossroads": "교차로", "Administration Gate": "관리동 출입구",
-    "Boiler Room Basement (Co-op)": "보일러실 지하 (협동)", "Railroad to Port": "항구행 철도", "Gate Near Medblock": "의무동 옆 출입구",
-    "Railroad to Tarkov": "타르코프행 철도", "Reserve Checkpoint": "리저브 검문소", "Trailer Park": "트레일러 파크",
-    "Dorms V-Ex": "기숙사 차량 탈출", "Smugglers' Boat": "밀수업자 보트", "Smugglers' Bunker (ZB-1012)": "밀수업자 벙커 (ZB-1012)",
-    "Railroad Passage (Flare)": "철도 통로 (조명탄 탈출구)",
-    # 공장
-    "Med Tent Gate": "의무 텐트 출입구", "Cellars": "지하 저장고", "Gate 3": "3번 출입구", "Gate 0": "0번 출입구",
-    "Smugglers' Passage": "밀수업자 통로", "Courtyard Gate": "안뜰 출입구", "Camera Bunker Door": "카메라 벙커 문", "Office Window": "사무실 창문",
-    # 삼림
-    "UN Roadblock": "UN 검문소", "Northern UN Roadblock": "북쪽 UN 검문소", "Old Railway Depot": "옛 철도 차량기지", "Scav House": "스캐브 집",
-    "Eastern Rocks": "동쪽 바위", "Mountain Stash": "산속 은닉처", "Outskirts": "외곽", "Scav Bunker": "스캐브 벙커",
-    "RUAF Roadblock": "RUAF 검문소", "RUAF Gate": "RUAF 출입구", "Dead Man's Place": "죽은 자의 자리",
-    "Friendship Bridge (Co-Op)": "우정의 다리 (협동)", "Boat": "보트", "Railway Bridge to Tarkov": "타르코프행 철교",
-    "Bridge V-Ex": "다리 차량 탈출", "Power Line Passage (Flare)": "송전선 통로 (조명탄 탈출구)",
-    # 해안선
-    "Climber's Trail": "등산로", "Admin Basement": "관리동 지하", "Tunnel": "터널", "Smugglers' Path (Co-op)": "밀수업자 길 (협동)",
-    "Smugglers' Path": "밀수업자 길", "Path to Lighthouse": "등대 가는 길", "Ruined Road": "무너진 도로", "Road to Customs": "세관 가는 길",
-    "East Wing Gym Entrance": "동관 체육관 입구", "Railway Bridge": "철교", "Pier Boat": "부두 보트", "Mountain Bunker": "산속 벙커",
-    "Road to North V-Ex": "북쪽 도로 차량 탈출",
-    # 인터체인지
-    "Railway Exfil": "철도 탈출구", "Saferoom Exfil": "안전실 탈출구", "Emercom Checkpoint": "EMERCOM 검문소",
-    "Scav Camp (Co-Op)": "스캐브 캠프 (협동)", "Power Station V-Ex": "발전소 차량 탈출", "Hole in the Fence": "울타리 구멍",
-    "Path to River (Flare)": "강 가는 길 (조명탄 탈출구)",
-    # 리저브
-    "Armored Train": "장갑 열차", "Heating Pipe": "난방 배관", "Exit to Woods": "삼림 출구", "Hole in the Wall by the Mountains": "산 옆 벽 구멍",
-    "Cliff Descent": "절벽 하강로", "Sewer Manhole": "하수도 맨홀", "Checkpoint Fence": "검문소 울타리", "Bunker Hermetic Door": "벙커 밀폐문",
-    "Scav Lands (Co-Op)": "스캐브 구역 (협동)", "Depot Hermetic Door": "차량기지 밀폐문",
-    # 등대
-    "Southern Road": "남쪽 도로", "Southern Road Landslide": "남쪽 도로 산사태", "Path to Shoreline": "해안선 가는 길", "Mountain Pass": "산길",
-    "Passage by the Lake": "호숫가 통로", "Northern Checkpoint": "북쪽 검문소", "Hideout Under the Landing Stage": "선착장 아래 은신처",
-    "Scav Hideout at the Grotto": "동굴 스캐브 은신처", "Industrial Zone Gates": "산업 지구 출입구", "Side Tunnel (Co-Op)": "옆 터널 (협동)",
-    # 시내
-    "Collapsed Crane": "무너진 크레인", "Crash Site": "추락 현장", "Damaged House": "부서진 집",
-    "Cardinal Apartment Complex Parking": "카디널 아파트 단지 주차장", "Entrance to Catacombs": "지하 묘지 입구",
-    "Pinewood Basement (Co-Op)": "파인우드 지하 (협동)", "Klimov Shopping Mall Exfil": "클리모프 쇼핑몰 탈출구",
-    "Stylobate Building Elevator": "스타일로베이트 건물 엘리베이터", "Near Kamchatskaya Arch": "캄차츠카야 아치 옆", "Courtyard": "안뜰",
-    "Ventilation Shaft": "환기구", "Expo Checkpoint": "엑스포 검문소", "Smugglers' Basement": "밀수업자 지하실", "Sewer River": "하수도 강",
-    "Primorsky Ave Taxi V-Ex": "프리모르스키 대로 택시 차량 탈출", "Klimov Street (Flare)": "클리모프 거리 (조명탄 탈출구)",
-    # 그라운드 제로
-    "Nakatani Basement Stairs": "나카타니 지하 계단", "Scav Checkpoint (Co-op)": "스캐브 검문소 (협동)",
-    "Tartowers Sales Office": "타르타워스 분양 사무소", "Police Cordon V-Ex": "경찰 저지선 차량 탈출", "Mira Ave (Flare)": "미라 대로 (조명탄 탈출구)",
-    # 연구소
-    "Hangar Gate": "격납고 출입구", "Medical Block Elevator": "의무동 엘리베이터", "Cargo Elevator": "화물 엘리베이터",
-    "Main Elevator": "메인 엘리베이터", "Parking Gate": "주차장 출입구", "Sewage Conduit": "하수관",
 }}
 
 
@@ -2298,7 +2244,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     if not m:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
-    doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름 보충 표 언어(사용자 고침 이름은 그 뒤 apply_map_user 가 덮음)
+    doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
     annotate_locks(doc, lang)
     annotate_loot(doc, loc_maps, _doc("regular/maps_en") or {})
     doc["zones"] = map_labels.zone_labels(m, lang)  # 구역 이름표(스폰 구역 코드에 붙인 우리 이름)

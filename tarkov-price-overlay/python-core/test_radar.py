@@ -374,7 +374,7 @@ eq("영어로 남은 지도 이름 → 한국어", ([b["name"] for b in _fk["btr
 _fe = _fn("en")
 eq("영어 화면은 그대로", ([b["name"] for b in _fe["btr"]][0], _fe["bosses"][0]["name"], _fe["bosses"][0]["bosses"][0]["name"], _fe["cultists"][0]["name"]),
    ("Pinewood Hotel", "Car Dealership", "Kaban", "Rundown Village"))
-# 12-01 사용자 '탈출구도 해줘': 한국어 화면 탈출구 이름 = 보충 표(영어 이름 기준), 게임 표기(en)·고침 키는 영어 그대로
+# 12-02 사용자: 탈출구 이름은 게임 한국어판 표기(영어) 그대로 — 12-01 한국어 보충 표는 걷어냄. 게임 번역이 있는 것(조명탄)만 그 번역
 _xm = {"normalizedName": "x", "extracts": [
     {"name": "ex1", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}},
     {"name": "ex2", "faction": "scav", "position": {"x": 5, "y": 0, "z": 5}},
@@ -383,17 +383,17 @@ _xm = {"normalizedName": "x", "extracts": [
 _xko = {"ex1": "Old Gas Station", "ex2": "Klimov Street (조명탄 탈출구)", "ex3": "ZB-1011", "ex4": "새 이름"}
 _xen = {"ex1": "Old Gas Station", "ex2": "Klimov Street (Flare)", "ex3": "ZB-1011", "ex4": "Brand New Exit"}
 _xk = r.compact_map_features(_xm, _xko, _xen, "ko")["extracts"]
-eq("탈출구 한국어 이름(표) · 조명탄은 표 이름 · 코드 이름 그대로 · 표에 없고 한글이면 게임 번역",
+eq("탈출구 이름 = 게임 표기(영어) · 게임 번역이 있으면 그 번역 · 코드 이름 그대로",
    [(x["name"], x["en"]) for x in _xk],
-   [("옛 주유소", "Old Gas Station"), ("클리모프 거리 (조명탄 탈출구)", "Klimov Street (Flare)"), ("ZB-1011", "ZB-1011"), ("새 이름", "Brand New Exit")])
-eq("영어 화면·언어 없음은 그대로", ([x["name"] for x in r.compact_map_features(_xm, _xen, _xen, "en")["extracts"]][:2],
+   [("Old Gas Station", "Old Gas Station"), ("Klimov Street (조명탄 탈출구)", "Klimov Street (Flare)"), ("ZB-1011", "ZB-1011"), ("새 이름", "Brand New Exit")])
+eq("영어 화면은 영어 · 언어를 안 넘겨도 한국어 화면과 같음", ([x["name"] for x in r.compact_map_features(_xm, _xen, _xen, "en")["extracts"]][:2],
                               [x["name"] for x in r.compact_map_features(_xm, _xko, _xen)["extracts"]][:2]),
-   (["Old Gas Station", "Klimov Street (Flare)"], ["Old Gas Station", "Klimov Street (조명탄 탈출구)"]))
+   (["Old Gas Station", "Klimov Street (Flare)"], [x["name"] for x in _xk][:2]))
 eq("고침 기록 키는 영어 이름", [x["k"] for x in r.apply_map_user({"extracts": [dict(x) for x in _xk]}, "x", "ko")["extracts"]][:1], ["ex:Old Gas Station"])
 _xt = [t for t in r.build_targets({"M": {**_xm, "name": "M"}}, "x", _xko, {}, {}, set(), pose, loc_en=_xen, lang="ko") if t["kind"] == "extract"]
 eq("레이더 목록도 같은 이름 + 게임 표기", sorted((t["name"], t["en"]) for t in _xt),
    sorted((x["name"], x["en"]) for x in _xk))
-eq("표에 든 이름은 모두 한글이 있거나 코드", [k for k, v in r.EXTRACT_NAME_FALLBACK["ko"].items() if not r._HANGUL.search(v)], [])
+eq("한국어 보충 표는 없음(12-02)", hasattr(r, "EXTRACT_NAME_FALLBACK"), False)
 # 군즈: Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵에서만 무리 이름으로
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],
        "spawnLocations": [{"spawnKey": "G", "name": "G", "chance": 1, "positions": [{"x": 1, "z": 1}]}]}]}
