@@ -46,6 +46,7 @@ type Strings = { [K in keyof LiteralStrings]: string };
 export type RadarTarget = {
   kind: "extract" | "transit" | "quest";
   name: string;
+  en?: string; // 탈출구의 게임 표기(영어 원문) — 한국어 화면에선 name 이 우리 한국어 이름(12-01)
   dist: number | null; // 레이드 시작 전(pre_raid, 내 위치 모름)엔 null
   rel: number | null; // 0 = 정면, +90 = 오른쪽, -90 = 왼쪽
   dy: number | null; // 대상 높이 - 내 높이 (m) — 레이드 시작 전엔 null
@@ -486,7 +487,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const rows = visible.slice(0, listMax).map((x, i) => (
         <div className="radar-row" key={`${x.kind}-${x.name}-${i}`}>
           <span className="radar-dot" style={{ background: colorOf(x) }} />
-          <span className="radar-name">
+          <span className="radar-name" title={x.kind === "extract" && x.en && x.en !== x.name ? x.en : undefined}>
             <span className="radar-kind">
               {x.kind === "extract" ? t.radarExtract : x.kind === "transit" ? t.radarTransit : x.story ? t.radarStory : t.radarQuest}
             </span>{" "}

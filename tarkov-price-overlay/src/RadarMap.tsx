@@ -604,7 +604,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const [box, setBox] = useState({ w: 300, h: size });
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
-  const [sel, setSel] = useState<{ name: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null>(null);
+  // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(12-01, 게임 한국어판은 탈출구 이름을 영어로 보여 줌)
+  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
@@ -819,7 +820,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const spanM = Math.max(x1 - x0, z1 - z0, 80) * 1.35;
     setView({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: Math.min(box.w, box.h) / spanM });
   };
-  const pick = (s: { name: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null) => {
+  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
@@ -1255,7 +1256,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   const s = toScreen(x.p[0], x.p[2]);
                   const c = x.faction === "scav" ? SCAV_COLOR : "#6fbf73";
                   return (
-                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.name, p: x.p, sw: x.sw })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.name, en: x.en && x.en !== x.name ? x.en : undefined, p: x.p, sw: x.sw })} opacity={op(x.p[0], x.p[1], x.p[2])}>
                       {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(111,191,115,0.15)" stroke={c} strokeWidth={1} />}
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                       <circle cx={s.x} cy={s.y} r={4} fill={c} stroke="#000" strokeWidth={0.8} />
@@ -1618,6 +1619,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       {sel && !mini && (
         <div className="radar-mapsel">
           <b>{sel.name}</b>
+          {sel.en && <span style={{ opacity: 0.7 }}> ({sel.en})</span>}
           {sel.sw && sel.sw.length > 0 && <> · ⚡ {sel.sw.map((w, i) => (sel.sw!.length > 1 ? `${i + 1} ` : "") + swKind(w.kind, t)).join(" → ")}</>}
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
