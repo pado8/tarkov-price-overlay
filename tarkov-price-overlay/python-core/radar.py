@@ -1240,7 +1240,40 @@ BOSS_CLUSTER_M = 60.0
 # 광신도(사제·전사) — 보스 구역에서 빼고 따로 낸다(doc.cultists, 지도 '광신도' 층·두건 표식)
 CULT_MOBS: set = {"sectantPriest", "sectantWarrior"}
 # 언어 자료(maps_ko·ru)에 이름이 빠진 보스 — 영어 이름 → 그 언어 이름
-BOSS_NAME_FALLBACK: dict = {"ko": {"Partisan": "파르티잔", "Goons": "군즈"}, "ru": {"Partisan": "Партизан"}}
+BOSS_NAME_FALLBACK: dict = {"ko": {"Partisan": "파르티잔", "Goons": "군즈",
+                                    # 12-01 업데이트 세션 1.3.8 QA '한국어 화면에 영어' — ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
+                                    "Kaban": "카반", "Knight": "나이트", "The Wedge": "웨지", "The Wedge (Labs)": "웨지 (연구소)",
+                                    "Shadow of Tagilla": "타길라의 그림자", "Infected Tagilla": "감염된 타길라"},
+                             "ru": {"Partisan": "Партизан"}}
+# 12-01 업데이트 세션 1.3.8 QA: tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
+# 영어 표시 이름 기준(구역 코드 뜻이 아니라 게임이 보여 주는 이름). 게임 퀘스트 한국어 번역에 나오는 표기를 먼저 씀
+# (기숙사·스캐브 요새·제재소·별장·부두·기상 관측소·서관·동관·막사·지휘 벙커·고샨·자동차 대리점·파인우드 호텔), 나머지는 뜻을 옮긴 우리 이름.
+# OLI·IDEA 는 게임 한국어 번역도 영어 그대로라 넣지 않음. 한글이 이미 있는 이름·사용자가 QA 에서 쓴 이름(label)은 건드리지 않는다.
+PLACE_NAME_FALLBACK: dict = {"ko": {
+    # 세관
+    "Dorms": "기숙사", "New Gas Station": "새 주유소", "Stronghold": "스캐브 요새",
+    # 삼림(보스·광신도 구역, BTR 정류장)
+    "Lumber Mill": "제재소", "West of Lumber Mill": "제재소 서쪽", "Rundown Village": "폐허 마을",
+    "USEC Checkpoint": "USEC 검문소", "Sawmill": "제재소", "Old Sawmill": "옛 제재소", "Scav Bunker": "스캐브 벙커",
+    "Sunken village": "가라앉은 마을", "Train Depot": "기차 차량기지", "Junction": "철도 분기점", "EMERCOM Base": "EMERCOM 기지",
+    # 해안선
+    "Pier": "부두", "Greenhouses": "온실", "Weather Station": "기상 관측소", "West Wing": "서관", "East Wing": "동관",
+    "Northeast of Sunken Village": "가라앉은 마을 북동쪽",
+    # 등대
+    "Island": "섬", "Chalet": "별장", "Rocks": "바위 지대", "Water Treatment Plant": "정수장",
+    # 리저브
+    "K Buildings": "K 건물", "White Knight": "화이트 나이트", "Barracks": "막사", "Storage Bunker": "창고 벙커", "Command Bunker": "지휘 벙커",
+    # 인터체인지
+    "Center": "중앙", "Goshan": "고샨", "Tagilla": "타길라",
+    # 시내(보스 구역, BTR 정류장)
+    "Car Dealership": "자동차 대리점", "Rodina Cinema": "로디나 영화관", "Tram": "트램", "Pinewood Hotel": "파인우드 호텔",
+    "Old Scav Checkpoint": "옛 스캐브 검문소", "Collapsed Crane": "무너진 크레인", "City Center": "도심",
+    # 공장·연구소·쇄빙선
+    "Any scav spawn": "아무 스캐브 스폰 자리", "First Floor": "1층", "Second Floor": "2층", "Basement": "지하",
+    "Parking Gate": "주차장 출입구", "Hangar Gate": "격납고 출입구", "Armory": "무기고", "GreenOffice": "초록 사무실",
+    "Kitchen": "주방", "Front": "뱃머리", "Front2": "뱃머리", "Stern": "선미", "SternTop": "선미 위층", "EngineHide": "기관실",
+    "RoomsFour": "선실(4층)", "RoomsThird": "선실(3층)", "RoomsThirdKitchen": "3층 주방",
+}}
 
 
 def _extent(g: list) -> float:
@@ -2076,7 +2109,80 @@ def fit_hazards_to_map(doc: dict, slug: str) -> dict:
         it["outline"] = [[round(x0 + u0 + float(q[0][0]), 1), round(z0 + v0 + float(q[0][1]), 1)] for q in c]
         it["p"] = [round(x0 + u0 + float(vx), 1), (h.get("p") or [0, 0.0, 0])[1], round(z0 + v0 + float(vy), 1)]
         out.append(it)
-    doc["hazards"] = out
+    doc["hazards"] = _rejoin_fitted(out, L, x0, z0)
+    return doc
+
+
+def _rejoin_fitted(hz: list, L, x0: float, z0: float) -> list:
+    """그림 끝까지 채우면서 넓어진 같은 종류 구역이 다시 겹치거나 HZ_MERGE_GAP 안으로 붙으면 한 영역으로(12-01 업데이트 세션 QA:
+    해안선 지뢰 두 개가 겹친 채 따로 남음 — 합칠 땐 8 m 넘게 떨어져 있었는데 둘 다 그림 끝으로 채워지며 겹침).
+    키는 merge_hazards 와 같은 식('mz:종류:가장 작은 구성원 키'), 표시 자리는 합친 영역 안 가장 깊은 곳. 영역은 그림 안으로 자름."""
+    import cv2
+    import numpy as np
+    H, W = L.shape
+    for t in HZ_FIT_TYPES:
+        items = [h for h in hz if h.get("type") == t and len(h.get("outline") or []) >= 3]
+        if len(items) < 2:
+            continue
+        masks = []
+        for h in items:
+            m = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(m, [np.round(np.array([[float(q[0]) - x0, float(q[1]) - z0] for q in h["outline"]])).astype(np.int32)], 1)
+            masks.append(m)
+        uni = np.zeros((H, W), np.uint8)
+        for m in masks:
+            uni |= m
+        kk = int(HZ_MERGE_GAP[t] / HZ_MERGE_RES) | 1
+        mc = cv2.morphologyEx(uni, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk))) & (uni | L)
+        _, lab = cv2.connectedComponents(mc, connectivity=8)
+        groups: dict = {}
+        for h, m in zip(items, masks):
+            ids = lab[m > 0]
+            ids = ids[ids > 0]
+            g = int(np.bincount(ids).argmax()) if ids.size else 0
+            groups.setdefault(g, []).append(h)
+        if all(g == 0 or len(mem) == 1 for g, mem in groups.items()):
+            continue
+        drop = set()
+        new = []
+        for g, mem in groups.items():
+            if g == 0 or len(mem) < 2:
+                continue
+            comp = (lab == g).astype(np.uint8)
+            cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            c = cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.0, True)
+            if len(c) < 3:
+                continue
+            fill = np.zeros_like(comp)
+            cv2.drawContours(fill, [c], -1, 1, -1)
+            vy, vx = np.unravel_index(int(cv2.distanceTransform(fill, cv2.DIST_L2, 5).argmax()), fill.shape)
+            pre = f"mz:{t}:"
+            base = [str(h.get("k") or "") for h in mem]
+            base = [k[len(pre):] if k.startswith(pre) else k for k in base]
+            ys = sorted(float(h["p"][1]) for h in mem if h.get("p"))
+            new.append({"name": mem[0].get("name") or "", "type": t, "k": f"{pre}{min(base)}",
+                        "parts": sum(int(h.get("parts") or 1) for h in mem),
+                        "outline": [[round(x0 + float(q[0][0]), 1), round(z0 + float(q[0][1]), 1)] for q in c],
+                        "p": [round(x0 + float(vx), 1), round(ys[len(ys) // 2], 1) if ys else 0.0, round(z0 + float(vy), 1)]})
+            drop.update(id(h) for h in mem)
+        hz = [h for h in hz if id(h) not in drop] + new
+    return hz
+
+
+def fallback_names(doc: dict, lang: str) -> dict:
+    """언어 자료에 번역이 없어 영어로 남은 보스 이름(BOSS_NAME_FALLBACK)·구역·BTR 정류장 이름(PLACE_NAME_FALLBACK)을 그 언어로.
+    사용자가 QA 에서 쓴 구역 이름(label)은 한국어일 때 그것이 우선."""
+    fix = BOSS_NAME_FALLBACK.get(lang) or {}
+    place = PLACE_NAME_FALLBACK.get(lang) or {}
+    for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):
+        for x in z["bosses"]:
+            x["name"] = fix.get(x["name"], x["name"])
+        z["name"] = place.get(z.get("name") or "", z.get("name") or "")
+        label = z.pop("label", None)  # 사용자가 직접 쓴 구역 이름(한국어) — 다른 언어에선 게임 자료 이름 그대로
+        if label and lang == "ko":
+            z["name"] = label
+    for b in doc.get("btr") or []:
+        b["name"] = place.get(b.get("name") or "", b.get("name") or "")
     return doc
 
 
@@ -2104,13 +2210,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
     merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
     fit_hazards_to_map(doc, slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
-    fix = BOSS_NAME_FALLBACK.get(lang) or {}
-    for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):
-        for x in z["bosses"]:
-            x["name"] = fix.get(x["name"], x["name"])
-        label = z.pop("label", None)  # 사용자가 직접 쓴 구역 이름(한국어) — 다른 언어에선 게임 자료 이름 그대로
-        if label and lang == "ko":
-            z["name"] = label
+    fallback_names(doc, lang)
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
     return doc
