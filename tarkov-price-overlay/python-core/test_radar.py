@@ -296,8 +296,8 @@ _hb = r.compact_map_features({"normalizedName": "hb", "hazards": [
     "spawns": [{"position": {"x": 110, "y": 5, "z": 205}, "categories": ["sniper"], "sides": ["scav"]},
                {"position": {"x": 310, "y": 5, "z": 5}, "categories": ["sniper"], "sides": ["scav"]}]},
     {"ScavRole/Marksman": "저격수", "Mines": "지뢰밭"})["hazards"]
-eq("맵 밖 저격 구역: 표의 border = 위험 구역, 맵 안은 저격수, 지뢰 그대로", [(h["type"], h.get("ktype")) for h in _hb[:3]], [("border", "sniper"), ("sniper", None), ("minefield", None)])
-eq("맵 밖 구역 옆 저격수 스폰은 남고, 맵 안 저격수 25 m 안 스폰은 합침", [(h["type"], h["p"][0]) for h in _hb[3:]], [("sniper", 110.0)])
+eq("저격 구역은 맵 안·밖 모두 위험 구역(12-01), 지뢰 그대로", [(h["type"], h.get("ktype")) for h in _hb[:3]], [("border", "sniper"), ("border", "sniper"), ("minefield", None)])
+eq("저격수 아이콘은 스폰에서만 — 구역 옆 스폰도 남음", [(h["type"], h["p"][0]) for h in _hb[3:]], [("sniper", 110.0), ("sniper", 310.0)])
 _hbd = {"hazards": [dict(h, outline=list(h["outline"])) for h in _hb]}
 eq("맵 밖 구역 고침 키 = 원래 종류(sniper)", [h["k"] for h in r.apply_map_user({"hazards": [dict(h) for h in _hb]}, "hb", "ko")["hazards"]][:1], ["sniper:100,200"])
 r._MAP_USER = {"maps": {"hb": {"hazards": {"patch": {"sniper:100,200": {"p": [500, 500]}}}}}}
@@ -353,7 +353,7 @@ eq("그림 맞추기 뒤 겹친 같은 종류는 한 영역(키 = 가장 작은 
 r._HAZARD_BORDER = {}
 r._MAP_LIMIT = {}
 eq("그림 경계가 없는 맵은 그대로", r.fit_hazards_to_map({"hazards": [dict(_mid)]}, "lm")["hazards"][0]["outline"], _mid["outline"])
-eq("표가 없으면 전부 저격수 그대로", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], ["sniper"])
+eq("표가 없어도 저격 구역은 위험 구역(12-01)", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], ["border"])
 # BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],
@@ -413,7 +413,9 @@ sm = {"normalizedName": "", "hazards": [{"name": "ScavRole/Marksman", "hazardTyp
       ]}
 sf = r.compact_map_features(sm, {"ScavRole/Marksman": "저격수"}, {})
 sn = [h for h in sf["hazards"] if h["type"] == "sniper"]
-eq("스폰 목록 저격 자리 추가(겹침·기존 구역 근처 제외)", [(h["name"], h["p"][0], h["p"][2]) for h in sn], [("저격수", 0.0, 0.0), ("저격수", -153.3, -269.4)])
+# 12-01: 저격 구역(Marksman)은 아이콘이 아니라 위험 구역 — 저격수 아이콘은 스폰에서만(구역 근처 스폰도 그대로 남음)
+eq("스폰 목록 저격 자리만 저격수(겹침은 하나로·구역은 위험 구역)", [(h["name"], h["p"][0], h["p"][2]) for h in sn], [("저격수", -153.3, -269.4), ("저격수", 10.0, 10.0)])
+eq("저격 구역은 위험 구역(border)", [h["type"] for h in sf["hazards"] if h.get("ktype") == "sniper"], ["border"])
 
 # 메인(스토리) 퀘스트 — tarkov.dev 가 'story' 를 공개하면 상인 퀘스트와 함께 읽는다(11-03)
 td = {"tasks": {"a": {"id": "a", "name": "trader"}}, "story": [{"id": "ch1", "tasks": [{"id": "s1", "name": "story1"}, {"id": "a", "name": "dup"}]}]}
