@@ -1817,6 +1817,7 @@ MAP_USER_ON = os.environ.get("TPO_MAP_USER", "1") != "0"
 
 
 _MOVED_HZ: dict = {}
+QA_RAW_HAZARDS = False  # 지도 QA 편집 화면(maps-preview/qa_server.base_doc)만 켠다
 
 
 def _user_moved_hazards(slug: str) -> set:
@@ -2240,8 +2241,9 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
             h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
-    merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
-    fit_hazards_to_map(doc, slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
+    if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
+        merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
+        fit_hazards_to_map(doc, slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
     fallback_names(doc, lang)
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
