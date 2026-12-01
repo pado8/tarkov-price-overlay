@@ -53,6 +53,30 @@ eq("흔한 말 '개머리판' 은 반쪽 안 됨", "개머리판" in c, False)
 eq("띄어쓰기만 다른 '개머리판 (빨간색)' 도 안 됨", "개머리판 (빨간색)" in c, False)
 eq("반쪽은 퍼지 후보에서 뺌", "전선 묶음" in T._names_cache["ko"], False)
 eq("80자 넘는 정확한 이름", look(LONG), "ap")
+
+# 12-01 QA: 디스크 스냅샷을 거쳐도 반쪽은 반쪽 — 11-30 빌드는 반쪽까지 저장해 다시 읽으면 퍼지 후보에 섞였다
+# ('알 수 없는 아이템' → '알 수 없는 열쇠'). 저장엔 반쪽이 없어야 하고, 반쪽이 섞여 저장된 옛 스냅샷도 다시 반쪽으로 본다.
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+items2 = items + [item("uk", "알 수 없는 열쇠 (Unknown key)", "Unknown_key")]
+tmp = Path(tempfile.mkdtemp())
+T._snapshot_dir = lambda: tmp
+by2 = {e["name"]: e for e in items2}
+T._finish_install("ko", "unit2", by2, "test")
+T._save_snapshot("ko", "unit2", T._price_cache[("ko", "unit2")], None, "json")
+saved = set(T._load_snapshot("ko", "unit2")["names"])
+eq("스냅샷엔 반쪽 이름을 저장하지 않음", {"알 수 없는 열쇠", "Unknown key", "전선 묶음"} & saved, set())
+# 옛 스냅샷 흉내 — 반쪽이 일반 이름으로 섞여 들어온 by_name 으로 설치
+old = {e["name"]: e for e in items2}
+old["알 수 없는 열쇠"] = old["알 수 없는 열쇠 (Unknown key)"]
+old["Unknown key"] = old["알 수 없는 열쇠 (Unknown key)"]
+T._finish_install("ko", "unit3", old, "disk")
+eq("옛 스냅샷의 반쪽도 반쪽으로 알아봄", {"알 수 없는 열쇠", "Unknown key"} <= T._half_keys_cache[("ko", "unit3")], True)
+eq("옛 스냅샷의 반쪽은 퍼지 후보에서 빠짐", "알 수 없는 열쇠" in T._names_cache["ko"], False)
+eq("검사 안 한 아이템 글자는 '알 수 없는 열쇠'로 안 감",
+   T.get_item_price("알 수 없는 아이템", lang="ko", game_mode="unit3", allow_cold=False).get("id"), None)
+eq("반쪽 정확 일치는 그대로", T.get_item_price("알 수 없는 열쇠", lang="ko", game_mode="unit3", allow_cold=False).get("id"), "uk")
 eq("한 글자는 여전히 잡문자", look("P"), None)
 eq("81자 잡문자열은 여전히 버림", look("x" * 81), None)
 
