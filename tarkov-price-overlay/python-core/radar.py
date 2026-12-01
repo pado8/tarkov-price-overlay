@@ -1867,6 +1867,19 @@ BORDER_NAME = {"ko": "맵 밖 저격 구역", "en": "Out-of-bounds sniper zone",
 SNIPER_NAME = {"ko": "저격수", "en": "Sniper", "ru": "Снайпер", "zh": "狙击手"}
 
 
+def _hazard_kind_name(kind: str, lang: str, others: list, it: Optional[dict] = None) -> str:
+    """고침 기록으로 종류를 바꾸거나 새로 넣은 위험 구역의 이름(12-01: 자기 자신의 옛 이름·영어 종류 이름이 그대로 뜨던 것).
+    저격수·맵 밖 저격 구역은 우리 말 이름, 빨간 박스는 이름 없음, 그 밖은 같은 종류 다른 항목의 이름(없으면 종류)."""
+    if kind == "zone":
+        return ""
+    if kind == "sniper":
+        return SNIPER_NAME.get(lang, SNIPER_NAME["en"])
+    if kind == "border":
+        return BORDER_NAME.get(lang, BORDER_NAME["en"])
+    same = next((x for x in others if x is not it and x.get("type") == kind and x.get("name")), None)
+    return same["name"] if same else kind
+
+
 def hazard_border_doc() -> dict:
     """data/hazard_border.json — tarkov.dev hazardType=sniper 를 '맵 밖 저격 구역'(border)과 '맵 안 저격수'로 가른 표.
     {maps: {맵: {'x,z': {border, sectors, dmin}}}} (지도 제작 폴더 code/hazard_border.py 가 사람들이 다닌 좌표로 만듦). 없으면 전부 저격수 그대로."""
@@ -1932,14 +1945,11 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                         # 11-30: 사용자가 옮긴 맵 밖 저격 구역 = 저격수로 쓴 것(세관 — 남쪽 가장자리 구역을 실제 저격수 자리로 옮김) → 저격수 표시로
                         it["type"] = "sniper"
                         it["outline"] = []
-                        it["name"] = next((x["name"] for x in doc.get(layer) or [] if x.get("type") == "sniper" and x.get("name")),
-                                          SNIPER_NAME.get(lang, SNIPER_NAME["en"]))
+                        it["name"] = SNIPER_NAME.get(lang, SNIPER_NAME["en"])
                     if pa.get("kind"):
                         it["faction" if layer == "extracts" else "type"] = str(pa["kind"])
-                        if layer == "hazards":  # 종류를 바꾸면 이름도 그 종류의 것으로(같은 종류 항목이 있으면)
-                            same = next((x for x in doc.get(layer) or [] if x is not it and x.get("type") == pa["kind"]), None)
-                            if same:
-                                it["name"] = same["name"]
+                        if layer == "hazards":  # 종류를 바꾸면 이름도 그 종류의 것으로
+                            it["name"] = _hazard_kind_name(str(pa["kind"]), lang, doc.get(layer) or [], it)
                     if pa.get("label") and lang == "ko":
                         it["name"] = str(pa["label"])[:60]
                 except (TypeError, ValueError, IndexError, KeyError):
@@ -1950,8 +1960,7 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                 kind = str(a.get("kind") or "")
                 p = [round(float(a["p"][0]), 1), round(float(a.get("y") or 0), 1), round(float(a["p"][1]), 1)]
                 ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
-                same = next((x for x in out if layer == "hazards" and x.get("type") == kind), None)
-                name = str(a.get("label") or "")[:60] or ("" if kind == "zone" else same["name"] if same else kind or layer)  # zone = 이름 없는 빨간 박스
+                name = str(a.get("label") or "")[:60] or (_hazard_kind_name(kind or "minefield", lang, out) if layer == "hazards" else kind or layer)
                 it = {"name": name, "p": p, "outline": ol, "k": "add:" + str(a.get("id") or len(out))}
                 if layer == "extracts":
                     it.update({"en": name, "faction": kind if kind in ("pmc", "scav", "shared") else "shared", "switch": False})
