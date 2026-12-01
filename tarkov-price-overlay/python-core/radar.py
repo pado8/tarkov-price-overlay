@@ -1509,6 +1509,8 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
                          "outline": outline(t.get("outline"))})
     hazards = []
+    border_of = (hazard_border_doc().get("maps") or {}).get(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))) or {}
+    moved = _user_moved_hazards(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName")))
     for h in m.get("hazards") or []:
         ol = outline(h.get("outline"))
         if not ol and not ok(h.get("position")):
@@ -1519,10 +1521,14 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None)
         # 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로, 게임 안 저격수 스캐브 스폰은 저격수로'.
         # tarkov.dev 의 sniper 구역은 이름이 다 Marksman 이라 data/hazard_border.json(사람들이 다닌 좌표로 가른 표)으로 맵 밖을 가린다.
         # 고침 기록 키는 원래 종류(sniper)로 계속 붙게 ktype 을 남긴다(세관에서 사용자가 옮긴 저격수 4개).
-        # 12-01 사용자: '저격수 아이콘은 실제 스캐브가 있어서 잡을 수 있는 것만'(삼림 오른쪽 아래 기찻길 저격수 13개는 이 구역 자료였음) →
-        # tarkov.dev 저격 구역(Marksman)은 맵 안이든 밖이든 전부 위험 구역으로, 저격수 아이콘은 아래 스폰 자료에서만.
         if item["type"] == "sniper" and item["p"]:
-            item.update({"type": "border", "ktype": "sniper"})  # 이름은 map_features 가 언어별로(BORDER_NAME)
+            if (border_of.get(f"{round(item['p'][0])},{round(item['p'][2])}") or {}).get("border"):
+                item.update({"type": "border", "ktype": "sniper"})  # 이름은 map_features 가 언어별로(BORDER_NAME)
+            elif f"sniper:{round(item['p'][0])},{round(item['p'][2])}" not in moved:
+                # 12-01 사용자: '저격수 아이콘이 있는 건 실제 스캐브가 있어서 잡을 수 있는 것만 — 위험 지역은 이전이 맞아, 저격수만 없애라'
+                # (삼림 유섹 캠프·기찻길 13개). 맵 안 저격 구역은 아이콘도 영역도 없이 뺀다 — 저격수 아이콘은 아래 스폰 자료에서만.
+                # 사용자가 옮긴 것(세관 남쪽 구역 하나)은 저격수 자리로 쓴 것이라 남긴다.
+                continue
         hazards.append(item)
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
     # 저격 스캐브 자리(zoneName 에 'Snipe' — 해안선 요양원 북쪽 ZoneBunkeSniper 등, categories 에 sniper 가 빠진 경우가 많다)가
@@ -1808,6 +1814,31 @@ MAP_USER_LAYERS = ("extracts", "transits", "hazards")
 # 통째로 넣어 미커밋 파일도 섞이므로 스위치로 막음). 11-27 1.3.8 사용자 '뺐던 것 다시 넣어줘' → 기본 켜짐. 끄기 = TPO_MAP_USER=0.
 # 빌드 묶음 해시가 data/ 도 보게 됐으므로(51fe37108) 고친 자료가 커밋되면 다음 빌드에 그대로 실린다 — 릴리즈 전 data/ 가 커밋 상태인지 볼 것.
 MAP_USER_ON = os.environ.get("TPO_MAP_USER", "1") != "0"
+
+
+_MOVED_HZ: dict = {}
+
+
+def _user_moved_hazards(slug: str) -> set:
+    """고침 기록(data/map_user.json)에서 사용자가 자리를 옮긴 위험 구역 키 — 맵 안 저격 구역을 뺄 때 이것만 남긴다(12-01).
+    QA 편집 화면은 고침 없는 문서(_MAP_USER = {})를 받으므로 그 덮어쓰기와 상관없이 파일을 직접 읽는다(스위치가 꺼져 있으면 없음)."""
+    if not MAP_USER_ON:
+        return set()
+    base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    f = base / "data" / "map_user.json"
+    try:
+        mt = f.stat().st_mtime
+    except OSError:
+        return set()
+    if _MOVED_HZ.get("mt") != mt:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            d = {}
+        _MOVED_HZ.clear()
+        _MOVED_HZ.update({"mt": mt, "maps": {s: {k for k, pa in ((u.get("hazards") or {}).get("patch") or {}).items() if isinstance(pa, dict) and pa.get("p")}
+                                               for s, u in (d.get("maps") or {}).items()}})
+    return _MOVED_HZ["maps"].get(slug, set())
 
 
 def map_user_doc() -> dict:
