@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize, LogicalSize, primaryMonitor, currentMonitor, availableMonitors, Window as TauriWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -217,6 +217,11 @@ async function openDevReplies(list: unknown): Promise<DevReply[]> {
   }
   return out.sort((a, b) => a.n - b.n);
 } // 피드백 '진단 정보 함께 보내기' 마지막 선택(기본 꺼짐)
+// 1.3.1 자동 조회(F2 없이 툴팁이 뜨면) — 기본 꺼짐. 0.25초마다 커서를 보고, 멈춰 있을 때만 사이드카에 툴팁 여부를 묻는다
+const AUTO_LOOKUP_KEY = "tarkov.autoLookup";
+const AUTO_TICK_MS = 250;
+const AUTO_REARM_PX = 24; // 직전에 조회한 자리에서 이만큼 벗어나야 다시 조회
+const AUTO_RETRY_MS = 400; // 11-09 못 읽었으면 같은 자리에서 이만큼 뒤 한 번 더(툴팁이 뜨기 직전 오탐으로 헛조회한 경우)
 
 // Public downloads page. Portable users get sent here from the update
 // banner instead of going through `update.downloadAndInstall()`, which
@@ -2647,6 +2652,114 @@ function App() {
       dead = true;
     };
   }, [activeLang, region.gameMode]);
+  const [autoLookup, setAutoLookup] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AUTO_LOOKUP_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
+  const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
+  const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
+  // 12-02 하루 요약: alo 켠 채 시작한 세션 · alx 설정에서 끔
+  const autoCountedRef = useRef(false);
+  const autoPrevRef = useRef(autoLookup);
+  useEffect(() => {
+    if (autoLookup && !autoCountedRef.current) {
+      autoCountedRef.current = true;
+      dailyAdd("alo");
+    }
+    if (autoPrevRef.current && !autoLookup) dailyAdd("alx");
+    autoPrevRef.current = autoLookup;
+  }, [autoLookup]);
+  useEffect(() => {
+    if (!showSettings || !autoLookup) return;
+    fetch(`${PYTHON_API}/autoscan/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setAutoTipOff(!!d?.tooltip_off))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSettings, autoLookup]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTO_LOOKUP_KEY, autoLookup ? "1" : "0");
+    } catch {}
+    if (!autoLookup) return;
+    let dead = false;
+    let busy = false;
+    let last = { x: -1e9, y: -1e9 };
+    let lookedAt = { x: -1e9, y: -1e9 };
+    let stillSince = 0;
+    let armed = true;
+    let misses = 0; // 멈춘 채 툴팁이 없던 횟수 — 오래 가면 4번에 1번만 묻는다(레이드 중 커서 고정 등)
+    let fg = "other";
+    let fgAt = 0;
+    let retried = false; // 이 자리에서 못 읽어 한 번 더 시도했나
+    let missSeen = autoMissAtRef.current;
+    const tick = async () => {
+      if (dead || busy) return;
+      busy = true;
+      try {
+        const now = performance.now();
+        if (now - fgAt > 1000) {
+          fg = await invoke<string>("get_foreground_kind").catch(() => "other");
+          fgAt = now;
+        }
+        // 개발 시험용: localStorage tarkov.autoLookupAnyWindow=1 이면 게임이 앞에 없어도 돈다(게임 없이 루프 확인)
+        const anyWin = localStorage.getItem("tarkov.autoLookupAnyWindow") === "1";
+        if ((fg !== "game" && !anyWin) || lookupInFlightRef.current || showSettingsRef.current || captureModalOpenRef.current) return;
+        const c = await invoke<{ x: number; y: number; left: boolean }>("get_cursor_position");
+        if (c.left) return; // 아이템을 끄는 중
+        if (Math.hypot(c.x - last.x, c.y - last.y) > 4) {
+          last = { x: c.x, y: c.y };
+          stillSince = now;
+          misses = 0;
+          return;
+        }
+        if (Math.hypot(c.x - lookedAt.x, c.y - lookedAt.y) > AUTO_REARM_PX) {
+          armed = true;
+          retried = false; // 새 자리면 재시도 기회도 새로
+        }
+        // 11-09 같은 자리에서 조회했는데 못 읽었다(툴팁이 뜨기 직전 오탐 등) → 0.4초 뒤 한 번만 다시 무장(예전엔 24px 움직이기 전까지 잠김).
+        // 12-02: 처음 판은 performance.now 와 Date.now 를 빼서 이 재시도가 안 돌았다 — 둘 다 Date.now
+        if (!armed && !retried && autoMissAtRef.current > missSeen && Date.now() - autoMissAtRef.current >= AUTO_RETRY_MS) {
+          missSeen = autoMissAtRef.current;
+          retried = true;
+          armed = true;
+        }
+        if (!armed) return;
+        if (misses > 8 && misses++ % 4 !== 0) return;
+        const r = loadRegion();
+        const res = await fetch(`${PYTHON_API}/autoscan/peek`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ x: c.x + r.offsetX, y: c.y + r.offsetY, width: r.width, height: r.height, mirror_x: c.x - r.offsetX - r.width, cursor_x: c.x, cursor_y: c.y }),
+        });
+        const j = (await res.json()) as { tooltip?: boolean };
+        if (!j.tooltip) {
+          misses++;
+          return;
+        }
+        armed = false;
+        lookedAt = { x: c.x, y: c.y };
+        // 멈춘 뒤 툴팁이 보이기까지(0.25초 단위) — EFT 툴팁 지연 실측용. 처음 확인에 이미 있었으면 'already'
+        const waited = misses > 0 ? `${Math.round(now - stillSince)}ms` : "already";
+        log(`auto: tooltip after stop ${waited}`);
+        diag(`auto ${waited}`);
+        await emit("hotkey-lookup", { x: c.x, y: c.y, auto: true });
+      } catch {
+      } finally {
+        busy = false;
+      }
+    };
+    const id = window.setInterval(() => void tick(), AUTO_TICK_MS);
+    return () => {
+      dead = true;
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLookup]);
   // 11-06 진단 정보 함께 보내기 — 11-07 인게임 메모: "기본으로 체크돼 있는 건 별로" → 기본 꺼짐, 마지막 선택 기억
   const [feedbackDiag, setFeedbackDiag] = useState<boolean>(() => {
     try {
@@ -5648,10 +5761,13 @@ function App() {
 
   useEffect(() => {
     log("React: subscribing to hotkey-lookup");
-    const unlistenPromise = listen<{ x: number; y: number }>(
+    const unlistenPromise = listen<{ x: number; y: number; auto?: boolean }>(
       "hotkey-lookup",
       async (event) => {
         const r = loadRegion();
+        // 1.3.1 자동 조회 — 읽었을 때만 카드, 못 읽거나 오류면 아무것도 안 바꾼다(카드·지도·실패음·도움 상자·숨김 타이머 전부)
+        const auto = !!event.payload.auto;
+        let quiet = false;
         log(`React: got hotkey-lookup payload=${JSON.stringify(event.payload)} region=${JSON.stringify(r)}`);
         // Ensure the OS window is visible — the user may have hidden it via
         // the X button (which calls hide_to_tray → window.hide()), in which
@@ -5673,13 +5789,21 @@ function App() {
         // F2는 시세 카드로. 단, 게임 스크린샷 키와 공유 중이면 지도를 띄워 둔 채 조회한다 —
         // 인벤토리 밖에서 누른 F2는 '스크린샷+지도 갱신'이 목적이라 빈 조회로 지도를 덮지 않게.
         // 11-07: 공유 중이면 누르는 순간 '조회 중'·숨은 카드 띄우기도 안 한다(lookupOutcome.pressView) — 읽었을 때만 카드
-        const atPress = pressView({ passthrough: hotkeyPassthroughRef.current, mapShown: radarActiveRef.current, wideMode: wideModeRef.current });
+        const atPress = auto ? { reveal: false, loading: false } : pressView({ passthrough: hotkeyPassthroughRef.current, mapShown: radarActiveRef.current, wideMode: wideModeRef.current });
         if (atPress.reveal) await reveal();
-        diag("f2");
-        f2Reached = true;
-        setAdminFirst(false); // 키가 앱에 닿았다 = 관리자 권한 문제가 아니다 → 안내는 원래 순서로
-        if (pipActiveRef.current) miniReturnRef.current = true; // 작은 지도에서 누른 조회 — 카드를 다 보면 작은 지도로
-        if (!hotkeyPassthroughRef.current) setRadarActive(false);
+        diag(auto ? "auto lookup" : "f2");
+        // 12-02 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
+        if (auto) dailyAdd("als");
+        else if (Date.now() - autoShownAtRef.current < 5000) dailyAdd("alf");
+        if (!auto) {
+          // 자동 조회는 키를 누른 게 아니라 관리자 권한 판단의 근거가 못 된다(F2 가 막힌 PC 에서도 자동 조회는 돈다)
+          f2Reached = true;
+          setAdminFirst(false); // 키가 앱에 닿았다 = 관리자 권한 문제가 아니다 → 안내는 원래 순서로
+        }
+        if (pipActiveRef.current && !auto) miniReturnRef.current = true; // 작은 지도에서 누른 조회 — 카드를 다 보면 작은 지도로
+        if (auto) {
+          // 지도·공유 키 상태는 읽었을 때만 바꾼다
+        } else if (!hotkeyPassthroughRef.current) setRadarActive(false);
         else sharedPressAtRef.current = performance.now();
         const prevStatus = statusRef.current; // 키 공유로 결과를 숨기게 되면 이 상태로 되돌린다
         if (atPress.loading) {
@@ -5710,6 +5834,7 @@ function App() {
           client_seq: seq,
           // 11-08 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 사이드카가 OCR 을 건너뛴다(레이드 중 프레임 드랍)
           shared: hotkeyPassthroughRef.current,
+          auto, // 11-09 자동 조회 — 사이드카가 툴팁 상자 둘만 읽는다
         });
         // Abort the previous in-flight request so its catch sees AbortError +
         // stale seq → no-op (frees the client-side wait). Aborting alone does
@@ -5742,6 +5867,14 @@ function App() {
             return;
           }
           log(`React: result item_name=${data.item_name} raw="${data.raw_text}"`);
+          if (auto && data.item_name == null) {
+            quiet = true;
+            // 12-02 자동 조회는 조회 이벤트를 보내지 않고 하루 요약으로만(alm 못 읽음) — 조회 이벤트가 저장 줄 수의 대부분이라
+            dailyAdd("alm");
+            autoMissAtRef.current = Date.now(); // 그 자리에서 0.4초 뒤 한 번 더(자동 조회 루프가 본다)
+            return;
+          }
+          if (auto && pipActiveRef.current) miniReturnRef.current = true;
           // 화면 결정(lookupOutcome.viewAfterLookup): 읽었거나 키가 따로면 결과 카드. 같은 키 + 못 읽음(인벤토리 밖
           // 스크린샷용 누름)이면 보통 모드는 지도, 나란히 모드는 화면 그대로 — 둘 다 상태는 조회 직전으로 되돌린다
           // (11-03: 예전엔 "loading" 에 남아 '조회 중…'이 멈췄고, 보통 모드는 스크린샷 감지 속도에 따라 지도·못 찾음이 갈렸다).
@@ -5780,6 +5913,12 @@ function App() {
           }
           // 공유 키로 못 읽은 누름(인벤토리 밖 스크린샷)은 실패음도 안 낸다 — 스크린샷마다 '실패' 소리가 났다
           if (loadSoundOn() && (data.item_name != null || !hotkeyPassthroughRef.current)) playDing(data.item_name != null);
+          if (auto) {
+            // 12-02 자동 조회는 하루 요약으로만(alk 카드가 뜸) — 조회 이벤트·F2 성공률·상자 계측에는 섞지 않는다
+            dailyAdd("alk");
+            autoShownAtRef.current = Date.now();
+            return;
+          }
           // Outcome telemetry (breakage detection): classify the lookup.
           // "wide_" prefix = the zoom-out rescue produced this read; without
           // it, rescue-read text silently migrates capture-miss events from
@@ -5885,6 +6024,10 @@ function App() {
           const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
           log(`React: fetch ERROR ${msg}`);
           if (seq !== lookupSeqRef.current) return; // stale failure — ignore
+          if (auto) {
+            quiet = true;
+            return;
+          }
           if (!atPress.reveal) await reveal(); // 사이드카 오류는 공유 키여도 알린다
           // Human messages for the two known cases; raw error only for the
           // unexpected rest. "TypeError: Failed to fetch" terrified users —
@@ -5916,7 +6059,7 @@ function App() {
           // not hide the card under the newer lookup still running.
           if (seq === lookupSeqRef.current) {
             lookupInFlightRef.current = false;
-            scheduleHide();
+            if (!quiet) scheduleHide();
           }
         }
       }
@@ -5945,6 +6088,7 @@ function App() {
       // 있어 부작용이 두 번 날 수 있다) — 거울 ref 로 다음 값을 정하고 ref 도 바로 바꿔 연타도 한 번씩 뒤집힌다.
       const show = !cardVisibleRef.current;
       diag(show ? "toggle:show" : "toggle:hide");
+      if (!show && Date.now() - autoShownAtRef.current < 3000) dailyAdd("alq"); // 12-02 자동 카드가 뜨고 3초 안에 숨김(거슬림 신호)
       cardVisibleRef.current = show;
       cancelHideTimer();
       setCardVisible(show);
@@ -7259,6 +7403,18 @@ function App() {
                   : <>{isMouseHotkey(hotkey) && <Icon name="mouse" />} {formatHotkeyLabel(hotkey, t)}</>}
               </button>
             </div>
+            <div className="settings-row" title={t.autoLookupHint}>
+              <label>{t.autoLookup}</label>
+              <input type="checkbox" checked={autoLookup} onChange={(e) => setAutoLookup(e.target.checked)} />
+            </div>
+            <div className="settings-sub">{t.subAutoLookup}</div>
+            {/* 11-09 사용자: '켜기만 하고 왜 안 뜨는지 모르겠다' → 동작 방식 세 줄 + 이 PC 에서 판정이 꺼졌으면 경고 */}
+            <ul className="settings-sub auto-how">
+              <li>{t.autoHow1}</li>
+              <li>{t.autoHow2}</li>
+              <li>{t.autoHow3.replace("{key}", formatHotkeyLabel(hotkey, t))}</li>
+            </ul>
+            {autoLookup && autoTipOff && <div className="settings-sub auto-off">{t.autoTipOff.replace("{key}", formatHotkeyLabel(hotkey, t))}</div>}
             <div className="settings-row">
               <label>{t.toggleHotkey}</label>
               <button
