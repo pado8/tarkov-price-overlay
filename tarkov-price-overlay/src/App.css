@@ -2259,3 +2259,8 @@ html, body, #root {
 .mapshare-closed label { opacity: 0.6; }
 .mapshare-closed-note { color: var(--text-secondary); font-size: var(--card-fs-xs); }
 /* 지도 자료 보내기 — 처음 지도를 열 때 한 번 묻는 창(MapShare.tsx) */
+
+/* 11-09 자동 조회 동작 설명 */
+.settings-sub.auto-how { margin: 0 0 4px; padding-left: 16px; }
+.settings-sub.auto-how li { margin: 1px 0; }
+.settings-sub.auto-off { color: var(--warning); }
