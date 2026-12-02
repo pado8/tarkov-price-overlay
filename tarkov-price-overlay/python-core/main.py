@@ -263,6 +263,8 @@ class CaptureRequest(BaseModel):
     # If set, skip capture/OCR entirely and look this name up directly.
     # Used by "직접 입력" / 최근 검색 재조회.
     override_text: str | None = None
+    # 11-09 자동 조회(F2 없이)가 보낸 조회 — 툴팁이 보일 때만 오므로 인벤토리 툴팁 상자(primary·mirror)만 읽고 넓은 상자·구제는 생략
+    auto: bool = False
     # 11-08 기록 재조회: 이름이 지금 언어 목록에 없으면(게임 언어를 바꾼 뒤 예전 기록) 이 아이템 id 로 지금 언어 이름을 찾는다
     item_id: str | None = None
     # 11-08 조회 키를 게임 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 OCR 을 건너뛴다(레이드 중 스크린샷마다 프레임 드랍)
@@ -1546,6 +1548,43 @@ def _scan_for_tooltip(
     return "", {"name": None}, info
 
 
+class PeekRequest(BaseModel):
+    x: int
+    y: int
+    width: int
+    height: int
+    mirror_x: int | None = None
+    cursor_x: int | None = None
+    cursor_y: int | None = None
+
+
+@app.post("/autoscan/peek", dependencies=[Depends(_reject_foreign_origin)])
+def autoscan_peek(req: PeekRequest):
+    """1.3.1 자동 조회 — 커서 옆(조회와 같은 primary·mirror 상자)에 인벤토리 툴팁이 떠 있는지만(캡처 + 픽셀 판정, OCR 없음, 수 ms).
+    앱이 게임이 앞에 있고 커서가 멈췄을 때만 0.25초 간격으로 부른다."""
+    import time as _t
+
+    t0 = _t.perf_counter()
+    try:
+        from tooltip_detect import has_tooltip
+
+        boxes = [(req.x, req.y, req.width, req.height)]
+        if req.mirror_x is not None:
+            boxes.append((req.mirror_x, req.y, req.width, req.height))
+        if req.cursor_x is not None and req.cursor_y is not None:
+            boxes = [_clamp_to_monitor(*b, req.cursor_x, req.cursor_y) for b in boxes]
+        hit = any(has_tooltip(capture_region(*b)) for b in boxes)
+    except Exception as e:  # noqa: BLE001 — 판정 실패는 '없음'(자동 조회만 안 일어남)
+        return {"tooltip": False, "error": repr(e)[:160]}
+    return {"tooltip": hit, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+
+
+@app.get("/autoscan/status")
+def autoscan_status() -> dict:
+    """12-02 자동 조회 설정 안내용 — tooltip_off = 이 PC 에서 툴팁 판정 자가 보정이 꺼짐(tooltip_wait.json) → 자동 조회가 거의 안 뜬다."""
+    return {"tooltip_off": _tw_is_off()}
+
+
 # 출처 검사: 조회는 화면을 캡처해 읽는다. 남의 페이지가 본문 형식 없는 POST(사전 요청 없음)로 이걸 돌리거나
 # client_seq 를 큰 값으로 올려 이후 조회를 전부 '대체됨'으로 만들지 못하게 한다.
 @app.post("/lookup", response_model=LookupResponse, dependencies=[Depends(_reject_foreign_origin)])
@@ -1731,6 +1770,11 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         shared_lite = True
         attempts = [a for a in attempts if a[0] in ("primary", "mirror", "ground")]
         print(f"[lookup] shared key + {tip_state} - inventory/ground boxes only, no rescue")
+    # 11-09 자동 조회: 툴팁 판정(peek)이 primary·mirror 만 보고 불렀다 → 같은 둘만 읽는다(헛조회·오탐 때 OCR 5~6번 → 2번, 레이드 중 프레임 보호)
+    if req.auto:
+        shared_lite = True
+        attempts = [a for a in attempts if a[0] in ("primary", "mirror")]
+        print("[lookup] auto - tooltip boxes only, no rescue")
     for label, ax, ay, aw, ah in attempts:
         if _lookup_superseded(req.client_seq):
             print(f"[lookup] superseded before {label} (seq {req.client_seq}) - aborting")
