@@ -6,6 +6,7 @@ export const BACKUP_KEYS: readonly string[] = [
   // 조회·카드
   "tarkov.captureRegion", "tarkov.capture.scanFitOff", "tarkov.previewAnchorMode",
   "tarkov.hotkey", "tarkov.toggleHotkey", "tarkov.floorHotkey", "tarkov.hotkeyPassthrough",
+  "tarkov.autoLookup", // 12-02 자동 조회 켬(개발 스위치 autoLookupAnyWindow 는 뺀다)
   "tarkov.cardWidth", "tarkov.cardHeight", "tarkov.settingsHeight",
   "tarkov.history", "tarkov.pinned", "tarkov.questDisplayMode", "tarkov.manualQuestDone", "tarkov.manualQuestStarted",
   "tarkov.hideoutLevels", "tarkov.hideoutMgmtLevel",
