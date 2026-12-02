@@ -1784,6 +1784,18 @@ function App() {
       dailyAdd("ssf"); // 하루 요약: 시즌 시세 멈춤 안내를 본 세션
     }
   }, [seasonFrozen]);
+  // 12-02 시즌 대비 점검: tarkov.dev 가 시즌 자료를 아예 내리면(12-07 시즌 1 종료) 시즌 목록을 못 받아 목록 나이·출처가 없는 채
+  // 못 찾음만 나온다 — 위 안내는 찾은 카드에만 있어 아무 설명이 없었다(11-28 '알려진 빈틈'). 그 못 찾음 카드에 일반 안내 대신 이것.
+  const seasonMissing =
+    region.gameMode === "pvp-season" && !!result && !result.item_name && result.price_age_sec == null &&
+    !result.price_source && !modeMismatch && !seasonHintClosed;
+  const seasonMissingCountedRef = useRef(false);
+  useEffect(() => {
+    if (seasonMissing && !seasonMissingCountedRef.current) {
+      seasonMissingCountedRef.current = true;
+      dailyAdd("ssm"); // 하루 요약: 시즌 목록을 못 받아 안내를 본 세션
+    }
+  }, [seasonMissing]);
   const scanStreakRef = useRef<ScanStreak | null>(null); // 11-19 넓은 범위 찾기로 연달아 읽은 툴팁 위치
   // 11-19 사용자: '내 탈출구만' 인식이 잘 안 됨 → 게임에서 O(탈출구 목록)를 누른 시각을 받아 그 뒤 스크린샷을 목록으로 읽게 한다
   const gameKeyOAtRef = useRef(0);
@@ -8479,7 +8491,37 @@ function App() {
               )}
             {/* 11-06 인게임: 글자는 읽었는데 못 찾으면(「183/218」처럼) 안내가 하나도 없거나, 아무 글자에나 '목록 받는 중'만 떴다
                 → 흔한 원인(이름이 뜨기 전·빈 곳)을 먼저 알리고, 목록 재갱신 중이면 '처음·새 아이템이면 목록 받는 중'을 덧붙인다 */}
-            {!result.item_name && result.raw_text.trim() && result.attempt !== "wide" && (
+            {seasonMissing && (
+              <div className="price-modehint">
+                {t.seasonMissingHint}{" "}
+                {(["regular", "pve"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    className="reset-btn"
+                    onClick={() => {
+                      updateRegion("gameMode", g);
+                      setModeHintSwitched(g);
+                      dailyAdd(g === "pve" ? "ssv" : "ssp"); // 시즌 멈춤 안내와 같은 키(바꾼 모드)
+                    }}
+                  >
+                    {t.modeMismatchSwitch.replace("{mode}", g === "pve" ? t.gameModePve : t.gameModePvp)}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="price-modehint-x"
+                  aria-label="✕"
+                  onClick={() => {
+                    setSeasonHintClosed(true);
+                    dailyAdd("ssx");
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+            {!seasonMissing && !result.item_name && result.raw_text.trim() && result.attempt !== "wide" && (
               <div className="hint">{isUnexaminedText(result.raw_text) ? t.unexaminedHint : t.noMatchHint}</div>
             )}
             {/* 11-04 새 아이템: 못 찾으면 사이드카가 목록을 바로 다시 받는다 · 게임 업데이트 직후면 그 사실을 알린다 */}
