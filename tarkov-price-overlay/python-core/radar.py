@@ -939,6 +939,27 @@ TASK_KEY_FIX: dict = {
 }
 
 
+# 12-04 퀘스트 구역의 점 자리 보정(사용자 인게임) — 리저브 '벙커'·'벙커 - 파트 2'의 '두 개의 벙커 출입문 중 하나'는 원본이 두 문을 잇는
+# 34~37m 짜리 좁은 띠라, 가운데에 점을 찍으면 문이 없는 복도 벽이었다 → 띠가 실제로 뚫린 양 끝 문 두 곳에 찍는다.
+# old = 원본 가운데(x, z). 원본 자리가 바뀌면(1m 넘게) 저절로 아무 일도 안 한다.
+# 1번 막사 북쪽 문 = 사용자가 들어서며 '부가 목표 달성'이 뜬 자리, 나머지 문 = 띠와 벙커 지도의 통로가 만나는 자리(게임 확인 전)
+ZONE_SPOT_FIX: dict = {
+    "prapor_025_area_2": {"old": (-144.25, 6.19), "spots": [(-132.2, -9.98, 3.2), (-159.5, -9.98, 10.1)]},  # 아카데미(블랙 비숍)
+    "prapor_025_area_3": {"old": (-149.41, 50.0), "spots": [(-147.0, -8.85, 67.3), (-153.5, -8.9, 35.0)]},  # 1번 막사(블랙 폰)
+    "prapor_025_area_4": {"old": (-107.01, 77.49), "spots": [(-123.7, -9.39, 81.9), (-91.0, -9.39, 73.3)]},  # 2번 막사(화이트 폰)
+}
+
+
+def _zone_spots(z: dict) -> list:
+    """퀘스트 구역 하나 → 지도에 찍을 자리들(보통 가운데 하나)."""
+    p = z.get("position")
+    fx = ZONE_SPOT_FIX.get(z.get("id") or "")
+    if fx and isinstance(p, dict) and p.get("x") is not None and p.get("z") is not None \
+            and math.hypot(float(p["x"]) - fx["old"][0], float(p["z"]) - fx["old"][1]) < 1.0:
+        return [{"x": x, "y": y, "z": zz} for x, y, zz in fx["spots"]]
+    return [p]
+
+
 def _fix_task_keys(t: dict, fx: dict) -> dict:
     """옛 열쇠가 남았거나 열쇠가 빠진 퀘스트를 고친 사본으로(받아 둔 원본 문서는 건드리지 않는다)."""
     old = fx.get("old")
@@ -1062,8 +1083,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             # 둘 다 읽으면 점이 두 개씩 겹쳐 찍혔다 → 지금 맵 구역을 먼저 놓고 아래에서 3m 안 사본을 버린다
             # (대표 맵에만 있는 떨어진 위치는 남긴다 — 그라운드 제로 '미심쩍은 하청업체' 차량 등은 21+ 자료에 한 곳이 빠져 있다)
             zs = o.get("zones") or []
-            pts = [z.get("position") for z in zs if z.get("map") == mid] + \
-                  [z.get("position") for z in zs if z.get("map") in ids and z.get("map") != mid]
+            pts = [p for z in zs if z.get("map") == mid for p in _zone_spots(z)] + \
+                  [p for z in zs if z.get("map") in ids and z.get("map") != mid for p in _zone_spots(z)]
             # 탈출 목표('차량 탈출구 이용하기' 등)는 구역 좌표가 없다 → exitName(탈출구 내부 이름)이 이 맵 탈출구와 맞으면 그 자리에
             # (11-04 인게임: 그라운드 제로 '불타는 바퀴' = Sandbox_VExit 가 진행 중인데 지도에 안 보였다. 데이터에 앞 공백 섞인 이름도 있음)
             exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
