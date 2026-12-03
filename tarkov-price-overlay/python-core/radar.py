@@ -1012,25 +1012,105 @@ TASK_KEY_FIX: dict = {
 }
 
 
-# 12-04 퀘스트 구역의 점 자리 보정(사용자 인게임) — 리저브 '벙커'·'벙커 - 파트 2'의 '두 개의 벙커 출입문 중 하나'는 원본이 두 문을 잇는
-# 34~37m 짜리 좁은 띠라, 가운데에 점을 찍으면 문이 없는 복도 벽이었다 → 띠가 실제로 뚫린 양 끝 문 두 곳에 찍는다.
-# old = 원본 가운데(x, z). 원본 자리가 바뀌면(1m 넘게) 저절로 아무 일도 안 한다.
-# 1번 막사 북쪽 문 = 사용자가 들어서며 '부가 목표 달성'이 뜬 자리, 나머지 문 = 띠와 벙커 지도의 통로가 만나는 자리(게임 확인 전)
+# 12-04 퀘스트 구역의 점 자리 보정 — 전수 대조(점 716곳 × 걸은 좌표 8.7만 개 × 지도 그림)에서 어긋난 것만.
+# 원본은 구역 상자의 가운데라, 긴 띠·큰 상자면 문이 없는 복도 벽·바다 위·건물 사이에 찍히고 높이도 허공이 된다.
+# old = 원본 가운데(x, z). 원본 자리가 바뀌면(1m 넘게) 저절로 아무 일도 안 한다. 같은 구역 id 가 여러 맵에 쓰여 목록으로 둔다.
 ZONE_SPOT_FIX: dict = {
-    "prapor_025_area_2": {"old": (-144.25, 6.19), "spots": [(-132.2, -9.98, 3.2), (-159.5, -9.98, 10.1)]},  # 아카데미(블랙 비숍)
-    "prapor_025_area_3": {"old": (-149.41, 50.0), "spots": [(-147.0, -8.85, 67.3), (-153.5, -8.9, 35.0)]},  # 1번 막사(블랙 폰)
-    "prapor_025_area_4": {"old": (-107.01, 77.49), "spots": [(-123.7, -9.39, 81.9), (-91.0, -9.39, 73.3)]},  # 2번 막사(화이트 폰)
+    # 리저브 '벙커'·'벙커 - 파트 2' 두 개의 출입문 중 하나 — 34~37m 띠의 양 끝이 실제 문. 1번 막사 북쪽 = 사용자가 '부가 목표 달성'을 본 자리,
+    # 나머지는 그 띠 안에서 사람들이 실제로 선 자리
+    "prapor_025_area_2": [{"old": (-144.25, 6.19), "spots": [(-129.4, -9.98, 4.0), (-159.3, -9.98, 8.2)]}],  # 아카데미(블랙 비숍)
+    "prapor_025_area_3": [{"old": (-149.41, 50.0), "spots": [(-147.0, -8.85, 67.3), (-153.9, -8.9, 33.7)]}],  # 1번 막사(블랙 폰)
+    "prapor_025_area_4": [{"old": (-107.01, 77.49), "spots": [(-123.4, -9.39, 80.9), (-91.0, -9.39, 73.3)]}],  # 2번 막사(화이트 폰)
+    # 등대 '정찰' 하수처리장 건물 지붕 아무 곳 — 원본은 세 건물 사이 물탱크 옆 허공. 걸은 좌표(높이 15.4m, 13명)가 모인 세 지붕
+    "prapor_check_reconnaissance": [{"old": (-63.62, -673.22), "spots": [(-104.0, 15.4, -737.0), (-181.0, 15.4, -658.0), (38.9, 15.2, -648.8)]}],
+    "Final_flare_btr": [{"old": (148.91, -154.7), "spots": [(130.6, 1.7, -147.2)]}],  # 등대 부두 신호탄 — 원본은 바다 위
+    "place_peacemaker_010_2": [{"old": (235.56, 442.02), "spots": [(232.9, -62.8, 433.4)]}],  # 해안선 어부의 거처 — 원본은 집 밖 풀밭
+    # 아래는 자리는 그대로, 높이만 실제로 서는 바닥으로(상자 가운데라 허공·땅속이었다 → '▲8m' 표시·층이 틀렸다)
+    "shorl_exit_ne": [{"old": (462.9, -415.8), "spots": [(462.9, 19.7, -415.8)]}],
+    "quest_ak-50_01_mech_place_01": [{"old": (45.47, -117.47), "spots": [(45.5, -3.6, -117.5)]}],
+    "jaegar_collection_point_rezerve_base_flare": [{"old": (89.29, -124.45), "spots": [(89.3, -5.2, -124.5)]}],
+    "event_labyrinth_02_mech_place_04": [{"old": (207.54, 360.17), "spots": [(207.5, 0.3, 360.2)]}],
+    "jaegar_collection_point_rezerve_base": [{"old": (130.39, -139.45), "spots": [(130.4, -5.3, -139.4)]}],
+    "event_labyrinth_02_mech_place_05": [{"old": (-625.82, 482.17), "spots": [(-625.8, -58.1, 482.2)]}],
+    "quest_zone_last_flare": [{"old": (9.69, 217.15), "spots": [(9.7, 3.8, 217.2)]}],
+    "quest_zone_c16_koll_2": [{"old": (62.18, 272.84), "spots": [(62.2, 4.1, 272.8)]}],
+    "Killnewoil": [{"old": (417.35, 35.85), "spots": [(417.4, 2.5, 35.9)]}],
+    "huntsman_020": [{"old": (194.58, 116.43), "spots": [(194.6, 0.7, 116.4)]}],
+    "prapor_outposts": [{"old": (202.68, -126.77), "spots": [(202.7, 3.3, -126.8)]}, {"old": (-198.8, 222.0), "spots": [(-198.8, -0.4, 222.0)]}],
+    "place_merch_022_1": [{"old": (-19.36, -239.9), "spots": [(-19.4, 28.5, -239.9)]}],
+    "place_merch_022_2": [{"old": (-19.36, 129.34), "spots": [(-19.4, 28.5, 129.3)]}],
+    "place_merch_022_3": [{"old": (-40.71, -54.56), "spots": [(-40.7, 28.5, -54.6)]}],
+    "q14_10_kill_ice": [{"old": (438.79, 145.6), "spots": [(438.8, 28.5, 145.6)]}, {"old": (-591.8, -117.7), "spots": [(-591.8, -32.5, -117.7)]}],
+    "jaegar_collection_point_lighthouse": [{"old": (-39.47, -863.11), "spots": [(-39.5, 13.4, -863.1)]}],
+    "qlight_pr1_heli2_kill": [{"old": (-51.17, -573.21), "spots": [(-51.2, 3.1, -573.2)]}],
+    "lijnik_storage_area_1": [{"old": (74.39, -107.05), "spots": [(74.4, -10.7, -107.1)]}],
+    "quest_zone_kill_stilo": [{"old": (-97.2, -10.7), "spots": [(-97.2, 1.5, -10.7)]}],
+    "Sandbox_2_Kord_exploration": [{"old": (56.6, 130.6), "spots": [(56.6, 32.5, 130.6)]}],  # 3층인데 2층으로 보였다(경계 32.3)
+    "baraholshik_dejurniy_area_2": [{"old": (-164.96, 34.53), "spots": [(-165.0, 1.0, 34.5)]}],  # 1층인데 위층으로 보였다(경계 0.8)
 }
+# 퀘스트 아이템 자리의 높이 보정 — 바닥·서랍에 놓인 물건은 사람 눈높이보다 1~1.5m 낮아 한 층 아래로 보였다. 목표 id → [(x, z, 새 높이)]
+ITEM_Y_FIX: dict = {
+    "675c37d2da4b531ba8daaadd": [(50.0, -57.8, 5.9), (46.6, -57.8, 5.9), (46.8, -58.1, 5.9), (44.6, -58.4, 5.9)],  # 세관 Private Club 지갑(2층)
+    "65817cabba2ba6ef71fc72ca": [(130.3, 23.7, 24.4), (119.7, 22.9, 24.4), (129.7, 25.2, 24.4), (128.2, 25.1, 24.4), (126.0, 26.2, 24.4)],  # 그라운드 제로 와인병
+    "617bf2a6f8e6c97ec70878b7": [(139.2, -129.9, 4.7)],  # 등대 정보원의 서류가방
+    "6091698a30bb620b3239874c": [(-59.0, -36.2, -2.6)],  # 리저브 의무 기록 #1
+    "60ae12ffb809a474875907aa": [(-80.5, -30.8, -2.6)],  # 리저브 의무 기록 #2(같은 건물 같은 층)
+    "638fd070202cd55bee01ca11": [(-177.1, 227.1, 5.5)],  # 시내 Audit 재무 기록(1층)
+}
+CAND_MERGE_M = 6.0  # 이 안에 모인 후보 자리는 한 곳으로 본다(같은 방의 책상 위 여러 자리)
+
+
+def _outline_center(z: dict):
+    """구역 윤곽(4각형 등)의 무게중심 (x, z). 윤곽이 없으면 None."""
+    pts = [(float(q["x"]), float(q["z"])) for q in z.get("outline") or [] if isinstance(q, dict) and q.get("x") is not None and q.get("z") is not None]
+    if len(pts) < 3:
+        return None
+    a = cx = cz = 0.0
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:] + pts[:1]):
+        c = x0 * z1 - x1 * z0
+        a, cx, cz = a + c, cx + (x0 + x1) * c, cz + (z0 + z1) * c
+    return (cx / (3 * a), cz / (3 * a)) if abs(a) > 1e-6 else None
 
 
 def _zone_spots(z: dict) -> list:
     """퀘스트 구역 하나 → 지도에 찍을 자리들(보통 가운데 하나)."""
     p = z.get("position")
-    fx = ZONE_SPOT_FIX.get(z.get("id") or "")
-    if fx and isinstance(p, dict) and p.get("x") is not None and p.get("z") is not None \
-            and math.hypot(float(p["x"]) - fx["old"][0], float(p["z"]) - fx["old"][1]) < 1.0:
-        return [{"x": x, "y": y, "z": zz} for x, y, zz in fx["spots"]]
+    if not isinstance(p, dict) or p.get("x") is None or p.get("z") is None:
+        return [p]
+    px, pz = float(p["x"]), float(p["z"])
+    for fx in ZONE_SPOT_FIX.get(z.get("id") or "") or []:
+        if math.hypot(px - fx["old"][0], pz - fx["old"][1]) < 1.0:
+            return [{"x": x, "y": y, "z": zz} for x, y, zz in fx["spots"]]
+    # 자리값이 자기 윤곽의 가운데와 다르면 윤곽을 믿는다 — 12-04 전수 대조: 그라운드 제로(21+) 네 구역이 똑같이 43.9m 밀려 있었다(윤곽은 저레벨
+    # 그라운드 제로와 같고 걸은 좌표도 윤곽 안). 나머지 610구역은 3m 안. 윤곽이 깨진 구역(삼림 bunker1, 448m)은 건드리지 않는다.
+    c = _outline_center(z)
+    if c and 3.0 < math.hypot(c[0] - px, c[1] - pz) < 100.0:
+        return [{**p, "x": c[0], "z": c[1]}]
     return [p]
+
+
+def _item_spots(obj_id, cand: list, px: float, pz: float) -> list:
+    """퀘스트 아이템의 후보 자리들 → 지도에 찍을 자리들(가까운 것부터). 붙어 있는 후보는 한 곳으로 모으고, 두 곳 이상이면 _cand = 몇 곳 중 하나인지,
+    _alt = 가장 가까운 곳이 아님. 12-04 전엔 가장 가까운 한 곳만 찍어, 걸을 때마다 점이 옮겨 다니고 다른 후보는 알 수 없었다."""
+    ys = ITEM_Y_FIX.get(obj_id or "") or []
+    fixed = []
+    for p in cand:
+        y = next((yy for x, zz, yy in ys if math.hypot(float(p["x"]) - x, float(p["z"]) - zz) < 0.6), None)
+        fixed.append(p if y is None else {**p, "y": y})
+    groups: list = []  # 원본 순서로 모은다 — 거리순으로 모으면 내가 움직일 때 대표 자리·곳 수가 바뀐다
+    for p in fixed:
+        for g in groups:
+            if math.hypot(float(p["x"]) - float(g[0]["x"]), float(p["z"]) - float(g[0]["z"])) < CAND_MERGE_M                     and abs(float(p.get("y") or 0.0) - float(g[0].get("y") or 0.0)) < 2.5:
+                g.append(p)
+                break
+        else:
+            groups.append([p])
+    # 대표 = 무리 안에서 나머지와의 거리 합이 가장 작은 실제 자리
+    out = [min(g, key=lambda p: sum(math.hypot(float(p["x"]) - float(q["x"]), float(p["z"]) - float(q["z"])) for q in g)) for g in groups]
+    if len(out) < 2:
+        return out
+    out.sort(key=lambda p: math.hypot(float(p["x"]) - px, float(p["z"]) - pz))
+    return [{**p, "_cand": len(out), "_alt": i > 0} for i, p in enumerate(out)]
 
 
 def _fix_task_keys(t: dict, fx: dict) -> dict:
@@ -1163,11 +1243,14 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
             if exit_name and (not o.get("maps") or ids & set(o.get("maps") or [])):
                 pts += [ex.get("position") for ex in m.get("extracts") or [] if (ex.get("name") or "").strip() == exit_name]
+                # 12-04 '○○로 지역 이동하기'는 이름이 'WOO_TRANSIT_17' 꼴 — 탈출구가 아니라 이 맵의 지역 이동(트랜짓) 번호다(자리가 없어 안 찍혔다)
+                tm = re.match(r"^[A-Z]+_TRANSIT_(\d+)$", exit_name)
+                if tm:
+                    pts += [tr.get("position") for tr in m.get("transits") or [] if str(tr.get("id")) == tm.group(1)]
             pls = o.get("possibleLocations") or []
-            for pl in [x for x in pls if x.get("map") == mid] + [x for x in pls if x.get("map") in ids and x.get("map") != mid]:
-                cand = [p for p in pl.get("positions") or [] if isinstance(p, dict)]
-                if cand:  # 후보 위치 여러 곳 → 가장 가까운 곳 하나
-                    pts.append(min(cand, key=lambda p: math.hypot(p["x"] - px, p["z"] - pz)))
+            cand = [p for pl in pls if pl.get("map") in ids for p in pl.get("positions") or []
+                    if isinstance(p, dict) and p.get("x") is not None and p.get("z") is not None]
+            pts += _item_spots(o.get("id"), cand, px, pz)
             # 같은 목표의 점이 3m 안에 붙어 있으면 먼저 놓은 것 하나만(반올림 비교는 0.3m 차이도 경계에 걸리면 두 점으로 남겼다)
             # 높이가 2m 넘게 다르면 다른 층 목표로 보고 둘 다 둔다
             kept: list[tuple[float, float, float]] = []
@@ -1181,7 +1264,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                 add("quest", tname, p, objective=desc, optional=bool(o.get("optional")), task=tid,
                     slug=t.get("normalizedName") or None,  # 가이드 상세(/guide/quest/<slug>/) 바로가기용
                     keys=keys or None,  # 목표에 필요한 열쇠 이름(대체 열쇠는 " / " 로)
-                    obj=o.get("id"))
+                    obj=o.get("id"),
+                    **({"cand": p["_cand"], "alt": bool(p.get("_alt"))} if p.get("_cand") else {}))  # 후보 n곳 중 하나 · alt = 가장 가까운 곳이 아님
     out = _merge_same_task_spots(out)
     out.sort(key=lambda r: r["dist"])
     return out
@@ -1201,6 +1285,13 @@ def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
                 if t.get("objective") and t["objective"] not in (same.get("objective") or ""):
                     same["objective"] = f"{same['objective']} / {t['objective']}" if same.get("objective") else t["objective"]
                 same["optional"] = bool(same.get("optional")) and bool(t.get("optional"))
+                # 12-04 후보 자리끼리 합치면 하나라도 '가까운 곳'이면 가까운 곳, 후보가 아닌 목표와 합치면 후보 표시를 뗀다
+                if same.get("cand") and t.get("cand"):
+                    same["alt"] = bool(same.get("alt")) and bool(t.get("alt"))
+                    same["cand"] = max(same["cand"], t["cand"])
+                else:
+                    same.pop("cand", None)
+                    same.pop("alt", None)
                 if t.get("keys"):
                     same["keys"] = list(dict.fromkeys((same.get("keys") or []) + t["keys"]))
                 same.setdefault("objs", [same.get("obj")] if same.get("obj") else [])

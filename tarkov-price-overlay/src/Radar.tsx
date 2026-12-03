@@ -61,6 +61,8 @@ export type RadarTarget = {
   slug?: string; // 가이드 퀘스트 페이지 slug(tarkov.dev normalizedName)
   keys?: string[]; // 목표에 필요한 열쇠(대체 열쇠는 ' / ')
   story?: string; // 스토리(메인 퀘스트) 목표면 챕터 id — 사용자가 고른 챕터만 온다
+  cand?: number; // 12-04 퀘스트 아이템이 n곳 중 하나에 있다(후보 자리를 모두 찍는다)
+  alt?: boolean; // 그 후보 중 가장 가까운 곳이 아님 — 목록에는 안 넣고 지도에 작게
   stale?: boolean; // 11-25 스토리 자동: 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것(흐리게·'이전 단계일 수 있음')
   // 전체 지도용 게임 좌표(2단계)
   x?: number;
@@ -480,7 +482,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
 
   // 목록은 퀘스트 목표만(퀘스트 칩·개별 숨김을 따른다). 11-06 사용자: '탈출구까지 나와 목록이 너무 길어 가려지는 게 많다'
   // → 탈출구·트랜짓은 지도 위 표시로만. 퀘스트가 없을 때 이유는 지도 칩 아래 안내 줄(RadarMap questNote)이 알려 준다.
-  const visible = (data.targets ?? []).filter((x) => x.kind === "quest" && layers.quests && !hiddenSet.has(questKey(x)));
+  const visible = (data.targets ?? []).filter((x) => x.kind === "quest" && !x.alt && layers.quests && !hiddenSet.has(questKey(x)));
   // 대상 목록(진행 중 퀘스트 목표 요약 — 탈출구·트랜짓은 지도에만) — 카드는 지도 아래, 나란히 패널은 지도 오른쪽 열
   const heading = data.shot?.heading ?? null;
   const stale = (data.shot?.age ?? 0) > STALE_SEC;
@@ -494,6 +496,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
             </span>{" "}
             {x.name}
             {x.kind === "quest" && x.objective && <span className="radar-sub">{x.objective}</span>}
+            {x.cand != null && <span className="radar-flag">{t.radarCand.replace("{n}", String(x.cand))}</span>}
             {x.kind === "quest" &&
               x.keys?.map((k) => (
                 <span className="radar-flag radar-key" key={k} title={t.radarKeyNeeded}>
