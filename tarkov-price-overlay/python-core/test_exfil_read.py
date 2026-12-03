@@ -50,6 +50,14 @@ eq("단어 맞추기는 이웃 줄을 이은 것엔 안 씀(서로 다른 탈출
    radar.match_exfils(["01 Smugglers Boat", "02 Path to Lighthouse"], ["Smugglers' Path", "Smugglers' Boat", "Path to Lighthouse"]),
    {"Smugglers' Boat", "Path to Lighthouse"})
 
+RES = ["Armored Train", "Heating Pipe", "Exit to Woods", "Hole in the Wall by the Mountains", "Cliff Descent", "Sewer Manhole", "D-2",
+       "Checkpoint Fence", "Bunker Hermetic Door", "Scav Lands (Co-Op)", "Depot Hermetic Door"]
+eq("12-04 리저브 실사진 글자 — 6개 전부(접힌 'Hole in the Wall…' 포함)", radar.match_exfils(
+    ["게임종료01 Armored Train ??:??:??", "게임종료02 Scav Lands (Co-Op)", "게임종료03 Sewer Manhale", "게임종료04 Maentaing Hale in the Wall by the",
+     "게임종료05 Depot Hermetic Daor", "게임종료06 Checkpaint Fence", "지역이동01 세관으로 이동", "지역이동02 삼림으로 이동"], RES),
+   {"Armored Train", "Scav Lands (Co-Op)", "Sewer Manhole", "Hole in the Wall by the Mountains", "Depot Hermetic Door", "Checkpoint Fence"})
+eq("단어 하나가 아예 다르면 안 맞춤", radar.match_exfils(["04 Path to Shoreline"], ["Path to Lighthouse", "Armored Train"]), set())
+
 # 실제 사진(11-08 시내 PvE, 같은 레이드 두 장) — 있을 때만
 S = Path(os.environ.get("USERPROFILE", "")) / "Documents" / "Escape from Tarkov" / "Screenshots"
 shots = [p for tag in ("20-39", "20-46") for p in S.glob(f"2026-11-08[[]{tag}]*") if radar.exfil_banner(p)]

@@ -2437,16 +2437,21 @@ function App() {
     wideAutoHiddenRef.current = false;
     try {
       const win = getCurrentWindow();
-      if (!(await win.isVisible())) {
+      // 12-04 사용자 '게임이 시작되면 다시 떠야 하는데 내려가 있음': 최소화한 창도 isVisible 은 true 이고, 내리기 단추(작업 표시줄)·토글로
+      // 내린 것은 창은 보이는 채 카드만 숨은 상태라 '이미 떠 있음'으로 알고 아무 일도 안 했다 → 셋 다 되살린다
+      const gone = !(await win.isVisible()) || (await win.isMinimized().catch(() => false));
+      if (gone || !cardVisibleRef.current) {
         log(`radar: wide auto-show (${why})`);
         dailyAdd("was"); // 하루 요약: 다음 레이드에 나란히 보기 창을 다시 띄움
-        await invoke("show_overlay_passive"); // 포커스를 뺏지 않고(게임 입력 그대로)
+        if (gone) await invoke("show_overlay_passive"); // 포커스를 뺏지 않고(게임 입력 그대로)
+        showCard();
       }
     } catch (e) {
       log(`radar: wide auto-show failed ${String(e)}`);
     }
   };
   const raidStateRef = useRef<string | null>(null);
+  const radarExitsRef = useRef(""); // 마지막으로 본 '내 탈출구'(바뀌면 지도를 다시 받는다)
   useEffect(() => {
     if (!miniAutoHide) dailyAdd("mao"); // 하루 요약: 이 설정을 끈 채 켠 세션
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2685,6 +2690,7 @@ function App() {
   // 12-04 사용자 '시세 오버레이가 내려가 있을 때는 자동 조회 안 되게': 사용자가 카드를 직접 내린 상태(토글 단축키·내리기 단추).
   // 시간이 지나 저절로 숨은 카드는 '내린 것'이 아니다 — 그때도 멈추면 자동 조회가 한 번 뜨고 다시는 안 뜬다
   const userLoweredRef = useRef(false);
+  const loweredInRaidRef = useRef(false); // 레이드 중에 직접 내렸나 — 그때는 다음 레이드에도 저절로 안 띄운다(게임을 가리지 않게)
   const autoHkAtRef = useRef(0);
   const autoHkCountedRef = useRef(false);
   // 마우스 버튼이면 키보드 칸을, 키보드면 마우스 칸을 비운다(조회·토글과 같은 방식)
@@ -4360,7 +4366,8 @@ function App() {
           log(`radar: map loading ${d.loading!.map}`);
           prefetchMap(d.loading!.map, region.lang);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
-          if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("loading");
+          // 12-04 우리가 내린 창뿐 아니라, 레이드 밖에서 사용자가 내려 둔 창도 새 레이드에 다시(설정 '레이드가 끝나면 숨기기'를 켠 사람만)
+          if (wideModeRef.current && (wideAutoHiddenRef.current || (miniAutoHideRef.current && !loweredInRaidRef.current))) void wideAutoShow("loading");
           companionAutoShow("loading");
           if (miniAutoHiddenRef.current && radarMiniRef.current && !wideModeRef.current) {
             // 11-28 #67 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
@@ -4416,6 +4423,17 @@ function App() {
             log(`mini window: auto-hide failed ${String(e)}`);
           }
         }
+        // 12-04 사용자 '탈출구 목록을 3번쯤 찍어야 바뀜': 목록 읽기는 스크린샷보다 몇 초 늦게 끝나는데 지도는 새 스크린샷 때만 다시 받아,
+        // 다음 장을 찍어야 반영됐다 → 읽은 결과가 바뀌면 바로 한 번 다시 받는다
+        const exits = (d.my_exits ?? []).join("|");
+        if (exits !== radarExitsRef.current) {
+          radarExitsRef.current = exits;
+          if (exits && radarDataRef.current && exits !== (radarDataRef.current.my_exits ?? []).join("|")) {
+            log("radar: my exits read");
+            dailyAdd("mxa"); // 하루 요약: 다음 스크린샷 없이 내 탈출구가 지도에 반영됨
+            void loadRadar();
+          }
+        }
         const id = d.shot?.id ?? null;
         const first = radarLastShotRef.current === undefined;
         if (id !== radarLastShotRef.current) {
@@ -4459,7 +4477,7 @@ function App() {
 
   // 11-06 진단 기록(diagLog.ts): 카드 보임/숨김 · 오버레이 포커스 · 앞 창 종류(game/overlay/other) 바뀜
   useEffect(() => {
-    if (cardVisible) userLoweredRef.current = false; // 어떤 길로든 다시 떴으면 '내린 상태'가 아니다
+    if (cardVisible) userLoweredRef.current = loweredInRaidRef.current = false; // 어떤 길로든 다시 떴으면 '내린 상태'가 아니다
     diag(cardVisible ? "card:show" : "card:hide");
   }, [cardVisible]);
   useEffect(() => {
@@ -6215,6 +6233,7 @@ function App() {
       if (!show && Date.now() - autoShownAtRef.current < 3000) dailyAdd("alq"); // 12-02 자동 카드가 뜨고 3초 안에 숨김(거슬림 신호)
       cardVisibleRef.current = show;
       userLoweredRef.current = !show;
+      loweredInRaidRef.current = !show && raidStateRef.current === "raid";
       cancelHideTimer();
       setCardVisible(show);
       if (show) scheduleHide(); // 커서가 카드 위면 폴링이 곧 취소하고, 못 해도 숨기기 직전 확인이 막는다
@@ -6664,6 +6683,7 @@ function App() {
                   // a future re-show doesn't land in mid-edit state.
                   setCardVisible(false);
                   userLoweredRef.current = true;
+                  loweredInRaidRef.current = raidStateRef.current === "raid";
                   setShowSettings(false);
                   setCaptureModalOpen(false);
                   // 11-18 '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
