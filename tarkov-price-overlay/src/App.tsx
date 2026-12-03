@@ -2682,6 +2682,9 @@ function App() {
   const autoLookupRef = useRef(autoLookup);
   autoLookupRef.current = autoLookup;
   const autoByKeyRef = useRef(false); // 이번 바뀜이 단축키 때문인가(alx 에서 뺌)
+  // 12-04 사용자 '시세 오버레이가 내려가 있을 때는 자동 조회 안 되게': 사용자가 카드를 직접 내린 상태(토글 단축키·내리기 단추).
+  // 시간이 지나 저절로 숨은 카드는 '내린 것'이 아니다 — 그때도 멈추면 자동 조회가 한 번 뜨고 다시는 안 뜬다
+  const userLoweredRef = useRef(false);
   const autoHkAtRef = useRef(0);
   const autoHkCountedRef = useRef(false);
   // 마우스 버튼이면 키보드 칸을, 키보드면 마우스 칸을 비운다(조회·토글과 같은 방식)
@@ -2770,6 +2773,7 @@ function App() {
     let misses = 0; // 멈춘 채 툴팁이 없던 횟수 — 오래 가면 4번에 1번만 묻는다(레이드 중 커서 고정 등)
     let fg = "other";
     let fgAt = 0;
+    let lowered = false; // 오버레이가 내려가 있음(카드를 직접 내림·창이 숨김/최소화) — 자동 조회를 쉰다
     let retried = false; // 이 자리에서 못 읽어 한 번 더 시도했나
     let missSeen = autoMissAtRef.current;
     const tick = async () => {
@@ -2780,7 +2784,17 @@ function App() {
         if (now - fgAt > 1000) {
           fg = await invoke<string>("get_foreground_kind").catch(() => "other");
           fgAt = now;
+          const win = getCurrentWindow();
+          const gone = !(await win.isVisible().catch(() => true)) || (await win.isMinimized().catch(() => false));
+          const was = lowered;
+          lowered = gone || userLoweredRef.current;
+          if (lowered !== was) {
+            log(`auto: ${lowered ? "paused (overlay lowered)" : "resumed"}`);
+            if (lowered && fg === "game") dailyAdd("alw"); // 하루 요약: 게임 중 오버레이를 내려 자동 조회가 쉰 횟수
+            misses = 0;
+          }
         }
+        if (lowered || userLoweredRef.current) return;
         // 개발 시험용: localStorage tarkov.autoLookupAnyWindow=1 이면 게임이 앞에 없어도 돈다(게임 없이 루프 확인)
         const anyWin = localStorage.getItem("tarkov.autoLookupAnyWindow") === "1";
         if ((fg !== "game" && !anyWin) || lookupInFlightRef.current || showSettingsRef.current || captureModalOpenRef.current) return;
@@ -4445,6 +4459,7 @@ function App() {
 
   // 11-06 진단 기록(diagLog.ts): 카드 보임/숨김 · 오버레이 포커스 · 앞 창 종류(game/overlay/other) 바뀜
   useEffect(() => {
+    if (cardVisible) userLoweredRef.current = false; // 어떤 길로든 다시 떴으면 '내린 상태'가 아니다
     diag(cardVisible ? "card:show" : "card:hide");
   }, [cardVisible]);
   useEffect(() => {
@@ -6199,6 +6214,7 @@ function App() {
       diag(show ? "toggle:show" : "toggle:hide");
       if (!show && Date.now() - autoShownAtRef.current < 3000) dailyAdd("alq"); // 12-02 자동 카드가 뜨고 3초 안에 숨김(거슬림 신호)
       cardVisibleRef.current = show;
+      userLoweredRef.current = !show;
       cancelHideTimer();
       setCardVisible(show);
       if (show) scheduleHide(); // 커서가 카드 위면 폴링이 곧 취소하고, 못 해도 숨기기 직전 확인이 막는다
@@ -6647,6 +6663,7 @@ function App() {
                   // rectangles pop back into view. Reset showSettings too so
                   // a future re-show doesn't land in mid-edit state.
                   setCardVisible(false);
+                  userLoweredRef.current = true;
                   setShowSettings(false);
                   setCaptureModalOpen(false);
                   // 11-18 '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로

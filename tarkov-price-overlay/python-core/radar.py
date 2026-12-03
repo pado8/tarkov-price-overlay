@@ -558,6 +558,79 @@ class _LogMaps:
         return {"state": state, "ts": ts}
 
 
+class _GameAlive:
+    """12-04 사용자 '스캐브로 레이드가 끝나도 안 내려가네': 레이드 끝 화면·레이드 안에서 게임을 꺼 버리면 로그에 끝 줄이 없어
+    상태가 계속 'raid' 로 남았다(이 PC 11월 이후 레이드 116번 중 8번, 스캐브 24번 중 1번). 상태가 'raid' 인 동안만 10초마다
+    실행 중인 프로그램 이름을 훑어(프로그램을 열지 않는다) 게임이 사라졌으면 'out' 으로 본다. 이 앱이 켜진 뒤 게임을 한 번이라도
+    봤을 때만 — 이름을 못 훑는 PC 에서는 예전처럼 로그만 쓴다."""
+
+    EVERY_SEC = 10.0
+    EXE = "escapefromtarkov.exe"
+
+    def __init__(self) -> None:
+        self._at = 0.0
+        self._seen = False  # 이 앱이 켜진 뒤 게임을 본 적이 있다
+        self._gone_at: Optional[float] = None
+        self._gone_n = 0
+
+    @staticmethod
+    def running() -> Optional[bool]:
+        """게임이 켜져 있나. 훑지 못하면 None."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class PE(ctypes.Structure):
+                _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("pid", wintypes.DWORD),
+                            ("heap", ctypes.c_size_t), ("mod", wintypes.DWORD), ("threads", wintypes.DWORD),
+                            ("ppid", wintypes.DWORD), ("pri", ctypes.c_long), ("flags", wintypes.DWORD),
+                            ("exe", ctypes.c_wchar * 260)]
+
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+            k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PE)]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            h = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+            if not h or h == wintypes.HANDLE(-1).value:
+                return None
+            try:
+                e = PE()
+                e.dwSize = ctypes.sizeof(PE)
+                ok = k.Process32FirstW(h, ctypes.byref(e))
+                if not ok:
+                    return None
+                while ok:
+                    if e.exe.lower() == _GameAlive.EXE:
+                        return True
+                    ok = k.Process32NextW(h, ctypes.byref(e))
+                return False
+            finally:
+                k.CloseHandle(h)
+        except Exception:  # noqa: BLE001 — 윈도우가 아니거나 막힌 PC
+            return None
+
+    def apply(self, rs: Optional[dict], now: Optional[float] = None) -> Optional[dict]:
+        if not rs or rs.get("state") != "raid":
+            return rs
+        now = time.time() if now is None else now
+        if now - self._at >= self.EVERY_SEC or now < self._at:
+            self._at = now
+            r = self.running()
+            if r:
+                self._seen, self._gone_at, self._gone_n = True, None, 0
+            elif r is False:
+                self._gone_n += 1
+                if self._gone_n >= 2 and self._gone_at is None:  # 두 번 잇따라 없을 때만(훑기 한 번 놓친 것으로 내리지 않게)
+                    self._gone_at = now
+        if self._seen and self._gone_at is not None:
+            return {"state": "out", "ts": self._gone_at}
+        return rs
+
+
+_game_alive = _GameAlive()
+
+
 # ── tarkov.dev 데이터 ─────────────────────────────────────────────
 _DATA_TTL = 6 * 3600
 _data_lock = threading.Lock()
@@ -2591,7 +2664,7 @@ class RadarService:
                 inst = tr._effective_install_path()
                 folders = qt._list_log_folders(inst)[-3:] if inst else []
                 evs = self._logs.events(folders)  # 파일 크기가 그대로면 다시 안 읽는다(0.4초 폴링도 가볍다)
-                rs = self._logs.raid_state(folders)  # 11-28 #67 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
+                rs = _game_alive.apply(self._logs.raid_state(folders))  # 11-28 #67 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
                 if rs:
                     res["raid"] = rs
                 now = time.time()

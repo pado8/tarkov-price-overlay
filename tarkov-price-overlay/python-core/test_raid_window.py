@@ -91,5 +91,26 @@ eq("레이드 뒤 메뉴 → out", rs_of([200], [(100, "menu"), (300, "started")
 eq("다음 레이드 로딩 → 다시 raid", rs_of([200, 1000], [(100, "menu"), (300, "started"), (900, "menu")]), {"state": "raid", "ts": 1000})
 eq("폴더 없음 → None", radar._LogMaps().raid_state([]), None)
 
+# 12-04 게임을 꺼 버린 레이드(끝 줄 없음) — 게임 프로그램이 사라지면 out
+G = radar._GameAlive()
+state = {"on": True}
+G.running = lambda: state["on"]
+RAID = {"state": "raid", "ts": 5}
+eq("게임 켜져 있음 → raid 그대로", G.apply(RAID, 1000), RAID)
+state["on"] = False
+eq("10초 안에는 다시 안 훑음", G.apply(RAID, 1005), RAID)
+eq("한 번 없음 → 아직 raid", G.apply(RAID, 1011), RAID)
+eq("두 번 잇따라 없음 → out", G.apply(RAID, 1022), {"state": "out", "ts": 1022})
+eq("레이드가 아닌 상태는 그대로", G.apply({"state": "menu", "ts": None}, 1050), {"state": "menu", "ts": None})
+state["on"] = True
+eq("게임을 다시 켬 → raid", G.apply(RAID, 1060), RAID)
+G2 = radar._GameAlive()
+G2.running = lambda: False
+eq("게임을 본 적 없음 → 로그만 믿음", [G2.apply(RAID, 1000 + 20 * i) for i in range(4)][-1], RAID)
+G3 = radar._GameAlive()
+G3.running = lambda: None
+eq("훑지 못하는 PC → 로그만 믿음", [G3.apply(RAID, 1000 + 20 * i) for i in range(4)][-1], RAID)
+eq("None 은 None", G3.apply(None), None)
+
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)
