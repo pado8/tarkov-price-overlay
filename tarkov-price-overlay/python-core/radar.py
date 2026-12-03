@@ -416,6 +416,24 @@ def match_exfils(lines: list[str], names: list[str]) -> set[str]:
             return False
         return all(any(w == lw or difflib.SequenceMatcher(None, w, lw).ratio() >= 0.8 for lw in line_words) for w in kw)
 
+    def jumbled(line_words: list[str]) -> list[str]:
+        """단어 순서가 바뀌고 글자도 틀린 긴 이름(12-04 실측 리저브: 'Maentaing Hale in the Wall by the' = 'Hole in the Wall by the
+        Mountains'). 단어 수가 같고 짝지은 단어의 평균 닮음 0.85 이상·가장 나쁜 짝 0.55 이상, 그중 가장 닮은 이름 하나."""
+        lw = [w for w in line_words if not w.isdigit()]
+        best = (0.0, "")
+        for k, n in keys.items():
+            kw = k.split()
+            if len(kw) < 3 or len(kw) != len(lw):
+                continue
+            left, rs = list(lw), []
+            for w in sorted(kw, key=len, reverse=True):
+                r, g = max((difflib.SequenceMatcher(None, w, x).ratio(), x) for x in left)
+                left.remove(g)
+                rs.append(r)
+            if min(rs) >= 0.55 and sum(rs) / len(rs) >= 0.85 and sum(rs) / len(rs) > best[0]:
+                best = (sum(rs) / len(rs), n)
+        return [best[1]] if best[1] else []
+
     out: set[str] = set()
     singles = list(lines)
     # 두 줄로 접힌 긴 이름('Cardinal Apartment Complex' / 'Parking')도 맞게 이웃 줄을 이어 붙인 것도 본다
@@ -430,7 +448,7 @@ def match_exfils(lines: list[str], names: list[str]) -> set[str]:
             # 실측(16:24 시내): 줄 번호가 두 줄 가운데라 OCR 이 '게임종료03 rarking' 으로 묶어 'rarking Cardinal Apartment Complex'
             # 처럼 단어 순서가 바뀐다 → 한 줄 안에서만 단어 단위로(이웃 줄을 이은 것엔 안 씀 — 다른 탈출구 단어가 섞일 수 있다)
             lw = l.split()
-            hit = [n for k, n in keys.items() if words_in(k, lw)]
+            hit = [n for k, n in keys.items() if words_in(k, lw)] or jumbled(lw)
         out.update(hit)
     return out
 
@@ -2583,7 +2601,8 @@ class RadarService:
                     if not self._exfil_queue:
                         self._exfil_busy = False
                         return
-                    path_, slug_, raid_, lang_, hinted_ = self._exfil_queue.pop(0)
+                    # 12-04 가장 새 사진부터 — O 를 한 번만 누른 첫 장(탈출구 하나)을 읽느라 목록이 다 나온 다음 장이 늦었다
+                    path_, slug_, raid_, lang_, hinted_ = self._exfil_queue.pop()
                 try:
                     if not hinted_ and not exfil_banner(path_):
                         continue
@@ -2798,6 +2817,9 @@ class RadarService:
             # 11-23 지도 퀘스트는 '지금 하는 게임의 모드'를 따른다(디시 댓글 '사이트에선 되는데 앱은 진행 중 퀘스트를 못 찾는다' — 이 PC 로그
             # 377개 측정: 원인은 설정 모드 ≠ 실제로 하는 모드, 시즌 포함). 가장 새 로그 폴더가 지금 켜진 게임이면 그 폴더의 마지막 모드 구간,
             # 아니면 앱 설정. 시세 등 다른 것은 그대로 설정 모드.
+            mine = self.my_exits(slug, raid_ts)
+            if mine:
+                res["my_exits"] = mine  # 가벼운 응답에도 — 앱이 읽기가 끝난 순간을 알고 지도를 다시 받는다
             qmode, qsrc = game_mode, "setting"
             try:
                 import quest_tracker as qt
