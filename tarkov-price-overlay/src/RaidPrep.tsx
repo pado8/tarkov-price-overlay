@@ -28,7 +28,7 @@ type Props = {
 };
 
 export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, snipers, plans, planId, planKeys, onPickPlan, showPlans = true }: Props) {
-  const quests = targets.filter((x) => x.kind === "quest");
+  const quests = targets.filter((x) => x.kind === "quest" && !x.alt); // 12-04 같은 아이템의 다른 후보 자리는 세지 않는다
   // 묶는 열쇠는 task(내부 id), 보여 주는 건 퀘스트 이름(11-13 실앱: id 가 그대로 보였다)
   const byTask = new Map<string, { name: string; n: number; keys: Set<string> }>();
   for (const q of quests) {
