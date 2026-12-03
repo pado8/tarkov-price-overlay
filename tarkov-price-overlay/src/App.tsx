@@ -2430,6 +2430,9 @@ function App() {
   const miniAutoHiddenRef = useRef(false);
   // 11-29 나란히 보기 창을 레이드 끝에 '우리가 내린' 상태 — 다음 레이드 로딩·첫 스크린샷에 다시 띄운다
   const wideAutoHiddenRef = useRef(false);
+  // 12-04 사용자 '나란히+미니맵이면 레이드가 끝나도 미니맵이 남음': 나란히 창만 내리고 따로 띄운 미니맵 창(MINI_LABEL)은 안 숨겼다.
+  // true = 레이드가 끝나 우리가 숨긴 상태 — 아래 1.5초 확인이 본 창이 보인다고 다시 띄우지 않게, 다음 레이드 로딩·첫 스크린샷에 푼다
+  const companionAutoHiddenRef = useRef(false);
   const wideAutoShow = async (why: string) => {
     wideAutoHiddenRef.current = false;
     try {
@@ -4001,8 +4004,17 @@ function App() {
   const sendMini = () => {
     if (miniPayloadRef.current) emitTo(MINI_LABEL, "mini-data", miniPayloadRef.current).catch(() => {});
   };
+  const companionAutoShow = (why: string) => {
+    if (!companionAutoHiddenRef.current) return;
+    companionAutoHiddenRef.current = false;
+    if (!companionOnRef.current) return;
+    log(`mini window: auto-show (${why})`);
+    dailyAdd("mcs"); // 하루 요약: 다음 레이드에 그 미니맵 창을 다시 띄움
+    invoke("show_overlay_passive", { label: MINI_LABEL }).then(sendMini).catch(() => {});
+  };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
+    companionAutoHiddenRef.current = false; // 켜고 끌 때(설정·나란히 전환)는 처음부터
     if (!companionOn) {
       invoke("hide_preview_rect", { label: MINI_LABEL }).catch(() => {});
       return;
@@ -4042,9 +4054,9 @@ function App() {
     const watch = window.setInterval(async () => {
       try {
         const mw = await TauriWindow.getByLabel(MINI_LABEL);
-        if (!mw || dead) return;
+        if (!mw || dead || companionAutoHiddenRef.current) return;
         const [mainVis, miniVis] = await Promise.all([getCurrentWindow().isVisible(), mw.isVisible()]);
-        if (dead || !mainVis || miniVis) return;
+        if (dead || !mainVis || miniVis || companionAutoHiddenRef.current) return;
         await invoke("show_overlay_passive", { label: MINI_LABEL });
         sendMini();
         log("mini window: shown again (main visible)");
@@ -4335,6 +4347,7 @@ function App() {
           prefetchMap(d.loading!.map, region.lang);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
           if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("loading");
+          companionAutoShow("loading");
           if (miniAutoHiddenRef.current && radarMiniRef.current && !wideModeRef.current) {
             // 11-28 #67 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
             miniAutoHiddenRef.current = false;
@@ -4368,10 +4381,25 @@ function App() {
               log("radar: wide auto-hide (raid ended)");
               dailyAdd("wah"); // 하루 요약: 레이드 끝에 나란히 보기 창을 자동으로 내림
               wideAutoHiddenRef.current = true;
-              await win.hide();
+              // 12-04 win.hide() 는 포커스 없이 다시 띄운(show_overlay_passive) 창을 '이미 숨김'으로 알아 아무 일도 안 한다(11-17 트레이와 같은 원인)
+              // — 두 번째 레이드부터 안 내려가던 것. Windows 에 직접 숨기는 명령을 쓴다
+              await invoke("hide_preview_rect", { label: "main" });
             }
           } catch (e) {
             log(`radar: wide auto-hide failed ${String(e)}`);
+          }
+        }
+        if (prevRst === "raid" && rst === "out" && miniAutoHideRef.current && companionOnRef.current && !companionAutoHiddenRef.current) {
+          try {
+            const mw = await TauriWindow.getByLabel(MINI_LABEL);
+            if (mw && (await mw.isVisible())) {
+              log("mini window: auto-hide (raid ended)");
+              dailyAdd("mch"); // 하루 요약: 레이드 끝에 나란히와 함께 띄운 미니맵 창을 숨김
+              companionAutoHiddenRef.current = true;
+              await invoke("hide_preview_rect", { label: MINI_LABEL });
+            }
+          } catch (e) {
+            log(`mini window: auto-hide failed ${String(e)}`);
           }
         }
         const id = d.shot?.id ?? null;
@@ -4396,6 +4424,7 @@ function App() {
             } else if (act === "refresh") {
               // 나란히 모드(지도가 오른쪽에 늘 있음) 또는 같은 키로 방금 누른 스크린샷(조회 결과가 화면을 정함) — 데이터만 갱신
               if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("screenshot"); // 11-29 로딩을 놓쳤어도 첫 스크린샷에
+              companionAutoShow("screenshot");
               if (wideModeRef.current) showCard();
               dailyAdd("rsh"); // 11-19 이벤트 radar_shot 대신 하루 요약
               void loadRadar();
@@ -7614,7 +7643,10 @@ function App() {
                 checked={miniAutoHide}
                 onChange={(e) => {
                   setMiniAutoHide(e.target.checked);
-                  if (!e.target.checked) miniAutoHiddenRef.current = false;
+                  if (!e.target.checked) {
+                    miniAutoHiddenRef.current = false;
+                    companionAutoShow("setting off");
+                  }
                   try {
                     localStorage.setItem(MINI_AUTO_HIDE_KEY, e.target.checked ? "1" : "0");
                   } catch {}
