@@ -209,6 +209,7 @@ let sideAppliedFor: string | null = null;
 
 export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, onMiniClose }: Props) {
   const [showParty, setShowParty] = useState(false);
+  const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다(12-04)
   // 11-11 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸쳤다 — 실측 32px).
   // 나란히 모드에선 이미 보이는 자리라 그대로
   useEffect(() => {
@@ -577,6 +578,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const partyBtn = party && (
     <button type="button" className={`radar-mini-btn radar-party-btn${showParty || party.code ? " on" : ""}`} onClick={() => {
       if (!showParty) stat("pbc");
+      if (!showParty && fill) setShowHelp(false);
       setShowParty((v) => !v);
     }} aria-expanded={showParty} data-tool="party">
       👥 {t.partyBtn}
@@ -637,10 +639,17 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           </label>
         )}
         {/* 긴 사용법 안내는 접어 둔다 — 칩·슬라이더·맵 선택과 함께 한 화면에 있으면 하단이 복잡하다(11-02 점검) */}
-        <details className="radar-help">
-          <summary>{t.radarHelp}</summary>
-          <div className="radar-note">{t.radarMapNote}</div>
-          <div className="radar-note">{t.radarMyExitsNote}</div>
+        {/* 12-04 안내 문단은 상자 하나(radar-help-body)에 — 나란히에선 이 상자가 지도 위에 뜨는데, 문단마다 띄우면 같은 자리에서 서로 덮었다 */}
+        <details className="radar-help" open={showHelp}>
+          <summary onClick={(e) => {
+            e.preventDefault();
+            if (!showHelp && fill) setShowParty(false);
+            setShowHelp(!showHelp);
+          }}>{t.radarHelp}</summary>
+          <div className="radar-help-body">
+            <div className="radar-note">{t.radarMapNote}</div>
+            <div className="radar-note">{t.radarMyExitsNote}</div>
+          </div>
         </details>
         {MAP_SETUP_HELP_ON && (<>
         <details className="radar-help">
