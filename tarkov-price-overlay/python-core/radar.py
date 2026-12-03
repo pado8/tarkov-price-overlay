@@ -905,8 +905,9 @@ def story_targets(chapter: str, map_slug: str, pose: dict, loc_tasks: dict, auto
     return out
 
 
-# 12-03 퀘스트 열쇠·위치 보정(이용자 제보, 사이트 build_guide.TASK_KEY_FIX 와 같은 두 건) — 원본(tarkov.dev)에 옛 자료가 남아 있다.
-# old = 이제 필요 없는 열쇠. 원본에 이 열쇠가 남아 있을 때만 바꾸므로 원본이 고쳐지면 저절로 아무 일도 안 한다.
+# 12-03 퀘스트 열쇠·위치 보정(사이트 build_guide.TASK_KEY_FIX 와 같은 10건 — 정본은 사이트) — 원본(tarkov.dev)이 옛 자료거나 열쇠가 빠져 있다.
+# old 가 있으면 '빼기': old = 이제 필요 없는 열쇠. 원본에 이 열쇠가 남아 있을 때만 바꾼다.
+# old 가 없으면 '더하기': 그 목표의 열쇠가 비어 있을 때만 넣는다. → 둘 다 원본이 고쳐지면 저절로 아무 일도 안 한다.
 # keys = 그 목표의 올바른 열쇠 · maps = 그 목표의 올바른 맵(없으면 그대로)
 TASK_KEY_FIX: dict = {
     "5979eee086f774311955e614": {  # 황금빛 스웩 — 일반 지포도 303호에 숨긴다(트레일러 열쇠는 필요 없음)
@@ -915,27 +916,49 @@ TASK_KEY_FIX: dict = {
     "5b478eca86f7744642012254": {  # 비타민(BEAR) — 용기는 공장에만, 열쇠 없음(옛 해안선 112호 자료)
         "old": "5a0dc95c86f77452440fc675",
         "obj": {"5b478f6886f774464201225a": {"keys": [], "maps": ["55f2d3fd4bdc2d5f408b4567", "59fc81d786f774390775787e"]}}},
+    # 아래 8건: 공식 영문 위키 준비물 표(10~11월 글)와 대조
+    "5979f9ba86f7740f6c3fe9f2": {  # 화학 1부 — 220호 열쇠는 문이 아니라 건네는 물건(findItem·giveItem 목표는 그대로), 서류는 세관 서쪽 열차 안
+        "old": "5780cfa52459777dfb276eb1",
+        "obj": {"5979fc2686f77426d702a0f2": {"keys": []}}},
+    "66058ccf06ef1d50a60c1f48": {  # 두 불 사이에서 [PVP ZONE] — 기숙사 오버시어 열쇠(PVE 판에만 있음)
+        "obj": {"6658eb28849643547f210708": {"keys": [["664d4b0103ef2c61246afb56"]]},
+                "664fd7aba8d870609d099fed": {"keys": [["664d4b0103ef2c61246afb56"]]}}},
+    "639dbaf17c898a131e1cffff": {  # 채무자(BEAR) — 시작할 때 받는 체칸나야 15 아파트 열쇠
+        "obj": {"6a5a9710671cbfe928bbfde2": {"keys": [["63a39fc0af870e651d58e6ae"]]}}},
+    "639670029113f06a7c3b2377": {  # Following the Bread Crumbs — 연구소 매니저 사무실(나오는 자리에 따라 없어도 됨)
+        "obj": {"639ae49a5e3c9b787264d675": {"keys": [["5c1e2a1e86f77431ea0ea84c"]]}}},
+    "669fa3a3ad7f1eac2607ed48": {  # Health Care Privacy - Part 6 — 연구소 새니타 방
+        "obj": {"6a6070549ba7daf0a3ca7ae9": {"keys": [["5efde6b4f5448336730dbd61"]]}}},
+    "67a096577e86e067eb045733": {  # Hidden Layer
+        "obj": {"67dbdd4d6a2e4b8e002b647d": {"keys": [["679b9716597ba2ed120c3d3f"]]}}},
+    "67a0970744893b9f3f0d9b68": {  # Offensive Reconnaissance — 문 열쇠 + 미궁 입장 카드(둘 다)
+        "obj": {"67dbe0f532ff08bfa13237a8": {"keys": [["679b9716597ba2ed120c3d3f"], ["679b9819a2f2dd4da9023512"]]}}},
+    "657315e4a6af4ab4b50f3459": {  # Saving the Mole — 그라운드 제로 과학자 사무실
+        "obj": {"6575a64d3fc09bdfb38b713d": {"keys": [["658199aa38c79576a2569e13"]]},
+                "65817fbbb454159976c91917": {"keys": [["658199aa38c79576a2569e13"]]}}},
 }
 
 
 def _fix_task_keys(t: dict, fx: dict) -> dict:
-    """옛 열쇠가 남은 퀘스트를 고친 사본으로(받아 둔 원본 문서는 건드리지 않는다)."""
-    old = fx["old"]
+    """옛 열쇠가 남았거나 열쇠가 빠진 퀘스트를 고친 사본으로(받아 둔 원본 문서는 건드리지 않는다)."""
+    old = fx.get("old")
 
     def kid(k):
         return k.get("id") if isinstance(k, dict) else k
 
     t = dict(t)
-    needed = []
-    for nk in t.get("neededKeys") or []:
-        ks = [k for k in nk.get("keys") or [] if kid(k) != old]
-        if ks:
-            needed.append({**nk, "keys": ks})
-    t["neededKeys"] = needed
+    if old:
+        needed = []
+        for nk in t.get("neededKeys") or []:
+            ks = [k for k in nk.get("keys") or [] if kid(k) != old]
+            if ks:
+                needed.append({**nk, "keys": ks})
+        t["neededKeys"] = needed
     objs = []
     for o in t.get("objectives") or []:
         f = fx["obj"].get(o.get("id"))
-        if f and any(kid(k) == old for g in o.get("requiredKeys") or [] for k in g):
+        have = [kid(k) for g in o.get("requiredKeys") or [] for k in g]
+        if f and (old in have if old else not have):
             o = {**o, "requiredKeys": [list(g) for g in f["keys"]]}
             if f.get("maps"):
                 o["maps"] = [m for m in o.get("maps") or [] if kid(m) in f["maps"]]
