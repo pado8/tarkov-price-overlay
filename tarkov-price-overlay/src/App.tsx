@@ -219,6 +219,7 @@ async function openDevReplies(list: unknown): Promise<DevReply[]> {
 } // 피드백 '진단 정보 함께 보내기' 마지막 선택(기본 꺼짐)
 // 1.3.1 자동 조회(F2 없이 툴팁이 뜨면) — 기본 꺼짐. 0.25초마다 커서를 보고, 멈춰 있을 때만 사이드카에 툴팁 여부를 묻는다
 const AUTO_LOOKUP_KEY = "tarkov.autoLookup";
+const AUTO_HOTKEY_KEY = "tarkov.autoHotkey"; // 12-04 자동 조회 켜고 끄기 단축키(빈 값 = 없음, 기본)
 const AUTO_TICK_MS = 250;
 const AUTO_REARM_PX = 24; // 직전에 조회한 자리에서 이만큼 벗어나야 다시 조회
 const AUTO_RETRY_MS = 400; // 11-09 못 읽었으면 같은 자리에서 이만큼 뒤 한 번 더(툴팁이 뜨기 직전 오탐으로 헛조회한 경우)
@@ -1989,7 +1990,7 @@ function App() {
     useState<string>(loadToggleHotkey);
   const [soundOn, setSoundOn] = useState<boolean>(loadSoundOn);
   const [recordingTarget, setRecordingTarget] = useState<
-    null | "lookup" | "toggle"
+    null | "lookup" | "toggle" | "auto"
   >(null);
   const recordingHotkey = recordingTarget !== null;
   // Mirror into a ref so the click-through poll (a stable [cardVisible] effect)
@@ -2405,9 +2406,9 @@ function App() {
     return FLOOR_HOTKEYS[v] ? v : "";
   });
   const [floorHotkeyFailed, setFloorHotkeyFailed] = useState(false);
-  useEffect(() => {
+  const registerFloorHotkeys = (id: string) => {
     if (!IS_MAIN_WINDOW) return;
-    const k = FLOOR_HOTKEYS[floorHotkey];
+    const k = FLOOR_HOTKEYS[id];
     invoke("register_floor_hotkeys", { up: k?.up ?? "", down: k?.down ?? "" })
       .then(() => {
         setFloorHotkeyFailed(false);
@@ -2415,8 +2416,12 @@ function App() {
       })
       .catch((e) => {
         setFloorHotkeyFailed(true);
-        log(`React: floor hotkeys FAILED (${floorHotkey}): ${e}`);
+        log(`React: floor hotkeys FAILED (${id}): ${e}`);
       });
+  };
+  useEffect(() => {
+    registerFloorHotkeys(floorHotkey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorHotkey]);
   // 11-28 피드백 #67 레이드가 끝나면 미니맵 숨기기(기본 켬) · miniAutoHiddenRef = 지금 미니맵이 '우리가 숨긴' 상태(다음 레이드에 다시 띄움)
   const [miniAutoHide, setMiniAutoHide] = useState<boolean>(() => localStorage.getItem(MINI_AUTO_HIDE_KEY) !== "0");
@@ -2662,7 +2667,73 @@ function App() {
   const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
   const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
   const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
-  // 12-02 하루 요약: alo 켠 채 시작한 세션 · alx 설정에서 끔
+  // 12-02 하루 요약: alo 켠 채 시작한 세션 · alx 설정에서 끔(12-04 단축키로 끈 것은 alx 에 안 셈) · alb 단축키를 정해 둔 세션 · alh 단축키로 켜고 끔
+  const [autoHotkey, setAutoHotkey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(AUTO_HOTKEY_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [autoHotkeyFailed, setAutoHotkeyFailed] = useState(false);
+  const autoLookupRef = useRef(autoLookup);
+  autoLookupRef.current = autoLookup;
+  const autoByKeyRef = useRef(false); // 이번 바뀜이 단축키 때문인가(alx 에서 뺌)
+  const autoHkAtRef = useRef(0);
+  const autoHkCountedRef = useRef(false);
+  // 마우스 버튼이면 키보드 칸을, 키보드면 마우스 칸을 비운다(조회·토글과 같은 방식)
+  const registerAutoHotkey = (key: string) => {
+    if (!IS_MAIN_WINDOW) return;
+    const mouse = isMouseHotkey(key);
+    invoke(mouse ? "register_auto_hotkey" : "register_auto_mouse", mouse ? { accelerator: "" } : { button: "" }).catch(() => {});
+    invoke(mouse ? "register_auto_mouse" : "register_auto_hotkey", mouse ? { button: key } : { accelerator: key })
+      .then(() => {
+        setAutoHotkeyFailed(false);
+        if (key) log(`React: auto hotkey = ${key}`);
+      })
+      .catch((e) => {
+        setAutoHotkeyFailed(true);
+        log(`React: auto hotkey FAILED (${key}): ${e}`);
+      });
+  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTO_HOTKEY_KEY, autoHotkey);
+    } catch {}
+    if (autoHotkey && !autoHkCountedRef.current) {
+      autoHkCountedRef.current = true;
+      dailyAdd("alb");
+    }
+    registerAutoHotkey(autoHotkey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoHotkey]);
+  // 12-04 사용자 '단축키로 온오프': 창·카드는 그대로 두고 자동 조회만 켜고 끈다. 창이 보이면 위쪽 띠로, 숨어 있으면 윈도우 알림으로 알린다
+  useEffect(() => {
+    if (!IS_MAIN_WINDOW) return;
+    const un = listen("hotkey-auto", async () => {
+      if (Date.now() - autoHkAtRef.current < 250) return; // 키 되풀이(누르고 있기)로 두 번 뒤집히지 않게
+      autoHkAtRef.current = Date.now();
+      const on = !autoLookupRef.current;
+      autoLookupRef.current = on;
+      autoByKeyRef.current = true;
+      setAutoLookup(on);
+      dailyAdd("alh");
+      log(`React: auto lookup ${on ? "on" : "off"} (hotkey)`);
+      const tt = T[loadRegion().lang];
+      const text = on ? tt.autoHotkeyOn : tt.autoHotkeyOffMsg;
+      const visible = await getCurrentWindow().isVisible().catch(() => true);
+      if (visible) {
+        setRstToast(text);
+        window.setTimeout(() => setRstToast((cur) => (cur === text ? null : cur)), 2500);
+      } else if (await isPermissionGranted().catch(() => false)) {
+        sendNotification({ title: "Tarkov Price Overlay", body: text });
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const autoCountedRef = useRef(false);
   const autoPrevRef = useRef(autoLookup);
   useEffect(() => {
@@ -2670,7 +2741,8 @@ function App() {
       autoCountedRef.current = true;
       dailyAdd("alo");
     }
-    if (autoPrevRef.current && !autoLookup) dailyAdd("alx");
+    if (autoPrevRef.current && !autoLookup && !autoByKeyRef.current) dailyAdd("alx");
+    autoByKeyRef.current = false;
     autoPrevRef.current = autoLookup;
   }, [autoLookup]);
   useEffect(() => {
@@ -4632,6 +4704,7 @@ function App() {
         await invoke("set_hotkey_passthrough", { enabled: hotkeyPassthrough });
         if (!isMouseHotkey(hotkey)) await invoke("register_lookup_hotkey", { accelerator: hotkey });
         if (!isMouseHotkey(toggleHotkey)) await invoke("register_toggle_hotkey", { accelerator: toggleHotkey });
+        if (autoHotkey && !isMouseHotkey(autoHotkey)) registerAutoHotkey(autoHotkey);
         log(`React: hotkey passthrough = ${hotkeyPassthrough}`);
       } catch (e) {
         log(`React: hotkey passthrough apply failed: ${e}`);
@@ -5389,6 +5462,12 @@ function App() {
     // unregister_all_hotkeys clears both keyboard and mouse bindings, so
     // mouse X1/X2 also stop firing while the user is recording a new one.
     invoke("unregister_all_hotkeys").catch(() => {});
+    // 다른 자리에서 이미 쓰는 키·버튼 — 같은 키를 두 자리에 넣으면 하나가 조용히 먹통이 된다
+    const otherSlots = (
+      [["lookup", hotkey], ["toggle", toggleHotkey], ["auto", autoHotkey]] as const
+    )
+      .filter(([slot, k]) => slot !== recordingTarget && !!k)
+      .map(([, k]) => k as string);
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -5404,9 +5483,7 @@ function App() {
         // (unregister-all wipes both, then the duplicate register fails and
         // that slot is simply gone until changed). Refuse and show the
         // conflict hint; recording stays active.
-        const otherKeySlot =
-          recordingTarget === "lookup" ? toggleHotkey : hotkey;
-        if (accel === otherKeySlot) {
+        if (otherSlots.includes(accel)) {
           log(`hotkey ${accel} already bound to the other slot — ignoring`);
           setHotkeyConflict(true);
           return;
@@ -5414,6 +5491,7 @@ function App() {
         setHotkeyConflict(false);
         if (recordingTarget === "lookup") setHotkey(accel);
         else if (recordingTarget === "toggle") setToggleHotkey(accel);
+        else if (recordingTarget === "auto") setAutoHotkey(accel);
         setRecordingTarget(null);
       }
     };
@@ -5429,9 +5507,7 @@ function App() {
       // protected by the OS rejecting duplicate registrations; mouse has no
       // such guard, so we enforce it here. Recording stays active so the
       // user just picks a different button.
-      const otherSlot =
-        recordingTarget === "lookup" ? toggleHotkey : hotkey;
-      if (accel === otherSlot) {
+      if (otherSlots.includes(accel)) {
         log(
           `mouse hotkey ${accel} already bound to other slot — ignoring`
         );
@@ -5441,6 +5517,7 @@ function App() {
       setHotkeyConflict(false);
       if (recordingTarget === "lookup") setHotkey(accel);
       else if (recordingTarget === "toggle") setToggleHotkey(accel);
+      else if (recordingTarget === "auto") setAutoHotkey(accel);
       setRecordingTarget(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -5468,6 +5545,9 @@ function App() {
           () => {}
         );
       }
+      registerAutoHotkey(autoHotkey);
+      // 12-04 unregister_all 은 층 단축키도 푸는데 다시 걸지 않아, 키를 한 번 바꾸면 앱을 다시 켤 때까지 층 단축키가 먹통이었다
+      registerFloorHotkeys(floorHotkey);
     };
   }, [recordingTarget]);
 
@@ -7408,6 +7488,28 @@ function App() {
               <input type="checkbox" checked={autoLookup} onChange={(e) => setAutoLookup(e.target.checked)} />
             </div>
             <div className="settings-sub">{t.subAutoLookup}</div>
+            <div className="settings-row" title={t.autoHotkeyHint}>
+              <label>{t.autoHotkey}</label>
+              <span className="auto-hk">
+                <button
+                  className="reset-btn hotkey-rec-btn"
+                  onClick={() => setRecordingTarget((r) => (r === "auto" ? null : "auto"))}
+                  title={t.autoHotkeyHint}
+                >
+                  {recordingTarget === "auto"
+                    ? hotkeyConflict
+                      ? t.hotkeyConflict
+                      : t.recordingHotkey
+                    : autoHotkey
+                      ? <>{isMouseHotkey(autoHotkey) && <Icon name="mouse" />} {formatHotkeyLabel(autoHotkey, t)}</>
+                      : t.autoHotkeyNone}
+                </button>
+                {autoHotkey && recordingTarget !== "auto" && (
+                  <button className="reset-btn" onClick={() => setAutoHotkey("")}>{t.autoHotkeyClear}</button>
+                )}
+              </span>
+            </div>
+            <div className="settings-sub">{autoHotkeyFailed ? t.floorHotkeyFail : t.autoHotkeyHint}</div>
             {/* 11-09 사용자: '켜기만 하고 왜 안 뜨는지 모르겠다' → 동작 방식 세 줄 + 이 PC 에서 판정이 꺼졌으면 경고 */}
             <ul className="settings-sub auto-how">
               <li>{t.autoHow1}</li>

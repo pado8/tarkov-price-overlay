@@ -314,6 +314,8 @@ struct HotkeyConfig {
     // 11-29 지도 층 단축키(위층·아래층) — 조회·토글과 달리 게임 전달(엿듣기)·마우스 없이 일반 등록만. 비우면 끔(기본)
     floor_up: Option<Shortcut>,
     floor_down: Option<Shortcut>,
+    // 12-04 자동 조회 켜고 끄기(기본 없음) — 조회·토글처럼 게임 전달(엿듣기)·마우스 버튼도 된다
+    auto: Option<Shortcut>,
 }
 struct Hotkeys(Mutex<HotkeyConfig>);
 
@@ -352,6 +354,7 @@ impl MouseHotkeyButton {
 struct MouseHotkeyConfig {
     lookup: Option<MouseHotkeyButton>,
     toggle: Option<MouseHotkeyButton>,
+    auto: Option<MouseHotkeyButton>,
 }
 struct MouseHotkeys(Arc<Mutex<MouseHotkeyConfig>>);
 
@@ -381,6 +384,7 @@ struct PollKey {
 struct KeyPollConfig {
     lookup: Option<PollKey>,
     toggle: Option<PollKey>,
+    auto: Option<PollKey>,
 }
 struct KeyPolls(Arc<Mutex<KeyPollConfig>>);
 struct HotkeyPassthrough(AtomicBool);
@@ -615,6 +619,7 @@ fn apply_keyboard_hotkey(
     let old = match slot {
         "lookup" => cfg.lookup.take(),
         "toggle" => cfg.toggle.take(),
+        "auto" => cfg.auto.take(),
         _ => return Err(format!("unknown slot: {slot}")),
     };
     if let Some(old) = old {
@@ -626,6 +631,7 @@ fn apply_keyboard_hotkey(
         let mut k = kstate.0.lock().unwrap();
         match slot {
             "lookup" => k.lookup = None,
+            "auto" => k.auto = None,
             _ => k.toggle = None,
         }
     }
@@ -643,6 +649,7 @@ fn apply_keyboard_hotkey(
             let mut k = kstate.0.lock().unwrap();
             match slot {
                 "lookup" => k.lookup = Some(pk),
+                "auto" => k.auto = Some(pk),
                 _ => k.toggle = Some(pk),
             }
             println!("[hotkey] {slot} passthrough(poll): {accelerator} → {pk:?}");
@@ -656,6 +663,7 @@ fn apply_keyboard_hotkey(
     match slot {
         "lookup" => cfg.lookup = Some(parsed),
         "toggle" => cfg.toggle = Some(parsed),
+        "auto" => cfg.auto = Some(parsed),
         _ => unreachable!(),
     }
     println!("[hotkey] {slot} registered: {accelerator}");
@@ -670,6 +678,17 @@ fn register_lookup_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<
 #[tauri::command]
 fn register_toggle_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
     apply_keyboard_hotkey(&app, "toggle", &accelerator)
+}
+
+/// 12-04 자동 조회 켜고 끄기 단축키. 빈 문자열 = 없음(기본).
+#[tauri::command]
+fn register_auto_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
+    apply_keyboard_hotkey(&app, "auto", &accelerator)
+}
+
+#[tauri::command]
+fn register_auto_mouse(app: tauri::AppHandle, button: String) -> Result<(), String> {
+    apply_mouse_hotkey(&app, "auto", &button)
 }
 
 /// 11-29 지도 층 단축키(통계 세션 넘김 — 층 칩을 게임 중에 마우스로만 바꿨다). 빈 문자열 = 끔.
@@ -688,7 +707,7 @@ fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Re
     }
     let pu = parse_accel(&up)?;
     let pd = parse_accel(&down)?;
-    if pu == pd || [Some(&pu), Some(&pd)].iter().any(|k| cfg.lookup.as_ref() == *k || cfg.toggle.as_ref() == *k) {
+    if pu == pd || [Some(&pu), Some(&pd)].iter().any(|k| cfg.lookup.as_ref() == *k || cfg.toggle.as_ref() == *k || cfg.auto.as_ref() == *k) {
         return Err("floor hotkey clashes with another hotkey".into());
     }
     gs.register(pu.clone()).map_err(|e| format!("register floor_up({up}) failed: {e}"))?;
@@ -700,6 +719,11 @@ fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Re
     cfg.floor_down = Some(pd);
     println!("[hotkey] floor registered: {up} / {down}");
     Ok(())
+}
+
+/// 이 단축키를 누르면 숨은 창을 되살리나 — 자동 조회 켜고 끄기(hotkey-auto)는 화면을 건드리지 않는다
+fn reveals_window(event_name: &str) -> bool {
+    event_name != "hotkey-auto"
 }
 
 /// Set or clear the mouse-button hotkey for a slot. `button` is one of
@@ -720,6 +744,7 @@ fn apply_mouse_hotkey(
     match slot {
         "lookup" => cfg.lookup = parsed,
         "toggle" => cfg.toggle = parsed,
+        "auto" => cfg.auto = parsed,
         _ => return Err(format!("unknown slot: {slot}")),
     }
     println!("[hotkey] mouse {slot} = {button}");
@@ -769,7 +794,7 @@ fn spawn_mouse_hotkey_thread(
         let device_state = DeviceState::new();
         let mut prev_pressed = [false; 8];
         // 엿듣기 키(passthrough) — 마우스와 같은 edge 트리거
-        let mut prev_key = [false; 2];
+        let mut prev_key = [false; 3];
         // Buttons we actually care about. Left/Right are excluded — binding
         // them would steal normal game input and there's no good UX for it.
         const WATCHED: &[MouseHotkeyButton] = &[
@@ -798,6 +823,8 @@ fn spawn_mouse_hotkey_thread(
                             Some("hotkey-lookup")
                         } else if c.toggle == Some(btn) {
                             Some("hotkey-toggle")
+                        } else if c.auto == Some(btn) {
+                            Some("hotkey-auto")
                         } else {
                             None
                         }
@@ -807,7 +834,7 @@ fn spawn_mouse_hotkey_thread(
                         // path so users on a mouse binding aren't worse off
                         // when they've X-to-tray'd the overlay. Passive reveal
                         // (no activation) so it doesn't steal focus from the game.
-                        if let Some(window) = app.get_webview_window("main") {
+                        if let Some(window) = app.get_webview_window("main").filter(|_| reveals_window(event_name)) {
                             if !window.is_visible().unwrap_or(true) {
                                 reveal_overlay_no_activate(&window);
                             }
@@ -828,7 +855,7 @@ fn spawn_mouse_hotkey_thread(
             }
             // 키보드 엿듣기: 등록(RegisterHotKey) 대신 상태만 읽으므로 게임도 같은 키를 받는다.
             let kc = *kcfg.lock().unwrap();
-            if kc.lookup.is_some() || kc.toggle.is_some() {
+            if kc.lookup.is_some() || kc.toggle.is_some() || kc.auto.is_some() {
                 // 주 키 상태는 슬롯당 한 번만 읽는다(같은 키를 둘이 쓰면 공유)
                 let s_lookup = kc.lookup.map(|p| async_key(p.vk)).unwrap_or(0);
                 let s_toggle = match (kc.lookup, kc.toggle) {
@@ -836,7 +863,13 @@ fn spawn_mouse_hotkey_thread(
                     (_, Some(b)) => async_key(b.vk),
                     _ => 0,
                 };
-                for (i, (pk, state, event_name)) in [(kc.lookup, s_lookup, "hotkey-lookup"), (kc.toggle, s_toggle, "hotkey-toggle")]
+                let s_auto = match (kc.auto, kc.lookup, kc.toggle) {
+                    (Some(c), Some(a), _) if a.vk == c.vk => s_lookup,
+                    (Some(c), _, Some(b)) if b.vk == c.vk => s_toggle,
+                    (Some(c), _, _) => async_key(c.vk),
+                    _ => 0,
+                };
+                for (i, (pk, state, event_name)) in [(kc.lookup, s_lookup, "hotkey-lookup"), (kc.toggle, s_toggle, "hotkey-toggle"), (kc.auto, s_auto, "hotkey-auto")]
                     .into_iter()
                     .enumerate()
                 {
@@ -845,7 +878,7 @@ fn spawn_mouse_hotkey_thread(
                         None => (false, false),
                     };
                     if fired {
-                        if let Some(window) = app.get_webview_window("main") {
+                        if let Some(window) = app.get_webview_window("main").filter(|_| reveals_window(event_name)) {
                             if !window.is_visible().unwrap_or(true) {
                                 reveal_overlay_no_activate(&window);
                             }
@@ -861,7 +894,7 @@ fn spawn_mouse_hotkey_thread(
                     prev_key[i] = main_down;
                 }
             } else {
-                prev_key = [false; 2];
+                prev_key = [false; 3];
             }
             thread::sleep(Duration::from_millis(16));
         }
@@ -876,6 +909,10 @@ fn unregister_all_hotkeys(app: tauri::AppHandle) -> Result<(), String> {
     let mut cfg = state.0.lock().unwrap();
     cfg.lookup = None;
     cfg.toggle = None;
+    cfg.auto = None;
+    // 12-04 위의 unregister_all 이 층 단축키도 풀므로 기억도 비운다(화면이 키 정하기가 끝나면 다시 건다)
+    cfg.floor_up = None;
+    cfg.floor_down = None;
     drop(cfg);
     // Clear mouse bindings too — "unregister all" should mean all input
     // sources, not just keyboard.
@@ -883,11 +920,13 @@ fn unregister_all_hotkeys(app: tauri::AppHandle) -> Result<(), String> {
     let mut mcfg = mstate.0.lock().unwrap();
     mcfg.lookup = None;
     mcfg.toggle = None;
+    mcfg.auto = None;
     drop(mcfg);
     let kstate = app.state::<KeyPolls>();
     let mut kcfg = kstate.0.lock().unwrap();
     kcfg.lookup = None;
     kcfg.toggle = None;
+    kcfg.auto = None;
     println!("[hotkey] unregistered all (keyboard + mouse + passthrough)");
     Ok(())
 }
@@ -2029,12 +2068,15 @@ pub fn run() {
                             Some("hotkey-floor-up")
                         } else if cfg.floor_down.as_ref() == Some(shortcut) {
                             Some("hotkey-floor-down")
+                        } else if cfg.auto.as_ref() == Some(shortcut) {
+                            Some("hotkey-auto")
                         } else {
                             None
                         }
                     };
                     // 11-29 층 단축키는 지도(본 창·미니맵 창)에만 알린다 — 창을 띄우거나 커서를 읽지 않는다(조회와 달리 화면이 바뀌면 안 됨)
-                    if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down")) = kind {
+                    // 12-04 자동 조회 켜고 끄기도 같다 — 창은 그대로 두고 알리기만
+                    if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down" | "hotkey-auto")) = kind {
                         println!("[hotkey] {ev}");
                         let _ = app.emit(ev, ());
                         return;
@@ -2099,6 +2141,8 @@ pub fn run() {
             register_lookup_hotkey,
             register_toggle_hotkey,
             register_floor_hotkeys,
+            register_auto_hotkey,
+            register_auto_mouse,
             sidecar_missing_state,
             sidecar_blocked_state,
             sidecar_port_busy_state,
