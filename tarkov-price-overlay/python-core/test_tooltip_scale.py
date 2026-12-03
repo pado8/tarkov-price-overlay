@@ -56,6 +56,18 @@ eq("가는 획(글자 밝기 130) → 있음", td.has_tooltip(panel(87, text=130
 eq("테두리 없음(배경 22 그대로) → 없음", td.has_tooltip(panel(22)), False)
 eq("테두리가 너무 밝음(160, 흰 틀) → 없음", td.has_tooltip(panel(160)), False)
 eq("글자 없음(빈 검은 패널) → 없음", td.has_tooltip(panel(87, text=0)), False)
+# 12-04 짧은 이름(달러·유로): 정사각형에 가까운 패널(81x58)도 테두리가 네 면이면 툴팁, 테두리가 없으면 아님
+def short_panel(border):
+    im = np.full((93, 400), 22, np.uint8)
+    im[28:88, 0:83] = border
+    im[29:87, 1:82] = 0
+    for x in range(24, 60, 6):
+        im[50:66, x:x + 2] = 200
+    return cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+
+
+eq("짧은 이름 패널(81x58, 테두리 87) → 있음", td.has_tooltip(short_panel(87)), True)
+eq("짧은 이름 패널인데 테두리 없음 → 없음", td.has_tooltip(short_panel(22)), False)
 # 바닥 이름표 판정은 그대로(문턱 안 바꿈)
 eq("바닥 이름표 조각 → 이름표 있음(원본)", td.has_label(label), True)
 eq("툴팁 없는 인벤토리 조각 → 이름표 없음", td.has_label(none), False)
