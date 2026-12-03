@@ -38,6 +38,7 @@ BRIGHT_FRAC_MIN = 0.01
 TIP_BRIGHT_MIN = 110  # 툴팁 글자 픽셀 하한 — 작은 UI 의 가는 획은 150 을 못 넘는다(11-09)
 TIP_BRIGHT_FRAC_MIN = 0.015
 BORDER_LO, BORDER_HI = 55, 110  # 툴팁 테두리(1440p 에서 87) 허용 범위 — 다른 화면 높이에선 배경과 섞여 50~70대·100 안팎(11-09, 전 76~98)
+SQUARE_SIDES_MIN = 3  # 정사각형에 가까운 상자는 테두리 3면 이상일 때만 툴팁(짧은 이름 — 12-04)
 BORDER_TOL = 18  # 테두리 선은 '고른 회색': 선의 70% 이상이 중앙값 ±이 안
 
 
@@ -92,7 +93,10 @@ def find_panel(image: np.ndarray | None, need_border: bool = True) -> dict | Non
         if area / float(w * h) < 0.55:
             continue
         touches = x <= 0 or y <= 0 or x + w >= W or y + h >= H
-        if not touches and w < 1.6 * h:
+        # 12-04: 이름이 짧은 아이템(달러·유로 — 두 글자)은 툴팁이 정사각형에 가까워(81x58) 가로 1.6배 조건에 걸렸다 → 자동 조회가 안 뜸.
+        # 테두리가 3면 이상 확인되면 비율을 따지지 않는다(아래 SQUARE_SIDES_MIN).
+        squarish = not touches and w < 1.6 * h
+        if squarish and (not need_border or w < 0.9 * h):
             continue
         inner = g[y:y + h, x:x + w]
         darkpx = inner[inner < DARK_MAX]
@@ -102,7 +106,7 @@ def find_panel(image: np.ndarray | None, need_border: bool = True) -> dict | Non
         if bright < (TIP_BRIGHT_FRAC_MIN if need_border else BRIGHT_FRAC_MIN) or bright > 0.45:
             continue
         sides = _border_sides(g, x, y, w, h)
-        if need_border and sides < 1:
+        if need_border and sides < (SQUARE_SIDES_MIN if squarish else 1):
             continue
         cand = {"x": x, "y": y, "w": w, "h": h, "bright": round(bright, 3), "touches": touches, "border": sides}
         if best is None or w * h > best["w"] * best["h"]:
