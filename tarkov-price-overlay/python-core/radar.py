@@ -905,6 +905,47 @@ def story_targets(chapter: str, map_slug: str, pose: dict, loc_tasks: dict, auto
     return out
 
 
+# 12-03 퀘스트 열쇠·위치 보정(이용자 제보, 사이트 build_guide.TASK_KEY_FIX 와 같은 두 건) — 원본(tarkov.dev)에 옛 자료가 남아 있다.
+# old = 이제 필요 없는 열쇠. 원본에 이 열쇠가 남아 있을 때만 바꾸므로 원본이 고쳐지면 저절로 아무 일도 안 한다.
+# keys = 그 목표의 올바른 열쇠 · maps = 그 목표의 올바른 맵(없으면 그대로)
+TASK_KEY_FIX: dict = {
+    "5979eee086f774311955e614": {  # 황금빛 스웩 — 일반 지포도 303호에 숨긴다(트레일러 열쇠는 필요 없음)
+        "old": "5913611c86f77479e0084092",
+        "obj": {"5979ef7986f77431307dc514": {"keys": [["593aa4be86f77457f56379f8"]]}}},
+    "5b478eca86f7744642012254": {  # 비타민(BEAR) — 용기는 공장에만, 열쇠 없음(옛 해안선 112호 자료)
+        "old": "5a0dc95c86f77452440fc675",
+        "obj": {"5b478f6886f774464201225a": {"keys": [], "maps": ["55f2d3fd4bdc2d5f408b4567", "59fc81d786f774390775787e"]}}},
+}
+
+
+def _fix_task_keys(t: dict, fx: dict) -> dict:
+    """옛 열쇠가 남은 퀘스트를 고친 사본으로(받아 둔 원본 문서는 건드리지 않는다)."""
+    old = fx["old"]
+
+    def kid(k):
+        return k.get("id") if isinstance(k, dict) else k
+
+    t = dict(t)
+    needed = []
+    for nk in t.get("neededKeys") or []:
+        ks = [k for k in nk.get("keys") or [] if kid(k) != old]
+        if ks:
+            needed.append({**nk, "keys": ks})
+    t["neededKeys"] = needed
+    objs = []
+    for o in t.get("objectives") or []:
+        f = fx["obj"].get(o.get("id"))
+        if f and any(kid(k) == old for g in o.get("requiredKeys") or [] for k in g):
+            o = {**o, "requiredKeys": [list(g) for g in f["keys"]]}
+            if f.get("maps"):
+                o["maps"] = [m for m in o.get("maps") or [] if kid(m) in f["maps"]]
+                for fld in ("zones", "possibleLocations"):
+                    o[fld] = [z for z in o.get(fld) or [] if kid(z.get("map")) in f["maps"]]
+        objs.append(o)
+    t["objectives"] = objs
+    return t
+
+
 def all_tasks(tasks_doc: dict) -> dict:
     """퀘스트 문서의 상인 퀘스트 + 메인(스토리) 퀘스트 → {id: 퀘스트}.
     tarkov.dev 는 스토리 챕터를 이미 같은 모양(챕터별 tasks = 상인 퀘스트와 같은 필드)으로 만들지만 운영 데이터에서는
@@ -916,6 +957,9 @@ def all_tasks(tasks_doc: dict) -> dict:
         for t in (ch or {}).get("tasks") or []:
             if isinstance(t, dict) and t.get("id") and t["id"] not in out:
                 out[t["id"]] = t
+    for tid, fx in TASK_KEY_FIX.items():
+        if isinstance(out.get(tid), dict):
+            out[tid] = _fix_task_keys(out[tid], fx)
     return out
 
 
