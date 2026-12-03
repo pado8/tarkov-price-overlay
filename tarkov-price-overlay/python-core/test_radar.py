@@ -103,10 +103,10 @@ tasks = {"T1": {"name": "T1 name", "objectives": [
 loc_t = {"T1 name": "첫 퀘스트", "o1": "구역 방문", "o2": "상자 찾기", "o3": "다른 맵"}
 pose = {"x": 0.0, "y": 0.0, "z": 0.0, "heading": 0.0}
 tg = r.build_targets(maps_doc, "factory", loc, tasks, loc_t, {"T1"}, pose)
-eq("대상 수(탈출 3 + 트랜짓 1 + 퀘스트 2)", len(tg), 6)
+eq("대상 수(탈출 3 + 트랜짓 1 + 퀘스트 2 + 후보 자리 1)", len(tg), 7)
 eq("가까운 순 정렬", [t["dist"] for t in tg], sorted(t["dist"] for t in tg))
 q = [t for t in tg if t["kind"] == "quest"]
-eq("다른 맵 목표는 빠짐", sorted(t["objective"] for t in q), ["구역 방문", "상자 찾기"])
+eq("다른 맵 목표는 빠짐", sorted(t["objective"] for t in q if not t.get("alt")), ["구역 방문", "상자 찾기"])
 eq("후보 위치 중 가까운 곳", next(t for t in q if t["objective"] == "상자 찾기")["dist"], round(math.hypot(5, 5), 1))
 eq("진행 중이 아닌 퀘스트(T2)는 빠짐", any(t.get("task") == "T2" for t in tg), False)
 ex_b = next(t for t in tg if t["name"] == "Office")
@@ -119,7 +119,7 @@ eq("야간 공장도 공장 표 사용", next(t for t in tg_nf if t["kind"] == "
 trn = next(t for t in tg if t["kind"] == "transit")
 eq("트랜짓 이름·목적지·아래 6m", (trn["name"], trn["dest"], trn["dy"], trn["rel"]), ("삼림으로 이동", "삼림", -6.0, -90.0))
 tg_n = r.build_targets(maps_doc, "night-factory", loc, tasks, loc_t, {"T1"}, pose)
-eq("야간 공장에서도 공장 퀘스트 구역이 보임", sorted(t["objective"] for t in tg_n if t["kind"] == "quest"), ["구역 방문", "상자 찾기"])
+eq("야간 공장에서도 공장 퀘스트 구역이 보임", sorted(t["objective"] for t in tg_n if t["kind"] == "quest" and not t.get("alt")), ["구역 방문", "상자 찾기"])
 eq("없는 맵이면 빈 목록", r.build_targets(maps_doc, "nowhere", loc, tasks, loc_t, {"T1"}, pose), [])
 # 탈출 목표(구역 좌표 없음) → exitName 이 맞는 탈출구 자리에 퀘스트 점(11-04 그라운드 제로 '불타는 바퀴')
 tasks_x = {**tasks, "T3": {"name": "T3 name", "objectives": [
