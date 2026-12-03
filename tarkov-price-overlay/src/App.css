@@ -2194,13 +2194,14 @@ html, body, #root {
    패널 폭(긴 안내문)이 바뀌어 지도·왼쪽 시세 카드가 흔들렸다. 버튼 줄(.radar-under) 바로 위에 뜬다 */
 .wide-pane .radar-under { position: relative; }
 .wide-pane .radar-under > .party,
-.wide-pane .radar-under > .radar-help > .radar-note {
+.wide-pane .radar-under > .radar-help > .radar-help-body {
   position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 7;
   width: min(460px, 100%); max-height: 60vh; overflow-y: auto; box-sizing: border-box;
   background: rgba(20, 20, 20, 0.97); border: 1px solid var(--border-emphasis); border-radius: 8px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); padding: 8px 10px;
 }
 .wide-pane .radar-under > .radar-help { flex: none; }
+.radar-help-body > .radar-note + .radar-note { margin-top: 6px; }
 /* 11-06 진영 전용 퀘스트 표시(진영을 모를 때만) */
 .quest-faction { flex: none; white-space: nowrap; margin-left: 4px; font-size: 0.78em; padding: 0 4px; border: 1px solid var(--border, #3a3f4a); border-radius: 3px; color: var(--text-disabled); vertical-align: 1px; }
 /* 11-06 다른 층 퀘스트 점 옆 층 이름(지하·2층…) — 점이 흐려도 글씨는 읽히게 진하게 */
