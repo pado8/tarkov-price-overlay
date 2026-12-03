@@ -53,6 +53,28 @@ def main():
     d2["tasks"][VIT]["objectives"][0].update(requiredKeys=[[{"id": K112}]], maps=[{"id": FAC}, {"id": SHORE}], possibleLocations=[{**loc(FAC), "map": {"id": FAC}}])
     v2 = radar.all_tasks(d2)[VIT]
     assert v2["neededKeys"] == [] and objs(v2)[BOX]["maps"] == [{"id": FAC}] and len(objs(v2)[BOX]["possibleLocations"]) == 1
+    # ── 더하기: 열쇠가 비어 있을 때만 ──
+    OFF, OBJ, KA, KB = "67a0970744893b9f3f0d9b68", "67dbe0f532ff08bfa13237a8", "679b9716597ba2ed120c3d3f", "679b9819a2f2dd4da9023512"
+    nk = [{"map": SHORE, "keys": ["etc"]}]
+    for empty in ({}, {"requiredKeys": None}, {"requiredKeys": []}, {"requiredKeys": [[]]}):
+        d3 = {"tasks": {OFF: {"id": OFF, "neededKeys": nk, "objectives": [{"id": OBJ, **empty}, {"id": "x"}]}}}
+        b3 = copy.deepcopy(d3)
+        v3 = radar.all_tasks(d3)[OFF]
+        assert d3 == b3, "원본 문서 그대로"
+        assert objs(v3)[OBJ]["requiredKeys"] == [[KA], [KB]], "둘 다 필요"
+        assert objs(v3)["x"] == {"id": "x"} and v3["neededKeys"] == nk, "다른 목표·퀘스트 전체 열쇠는 그대로"
+    d4 = {"tasks": {OFF: {"id": OFF, "objectives": [{"id": OBJ, "requiredKeys": [["new"]]}]}}}
+    assert objs(radar.all_tasks(d4)[OFF])[OBJ]["requiredKeys"] == [["new"]], "원본에 열쇠가 생기면 덮어쓰지 않는다"
+    objs(radar.all_tasks(d3)[OFF])[OBJ]["requiredKeys"][0].append("z")
+    assert radar.TASK_KEY_FIX[OFF]["obj"][OBJ]["keys"][0] == [KA], "보정 표를 나눠 쓰지 않는다"
+    # 화학 1부: 건네는 물건(findItem·giveItem)의 220호 열쇠는 그대로
+    CH, K220 = "5979f9ba86f7740f6c3fe9f2", "5780cfa52459777dfb276eb1"
+    d5 = {"tasks": {CH: {"id": CH, "neededKeys": [{"map": CUS, "keys": [K220]}], "objectives": [
+        {"id": "5979fc2686f77426d702a0f2", "type": "findQuestItem", "requiredKeys": [[K220]]},
+        {"id": "g", "type": "giveItem", "items": [K220]}]}}}
+    v5 = radar.all_tasks(d5)[CH]
+    assert v5["neededKeys"] == [] and objs(v5)["5979fc2686f77426d702a0f2"]["requiredKeys"] == [] and objs(v5)["g"]["items"] == [K220]
+    assert len(radar.TASK_KEY_FIX) == 10
     # 빈 문서·퀘스트 없는 모드
     assert radar.all_tasks({}) == {} and radar.all_tasks(None) == {}
     print("test_task_key_fix: 전부 통과")
