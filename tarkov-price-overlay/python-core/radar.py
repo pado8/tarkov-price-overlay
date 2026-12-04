@@ -1786,7 +1786,11 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
                          "outline": outline(t.get("outline"))})
     hazards = []
-    border_of = (hazard_border_doc().get("maps") or {}).get(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))) or {}
+    _bslug = EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))
+    _bmaps = hazard_border_doc().get("maps") or {}
+    # 12-05: 변형 맵(그라운드 제로 21+)은 표에 따로 없으면 본 맵 표로 — 8c13716ea 로 그라운드 제로가 21+ 자료를 쓰게 된 뒤
+    # 맵 밖 저격 구역 3곳이 통째로 빠졌다(사용자 '4군데 했었는데 다 사라졌네')
+    border_of = _bmaps.get(_bslug) or _bmaps.get(MAP_BASE.get(_bslug) or "") or {}
     moved = _user_moved_hazards(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName")))
     for h in m.get("hazards") or []:
         ol = outline(h.get("outline"))
