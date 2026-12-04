@@ -329,7 +329,22 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const [fixed, setFixed] = useState<boolean>(() => localStorage.getItem(FIXED_KEY) !== "0");
   const [bigMe, setBigMe] = useState<boolean>(() => localStorage.getItem(BIGME_KEY) === "1");
   // 표시 필터(PMC 탈출구·트랜짓·퀘스트 + 스캐브는 showScav) — 지도 칩과 목록이 한 상태를 쓴다
-  const [layers, setLayers] = useState<Layers>(() => loadJson(LAYER_KEY, DEFAULT_LAYERS));
+  const [layers, setLayers] = useState<Layers>(() => {
+    const L = loadJson(LAYER_KEY, DEFAULT_LAYERS);
+    // 12-04(1.3.8): 지도 그림에 따로 그려져 있던 지뢰·저격 구역 표시를 숨기고 우리 위험 구역 표시 하나로만 그린다 → 예전에 이 칩이 꺼진 채
+    // 저장된 사람은 위험 구역이 아예 안 보이게 되므로 한 번만 켜 준다(그 뒤 직접 끈 것은 그대로).
+    try {
+      if (localStorage.getItem("tarkov.radar.hz138") !== "1") {
+        localStorage.setItem("tarkov.radar.hz138", "1");
+        if (!L.hazards) {
+          const n = { ...L, hazards: true };
+          localStorage.setItem(LAYER_KEY, JSON.stringify(n));
+          return n;
+        }
+      }
+    } catch {}
+    return L;
+  });
   const toggleLayer = (k: keyof Layers) =>
     setLayers((L) => {
       const n = { ...L, [k]: !L[k] };
