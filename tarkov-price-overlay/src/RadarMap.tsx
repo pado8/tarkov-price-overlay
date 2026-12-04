@@ -188,7 +188,7 @@ const floorMemo: Record<string, string> = {}; // 맵별 층 선택(세션 동안
 let warmImg: HTMLImageElement | null = null; // 디코드가 끝나기 전에 GC 되지 않게 붙잡아 둔다
 // 12-04 '내 탈출구만'을 새로 읽은 목록마다 한 번 켠다(아래 RadarMap) — 패널이 다시 만들어져도 같은 목록엔 다시 켜지 않게 모듈에 둔다
 let exitsAppliedFor: string | null = null;
-export function prefetchMap(slug: string, lang: string): void {
+export function prefetchMap(slug: string, lang: string, mode = "regular"): void {
   const warm = (d: MapDoc) => {
     if (!d.img) return;
     const url = `${PYTHON_API}${d.img.url}`;
@@ -198,13 +198,13 @@ export function prefetchMap(slug: string, lang: string): void {
     warmImg = im;
     im.decode?.().catch(() => {});
   };
-  const key = `${slug}|${lang}`;
+  const key = `${slug}|${lang}|${mode === "pve" ? "pve" : ""}`;
   const hit = cache.get(key);
   if (hit) {
     warm(hit);
     return;
   }
-  fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}`)
+  fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mode === "pve" ? "pve" : "regular"}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d: MapDoc) => {
       cache.set(key, d);
@@ -317,12 +317,14 @@ function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
 }
 
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
-function useMapDoc(slug: string | null, lang: string): { doc: MapDoc | null; err: boolean } {
-  const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}`) ?? null : null);
+// mode: 보스·광신도는 PVE 자료가 따로 있다(12-05 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
+function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean } {
+  const mk = mode === "pve" ? "pve" : "";
+  const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}|${mk}`) ?? null : null);
   const [err, setErr] = useState(false);
   useEffect(() => {
     if (!slug) return;
-    const key = `${slug}|${lang}`;
+    const key = `${slug}|${lang}|${mk}`;
     const hit = cache.get(key);
     if (hit) {
       setDoc(hit);
@@ -330,7 +332,7 @@ function useMapDoc(slug: string | null, lang: string): { doc: MapDoc | null; err
     }
     let dead = false;
     setErr(false);
-    fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}`)
+    fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mk || "regular"}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: MapDoc) => {
         cache.set(key, d);
@@ -342,7 +344,7 @@ function useMapDoc(slug: string | null, lang: string): { doc: MapDoc | null; err
     return () => {
       dead = true;
     };
-  }, [slug, lang]);
+  }, [slug, lang, mk]);
   return { doc, err };
 }
 
@@ -457,7 +459,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   }, [hasFriends]);
   const nowMs = Date.now();
   const slug = data.map?.id ?? null;
-  const { doc, err } = useMapDoc(slug, lang);
+  const { doc, err } = useMapDoc(slug, lang, data.quest_mode ?? data.setting_mode ?? "regular");
   const [showImg, setShowImg] = useState<boolean>(() => localStorage.getItem(IMG_KEY) !== "0");
   const [lootG, setLootG] = useState<Record<string, boolean>>(() => ({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) })); // 새로 생긴 묶음은 기본값으로
   // 루팅 계획(11-13): 이 PC 에만 저장. planId = 지금 띄운 계획, planDone = 이번 레이드에 지난 지점
