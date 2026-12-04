@@ -3,7 +3,7 @@
 
 # Tarkov Price Overlay
 
-> **타르코프에서 마우스 올리고 F2** — 플리 시세 · 상인가 · 바터 · 제작 · 퀘스트 정보를 게임 위에 바로 띄워주는 **오픈소스 무료** Windows 오버레이 앱
+> **타르코프에서 마우스 올리고 F2** — 플리 시세 · 상인가 · 바터 · 제작 · 퀘스트 정보를 게임 위에 바로 띄워주는 **오픈소스** Windows 오버레이 앱
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Open Source](https://img.shields.io/badge/Open-Source-brightgreen)](https://github.com/pado8/tarkov-price-overlay)
@@ -231,8 +231,8 @@ EFT 게임 로그를 직접 파싱해서 본인이 어떤 퀘스트를 완료/�
 **Q. 이 프로그램은 무엇인가요?**
 A. Escape from Tarkov를 하면서 아이템 시세를 알트탭 없이 확인하는 Windows 오버레이입니다. 게임 안에서 아이템에 마우스를 올리고 F2를 누르면 화면 위에 반투명 카드가 떠서 플리마켓 시세, 상인 최고가와 구매처, 양방향 바터, 은신처 제작·업그레이드 필요 개수, 그 아이템이 필요한 퀘스트와 본인 진행 상황까지 한 번에 보여줍니다.
 
-**Q. 무료인가요?**
-A. 네. 완전 무료이고 계정도 필요 없으며 광고도 없습니다. MIT 라이선스 오픈소스입니다.
+**Q. 오픈소스인가요?**
+A. 네, MIT 라이선스 오픈소스입니다. GitHub에서 전체 코드를 확인하고 직접 빌드할 수도 있습니다.
 
 **Q. 게임 안에서 진짜로 작동하나요? 알트탭 안 해도 되나요?**
 A. 네, 게임 위에 그려지는 투명 오버레이라 알트탭이 필요 없습니다. 타르코프 그래픽 설정을 "테두리 없는 전체화면"으로 두고(독점 전체화면은 OS가 모든 오버레이를 차단), 앱을 관리자 권한으로 실행해야 단축키가 게임에 전달됩니다.
@@ -570,8 +570,8 @@ Turn everything off → minimal card showing just price. Turn everything on → 
 **Q. What is this?**
 A. A Windows overlay that shows Escape from Tarkov item prices without alt-tabbing. Hover an item in game, press F2, and a translucent card appears over the game with flea market price, the best trader to sell to and where to buy, barters in both directions, hideout crafts and upgrade requirements, and which quests need the item plus your own progress.
 
-**Q. Is it free?**
-A. Yes — completely free, no account, no ads. MIT-licensed open source.
+**Q. Is it open source?**
+A. Yes, it's MIT open source. You can review the full code on GitHub and build it yourself.
 
 **Q. Does it really work in-game? No alt-tabbing?**
 A. Yes, it draws as a transparent overlay on top of the game. Set Tarkov's graphics to **borderless fullscreen** (exclusive fullscreen makes Windows block every overlay) and run the app **as administrator** so the hotkey reaches the game.
