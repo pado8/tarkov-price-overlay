@@ -1,17 +1,10 @@
-"""12-05 붓으로 칠한 위험 구역(data/hazard_paint.json): 칠한 맵은 계산한 위험 영역 대신 칠한 모양만, 점 표시(저격수)는 그대로.
-캐시 자료가 없으면 건너뜀."""
+"""12-05 붓으로 칠한 위험 구역(data/hazard_paint.json): 기존 계산·편집 결과 위에 덧칠(add)은 더하고 지운 곳(erase)은 뺀다.
+닿지 않은 영역·점 표시(저격수)는 그대로. 캐시 자료가 없으면 건너뜀."""
 import sys
 
 import radar as R
 
 real = R.hazard_paint_doc
-R.hazard_paint_doc = lambda: {}  # 기준은 칠한 것이 없을 때의 계산 모양(실제 파일에 삼림이 칠해져 있어도)
-with R._data_lock:
-    R._map_cache.clear()
-base = R.map_features("woods", "ko")
-if not base:
-    print("건너뜀 — 지도 자료 없음")
-    sys.exit(0)
 fails = 0
 
 
@@ -22,27 +15,53 @@ def eq(name, got, want):
     print(("OK   " if ok else "FAIL ") + name + ("" if ok else f"  {got!r} != {want!r}"))
 
 
-points = [h for h in base["hazards"] if h.get("type") not in R.HZ_UNIFY_TYPES]
+def doc_with(paint):
+    R.hazard_paint_doc = lambda: paint
+    with R._data_lock:
+        R._map_cache.clear()
+    return R.map_features("woods", "ko")
+
+
 try:
-    R.hazard_paint_doc = lambda: {"woods": {"saved": "t", "areas": [
-        {"outline": [[0, 0], [100, 0], [100, 100], [0, 100]], "holes": [[[40, 40], [60, 40], [60, 60], [40, 60]]], "at": [10, 10], "area": 9600},
-        {"outline": [[200, 0], [210, 0], [210, 10]], "holes": [], "area": 50}]}}
-    with R._data_lock:
-        R._map_cache.clear()
-    d = R.map_features("woods", "ko")
-    areas = [h for h in d["hazards"] if h.get("type") in R.HZ_UNIFY_TYPES]
-    eq("칠한 맵: 위험 영역은 칠한 2개뿐", len(areas), 2)
-    eq("모두 칠한 표시·지뢰 종류", all(h.get("paint") and h["type"] == "minefield" for h in areas), True)
-    eq("구멍이 그대로 들어감", areas[0].get("holes"), [[[40.0, 40.0], [60.0, 40.0], [60.0, 60.0], [40.0, 60.0]]])
-    eq("표시 자리 = 저장한 자리", [areas[0]["p"][0], areas[0]["p"][2]], [10.0, 10.0])
-    eq("작은 조각은 영역만(nomark)", [bool(h.get("nomark")) for h in areas], [False, True])
-    eq("저격수 같은 점 표시는 그대로", len([h for h in d["hazards"] if h.get("type") not in R.HZ_UNIFY_TYPES]), len(points))
-    R.hazard_paint_doc = lambda: {}
-    with R._data_lock:
-        R._map_cache.clear()
-    d2 = R.map_features("woods", "ko")
-    eq("칠한 것이 없으면 계산한 모양 그대로", len(d2["hazards"]), len(base["hazards"]))
+    base = doc_with({})  # 기준 = 칠한 것이 없을 때(실제 파일에 삼림이 칠해져 있어도)
+    if not base:
+        print("건너뜀 — 지도 자료 없음")
+        sys.exit(0)
+    is_area = lambda h: h.get("type") in R.HZ_UNIFY_TYPES
+    areas0 = [h for h in base["hazards"] if is_area(h)]
+    points0 = [h for h in base["hazards"] if not is_area(h)]
+    keys0 = sorted(str(h.get("k")) for h in areas0)
+    far = max(q[0] for h in areas0 for q in h["outline"]) + 500  # 어느 영역과도 안 닿는 자리
+    sq = {"outline": [[far, 0], [far + 100, 0], [far + 100, 100], [far, 100]], "holes": [[[far + 40, 40], [far + 60, 40], [far + 60, 60], [far + 40, 60]]]}
+
+    d = doc_with({"woods": {"saved": "t", "add": [sq], "erase": []}})
+    a1 = [h for h in d["hazards"] if is_area(h)]
+    new = [h for h in a1 if h.get("paint")]
+    eq("떨어진 곳에 덧칠 → 영역 하나 추가", (len(a1), len(new)), (len(areas0) + 1, 1))
+    eq("기존 영역은 그대로(키·종류)", sorted(str(h.get("k")) for h in a1 if not h.get("paint")), keys0)
+    eq("덧칠한 영역에 구멍이 남음", len(new[0].get("holes") or []), 1)
+    eq("점 표시는 그대로", len([h for h in d["hazards"] if not is_area(h)]), len(points0))
+
+    big = max(areas0, key=lambda h: len(h["outline"]))
+    xs = [q[0] for q in big["outline"]]
+    zs = [q[1] for q in big["outline"]]
+    cover = {"outline": [[min(xs) - 5, min(zs) - 5], [max(xs) + 5, min(zs) - 5], [max(xs) + 5, max(zs) + 5], [min(xs) - 5, max(zs) + 5]], "holes": []}
+    inside = [h for h in areas0 if all(min(xs) - 5 <= q[0] <= max(xs) + 5 and min(zs) - 5 <= q[1] <= max(zs) + 5 for q in h["outline"])]
+    d = doc_with({"woods": {"saved": "t", "add": [], "erase": [cover]}})
+    a2 = [h for h in d["hazards"] if is_area(h)]
+    eq("통째로 지운 영역은 사라짐", str(big.get("k")) in [str(h.get("k")) for h in a2], False)
+    eq("지우개가 덮은 범위 밖 영역 수는 그대로", len([h for h in a2 if not h.get("paint")]) >= len(areas0) - len(inside) - len([h for h in a2 if h.get("paint")]), True)
+
+    import numpy as np
+    x0, z0, W, H = far - 20, -20, 200, 200
+    m = R._rings_mask([sq], x0, z0, W, H)
+    dl = R.paint_deltas(base, m, x0, z0)
+    eq("차이 계산: 떨어진 곳 칠 = 덧칠 1곳·지움 0곳", (len(dl["add"]), len(dl["erase"])), (1, 0))
+    eq("칠한 것이 없으면 그대로", len(doc_with({})["hazards"]), len(base["hazards"]))
+    R.PAINT_OFF = True
+    eq("PAINT_OFF 면 칠한 것을 뺀 모양", len(doc_with({"woods": {"add": [sq], "erase": []}})["hazards"]), len(base["hazards"]))
 finally:
+    R.PAINT_OFF = False
     R.hazard_paint_doc = real
     with R._data_lock:
         R._map_cache.clear()
