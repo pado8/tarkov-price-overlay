@@ -2840,10 +2840,10 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             src = dict(m, bosses=m_pve["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 PVE
             doc["bosses"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {})
             doc["cultists"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {}, cult=True)
-            li = {"ko": 0, "ru": 2}.get(lang, 1)
-            for z in doc["bosses"] + doc["cultists"]:  # 일반 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로
-                if z.get("name") in map_labels.ZONE_NAMES:
-                    z["name"] = map_labels.ZONE_NAMES[z["name"]][li]
+    li = {"ko": 0, "ru": 2}.get(lang, 1)
+    for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):  # 언어 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로.
+        if z.get("name") in map_labels.ZONE_NAMES:  # 사용자가 저장한 구역(boss_user.json)은 PVP 에서도 나오므로 모드와 상관없이(12-05)
+            z["name"] = map_labels.ZONE_NAMES[z["name"]][li]
     night = CULTISTS_FROM_NIGHT.get(slug)
     if night and not doc.get("cultists"):
         m_night = next((x for x in maps.values() if x.get("normalizedName") == night), None)
