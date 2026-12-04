@@ -2339,6 +2339,54 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
 
 
 HZ_UNIFY_TYPES = ("border", "minefield", "zone")
+# 12-05 사용자: '그냥 진짜 자유롭게 아예 마우스로 칠하는 느낌으로 수정할 수 있게'. 지도 QA 화면의 붓으로 칠한 위험 구역(data/hazard_paint.json).
+# 칠한 맵은 게임 자료로 계산한 위험 영역(맵 밖 저격 구역·지뢰·빨간 박스)을 전부 버리고 칠한 모양만 쓴다 — 합치기·경계 맞춤·가장자리 띠도 안 한다.
+# 저격수·로그 같은 점 표시는 그대로. {maps: {맵: {saved, areas: [{outline: [[x, z]…], holes: [[[x, z]…]…]}]}}}
+_PAINT: dict = {}
+PAINT_MARK_MIN_M2 = 300.0  # 이보다 작은 조각은 영역만(지뢰 아이콘·이름표 없음)
+
+
+def hazard_paint_doc() -> dict:
+    base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    f = base / "data" / "hazard_paint.json"
+    try:
+        mt = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _PAINT.get("mt") != mt:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            _PAINT.update({"mt": mt, "maps": d.get("maps") if isinstance(d.get("maps"), dict) else {}})
+        except Exception as e:  # noqa: BLE001 — 깨진 파일이면 칠한 것 없이
+            log.warning(f"[radar] hazard_paint.json 읽기 실패: {e}")
+            _PAINT.update({"mt": mt, "maps": {}})
+    return _PAINT.get("maps") or {}
+
+
+def painted_hazards(doc: dict, slug: str) -> Optional[list]:
+    """칠한 위험 구역 → 위험 구역 항목 목록. 그 맵을 칠한 적이 없으면 None."""
+    ent = hazard_paint_doc().get(slug)
+    if not isinstance(ent, dict) or not isinstance(ent.get("areas"), list):
+        return None
+    old = [h for h in doc.get("hazards") or [] if h.get("type") in HZ_UNIFY_TYPES]
+    name = next((h.get("name") for h in old if h.get("type") == "minefield" and h.get("name")), "") or next((h.get("name") for h in old if h.get("name")), "")
+    ys = sorted(float(h["p"][1]) for h in old if h.get("p") and len(h["p"]) >= 3)
+    y = ys[len(ys) // 2] if ys else 0.0
+    out = []
+    for i, a in enumerate(ent["areas"]):
+        ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
+        if len(ol) < 3:
+            continue
+        holes = [[[round(float(q[0]), 1), round(float(q[1]), 1)] for q in h] for h in a.get("holes") or [] if len(h) >= 3]
+        at = a.get("at") if isinstance(a.get("at"), list) and len(a["at"]) == 2 else [sum(q[0] for q in ol) / len(ol), sum(q[1] for q in ol) / len(ol)]
+        it = {"name": name, "type": "minefield", "outline": ol, "holes": holes, "k": f"paint:{i}", "paint": True,
+              "p": [round(float(at[0]), 1), y, round(float(at[1]), 1)]}
+        if float(a.get("area") or 0) < PAINT_MARK_MIN_M2:
+            it["nomark"] = True
+        out.append(it)
+    return out
+
+
 HZ_UNIFY_GAP = 3.0  # 이만큼(m) 안으로 붙어 있으면 한 영역으로 본다
 
 
@@ -2729,7 +2777,10 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
-    if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
+    painted = None if QA_RAW_HAZARDS else painted_hazards(doc, hz_ref or slug)
+    if painted is not None:  # 붓으로 칠한 맵 — 계산한 위험 영역 대신 칠한 모양만(12-05)
+        doc["hazards"] = [h for h in doc.get("hazards") or [] if h.get("type") not in HZ_UNIFY_TYPES] + painted
+    elif not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
         merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
         _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
     fallback_names(doc, lang)
