@@ -17,8 +17,11 @@ def test_layer_dims_base_and_shows_layer():
     assert "opacity: 0.35" in css and "svg > g#Second_Floor { display: inline; opacity: 1 }" in css
 
 
-def test_unknown_base_leaves_svg_untouched():
-    assert radar.style_svg_layers(SVG, None, "Second_Floor") == SVG
+def test_unknown_base_only_hides_danger():
+    # 12-04: 바탕 그룹을 몰라도 그림에 따로 그려진 위험 표시(.danger)는 숨긴다 — 층 켜고 끄기는 하지 않는다
+    out = radar.style_svg_layers(SVG, None, "Second_Floor")
+    assert radar.SVG_HIDE_CSS.encode() in out and b"svg > g" not in out
+    assert out.replace(f"<style>{radar.SVG_HIDE_CSS}</style>".encode(), b"") == SVG
     assert radar.style_svg_layers(b"not an svg", "Ground_Level", None) == b"not an svg"
 
 
@@ -27,3 +30,8 @@ def test_meta_has_layers_for_customs():
     assert m and m["base"] == "Ground_Level"
     assert {l["g"] for l in m["layers"]} >= {"Second_Floor", "Underground_Level"}
     assert radar.map_image_meta("night-factory")["base"] == "Ground_Floor"  # 변형 맵 alias
+
+
+def test_danger_hidden_with_base():
+    out = radar.style_svg_layers(SVG, "Ground_Level", None)
+    assert b".danger, .danger_small { display: none !important }" in out
