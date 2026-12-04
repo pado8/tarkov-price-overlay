@@ -866,6 +866,8 @@ def _live_log_mode(qt, newest: Path) -> Optional[str]:
 # 이벤트 변형(오염된 공장·연구소): tarkov.dev 에 맵 항목만 있고 탈출구 등 데이터가 비어 있다(11-04 확인: 탈출구 0).
 # 같은 맵을 쓰는 이벤트라 지도 선택 목록에서는 빼고, 로그·수동 선택으로 들어오면 일반 맵 데이터로 통째로 대신한다.
 EVENT_MAPS = {"infected-factory": "factory", "infected-lab": "the-lab"}
+# 12-05 사용자: '지도 리스트에 공장만 넣고 야간공장은 어차피 똑같으니까' — 직접 고르는 목록에서만 뺀다(같은 지도의 변형). 로그로 그 맵이 잡히면 전처럼 그 맵으로 보인다.
+MAP_LIST_HIDE = {"night-factory", "the-lab-dark"}
 
 _STORY: Optional[dict] = None
 
@@ -3191,7 +3193,7 @@ class RadarService:
             res["maps"] = sorted(
                 ({"id": mm.get("normalizedName"), "name": _loc(loc_maps, mm.get("name"), mm.get("normalizedName"))}
                  for mm in maps_doc.values()
-                 if mm.get("normalizedName") != "ground-zero-tutorial" and mm.get("normalizedName") not in EVENT_MAPS),
+                 if mm.get("normalizedName") != "ground-zero-tutorial" and mm.get("normalizedName") not in EVENT_MAPS and mm.get("normalizedName") not in MAP_LIST_HIDE),
                 key=lambda x: x["name"] or "")
             try:
                 loc_story = _jdoc(jmode, f"tasks_{lang}") or {}
