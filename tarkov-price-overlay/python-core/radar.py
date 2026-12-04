@@ -1876,7 +1876,7 @@ def map_image_meta(slug: str) -> Optional[dict]:
     # 밀려 보임' 조사로 발견 — 리저브만 svgBounds([[289,-274],[-303,272]])가 bounds 와 달라 그림이 남북으로 19~28m 밀려 있었다.
     # 타일 맵은 bounds 그대로(_tile_plan 도 bounds 로 자른다).
     img_bounds = (x.get("svgBounds") if x.get("svg") else None) or x["bounds"]
-    return {"url": f"/radar/mapimg?map={slug}", "rot": x.get("rot") or 0, "bounds": img_bounds, "transform": x["transform"],
+    return {"url": f"/radar/mapimg?map={slug}&v={MAP_IMG_REV}", "rot": x.get("rot") or 0, "bounds": img_bounds, "transform": x["transform"],
             "credit": credit, "base": x.get("base"),
             "layers": [{k: v for k, v in l.items() if k != "tiles"} for l in x.get("layers") or []]}
 
@@ -1977,13 +1977,23 @@ def map_image_bytes(slug: str, layer: Optional[str] = None) -> Optional[tuple]:
 _SVG_G_RE = re.compile(r"<g\b[^>]*\bid=\"([^\"]+)\"")
 
 
+# 12-04 사용자(삼림 USEC 캠프): '전체가 빨개 보여서 들어갈 수 없는 공간처럼 보인다'. tarkov.dev 그림에는 지뢰·저격 구역이 class="danger" 로
+# 따로 그려져 있어(삼림 Minefield·해안선 Mines·인터체인지 Danger·세관 Sniper …) 우리 위험 구역 표시와 이중으로 겹쳤고, 칩을 꺼도 남았다.
+# 그림 쪽 표시는 숨기고 위험 구역은 우리 표시(합친 영역·가장자리 띠, 칩으로 켜고 끔) 하나로만 그린다.
+SVG_HIDE_CSS = ".danger, .danger_small { display: none !important }"
+MAP_IMG_REV = 2  # 그림 처리 방식이 바뀌면 올린다 — 앱 웹뷰가 하루 동안 옛 그림을 붙잡지 않게 주소에 붙임
+
+
 def style_svg_layers(svg: bytes, base: Optional[str], layer: Optional[str]) -> bytes:
     """SVG 에 <style> 을 넣어 층 그룹을 켜고 끈다(tarkov.dev 사이트와 같은 규칙).
     layer 없음: 바탕(base)과 data-keep-with-group=base 그룹만 · layer 있음: 바탕은 흐리게(0.35) + 그 층 그룹.
     base 를 모르면(그룹 id 없음) 원본 그대로."""
-    if not base or b"<svg" not in svg[:4000]:
+    if b"<svg" not in svg[:4000]:
         return svg
-    css = f'svg > g {{ display: none }} svg > g#{base}, svg > g[data-keep-with-group="{base}"] {{ display: inline }}'
+    if not base:
+        i = svg.find(b">", svg.find(b"<svg"))
+        return svg if i < 0 else svg[: i + 1] + f"<style>{SVG_HIDE_CSS}</style>".encode("utf-8") + svg[i + 1:]
+    css = SVG_HIDE_CSS + f' svg > g {{ display: none }} svg > g#{base}, svg > g[data-keep-with-group="{base}"] {{ display: inline }}'
     if layer and layer != base:
         css += f' svg > g#{base}, svg > g[data-keep-with-group="{base}"] {{ opacity: 0.35 }} svg > g#{layer} {{ display: inline; opacity: 1 }}'
     i = svg.find(b">", svg.find(b"<svg"))
@@ -2332,7 +2342,7 @@ HZ_UNIFY_GAP = 3.0  # 이만큼(m) 안으로 붙어 있으면 한 영역으로 �
 def unify_hazards(doc: dict) -> dict:
     """12-04 사용자(삼림 스크린샷): '왜 이렇게 겹친 게 많아? 위험 구역은 무조건 하나로'. merge_hazards 는 같은 종류끼리만 합쳐서
     맵 밖 저격 구역·지뢰·빨간 박스가 같은 자리에 겹쳐 그려졌다(삼림 왼쪽 띠). 종류와 상관없이 겹치거나 맞닿은(HZ_UNIFY_GAP) 위험 영역은
-    한 영역으로 합친다 — 윤곽 = 합친 모양, 표시 하나(영역 안 가장 깊은 곳), 종류·이름 = 그중 가장 넓은 것. 혼자 떨어진 영역은 그대로.
+    한 영역으로 합친다 — 윤곽 = 합친 모양, 표시 하나(영역 안 가장 깊은 곳), 종류 = 지뢰가 섞였으면 지뢰·아니면 맵 밖(kinds 에 원래 종류들). 혼자 떨어진 영역은 그대로.
     지도 그림 경계 맞춤(fit_hazards_to_map) 뒤에 부른다. QA 편집용 문서(QA_RAW_HAZARDS)는 부르지 않는다."""
     hz = doc.get("hazards") or []
     areas = [h for h in hz if h.get("type") in HZ_UNIFY_TYPES and len(h.get("outline") or []) >= 3]
@@ -2384,9 +2394,11 @@ def unify_hazards(doc: dict) -> dict:
         dt = cv2.distanceTransform(comp, cv2.DIST_L2, 5)
         vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
         ys = [float(h["p"][1]) for h, _m in mem if h.get("p") and len(h["p"]) >= 3]
-        kind = big.get("type") if big.get("type") != "zone" else next((h.get("type") for h, _m in mem if h.get("type") != "zone"), "zone")
+        kinds = sorted({str(h.get("type")) for h, _m in mem} | {k for h, _m in mem for k in (h.get("kinds") or [])})
+        kind = "minefield" if "minefield" in kinds else "border" if "border" in kinds else "zone"  # 지뢰가 섞였으면 지뢰로(표시·개수 유지)
         name = next((h.get("name") for h, _m in sorted(mem, key=lambda hm: -int(hm[1].sum())) if h.get("type") == kind and h.get("name")), "") or ""
         add.append({"name": name, "type": kind, "k": "mu:" + min(str(h.get("k") or "") for h, _m in mem), "parts": sum(int(h.get("parts") or 1) for h, _m in mem),
+                    "kinds": kinds,
                     "outline": [[round(x0 + float(q[0][0]) * R, 1), round(z0 + float(q[0][1]) * R, 1)] for q in c],
                     "p": [round(x0 + vx * R, 1), round(sorted(ys)[len(ys) // 2], 1) if ys else 0.0, round(z0 + vy * R, 1)]})
         drop.update(id(h) for h, _m in mem)
@@ -2575,9 +2587,96 @@ def fallback_names(doc: dict, lang: str) -> dict:
     return doc
 
 
+# 12-04 사용자(삼림 USEC 캠프 스크린샷 + 다른 지도 도구 그림): '전체가 빨개 보여서 들어갈 수 없는 공간처럼 보인다 — 가장자리 띠처럼'.
+# 게임 자료의 캠프 둘레 위험 상자는 50~100 m 짜리라 합치면 걸어 다니는 캠프 안까지 덮는다. 여기 적은 구역(게임 좌표 x0,z0,x1,z1) 안에서는
+# 위험 영역을 지도 그림 가장자리에서 HZ_RIM_M 안쪽까지만 남긴다(가장자리 띠). 구역 밖은 그대로. 다른 곳도 같은 지적이 나오면 여기에 보탠다.
+HZ_RIM_M = 10.0
+HZ_RIM_BOXES = {"woods": [(-775.0, 15.0, -520.0, 235.0)]}  # USEC 캠프(기차 차량 기지) 반도
+
+
+def rim_hazards(doc: dict, slug: str) -> dict:
+    """HZ_RIM_BOXES 구역 안의 위험 영역을 가장자리 띠로 줄인다. 띠가 고리가 되면(안에 구멍) 좁은 틈을 내 한 윤곽으로 그릴 수 있게 한다.
+    줄인 뒤 여러 조각이 되면 조각마다 영역 하나(표시는 가장 큰 조각에만). 그림 경계 자료가 없으면 그대로."""
+    boxes = HZ_RIM_BOXES.get(slug)
+    lim = _map_limit(slug) if boxes else None
+    if not boxes or lim is None:
+        return doc
+    try:
+        import cv2
+        import numpy as np
+    except Exception:  # noqa: BLE001
+        return doc
+    L, x0, z0 = lim
+    H, W = L.shape
+    # 바깥 테두리만 본다 — 그림 경계 자료는 '어둡지 않은 땅'이라 캠프 안 어두운 바닥(건물 자리)이 구멍으로 나 있어,
+    # 그대로 쓰면 구멍 둘레까지 가장자리로 쳐 캠프 안이 다시 다 칠해진다
+    solid = np.zeros_like(L)
+    cv2.fillPoly(solid, [c for c in cv2.findContours(L, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]], 1)
+    inner = cv2.distanceTransform(solid, cv2.DIST_L2, 5)  # 그림 안쪽 칸마다 바깥 가장자리까지 거리(m)
+    rim = ((solid > 0) & (inner <= HZ_RIM_M)).astype(np.uint8)
+    near = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(HZ_RIM_M) + 1, 2 * int(HZ_RIM_M) + 1))
+    out = []
+    for h in doc.get("hazards") or []:
+        ol = h.get("outline") or []
+        if h.get("type") not in HZ_FIT_TYPES or len(ol) < 3:
+            out.append(h)
+            continue
+        m = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(m, [np.round(np.array(ol, float) - [x0, z0]).astype(np.int32)], 1)
+        new = m.copy()
+        hit = False
+        for bx0, bz0, bx1, bz1 in boxes:
+            u0, u1 = max(0, int(bx0 - x0)), min(W, int(bx1 - x0) + 1)
+            v0, v1 = max(0, int(bz0 - z0)), min(H, int(bz1 - z0) + 1)
+            if u1 <= u0 or v1 <= v0 or not m[v0:v1, u0:u1].any():
+                continue
+            hit = True
+            # 위험 영역 근처의 바깥 테두리 띠(영역이 어두운 바닥에서 끊겨 있어도 띠는 이어지게 영역을 조금 넓혀서 겹침)
+            new[v0:v1, u0:u1] = cv2.dilate(m, near)[v0:v1, u0:u1] & rim[v0:v1, u0:u1]
+        if not hit:
+            out.append(h)
+            continue
+        new = cv2.morphologyEx(new, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+        cs, hier = cv2.findContours(new, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        if hier is not None:  # 고리(구멍)는 구멍에서 바깥으로 2 칸 틈을 내 한 윤곽으로
+            for i, c in enumerate(cs):
+                if hier[0][i][3] < 0:
+                    continue
+                mo = cv2.moments(c)
+                if not mo["m00"]:
+                    continue
+                cx, cy = int(mo["m10"] / mo["m00"]), int(mo["m01"] / mo["m00"])
+                u = cx
+                while u < W and not new[cy, u]:
+                    u += 1
+                while u < W and new[cy, u]:
+                    new[max(0, cy - 1):cy + 1, u] = 0
+                    u += 1
+            cs, _ = cv2.findContours(new, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cs = sorted([c for c in cs if cv2.contourArea(c) >= HZ_FIT_MIN_M2], key=cv2.contourArea, reverse=True)
+        for n, c in enumerate(cs):
+            a = cv2.approxPolyDP(c, 1.0, True)
+            if len(a) < 3:
+                continue
+            piece = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(piece, [c], 1)
+            piece &= new
+            dt = cv2.distanceTransform(piece, cv2.DIST_L2, 5)
+            vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
+            it = dict(h)
+            it.update({"outline": [[round(x0 + float(q[0][0]), 1), round(z0 + float(q[0][1]), 1)] for q in a],
+                       "p": [round(x0 + float(vx), 1), (h.get("p") or [0, 0.0, 0])[1], round(z0 + float(vy), 1)],
+                       "k": str(h.get("k") or "") + (f"#r{n}" if n else "")})
+            if n:
+                it["nomark"] = True  # 표시(아이콘·이름표)는 가장 큰 조각에만
+            out.append(it)
+    doc["hazards"] = out
+    return doc
+
+
 def _fit_then_unify(doc: dict, slug: str) -> dict:
     fit_hazards_to_map(doc, slug)
-    return unify_hazards(doc)
+    return rim_hazards(unify_hazards(doc), slug)
 
 
 def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
