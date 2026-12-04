@@ -2233,7 +2233,9 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                         it["p"] = [round(nx, 1), (it.get("p") or [0, 0.0, 0])[1], round(nz, 1)]
                     if pa.get("outline") is not None:
                         it["outline"] = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in pa["outline"]]
-                    if layer == "hazards" and it.get("type") == "border" and pa.get("p") and not pa.get("kind"):
+                    drew = len(pa.get("outline") or []) >= 3  # 12-05 사용자: '맵 밖 저격수를 저격수 아이콘 말고 위험 구역처럼 빨간색으로' —
+                    # 옮기면서 영역까지 그린 것(리저브 동쪽 띠)은 저격수 자리가 아니라 맵 밖 저격 구역 그대로(빨간 영역)
+                    if layer == "hazards" and it.get("type") == "border" and pa.get("p") and not pa.get("kind") and not drew:
                         # 11-30: 사용자가 옮긴 맵 밖 저격 구역 = 저격수로 쓴 것(세관 — 남쪽 가장자리 구역을 실제 저격수 자리로 옮김) → 저격수 표시로
                         it["type"] = "sniper"
                         it["outline"] = []
