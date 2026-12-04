@@ -2339,9 +2339,10 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
 
 
 HZ_UNIFY_TYPES = ("border", "minefield", "zone")
-# 12-05 사용자: '그냥 진짜 자유롭게 아예 마우스로 칠하는 느낌으로 수정할 수 있게'. 지도 QA 화면의 붓으로 칠한 위험 구역(data/hazard_paint.json).
-# 칠한 맵은 게임 자료로 계산한 위험 영역(맵 밖 저격 구역·지뢰·빨간 박스)을 전부 버리고 칠한 모양만 쓴다 — 합치기·경계 맞춤·가장자리 띠도 안 한다.
-# 저격수·로그 같은 점 표시는 그대로. {maps: {맵: {saved, areas: [{outline: [[x, z]…], holes: [[[x, z]…]…]}]}}}
+# 12-05 사용자: '그냥 진짜 자유롭게 아예 마우스로 칠하는 느낌으로 수정할 수 있게' → 지도 QA 화면의 붓(data/hazard_paint.json).
+# 같은 날 사용자: '기존에 위험구역 할 수 있는 건 냅둬야지, 색칠하듯이 하는 건 추가로' → 칠한 것은 기존 계산·편집(map_user.json)을 대신하지 않고
+# 그 결과 위에 얹는다: 덧칠한 곳(add)은 더하고 지운 곳(erase)은 뺀다. 기존 편집을 고치면 그대로 반영되고 칠한 차이는 그 위에 남는다.
+# {maps: {맵: {saved, add: [{outline: [[x, z]…], holes: […]}], erase: [같은 모양]}}}
 _PAINT: dict = {}
 PAINT_MARK_MIN_M2 = 300.0  # 이보다 작은 조각은 영역만(지뢰 아이콘·이름표 없음)
 
@@ -2363,28 +2364,112 @@ def hazard_paint_doc() -> dict:
     return _PAINT.get("maps") or {}
 
 
-def painted_hazards(doc: dict, slug: str) -> Optional[list]:
-    """칠한 위험 구역 → 위험 구역 항목 목록. 그 맵을 칠한 적이 없으면 None."""
-    ent = hazard_paint_doc().get(slug)
-    if not isinstance(ent, dict) or not isinstance(ent.get("areas"), list):
-        return None
-    old = [h for h in doc.get("hazards") or [] if h.get("type") in HZ_UNIFY_TYPES]
-    name = next((h.get("name") for h in old if h.get("type") == "minefield" and h.get("name")), "") or next((h.get("name") for h in old if h.get("name")), "")
-    ys = sorted(float(h["p"][1]) for h in old if h.get("p") and len(h["p"]) >= 3)
-    y = ys[len(ys) // 2] if ys else 0.0
+PAINT_OFF = False  # 지도 QA 서버가 '칠하기 전(기존 편집까지만 반영한) 모양'을 얻을 때만 잠깐 켠다
+
+
+def _rings_mask(areas: list, x0: float, z0: float, W: int, H: int):
+    """영역들(바깥 윤곽 + 구멍)을 1 m 칸 판에 칠한 것(0/1)."""
+    import cv2
+    import numpy as np
+    m = np.zeros((H, W), np.uint8)
+    for a in areas:
+        pts = [np.round(np.array(r, float) - [x0, z0]).astype(np.int32) for r in [a.get("outline") or []] + list(a.get("holes") or []) if len(r) >= 3]
+        if pts:
+            one = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(one, pts, 1)  # 한 번에 넣으면 구멍은 비워진다(짝홀 규칙)
+            m |= one
+    return m
+
+
+def mask_to_areas(m, x0: float, z0: float, min_px: int = 12) -> list:
+    """1 m 칸 판(0/1) → 영역 목록 [{outline, holes, at(가장 깊은 곳), area(㎡)}], 넓은 것부터."""
+    import cv2
+    import numpy as np
+    cs, hier = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    ring = lambda c: [[round(float(x0) + float(q[0][0]), 1), round(float(z0) + float(q[0][1]), 1)] for q in cv2.approxPolyDP(c, 0.7, True)]
     out = []
-    for i, a in enumerate(ent["areas"]):
-        ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
+    for i, c in enumerate(cs):
+        if hier[0][i][3] >= 0 or cv2.contourArea(c) < min_px:
+            continue
+        ol = ring(c)
         if len(ol) < 3:
             continue
-        holes = [[[round(float(q[0]), 1), round(float(q[1]), 1)] for q in h] for h in a.get("holes") or [] if len(h) >= 3]
-        at = a.get("at") if isinstance(a.get("at"), list) and len(a["at"]) == 2 else [sum(q[0] for q in ol) / len(ol), sum(q[1] for q in ol) / len(ol)]
-        it = {"name": name, "type": "minefield", "outline": ol, "holes": holes, "k": f"paint:{i}", "paint": True,
-              "p": [round(float(at[0]), 1), y, round(float(at[1]), 1)]}
-        if float(a.get("area") or 0) < PAINT_MARK_MIN_M2:
-            it["nomark"] = True
-        out.append(it)
+        holes = []
+        j = hier[0][i][2]
+        while j >= 0:
+            if cv2.contourArea(cs[j]) >= min_px and len(ring(cs[j])) >= 3:
+                holes.append(ring(cs[j]))
+            j = hier[0][j][0]
+        piece = np.zeros_like(m)
+        cv2.drawContours(piece, cs, i, 1, -1)
+        piece &= m
+        dt = cv2.distanceTransform(piece, cv2.DIST_L2, 5)
+        vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
+        out.append({"outline": ol, "holes": holes, "at": [round(float(x0) + float(vx), 1), round(float(z0) + float(vy), 1)], "area": int(piece.sum())})
+    out.sort(key=lambda a: -a["area"])
     return out
+
+
+def paint_deltas(doc: dict, mask, x0: float, z0: float) -> dict:
+    """칠한 판(최종으로 보이길 바라는 모양)과 칠하기 전 문서(doc)의 차이 → {add: 덧칠한 곳, erase: 지운 곳}. 지도 QA 서버가 저장할 때 쓴다."""
+    import cv2
+    import numpy as np
+    H, W = mask.shape
+    comp = _rings_mask([h for h in doc.get("hazards") or [] if h.get("type") in HZ_UNIFY_TYPES and len(h.get("outline") or []) >= 3], x0, z0, W, H)
+    k = np.ones((2, 2), np.uint8)  # 윤곽을 칸으로 옮길 때 생기는 한 칸짜리 테두리 차이는 버린다
+    add = cv2.morphologyEx(((mask > 0) & (comp == 0)).astype(np.uint8), cv2.MORPH_OPEN, k)
+    er = cv2.morphologyEx(((mask == 0) & (comp > 0)).astype(np.uint8), cv2.MORPH_OPEN, k)
+    strip = lambda L: [{"outline": a["outline"], "holes": a["holes"]} for a in L]
+    return {"add": strip(mask_to_areas(add, x0, z0, 4)), "erase": strip(mask_to_areas(er, x0, z0, 4))}
+
+
+def apply_hazard_paint(doc: dict, slug: str) -> dict:
+    """붓으로 덧칠한 곳(add)·지운 곳(erase)을 계산·편집한 위험 영역 위에 얹는다. 덧칠·지우개가 닿은 영역만 다시 만들고(칠한 표시 paint),
+    닿지 않은 영역은 종류·표시까지 그대로 둔다. 저격수·로그 같은 점 표시는 건드리지 않는다."""
+    if PAINT_OFF:
+        return doc
+    ent = hazard_paint_doc().get(slug)
+    if not isinstance(ent, dict):
+        return doc
+    add = [a for a in ent.get("add") or [] if isinstance(a, dict) and len(a.get("outline") or []) >= 3]
+    er = [a for a in ent.get("erase") or [] if isinstance(a, dict) and len(a.get("outline") or []) >= 3]
+    if not add and not er:
+        return doc
+    try:
+        import cv2
+        import numpy as np
+    except Exception:  # noqa: BLE001 — 없으면 그대로
+        return doc
+    hz = doc.get("hazards") or []
+    areas = [h for h in hz if h.get("type") in HZ_UNIFY_TYPES and len(h.get("outline") or []) >= 3]
+    allp = np.array([q for a in areas + add + er for q in a["outline"]], float)
+    x0, z0 = np.floor(allp.min(0)) - 5
+    x1, z1 = np.ceil(allp.max(0)) + 5
+    W, H = int(x1 - x0) + 1, int(z1 - z0) + 1
+    am, em = _rings_mask(add, x0, z0, W, H), _rings_mask(er, x0, z0, W, H)
+    touch = cv2.dilate(am, np.ones((3, 3), np.uint8)) | em
+    comp = am.copy()
+    hit = []
+    for h in areas:
+        m = _rings_mask([h], x0, z0, W, H)
+        if (m & touch).any():
+            comp |= m
+            hit.append(h)
+    comp &= 1 - em
+    src = hit or areas
+    name = next((h.get("name") for h in src if h.get("type") == "minefield" and h.get("name")), "") or next((h.get("name") for h in src if h.get("name")), "")
+    ys = sorted(float(h["p"][1]) for h in src if h.get("p") and len(h["p"]) >= 3)
+    y = ys[len(ys) // 2] if ys else 0.0
+    kind = "minefield" if not hit or any(h.get("type") == "minefield" or "minefield" in (h.get("kinds") or []) for h in hit) else str(hit[0].get("type"))
+    new = []
+    for i, a in enumerate(mask_to_areas(comp, x0, z0)):
+        it = {"name": name, "type": kind, "outline": a["outline"], "holes": a["holes"], "k": f"paint:{i}", "paint": True, "p": [a["at"][0], y, a["at"][1]]}
+        if a["area"] < PAINT_MARK_MIN_M2:
+            it["nomark"] = True
+        new.append(it)
+    ids = {id(h) for h in hit}
+    doc["hazards"] = [h for h in hz if id(h) not in ids] + new
+    return doc
 
 
 HZ_UNIFY_GAP = 3.0  # 이만큼(m) 안으로 붙어 있으면 한 영역으로 본다
@@ -2777,12 +2862,10 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
     # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
-    painted = None if QA_RAW_HAZARDS else painted_hazards(doc, hz_ref or slug)
-    if painted is not None:  # 붓으로 칠한 맵 — 계산한 위험 영역 대신 칠한 모양만(12-05)
-        doc["hazards"] = [h for h in doc.get("hazards") or [] if h.get("type") not in HZ_UNIFY_TYPES] + painted
-    elif not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
+    if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
         merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
         _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
+        apply_hazard_paint(doc, hz_ref or slug)  # 12-05 붓으로 덧칠·지운 곳을 그 위에 얹는다(data/hazard_paint.json)
     fallback_names(doc, lang)
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
