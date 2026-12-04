@@ -1487,6 +1487,8 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
             row["at"] = at
         if z.get("label"):
             row["label"] = str(z["label"])[:40]
+        if z.get("floor"):  # 12-05 사용자: 리저브 글루하 하나는 벙커(지하)에 스폰 → 구역에 층(그림 층 id, "base" = 지상)
+            row["floor"] = str(z["floor"])[:40]
         out.append(row)
     return out
 
