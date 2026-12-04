@@ -1516,8 +1516,8 @@ CULT_MOBS: set = {"sectantPriest", "sectantWarrior"}
 BOSS_NAME_FALLBACK: dict = {"ko": {"Partisan": "파르티잔", "Goons": "군즈",
                                     # 12-01 업데이트 세션 1.3.8 QA '한국어 화면에 영어' — ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
                                     "Kaban": "카반", "Knight": "나이트", "The Wedge": "웨지", "The Wedge (Labs)": "웨지 (연구소)",
-                                    "Shadow of Tagilla": "타길라의 그림자", "Infected Tagilla": "감염된 타길라"},
-                             "ru": {"Partisan": "Партизан"}}
+                                    "Shadow of Tagilla": "타길라의 그림자", "Infected Tagilla": "감염된 타길라", "Kollontay": "콜론타이"},
+                             "ru": {"Partisan": "Партизан", "Kollontay": "Коллонтай"}}
 # 12-01 업데이트 세션 1.3.8 QA: tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
 # 영어 표시 이름 기준(구역 코드 뜻이 아니라 게임이 보여 주는 이름). 게임 퀘스트 한국어 번역에 나오는 표기를 먼저 씀
 # (기숙사·스캐브 요새·제재소·별장·부두·기상 관측소·서관·동관·막사·지휘 벙커·고샨·자동차 대리점·파인우드 호텔), 나머지는 뜻을 옮긴 우리 이름.
@@ -2594,7 +2594,7 @@ def fallback_names(doc: dict, lang: str) -> dict:
 # 게임 자료의 캠프 둘레 위험 상자는 50~100 m 짜리라 합치면 걸어 다니는 캠프 안까지 덮는다. 여기 적은 구역(게임 좌표 x0,z0,x1,z1) 안에서는
 # 위험 영역을 지도 그림 가장자리에서 HZ_RIM_M 안쪽까지만 남긴다(가장자리 띠). 구역 밖은 그대로. 다른 곳도 같은 지적이 나오면 여기에 보탠다.
 HZ_RIM_M = 10.0
-HZ_RIM_BOXES = {"woods": [(-775.0, 15.0, -520.0, 235.0)]}  # USEC 캠프(기차 차량 기지) 반도
+HZ_RIM_BOXES = {"woods": [(-775.0, 15.0, -585.0, 235.0)]}  # USEC 캠프(기차 차량 기지) 본체만 — 본토와 잇는 입구 목(x -585~-537)은 전부 지뢰라 그대로 둔다(12-05 사용자)
 
 
 def rim_hazards(doc: dict, slug: str) -> dict:
@@ -2682,10 +2682,13 @@ def _fit_then_unify(doc: dict, slug: str) -> dict:
     return rim_hazards(unify_hazards(doc), slug)
 
 
-def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
-    """전체 지도용 정적 좌표 문서(맵·언어별 캐시). 없는 맵이면 None."""
+def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional[dict]:
+    """전체 지도용 정적 좌표 문서(맵·언어·모드별 캐시). 없는 맵이면 None.
+    mode="pve" 면 보스·광신도만 PVE 자료로 바꾼다(12-05 사용자 '시내에 콜론타이가 왜 없지' — PVE 자료에만 있는 보스·다른 확률:
+    시내 콜론타이 75%·카반 75% vs PVP 카반 60%). 좌표·탈출구 등은 모드와 상관없이 같아 일반 자료 그대로."""
     slug = EVENT_MAPS.get(slug, slug)
-    key = (slug, lang)
+    pve = mode == "pve"
+    key = (slug, lang, pve)
     with _data_lock:
         hit = _map_cache.get(key)
         if hit and time.time() - hit[0] < _DATA_TTL:
@@ -2696,6 +2699,16 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
     doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
+    if pve:
+        m_pve = next((x for x in ((_doc("pve/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
+        if m_pve and m_pve.get("bosses"):
+            src = dict(m, bosses=m_pve["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 PVE
+            doc["bosses"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {})
+            doc["cultists"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {}, cult=True)
+            li = {"ko": 0, "ru": 2}.get(lang, 1)
+            for z in doc["bosses"] + doc["cultists"]:  # 일반 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로
+                if z.get("name") in map_labels.ZONE_NAMES:
+                    z["name"] = map_labels.ZONE_NAMES[z["name"]][li]
     night = CULTISTS_FROM_NIGHT.get(slug)
     if night and not doc.get("cultists"):
         m_night = next((x for x in maps.values() if x.get("normalizedName") == night), None)

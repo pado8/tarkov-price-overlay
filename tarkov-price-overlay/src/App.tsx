@@ -4364,7 +4364,7 @@ function App() {
           radarMapRef.current = null; // 새 레이드 — 수동 선택은 풀고 로그 맵으로
           radarManualFallbackRef.current = null; // 로그로 맵이 잡히는 PC — 되돌릴 수동 맵 없음
           log(`radar: map loading ${d.loading!.map}`);
-          prefetchMap(d.loading!.map, region.lang);
+          prefetchMap(d.loading!.map, region.lang, region.gameMode);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
           // 12-04 우리가 내린 창뿐 아니라, 레이드 밖에서 사용자가 내려 둔 창도 새 레이드에 다시(설정 '레이드가 끝나면 숨기기'를 켠 사람만)
           if (wideModeRef.current && (wideAutoHiddenRef.current || (miniAutoHideRef.current && !loweredInRaidRef.current))) void wideAutoShow("loading");
