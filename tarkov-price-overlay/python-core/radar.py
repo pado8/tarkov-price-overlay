@@ -2090,6 +2090,10 @@ MAP_USER_ON = os.environ.get("TPO_MAP_USER", "1") != "0"
 
 
 _MOVED_HZ: dict = {}
+# 12-04 사용자: '그라운드 제로와 21+ 는 위험 구역이 같아야 한다(차이는 광신도뿐) — 21+ 기준으로'. 게임 자료(tarkov.dev)는 두 맵의
+# 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 서로 다르게 그려졌다.
+# 여기 적은 맵은 위험 구역을 기준 맵의 자료·규칙으로 만든다(저격수 스폰·로그 포함 — 두 맵에서 같다).
+HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
 QA_RAW_HAZARDS = False  # 지도 QA 편집 화면(maps-preview/qa_server.base_doc)만 켠다
 
 
@@ -2515,6 +2519,13 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
     doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
+    hz_ref = HAZARDS_SAME_AS.get(slug)
+    if hz_ref:
+        m_ref = next((x for x in maps.values() if x.get("normalizedName") == hz_ref), None)
+        if m_ref:
+            doc["hazards"] = compact_map_features(m_ref, loc_maps, _doc("regular/maps_en") or {}, lang)["hazards"]
+        else:
+            hz_ref = None
     annotate_locks(doc, lang)
     annotate_loot(doc, loc_maps, _doc("regular/maps_en") or {})
     doc["zones"] = map_labels.zone_labels(m, lang)  # 구역 이름표(스폰 구역 코드에 붙인 우리 이름)
@@ -2525,7 +2536,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
     if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
         merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
-        fit_hazards_to_map(doc, slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
+        fit_hazards_to_map(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
     fallback_names(doc, lang)
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
