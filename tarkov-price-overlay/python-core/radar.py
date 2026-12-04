@@ -2104,6 +2104,9 @@ _MOVED_HZ: dict = {}
 # 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 서로 다르게 그려졌다.
 # 여기 적은 맵은 위험 구역을 기준 맵의 자료·규칙으로 만든다(저격수 스폰·로그 포함 — 두 맵에서 같다).
 HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
+# 12-05 사용자: '공장도 광신도가 리스폰되는데 야간만이다, 맵은 똑같으니 왼쪽 위 타길라 아래에 광신도(야간에만 리스폰)를 넣자'.
+# 여기 적은 맵은 자기 자료에 광신도가 없으면 밤 맵의 광신도를 note="night" 로 가져온다(프런트가 '야간에만 리스폰'을 덧붙임).
+CULTISTS_FROM_NIGHT = {"factory": "night-factory"}
 QA_RAW_HAZARDS = False  # 지도 QA 편집 화면(maps-preview/qa_server.base_doc)만 켠다
 
 
@@ -2693,6 +2696,11 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
     doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
+    night = CULTISTS_FROM_NIGHT.get(slug)
+    if night and not doc.get("cultists"):
+        m_night = next((x for x in maps.values() if x.get("normalizedName") == night), None)
+        if m_night:
+            doc["cultists"] = [dict(z, note="night") for z in boss_zones(m_night, loc_maps, _doc("regular/maps_en") or {}, cult=True)]
     hz_ref = HAZARDS_SAME_AS.get(slug)
     if hz_ref:
         m_ref = next((x for x in maps.values() if x.get("normalizedName") == hz_ref), None)
