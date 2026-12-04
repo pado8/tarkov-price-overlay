@@ -3,7 +3,7 @@
 
 # 타르코프 시세 오버레이 (Tarkov Price Overlay)
 
-> **아이템에 마우스 올리고 `F2`** — 플리마켓 시세·상인가·바터·하이드아웃 제작·퀘스트 정보를 게임 화면 위에 약 1초 만에 띄우는 **무료 오픈소스 Windows 오버레이**. 알트탭으로 위키 켤 필요 없이.
+> **아이템에 마우스 올리고 `F2`** — 플리마켓 시세·상인가·바터·하이드아웃 제작·퀘스트 정보를 게임 화면 위에 약 1초 만에 띄우는 **오픈소스 Windows 오버레이**. 알트탭으로 위키 켤 필요 없이.
 
 <p align="center">
   <b><a href="https://tarkov.aquapado.com">⬇ 다운로드 페이지 — tarkov.aquapado.com</a></b>
@@ -25,7 +25,6 @@
 |---|---|
 | **무엇인가 / What** | Escape from Tarkov 아이템 시세를 게임 위에 띄우는 오버레이. 아이템에 마우스를 올리고 **F2** → 약 1초 만에 카드 / An overlay that shows EFT item prices on top of the game — hover, press F2, card appears in ~1s |
 | **플랫폼 / Platform** | Windows 10 · 11 데스크톱 앱 |
-| **가격 / Price** | 완전 무료 · 계정 불필요 · 광고 없음 / Free, no account, no ads |
 | **라이선스 / License** | MIT 오픈소스 |
 | **시세 출처 / Data** | 커뮤니티 공개 API [tarkov.dev](https://tarkov.dev) — 장애 시 예비 소스로 자동 전환 / auto-fails over during outages |
 | **언어 / Languages** | 한국어 · English · Русский(베타) |
@@ -88,7 +87,7 @@ MIT. 본 도구는 **비공식 도구**이며 Battlestate Games와 무관합니�
 
 # Tarkov Price Overlay — English
 
-> **Hover an item, press `F2`** — flea market price, trader prices, barters, hideout crafts, and quest requirements appear as a transparent card on top of Escape from Tarkov in about a second. No alt-tabbing to a wiki. **Free, open source, Windows.**
+> **Hover an item, press `F2`** — flea market price, trader prices, barters, hideout crafts, and quest requirements appear as a transparent card on top of Escape from Tarkov in about a second. No alt-tabbing to a wiki. **Open source, Windows.**
 
 **⬇ [Download — tarkov.aquapado.com/en](https://tarkov.aquapado.com/en)** · [Latest release](https://github.com/pado8/tarkov-price-overlay-releases/releases/latest)
 
