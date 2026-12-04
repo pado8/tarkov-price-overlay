@@ -4,6 +4,10 @@ import sys
 
 import radar as R
 
+real = R.hazard_paint_doc
+R.hazard_paint_doc = lambda: {}  # 기준은 칠한 것이 없을 때의 계산 모양(실제 파일에 삼림이 칠해져 있어도)
+with R._data_lock:
+    R._map_cache.clear()
 base = R.map_features("woods", "ko")
 if not base:
     print("건너뜀 — 지도 자료 없음")
@@ -19,7 +23,6 @@ def eq(name, got, want):
 
 
 points = [h for h in base["hazards"] if h.get("type") not in R.HZ_UNIFY_TYPES]
-real = R.hazard_paint_doc
 try:
     R.hazard_paint_doc = lambda: {"woods": {"saved": "t", "areas": [
         {"outline": [[0, 0], [100, 0], [100, 100], [0, 100]], "holes": [[[40, 40], [60, 40], [60, 60], [40, 60]]], "at": [10, 10], "area": 9600},
