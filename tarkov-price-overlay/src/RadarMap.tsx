@@ -100,7 +100,7 @@ export type MapDoc = {
   } | null;
   extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤, 11-06) · sw = 열려면 눌러야 하는 스위치(순서대로, 11-09)
   transits: { name: string; p: Pt; outline: [number, number][] }[];
-  hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean }[]; // nomark = 가장자리 띠로 줄이며 나뉜 조각(12-04) — 영역만 그리고 아이콘·이름표는 없음
+  hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍(12-05) // nomark = 가장자리 띠로 줄이며 나뉜 조각(12-04) — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
   containers: Pt[];
   zones?: { name: string; p: Pt }[]; // 구역 이름표
@@ -1129,6 +1129,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   };
 
   const poly = (ol: [number, number][]) => ol.map((q) => { const s = toScreen(q[0], q[1]); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" ");
+  // 구멍 있는 영역(붓으로 칠한 고리 모양 등) — 바깥 윤곽 + 구멍들을 한 path 로(evenodd)
+  const ringD = (ol: [number, number][]) => "M" + ol.map((q) => { const s = toScreen(q[0], q[1]); return `${s.x.toFixed(1)} ${s.y.toFixed(1)}`; }).join("L") + "Z";
+  const areaD = (x: { outline: [number, number][]; holes?: [number, number][][] }) => [x.outline, ...(x.holes ?? [])].map(ringD).join("");
 
   // 지도 그림 ↔ 게임 좌표: tarkov.dev 사이트와 같은 식 — (x, z)를 coordinateRotation 만큼 돌린 뒤 px = t0·rx + t1, py = −t2·rz + t3.
   // 그림은 bounds 두 모서리의 투영 사각형을 꽉 채우므로 그림 픽셀 (u, v) → 투영 (pxmin+u, pymin+v) → 역변환 → 게임 좌표 → 화면.
@@ -1195,7 +1198,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   // 12-04 가장자리 띠로 줄이며 나뉜 조각 — 영역만(표시는 가장 큰 조각에 하나)
                   return (
                     <g key={`hz${i}`} className="radar-edhz" opacity={op(p[0], p[1], p[2])}>
-                      <polygon points={poly(x.outline)} fill={x.type === "minefield" ? "rgba(229,72,77,0.36)" : "rgba(229,72,77,0.32)"} stroke="#e5484d" strokeWidth={1.2} strokeDasharray={x.type === "minefield" ? undefined : "5 3"} />
+                      <path d={areaD(x)} fillRule="evenodd" fill={x.type === "minefield" ? "rgba(229,72,77,0.36)" : "rgba(229,72,77,0.32)"} stroke="#e5484d" strokeWidth={1.2} strokeDasharray={x.type === "minefield" ? undefined : "5 3"} />
                     </g>
                   );
                 }
@@ -1203,7 +1206,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   // 11-30 사용자: '지뢰 구역은 빨간색으로 지뢰 표시' — 빨간 영역 + 가운데 가시 달린 지뢰
                   return (
                     <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
-                      {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(229,72,77,0.36)" stroke="#e5484d" strokeWidth={1.2} />}
+                      {x.outline.length >= 3 && <path d={areaD(x)} fillRule="evenodd" fill="rgba(229,72,77,0.36)" stroke="#e5484d" strokeWidth={1.2} />}
                       <circle cx={s.x} cy={s.y} r={11} fill="transparent" />
                       {/* 가시 — 빨간 영역 위에서도 보이게 검은 테두리를 먼저 깔고 빨간 선(11-30 QA 화면에서 점처럼만 보였음) */}
                       {[0, 45, 90, 135].map((a) => {
