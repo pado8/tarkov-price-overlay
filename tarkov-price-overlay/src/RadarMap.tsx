@@ -186,6 +186,8 @@ const floorMemo: Record<string, string> = {}; // 맵별 층 선택(세션 동안
 // 11-08 레이드 로딩 화면에서 맵을 알면(로그) 지도 문서를 캐시에 넣고 배경 그림을 받아 디코드해 둔다 — 첫 스크린샷·지도 열기 때
 // 바로 그리게. 그림은 사이드카가 Cache-Control 1일로 주므로 <image href> 가 같은 주소를 다시 받지 않는다.
 let warmImg: HTMLImageElement | null = null; // 디코드가 끝나기 전에 GC 되지 않게 붙잡아 둔다
+// 12-04 '내 탈출구만'을 새로 읽은 목록마다 한 번 켠다(아래 RadarMap) — 패널이 다시 만들어져도 같은 목록엔 다시 켜지 않게 모듈에 둔다
+let exitsAppliedFor: string | null = null;
 export function prefetchMap(slug: string, lang: string): void {
   const warm = (d: MapDoc) => {
     if (!d.img) return;
@@ -575,6 +577,18 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       } catch {}
       return !v;
     });
+  // 12-04 사용자 'O 누르고 스크린샷을 아무리 찍어도 적용이 안 되고 버튼을 눌러야만 됨': 예전에 한 번 끈 칩이 저장돼(tarkov.radar.myExitsOnly=0)
+  // 그 뒤 모든 레이드에서 읽은 목록이 걸러지지 않았다. 탈출구 목록을 찍는 것 자체가 '내 탈출구만 보기' 요청이므로, 목록을 새로 읽을 때마다
+  // (레이드·목록이 바뀔 때) 칩을 켠다. 그 뒤 같은 목록에서 직접 끈 것은 그대로 둔다.
+  const exitsKey = data.my_exits && data.my_exits.length ? `${data.raid_ts ?? ""}|${data.my_exits.join("|")}` : "";
+  useEffect(() => {
+    if (!exitsKey || exitsAppliedFor === exitsKey) return;
+    exitsAppliedFor = exitsKey;
+    setMyExitsOnly(true);
+    try {
+      localStorage.setItem("tarkov.radar.myExitsOnly", "1");
+    } catch {}
+  }, [exitsKey]);
   // "auto" | "base" | 층 그룹 id. 조회(F2) 뒤 지도를 다시 열면 패널이 새로 만들어지므로 맵별 선택을 모듈 메모리에 둔다(앱 켜 있는 동안)
   const [floor, setFloorState] = useState<string>(() => (slug && floorMemo[slug]) || "auto");
   const setFloor = (f: string) => {
