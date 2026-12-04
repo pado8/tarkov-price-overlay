@@ -2325,6 +2325,76 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
     return doc
 
 
+HZ_UNIFY_TYPES = ("border", "minefield", "zone")
+HZ_UNIFY_GAP = 3.0  # 이만큼(m) 안으로 붙어 있으면 한 영역으로 본다
+
+
+def unify_hazards(doc: dict) -> dict:
+    """12-04 사용자(삼림 스크린샷): '왜 이렇게 겹친 게 많아? 위험 구역은 무조건 하나로'. merge_hazards 는 같은 종류끼리만 합쳐서
+    맵 밖 저격 구역·지뢰·빨간 박스가 같은 자리에 겹쳐 그려졌다(삼림 왼쪽 띠). 종류와 상관없이 겹치거나 맞닿은(HZ_UNIFY_GAP) 위험 영역은
+    한 영역으로 합친다 — 윤곽 = 합친 모양, 표시 하나(영역 안 가장 깊은 곳), 종류·이름 = 그중 가장 넓은 것. 혼자 떨어진 영역은 그대로.
+    지도 그림 경계 맞춤(fit_hazards_to_map) 뒤에 부른다. QA 편집용 문서(QA_RAW_HAZARDS)는 부르지 않는다."""
+    hz = doc.get("hazards") or []
+    areas = [h for h in hz if h.get("type") in HZ_UNIFY_TYPES and len(h.get("outline") or []) >= 3]
+    if len(areas) < 2:
+        return doc
+    try:
+        import cv2
+        import numpy as np
+    except Exception:  # noqa: BLE001 — 없으면 그대로
+        return doc
+    R = HZ_MERGE_RES
+    allp = np.array([q for h in areas for q in h["outline"]], float)
+    x0, z0 = allp.min(0) - 10
+    x1, z1 = allp.max(0) + 10
+    W, H = int((x1 - x0) / R) + 2, int((z1 - z0) / R) + 2
+    to_px = lambda ol: np.array([[(q[0] - x0) / R, (q[1] - z0) / R] for q in ol], np.int32)
+    masks = []
+    union = np.zeros((H, W), np.uint8)
+    for h in areas:
+        m = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(m, [to_px(h["outline"])], 1)
+        masks.append(m)
+        union |= m
+    kk = int(HZ_UNIFY_GAP / R) | 1
+    joined = cv2.dilate(union, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk + 2, kk + 2)))
+    _n, lab = cv2.connectedComponents(joined, connectivity=8)
+    groups: dict = {}
+    for h, m in zip(areas, masks):
+        ids = lab[m > 0]
+        if ids.size == 0:
+            continue
+        groups.setdefault(int(np.bincount(ids).argmax()), []).append((h, m))
+    drop = set()
+    add = []
+    for mem in groups.values():
+        if len(mem) < 2:
+            continue
+        comp = np.zeros((H, W), np.uint8)
+        for _h, m in mem:
+            comp |= m
+        comp = cv2.morphologyEx(comp, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk + 2, kk + 2)))
+        cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not cs:
+            continue
+        c = cv2.approxPolyDP(max(cs, key=cv2.contourArea), 1.5 / R, True)
+        if len(c) < 3:
+            continue
+        big = max(mem, key=lambda hm: int(hm[1].sum()))[0]
+        dt = cv2.distanceTransform(comp, cv2.DIST_L2, 5)
+        vy, vx = np.unravel_index(int(dt.argmax()), dt.shape)
+        ys = [float(h["p"][1]) for h, _m in mem if h.get("p") and len(h["p"]) >= 3]
+        kind = big.get("type") if big.get("type") != "zone" else next((h.get("type") for h, _m in mem if h.get("type") != "zone"), "zone")
+        name = next((h.get("name") for h, _m in sorted(mem, key=lambda hm: -int(hm[1].sum())) if h.get("type") == kind and h.get("name")), "") or ""
+        add.append({"name": name, "type": kind, "k": "mu:" + min(str(h.get("k") or "") for h, _m in mem), "parts": sum(int(h.get("parts") or 1) for h, _m in mem),
+                    "outline": [[round(x0 + float(q[0][0]) * R, 1), round(z0 + float(q[0][1]) * R, 1)] for q in c],
+                    "p": [round(x0 + vx * R, 1), round(sorted(ys)[len(ys) // 2], 1) if ys else 0.0, round(z0 + vy * R, 1)]})
+        drop.update(id(h) for h, _m in mem)
+    if add:
+        doc["hazards"] = [h for h in hz if id(h) not in drop] + add
+    return doc
+
+
 HZ_FIT_TYPES = ("border", "minefield")
 # 11-30 사용자(삼림): '맵 밖 위험 지역 중 지도 그림 밖이면 지도까지 다 빨간색으로 — 튀어나간 건 들어가게 하고 모자란 건 채우고'.
 # 구역과 지도 그림 끝 사이 틈이 이보다 좁으면(m) 끝까지 채운다. 지뢰는 좁게(지뢰 없는 땅을 덮지 않게).
@@ -2505,6 +2575,11 @@ def fallback_names(doc: dict, lang: str) -> dict:
     return doc
 
 
+def _fit_then_unify(doc: dict, slug: str) -> dict:
+    fit_hazards_to_map(doc, slug)
+    return unify_hazards(doc)
+
+
 def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     """전체 지도용 정적 좌표 문서(맵·언어별 캐시). 없는 맵이면 None."""
     slug = EVENT_MAPS.get(slug, slug)
@@ -2536,7 +2611,7 @@ def map_features(slug: str, lang: str = "ko") -> Optional[dict]:
     apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
     if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
         merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
-        fit_hazards_to_map(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
+        _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
     fallback_names(doc, lang)
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
