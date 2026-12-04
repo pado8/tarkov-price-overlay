@@ -972,7 +972,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const floorAuto = doc?.img && me ? autoFloor(doc.img.layers, me.x, me.y, me.z) : null;
   const floorNow = floor === "auto" ? floorAuto : floor === "base" ? null : floor;
   // 12-05 층이 정해진 보스 구역(리저브 벙커 글루하): 다른 층을 보고 있으면 흐리게, 이름표엔 층 이름을 붙인다
-  const zoneOffFloor = (z: BossZone) => !!z.floor && !!doc?.img?.layers.length && (z.floor === "base" ? floorNow !== null : floorNow !== z.floor);
+  // 층을 정한 구역이 하나라도 있는 맵에서는, 층을 안 정한 구역을 지상으로 본다(사용자: '벙커일 땐 지상의 글루하들이 흐리게 보여야')
+  const anyZoneFloor = [...(doc?.bosses ?? []), ...(doc?.cultists ?? [])].some((z) => !!z.floor);
+  const zoneOffFloor = (z: BossZone) => {
+    const f = z.floor || (anyZoneFloor && !z.anywhere ? "base" : "");
+    return !!f && !!doc?.img?.layers.length && (f === "base" ? floorNow !== null : floorNow !== f);
+  };
   const zoneFloorTail = (z: BossZone) => (z.floor && doc?.img?.layers.length ? ` · ${floorName(z.floor === "base" ? null : z.floor)}` : "");
   // 11-29 층 단축키(설정 › 단축키, 기본 끔): 아래 → 위 순서 = 지하층 · 바닥 · 위층들(높이순). '자동'이면 지금 보이는 층에서 한 칸 —
   // 칩으로 고른 것과 같은 손 선택(맵별 기억, 다음 레이드엔 자동). 하루 요약 mfk
