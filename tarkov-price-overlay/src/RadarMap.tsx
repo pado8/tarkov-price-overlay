@@ -117,7 +117,7 @@ export type MapDoc = {
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
-type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string }; // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
+type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(12-05 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
 export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
 export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
 
@@ -971,6 +971,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 층: 자동이면 내 높이·위치로, 아니면 고른 층. 그림은 사이드카가 그 층만 켠 SVG 변형으로 준다(?layer=). 이름표 자리 판정(왼쪽 위 층 이름 칸)에도 쓰여 여기서 정한다
   const floorAuto = doc?.img && me ? autoFloor(doc.img.layers, me.x, me.y, me.z) : null;
   const floorNow = floor === "auto" ? floorAuto : floor === "base" ? null : floor;
+  // 12-05 층이 정해진 보스 구역(리저브 벙커 글루하): 다른 층을 보고 있으면 흐리게, 이름표엔 층 이름을 붙인다
+  const zoneOffFloor = (z: BossZone) => !!z.floor && !!doc?.img?.layers.length && (z.floor === "base" ? floorNow !== null : floorNow !== z.floor);
+  const zoneFloorTail = (z: BossZone) => (z.floor && doc?.img?.layers.length ? ` · ${floorName(z.floor === "base" ? null : z.floor)}` : "");
   // 11-29 층 단축키(설정 › 단축키, 기본 끔): 아래 → 위 순서 = 지하층 · 바닥 · 위층들(높이순). '자동'이면 지금 보이는 층에서 한 칸 —
   // 칩으로 고른 것과 같은 손 선택(맵별 기억, 다음 레이드엔 자동). 하루 요약 mfk
   const floorStepRef = useRef<(dir: 1 | -1) => void>(() => {});
@@ -1082,8 +1085,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.name, p: x.p, off: 5, pr: 3 }));
     // 위험 구역(지뢰·저격수)은 이름표를 안 단다 — 시내처럼 지뢰 구역이 수십 개면 '지뢰' 글자가 지도를 덮는다(점을 누르면 이름이 나온다)
     // 보스 이름표는 구역마다 한 번(main 무리) — 무리마다 달면 삼림 '제재소 · 슈트르만 60%'가 다섯 번 반복됐다(11-24)
-    if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
-    if (layers.cult) (doc.cultists ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `ct${i}`, text: bossLabel(z, t, 1), p: [c[0], myY, c[1]], off: 12, pr: 0.6 }); });
+    if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
+    if (layers.cult) (doc.cultists ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `ct${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.6 }); });
     doc.extracts.forEach((x, i) => {
       if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${x.switch ? " ⚡" : ""}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
     });
@@ -1377,7 +1380,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const c = toScreen(cx, cz);
                 const badges = z.main === false ? [] : [c]; // 11-25 배지는 구역마다 main 무리 하나(나머지 무리는 윤곽만)
                 return (
-                  <g key={`bz${i}`} className="radar-bosszone" onClick={() => pick({ name: `☠ ${bossLabel(z, t)}`, p: [cx, myY, cz] })}>
+                  <g key={`bz${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `☠ ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
                     <polygon points={poly(bossShape(z))} fill="rgba(229,57,53,0.17)" stroke="#e53935" strokeWidth={1.2} strokeLinejoin="round" />
                     {badges.map((b, k) => (
                       <g key={k}>
@@ -1396,7 +1399,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const [cx, cz] = bossAt(z);
                 const c = toScreen(cx, cz);
                 return (
-                  <g key={`ct${i}`} className="radar-bosszone" onClick={() => pick({ name: `${t.radarLayerCult} · ${bossLabel(z, t)}`, p: [cx, myY, cz] })}>
+                  <g key={`ct${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `${t.radarLayerCult} · ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
                     <polygon points={poly(bossShape(z))} fill="rgba(150,100,230,0.16)" stroke={CULT_COLOR} strokeWidth={1.2} strokeLinejoin="round" />
                     {z.main !== false && (
                       <g transform={`translate(${c.x} ${c.y})`}>
