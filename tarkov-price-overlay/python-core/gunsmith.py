@@ -113,6 +113,25 @@ def for_item(item_id: str | None, lang: str = "ko") -> list[dict]:
     return out
 
 
+def for_weapon(short_name: str | None, lang: str = "ko") -> list[dict]:
+    """12-05 사용자 '건스미스에 해당하는 무기를 조회할 때 건스미스 무기라고도': 표에는 부품만 있고 무기 자체는 없다 →
+    부품 줄의 무기 이름(w, 아이템 short name)이 조회한 무기의 short name 과 같으면 그 퀘스트들을 kind="weapon" 으로.
+    부르는 쪽이 무기(구경이 있는 아이템)일 때만 부른다 — 'AKM 머즐 브레이크'처럼 short name 이 같은 부품이 있어서."""
+    if not short_name:
+        return []
+    with _lock:
+        rows = [r for v in (_items or {}).values() for r in v if r.get("w") == short_name]
+    out, seen = [], set()
+    for r in rows:
+        name = (r.get("k") if lang == "ko" else None) or r.get("q") or ""
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        out.append({"quest": name, "kind": "weapon", "weapon": None})
+    out.sort(key=lambda x: x["quest"])
+    return out
+
+
 def status() -> dict:
     with _lock:
         return {"loaded": _items is not None, "items": len(_items or {}), "updated": _updated, "loaded_at": _loaded_at}

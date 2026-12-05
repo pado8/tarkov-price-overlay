@@ -1124,7 +1124,7 @@ type LookupResult = {
   crafts_using?: HideoutCraftUsing[];
   needed_for_hideout: HideoutNeed[];
   // 건스미스 퀘스트에 쓰이는 부품이면(필수 부품 / 위키 예시 조립). 사이드카 gunsmith.py — 가이드 사이트 JSON 기준
-  gunsmith?: { quest: string; kind: "req" | "ex"; weapon: string | null }[];
+  gunsmith?: { quest: string; kind: "req" | "ex" | "weapon"; weapon: string | null }[];
   // 이 시세가 몇 초 전 카탈로그인지 · 출처(json/graphql/disk). 디스크 복원이거나 3시간 넘으면 "N시간 전 시세" 배지
   price_age_sec?: number | null;
   // 11-04 새 아이템 대응: 플리 금지 여부(시세 없음이 '거래 불가'인지 '아직 시세 없음'인지) · 목록 재갱신 중 · 게임 업데이트 뒤 시간
@@ -9693,12 +9693,12 @@ ${t.fleaFeeHint}`}
                     })()
                   }
                   {region.showQuests && result.gunsmith && result.gunsmith.length > 0 && (
-                    <div className="quest-warning gunsmith" title={t.gunsmithHint} style={secStyle("gunsmith")}>
-                      <Icon name="wrench" /> {t.gunsmithTitle} ({result.gunsmith.length})
+                    <div className="quest-warning gunsmith" title={result.gunsmith.some((g) => g.kind === "weapon") ? t.gunsmithWeaponHint : t.gunsmithHint} style={secStyle("gunsmith")}>
+                      <Icon name="wrench" /> {result.gunsmith.some((g) => g.kind === "weapon") ? t.gunsmithWeaponTitle : t.gunsmithTitle} ({result.gunsmith.length})
                       <div className="quest-list">
                         {result.gunsmith.map((g, i) => (
                           <div key={`${g.quest}-${g.kind}-${i}`} className="quest-row">
-                            <span className="quest-trader">{g.kind === "req" ? t.gunsmithReq : t.gunsmithEx}</span>
+                            <span className="quest-trader">{g.kind === "req" ? t.gunsmithReq : g.kind === "weapon" ? t.gunsmithWeapon : t.gunsmithEx}</span>
                             <span className="quest-name">
                               {g.quest}
                               {g.weapon ? <span className="quest-sub"> · {g.weapon}</span> : null}
