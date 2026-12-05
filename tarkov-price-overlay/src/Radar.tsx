@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Strings as LiteralStrings } from "./i18n";
 import { RadarMap, loadJson, LAYER_KEY, DEFAULT_LAYERS } from "./RadarMap";
+import { useStorageSync } from "./storageSync";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import type { Layers } from "./RadarMap";
 import { Icon } from "./Icon";
@@ -401,6 +402,13 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       localStorage.setItem(FIXED_KEY, v ? "1" : "0");
     } catch {}
   };
+  // 12-05 사용자 '나란히 보기에서 광신도를 껐는데 미니맵엔 남아 있다 — 실시간 동기화': 다른 창(미니맵 창 ↔ 본 창)이 바꾼 칩·숨긴 퀘스트·표시 방식을 바로 따른다
+  useStorageSync({
+    [LAYER_KEY]: () => setLayers(loadJson(LAYER_KEY, DEFAULT_LAYERS)),
+    [HIDDEN_Q_KEY]: () => setHiddenQ(loadHidden()),
+    [BIGME_KEY]: () => setBigMe(localStorage.getItem(BIGME_KEY) === "1"),
+    [FIXED_KEY]: () => setFixed(localStorage.getItem(FIXED_KEY) !== "0"),
+  });
   const header = (
     <div className="radar-head">
       <span className="radar-title">
