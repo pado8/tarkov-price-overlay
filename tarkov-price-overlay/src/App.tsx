@@ -7734,6 +7734,23 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.radarMiniSnapHint}</div>
+            <div className="settings-row">
+              <label>{t.miniToggleHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <button
+                className="reset-btn hotkey-rec-btn"
+                onClick={() =>
+                  setRecordingTarget((r) => (r === "toggle" ? null : "toggle"))
+                }
+                title={t.toggleHotkeyHint}
+              >
+                {recordingTarget === "toggle"
+                  ? hotkeyConflict
+                    ? t.hotkeyConflict
+                    : t.recordingHotkey
+                  : <>{isMouseHotkey(toggleHotkey) && <Icon name="mouse" />} {formatHotkeyLabel(toggleHotkey, t)}</>}
+              </button>
+            </div>
+            <div className="settings-sub">{t.miniToggleHotkeyHint}</div>
             <div className="settings-row" title={t.floorHotkeyHint}>
               <label htmlFor="floor-hotkey">{t.floorHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
