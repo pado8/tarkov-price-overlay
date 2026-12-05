@@ -662,7 +662,8 @@ function lookupFailKey(e: unknown): string {
   return e instanceof Error && e.name === "AbortError" ? "fto" : e instanceof TypeError ? "fcr" : "fhe";
 }
 /** 11-20 하루 요약: 조회 응답의 매칭 방식(mqc 정확·mqf 정규화·mqp 퍼지·mqk 앞부분) · 3시간 넘은 시세 pst · 디스크 시세 pdk · 시세 목록 없음 nct */
-function countLookupMeta(d: { match_kind?: string | null; price_age_sec?: number | null; price_source?: string | null; catalog_ready?: boolean | null }): void {
+function countLookupMeta(d: { match_kind?: string | null; price_age_sec?: number | null; price_source?: string | null; catalog_ready?: boolean | null; gunsmith?: { kind?: string }[] | null }): void {
+  if (d.gunsmith?.some((g) => g.kind === "weapon")) dailyAdd("gsw"); // 12-05 하루 요약: 조회 결과에 '건스미스 무기' 블록(1.3.9)
   const mk = { c: "mqc", f: "mqf", p: "mqp", k: "mqk" }[d.match_kind ?? ""];
   if (mk) dailyAdd(mk);
   if (typeof d.price_age_sec === "number" && d.price_age_sec >= 3 * 3600) dailyAdd("pst");
@@ -854,6 +855,16 @@ const submitFeedback = async (
 // 11-23 공식 빌드 확인 표식(bp)을 서버 기능에 붙인다(통계 세션 넘김 — 지금은 서버가 기록만, 막기는 나중 판).
 // 파티 = 입장 주소 · 엔진 = 사이트 연동(/health)·백업 내보내기·지도 자료 보내기. 키는 Rust 에만 있어 엔진(Python)은 직접 못 만든다 →
 // 시작 때와 30분마다 앱이 계산해 넘긴다(같은 PC 안 요청). 지도 자료는 설치 번호를 보내지 않으므로 익명 ID 로 계산한 값을 따로 준다.
+/** 12-05 통계 세션 요청: 엔진이 게임 로그로 센 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz)를 하루 요약에 — 같은 PC 안 요청만 */
+async function takeRaidCounts(): Promise<void> {
+  if (!IS_MAIN_WINDOW) return;
+  try {
+    const r = (await (await fetch(`${PYTHON_API}/stats/raids`)).json()) as { c?: Record<string, number> };
+    for (const [k, n] of Object.entries(r.c ?? {})) if (/^r[qm][a-z]{1,2}$/.test(k) && n > 0) dailyAdd(k, n);
+  } catch {
+    // 엔진이 아직 안 떴으면 다음 차례에 — 엔진은 가져갈 때까지 들고 있다
+  }
+}
 async function refreshBuildIdent(): Promise<void> {
   const iid = ensureInstallId();
   const bp = await buildProofFor(iid);
@@ -2092,6 +2103,8 @@ function App() {
   // mount (avoids fighting React state on every drag event).
   const settingsRef = useRef<HTMLDivElement | null>(null);
   const pickSettingsTab = (k: SettingsTab) => {
+    // 12-05 하루 요약 sx1~sx6: 탭 누름(일반·조회·지도·카드·퀘스트·기타 순서 고정, 이미 열린 탭은 안 셈)
+    if (k !== settingsTab) dailyAdd(`sx${SETTINGS_TABS.indexOf(k) + 1}`);
     setSettingsTab(k);
     try {
       localStorage.setItem(SETTINGS_TAB_KEY, k);
@@ -2099,6 +2112,10 @@ function App() {
     if (settingsRef.current) settingsRef.current.scrollTop = 0;
   };
   // 설명 글은 항목 옆 ⓘ 를 눌렀을 때만 그 자리에 펼친다(한 번에 하나). 항목 바로 뒤에 이어진 설명 글 전부가 대상
+  // 12-05 하루 요약 sxa: 탭 안 '고급' 펼침(카드 블록 접기 칸은 빼고)
+  const onAdvToggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    if (e.currentTarget.open) dailyAdd("sxa");
+  };
   const toggleSetInfo = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -2109,6 +2126,7 @@ function App() {
     root.querySelectorAll(".info-open").forEach((x) => x.classList.remove("info-open"));
     root.querySelectorAll(".info-shown").forEach((x) => x.classList.remove("info-shown"));
     if (was) return;
+    dailyAdd("sxi"); // 12-05 하루 요약: 설명 글 ⓘ 펼침
     row.classList.add("info-open");
     for (let n = row.nextElementSibling; n && (n.classList.contains("settings-sub") || n.classList.contains("settings-hint")); n = n.nextElementSibling) n.classList.add("info-shown");
   };
@@ -3197,6 +3215,8 @@ function App() {
       void syncManualStarted();
       window.setTimeout(() => void syncManualStarted(), 15000);
       window.setInterval(() => void syncManualStarted(), 3 * 60 * 1000);
+      // 12-05 레이드 수(하루 요약 rq·rm): 5분마다 엔진에서 가져온다(같은 PC 안 요청 — 서버·외부 사용량 영향 없음)
+      window.setInterval(() => void takeRaidCounts(), 5 * 60 * 1000);
       // 11-23 점검: 30분 → 5분 — bp 는 UTC 날짜별 값이라 자정(한국 09:00) 뒤 최대 30분 동안 엔진이 어제 값을 들고 있었다
       // (같은 PC 안 요청 두 번, 계산은 날짜별 캐시라 서버·외부 사용량 영향 없음)
       window.setInterval(() => void refreshBuildIdent(), 5 * 60 * 1000);
@@ -7601,7 +7621,7 @@ function App() {
                 }}
               />
             </div>
-            <details className="settings-adv">
+            <details className="settings-adv" onToggle={onAdvToggle}>
               <summary>{t.setAdvanced}</summary>
             {hoverDodge && (
               <div className="settings-row" title={t.hoverDodgeModHint}>
@@ -7699,7 +7719,7 @@ function App() {
                 {t.captureRegionConfigure}
               </button>
             </div>
-            <details className="settings-adv">
+            <details className="settings-adv" onToggle={onAdvToggle}>
               <summary>{t.setAdvanced}</summary>
             <div className="settings-row" title={t.hotkeyPassthroughHint}>
               <label>{t.hotkeyPassthrough}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
@@ -7893,7 +7913,7 @@ function App() {
                     : t.radarNoFolder
                   : "")}
             </div>
-            <details className="settings-adv">
+            <details className="settings-adv" onToggle={onAdvToggle}>
               <summary>{t.setAdvanced}</summary>
             <div className="settings-row" title={t.radarPruneHint}>
               <label>{t.radarPruneLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>

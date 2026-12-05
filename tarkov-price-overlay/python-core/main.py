@@ -65,6 +65,7 @@ from ocr import (
 )
 from quest_tracker import _normalize_request_mode, get_tracker
 import gunsmith
+import raid_count
 import guide_index
 import item_usage  # 11-06 거래 불가 아이템 쓰임새 표
 import faction  # 11-06 PMC 진영(BEAR/USEC) — 진영 전용 퀘스트 표·추정
@@ -2543,6 +2544,12 @@ def diag_setup() -> dict:
     import setup_check
 
     return {"items": setup_check.check(get_radar().folder_info())}
+
+
+@app.get("/stats/raids")
+def stats_raids() -> dict:
+    """12-05 하루 요약 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz) — 엔진이 뜬 뒤 새로 시작한 레이드만, 가져가면 비운다(raid_count)."""
+    return {"c": raid_count.take()}
 
 
 @app.get("/quests/status")
