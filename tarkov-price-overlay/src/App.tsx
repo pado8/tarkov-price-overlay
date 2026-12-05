@@ -219,7 +219,8 @@ async function openDevReplies(list: unknown): Promise<DevReply[]> {
 } // 피드백 '진단 정보 함께 보내기' 마지막 선택(기본 꺼짐)
 // 1.3.1 자동 조회(F2 없이 툴팁이 뜨면) — 기본 꺼짐. 0.25초마다 커서를 보고, 멈춰 있을 때만 사이드카에 툴팁 여부를 묻는다
 const AUTO_LOOKUP_KEY = "tarkov.autoLookup";
-const AUTO_HOTKEY_KEY = "tarkov.autoHotkey"; // 12-04 자동 조회 켜고 끄기 단축키(빈 값 = 없음, 기본)
+const AUTO_HOTKEY_KEY = "tarkov.autoHotkey";
+const MINI_HOTKEY_KEY = "tarkov.radar.miniHotkey"; // 12-05 미니맵만 숨기기·보이기 단축키(빈 값 = 없음, 기본) — 카드 토글과 따로 // 12-04 자동 조회 켜고 끄기 단축키(빈 값 = 없음, 기본)
 const AUTO_TICK_MS = 250;
 const AUTO_REARM_PX = 24; // 직전에 조회한 자리에서 이만큼 벗어나야 다시 조회
 const AUTO_RETRY_MS = 400; // 11-09 못 읽었으면 같은 자리에서 이만큼 뒤 한 번 더(툴팁이 뜨기 직전 오탐으로 헛조회한 경우)
@@ -1999,7 +2000,7 @@ function App() {
     useState<string>(loadToggleHotkey);
   const [soundOn, setSoundOn] = useState<boolean>(loadSoundOn);
   const [recordingTarget, setRecordingTarget] = useState<
-    null | "lookup" | "toggle" | "auto"
+    null | "lookup" | "toggle" | "auto" | "mini"
   >(null);
   const recordingHotkey = recordingTarget !== null;
   // Mirror into a ref so the click-through poll (a stable [cardVisible] effect)
@@ -2749,6 +2750,36 @@ function App() {
     registerAutoHotkey(autoHotkey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoHotkey]);
+  // 12-05 사용자 '조회의 카드 토글과 미니맵 숨기기는 따로 — 미니맵 숨기기는 미니맵만 숨기는 단축키'
+  const [miniHotkey, setMiniHotkey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(MINI_HOTKEY_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [miniHotkeyFailed, setMiniHotkeyFailed] = useState(false);
+  const registerMiniHotkey = (key: string) => {
+    if (!IS_MAIN_WINDOW) return;
+    const mouse = isMouseHotkey(key);
+    invoke(mouse ? "register_mini_hotkey" : "register_mini_mouse", mouse ? { accelerator: "" } : { button: "" }).catch(() => {});
+    invoke(mouse ? "register_mini_mouse" : "register_mini_hotkey", mouse ? { button: key } : { accelerator: key })
+      .then(() => {
+        setMiniHotkeyFailed(false);
+        if (key) log(`React: mini hotkey = ${key}`);
+      })
+      .catch((e) => {
+        setMiniHotkeyFailed(true);
+        log(`React: mini hotkey FAILED (${key}): ${e}`);
+      });
+  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(MINI_HOTKEY_KEY, miniHotkey);
+    } catch {}
+    registerMiniHotkey(miniHotkey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [miniHotkey]);
   // 12-04 사용자 '단축키로 온오프': 창·카드는 그대로 두고 자동 조회만 켜고 끈다. 창이 보이면 위쪽 띠로, 숨어 있으면 윈도우 알림으로 알린다
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -5556,7 +5587,7 @@ function App() {
     invoke("unregister_all_hotkeys").catch(() => {});
     // 다른 자리에서 이미 쓰는 키·버튼 — 같은 키를 두 자리에 넣으면 하나가 조용히 먹통이 된다
     const otherSlots = (
-      [["lookup", hotkey], ["toggle", toggleHotkey], ["auto", autoHotkey]] as const
+      [["lookup", hotkey], ["toggle", toggleHotkey], ["auto", autoHotkey], ["mini", miniHotkey]] as const
     )
       .filter(([slot, k]) => slot !== recordingTarget && !!k)
       .map(([, k]) => k as string);
@@ -5584,6 +5615,7 @@ function App() {
         if (recordingTarget === "lookup") setHotkey(accel);
         else if (recordingTarget === "toggle") setToggleHotkey(accel);
         else if (recordingTarget === "auto") setAutoHotkey(accel);
+        else if (recordingTarget === "mini") setMiniHotkey(accel);
         setRecordingTarget(null);
       }
     };
@@ -5610,6 +5642,7 @@ function App() {
       if (recordingTarget === "lookup") setHotkey(accel);
       else if (recordingTarget === "toggle") setToggleHotkey(accel);
       else if (recordingTarget === "auto") setAutoHotkey(accel);
+      else if (recordingTarget === "mini") setMiniHotkey(accel);
       setRecordingTarget(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -5638,6 +5671,7 @@ function App() {
         );
       }
       registerAutoHotkey(autoHotkey);
+      registerMiniHotkey(miniHotkey);
       // 12-04 unregister_all 은 층 단축키도 푸는데 다시 걸지 않아, 키를 한 번 바꾸면 앱을 다시 켤 때까지 층 단축키가 먹통이었다
       registerFloorHotkeys(floorHotkey);
     };
@@ -6244,7 +6278,53 @@ function App() {
 
   // Toggle hotkey: show last result if hidden, hide if shown.
   useEffect(() => {
-    const unlisten = listen("hotkey-toggle", async () => {
+    const unlisten = listen("hotkey-toggle", () => toggleCardRef.current());
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // 12-05 미니맵만 숨기기·보이기 단축키. 나란히 보기와 함께 띄운 미니맵 창이면 그 창만 숨기고(나란히 창·카드는 그대로),
+  // 미니맵 모드(창 자체가 미니맵)면 창이 곧 미니맵이라 카드 토글과 같게. 미니맵이 없으면 아무것도 안 한다
+  const miniHkAtRef = useRef(0);
+  useEffect(() => {
+    if (!IS_MAIN_WINDOW) return;
+    const un = listen("hotkey-mini", async () => {
+      if (Date.now() - miniHkAtRef.current < 250) return; // 키 되풀이로 두 번 뒤집히지 않게
+      miniHkAtRef.current = Date.now();
+      try {
+        if (companionOnRef.current) {
+          const mw = await TauriWindow.getByLabel(MINI_LABEL);
+          if (!mw) return;
+          if (await mw.isVisible()) {
+            companionAutoHiddenRef.current = true; // 1.5초 확인이 다시 띄우지 않게 — 다음 레이드 로딩·첫 스크린샷엔 다시 뜬다
+            await invoke("hide_preview_rect", { label: MINI_LABEL });
+            dailyAdd("mhh"); // 하루 요약: 미니맵 단축키로 숨김
+            log("mini window: hidden (mini hotkey)");
+          } else {
+            companionAutoHiddenRef.current = false;
+            await invoke("show_overlay_passive", { label: MINI_LABEL });
+            sendMini();
+            dailyAdd("mhs"); // 하루 요약: 미니맵 단축키로 다시 보임
+            log("mini window: shown (mini hotkey)");
+          }
+        } else if (radarMiniRef.current) {
+          dailyAdd("mhp"); // 하루 요약: 미니맵 모드에서 미니맵 단축키
+          toggleCardRef.current();
+        } else {
+          log("mini hotkey: no minimap");
+        }
+      } catch (e) {
+        log(`mini hotkey: failed ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+    return () => {
+      un.then((fn) => fn());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggleCardRef = useRef<() => Promise<void>>(async () => {});
+  toggleCardRef.current = async () => {
       log("React: hotkey-toggle");
       dailyAdd("tgl"); // 11-20 하루 요약: 카드 토글 단축키(마지막 결과 보이기·숨기기)
       toggleAtRef.current = performance.now();
@@ -6267,12 +6347,7 @@ function App() {
       cancelHideTimer();
       setCardVisible(show);
       if (show) scheduleHide(); // 커서가 카드 위면 폴링이 곧 취소하고, 못 해도 숨기기 직전 확인이 막는다
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   const fmt = (n: number | null | undefined) =>
     n == null ? "—" : n.toLocaleString() + " ₽";
@@ -7734,6 +7809,28 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.radarMiniSnapHint}</div>
+            <div className="settings-row" title={t.miniHotkeyHint}>
+              <label>{t.miniHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <span className="auto-hk">
+                <button
+                  className="reset-btn hotkey-rec-btn"
+                  onClick={() => setRecordingTarget((r) => (r === "mini" ? null : "mini"))}
+                  title={t.miniHotkeyHint}
+                >
+                  {recordingTarget === "mini"
+                    ? hotkeyConflict
+                      ? t.hotkeyConflict
+                      : t.recordingHotkey
+                    : miniHotkey
+                      ? <>{isMouseHotkey(miniHotkey) && <Icon name="mouse" />} {formatHotkeyLabel(miniHotkey, t)}</>
+                      : t.autoHotkeyNone}
+                </button>
+                {miniHotkey && recordingTarget !== "mini" && (
+                  <button className="reset-btn" onClick={() => setMiniHotkey("")}>{t.autoHotkeyClear}</button>
+                )}
+              </span>
+            </div>
+            <div className={`settings-sub${miniHotkeyFailed ? " keep" : ""}`}>{miniHotkeyFailed ? t.floorHotkeyFail : t.miniHotkeyHint}</div>
             <div className="settings-row" title={t.floorHotkeyHint}>
               <label htmlFor="floor-hotkey">{t.floorHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select

@@ -316,6 +316,8 @@ struct HotkeyConfig {
     floor_down: Option<Shortcut>,
     // 12-04 자동 조회 켜고 끄기(기본 없음) — 조회·토글처럼 게임 전달(엿듣기)·마우스 버튼도 된다
     auto: Option<Shortcut>,
+    // 12-05 미니맵만 숨기기·보이기(기본 없음) — 카드 토글과 따로. 엿듣기 없이 일반 등록·마우스 버튼
+    mini: Option<Shortcut>,
 }
 struct Hotkeys(Mutex<HotkeyConfig>);
 
@@ -355,6 +357,7 @@ struct MouseHotkeyConfig {
     lookup: Option<MouseHotkeyButton>,
     toggle: Option<MouseHotkeyButton>,
     auto: Option<MouseHotkeyButton>,
+    mini: Option<MouseHotkeyButton>,
 }
 struct MouseHotkeys(Arc<Mutex<MouseHotkeyConfig>>);
 
@@ -620,6 +623,7 @@ fn apply_keyboard_hotkey(
         "lookup" => cfg.lookup.take(),
         "toggle" => cfg.toggle.take(),
         "auto" => cfg.auto.take(),
+        "mini" => cfg.mini.take(),
         _ => return Err(format!("unknown slot: {slot}")),
     };
     if let Some(old) = old {
@@ -632,7 +636,8 @@ fn apply_keyboard_hotkey(
         match slot {
             "lookup" => k.lookup = None,
             "auto" => k.auto = None,
-            _ => k.toggle = None,
+            "toggle" => k.toggle = None,
+            _ => {}
         }
     }
     if accelerator.is_empty() {
@@ -643,7 +648,8 @@ fn apply_keyboard_hotkey(
         .try_state::<HotkeyPassthrough>()
         .map(|s| s.0.load(Ordering::SeqCst))
         .unwrap_or(false);
-    if passthrough {
+    // 미니맵 키는 게임에 넘길 일이 없어 엿듣기 없이 등록만 한다
+    if passthrough && slot != "mini" {
         if let Some(pk) = parse_poll_key(accelerator) {
             let kstate = app.state::<KeyPolls>();
             let mut k = kstate.0.lock().unwrap();
@@ -664,6 +670,7 @@ fn apply_keyboard_hotkey(
         "lookup" => cfg.lookup = Some(parsed),
         "toggle" => cfg.toggle = Some(parsed),
         "auto" => cfg.auto = Some(parsed),
+        "mini" => cfg.mini = Some(parsed),
         _ => unreachable!(),
     }
     println!("[hotkey] {slot} registered: {accelerator}");
@@ -684,6 +691,17 @@ fn register_toggle_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<
 #[tauri::command]
 fn register_auto_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
     apply_keyboard_hotkey(&app, "auto", &accelerator)
+}
+
+/// 12-05 미니맵만 숨기기·보이기 단축키. 빈 문자열 = 없음(기본).
+#[tauri::command]
+fn register_mini_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
+    apply_keyboard_hotkey(&app, "mini", &accelerator)
+}
+
+#[tauri::command]
+fn register_mini_mouse(app: tauri::AppHandle, button: String) -> Result<(), String> {
+    apply_mouse_hotkey(&app, "mini", &button)
 }
 
 #[tauri::command]
@@ -707,7 +725,7 @@ fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Re
     }
     let pu = parse_accel(&up)?;
     let pd = parse_accel(&down)?;
-    if pu == pd || [Some(&pu), Some(&pd)].iter().any(|k| cfg.lookup.as_ref() == *k || cfg.toggle.as_ref() == *k || cfg.auto.as_ref() == *k) {
+    if pu == pd || [Some(&pu), Some(&pd)].iter().any(|k| cfg.lookup.as_ref() == *k || cfg.toggle.as_ref() == *k || cfg.auto.as_ref() == *k || cfg.mini.as_ref() == *k) {
         return Err("floor hotkey clashes with another hotkey".into());
     }
     gs.register(pu.clone()).map_err(|e| format!("register floor_up({up}) failed: {e}"))?;
@@ -723,7 +741,7 @@ fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Re
 
 /// 이 단축키를 누르면 숨은 창을 되살리나 — 자동 조회 켜고 끄기(hotkey-auto)는 화면을 건드리지 않는다
 fn reveals_window(event_name: &str) -> bool {
-    event_name != "hotkey-auto"
+    event_name != "hotkey-auto" && event_name != "hotkey-mini"
 }
 
 /// Set or clear the mouse-button hotkey for a slot. `button` is one of
@@ -745,6 +763,7 @@ fn apply_mouse_hotkey(
         "lookup" => cfg.lookup = parsed,
         "toggle" => cfg.toggle = parsed,
         "auto" => cfg.auto = parsed,
+        "mini" => cfg.mini = parsed,
         _ => return Err(format!("unknown slot: {slot}")),
     }
     println!("[hotkey] mouse {slot} = {button}");
@@ -825,6 +844,8 @@ fn spawn_mouse_hotkey_thread(
                             Some("hotkey-toggle")
                         } else if c.auto == Some(btn) {
                             Some("hotkey-auto")
+                        } else if c.mini == Some(btn) {
+                            Some("hotkey-mini")
                         } else {
                             None
                         }
@@ -910,6 +931,7 @@ fn unregister_all_hotkeys(app: tauri::AppHandle) -> Result<(), String> {
     cfg.lookup = None;
     cfg.toggle = None;
     cfg.auto = None;
+    cfg.mini = None;
     // 12-04 위의 unregister_all 이 층 단축키도 풀므로 기억도 비운다(화면이 키 정하기가 끝나면 다시 건다)
     cfg.floor_up = None;
     cfg.floor_down = None;
@@ -921,6 +943,7 @@ fn unregister_all_hotkeys(app: tauri::AppHandle) -> Result<(), String> {
     mcfg.lookup = None;
     mcfg.toggle = None;
     mcfg.auto = None;
+    mcfg.mini = None;
     drop(mcfg);
     let kstate = app.state::<KeyPolls>();
     let mut kcfg = kstate.0.lock().unwrap();
@@ -2070,13 +2093,15 @@ pub fn run() {
                             Some("hotkey-floor-down")
                         } else if cfg.auto.as_ref() == Some(shortcut) {
                             Some("hotkey-auto")
+                        } else if cfg.mini.as_ref() == Some(shortcut) {
+                            Some("hotkey-mini")
                         } else {
                             None
                         }
                     };
                     // 11-29 층 단축키는 지도(본 창·미니맵 창)에만 알린다 — 창을 띄우거나 커서를 읽지 않는다(조회와 달리 화면이 바뀌면 안 됨)
                     // 12-04 자동 조회 켜고 끄기도 같다 — 창은 그대로 두고 알리기만
-                    if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down" | "hotkey-auto")) = kind {
+                    if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down" | "hotkey-auto" | "hotkey-mini")) = kind {
                         println!("[hotkey] {ev}");
                         let _ = app.emit(ev, ());
                         return;
@@ -2143,6 +2168,8 @@ pub fn run() {
             register_floor_hotkeys,
             register_auto_hotkey,
             register_auto_mouse,
+            register_mini_hotkey,
+            register_mini_mouse,
             sidecar_missing_state,
             sidecar_blocked_state,
             sidecar_port_busy_state,
