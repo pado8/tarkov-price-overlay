@@ -2446,7 +2446,8 @@ function App() {
   const [radarMini, setRadarMini] = useState<boolean>(() => localStorage.getItem(RADAR_MINI_KEY) === "1");
   const [miniSize, setMiniSize] = useState<number>(loadMiniSize);
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
-  useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()) }); // 12-05 미니맵 창에서 바꾼 지도 투명도를 본 창도 바로 따른다
+  // 12-05 미니맵 창에서 바꾼 지도 투명도를 본 창도 바로 따른다 · 12-06 점검: 미니맵 창에서 바꾼 크기도(전엔 나란히 보기를 끄면 옛 크기로 돌아감)
+  useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()), [RADAR_MINI_SIZE_KEY]: () => setMiniSize(loadMiniSize()) });
   // 11-12 피드백 #61: 미니맵을 끌어 화면 모서리·가장자리 가까이 놓으면 자석처럼 붙는다(기본 켬, 설정에서 끄면 자유 이동)
   const [miniSnap, setMiniSnap] = useState<boolean>(() => localStorage.getItem(MINI_SNAP_KEY) !== "0");
   const miniSnapRef = useRef(miniSnap);

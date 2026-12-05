@@ -19,9 +19,9 @@ export const BACKUP_KEYS: readonly string[] = [
   // 지도
   "tarkov.radar.enabled", "tarkov.radar.bigMe", "tarkov.radar.fixed", "tarkov.radar.hiddenQuests", "tarkov.radar.lootGroups",
   "tarkov.radar.mapAlpha", "tarkov.radar.mapHold", "tarkov.radar.mapImg", "tarkov.radar.mapLayers", "tarkov.radar.mapRot.v2",
-  "tarkov.radar.mapSpan", "tarkov.radar.mapSpanMini", "tarkov.radar.mapSpans", "tarkov.radar.mini", "tarkov.radar.miniAutoHide", "tarkov.radar.miniSize", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
+  "tarkov.radar.mapSpan", "tarkov.radar.mapSpanMini", "tarkov.radar.mapSpans", "tarkov.radar.mini", "tarkov.radar.miniAutoHide", "tarkov.radar.miniHotkey", "tarkov.radar.miniSize", "tarkov.radar.miniSnap", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
   "tarkov.radar.myKeys", "tarkov.radar.myLabels", "tarkov.radar.planSel", "tarkov.radar.plans", "tarkov.radar.showScav",
-  "tarkov.radar.size", "tarkov.radar.story", "tarkov.radar.width",
+  "tarkov.radar.size", "tarkov.radar.story", "tarkov.radar.textScale", "tarkov.radar.width", // 12-06 점검: 미니맵 단축키·모서리 붙이기·지도 글자 크기가 빠져 있었다
   "tarkov.wideMode", "tarkov.wideMode.mapCap", "tarkov.wideMode.mapCapW", "tarkov.wideMode.mapSide",
   // 파티(별명·이름·공유 설정만 — 방 코드·주소·접속 값은 뺀다)
   "tarkov.party.name", "tarkov.party.alias", "tarkov.party.share",
