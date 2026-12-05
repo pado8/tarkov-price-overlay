@@ -152,9 +152,9 @@ const FEEDBACK_EMAIL = "floe9235@gmail.com";
 const KAKAOPAY_URL = "https://qr.kakaopay.com/Ej8AkkdEJ";
 const PAYPAL_URL = "https://paypal.me/tarkovoverlay";
 
-// Anonymous usage stats — user-controlled, opt-in. Points at the user's
-// own Cloudflare Worker (api.aquapado.com → D1) so all data lives on their
-// own infra; no third-party analytics service is involved. Failures are
+// Anonymous usage stats — on by default (opt-out: first-run notice, Settings
+// toggle). Posts to api.aquapado.com/priceoverlay/events (Cloudflare Worker →
+// Neon Postgres); no third-party analytics service is involved. Failures are
 // always silent so a network blip never affects UX.
 const STATS_ENDPOINT = "https://api.aquapado.com/priceoverlay/events";
 const INSTALL_ID_KEY = "tarkov.installId";
