@@ -8176,9 +8176,19 @@ function App() {
                     }
                   >
                     <Icon name={questStatus.effective_path_valid ? "check" : "warn"} />{" "}
+                    {/* 모드별 덩어리('PVE 161완·77진')는 중간에서 꺾지 않고, 모자라면 ' / ' 자리에서만 줄을 바꾼다(12-05) */}
                     {questStatus.effective_path_valid
                       ? questStatus.counts_by_mode
-                        ? `PVP ${questStatus.counts_by_mode.pvp.completed}${t.questSyncCountCompletedShort}·${questStatus.counts_by_mode.pvp.started}${t.questSyncCountStartedShort} / PVE ${questStatus.counts_by_mode.pve.completed}${t.questSyncCountCompletedShort}·${questStatus.counts_by_mode.pve.started}${t.questSyncCountStartedShort}${questStatus.counts_by_mode.season && questStatus.counts_by_mode.season.completed + questStatus.counts_by_mode.season.started > 0 ? ` / ${t.gameModeSeason} ${questStatus.counts_by_mode.season.completed}${t.questSyncCountCompletedShort}·${questStatus.counts_by_mode.season.started}${t.questSyncCountStartedShort}` : ""}`
+                        ? (() => {
+                            const cm = questStatus.counts_by_mode;
+                            const part = (name: string, c: { completed: number; started: number }) =>
+                              `${name} ${c.completed}${t.questSyncCountCompletedShort}·${c.started}${t.questSyncCountStartedShort}`;
+                            const parts = [part("PVP", cm.pvp), part("PVE", cm.pve)];
+                            if (cm.season && cm.season.completed + cm.season.started > 0) parts.push(part(t.gameModeSeason, cm.season));
+                            return parts.map((p, i) => (
+                              <span key={i}>{i > 0 && " / "}<span className="nw">{p}</span></span>
+                            ));
+                          })()
                         : `${questStatus.completed_count} ${t.questSyncCompleted} / ${questStatus.started_count} ${t.questSyncStarted}`
                       : t.questSyncPathMissing}
                   </span>

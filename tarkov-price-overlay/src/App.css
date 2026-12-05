@@ -2328,3 +2328,21 @@ html, body, #root {
 .settings-adv[open] { display: flex; flex-direction: column; gap: 4px; }
 .settings-adv.settings-fold { border-top: 0; margin-top: 0; }
 .settings-adv.settings-fold > summary { font-size: inherit; color: inherit; }
+/* 설정 줄 정렬(12-05): 좁으면 버튼·값 글자가 두 줄로 꺾였다("새로 시/작…", "0완·/6진").
+   버튼·셀렉트는 글자를 꺾지 않고, 모자라면 라벨이 띄어쓰기에서 줄을 바꾼다.
+   버튼이 여러 개인 묶음은 버튼 단위로 다음 줄로 넘긴다. */
+.settings-row:not(.settings-row-stack) { gap: 8px; }
+/* 라벨은 남는 자리만 쓴다(기준 폭 0) — 버튼 묶음보다 라벨이 먼저 줄바꿈한다 */
+.settings-row:not(.settings-row-stack) > label { flex: 1 1 0; min-width: 4.5em; }
+.settings-row button, .settings-row select, .settings-row a { white-space: nowrap; }
+.settings-row:not(.settings-row-stack) > button,
+.settings-row:not(.settings-row-stack) > select,
+.settings-row:not(.settings-row-stack) > input { flex: none; }
+.settings-row:not(.settings-row-stack) > .quest-path-row { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.settings-row > .quest-sync-ok, .settings-row > .quest-sync-warn { text-align: right; }
+.nw { white-space: nowrap; }
+/* 경로 칸은 줄어들 수 있게 — 러시아어처럼 버튼 글자가 길면 버튼이 칸 밖으로 넘쳤다(12-05) */
+.settings-row-stack .quest-path-row > .quest-path-input { flex: 1 1 auto; min-width: 0; }
+.settings-row-stack .quest-path-row > button { flex: none; }
+/* 셀렉트도 글자 길이만큼(60% 상한 때문에 '게임 모드 따라가기 (PVP)'가 잘렸다) — 모자랄 때만 줄어든다 */
+.settings-row:not(.settings-row-stack) > select { flex: 0 1 auto; max-width: none; min-width: 80px; }
