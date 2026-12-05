@@ -8,6 +8,7 @@ import { availableMonitors, getCurrentWindow, LogicalSize, PhysicalPosition } fr
 import { RadarPanel, type RadarState, RADAR_MAP_ALPHA_KEY, RADAR_MINI_SIZE_KEY, RADAR_PIP_POS_KEY, loadMapAlpha, loadMiniSize } from "./Radar";
 import { T, type Lang } from "./i18n";
 import { snapToWorkArea } from "./miniSnap";
+import { useStorageSync } from "./storageSync";
 
 export const MINI_LABEL = "minimap";
 
@@ -26,6 +27,7 @@ export function MiniWindow() {
   const [p, setP] = useState<MiniPayload | null>(null);
   const [miniSize, setMiniSize] = useState<number>(loadMiniSize);
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
+  useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()) }); // 12-05 본 창 설정에서 바꾼 지도 투명도를 바로 따른다
   const snapRef = useRef(true);
   snapRef.current = p?.snap ?? true;
 

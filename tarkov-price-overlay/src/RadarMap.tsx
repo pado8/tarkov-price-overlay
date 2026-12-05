@@ -50,6 +50,8 @@ function useMapTextScale(): number {
 import { RaidPrep } from "./RaidPrep";
 import { PlanOverlay, PlanPanel, loadPlans, savePlans, newPlanId, nearestGroup, planExit, planWarnings, PLAN_REACH_M, type LootPlan, type SpawnGroup } from "./LootPlan";
 import { remapDone } from "./planDone";
+import { PLAN_KEY } from "./LootPlan";
+import { useStorageSync } from "./storageSync";
 import { LOOT_GROUP_ICON, LOOT_ICON_PATH, lootBadgeSize, lootIconOf, lootInDrawOrder, type LootRow } from "./lootIcons";
 
 const ROT_KEY = "tarkov.radar.mapRot.v2"; // {[slug]: 0|90|180|270} — v2: 기본 회전이 tarkov.dev 지도 방향으로 바뀌어 옛 수동 회전은 버린다
@@ -630,6 +632,27 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const [hold, setHold] = useState<boolean>(() => localStorage.getItem(HOLD_KEY) === "1");
   const holdRef = useRef(hold);
   holdRef.current = hold;
+  // 12-05 다른 창(미니맵 창 ↔ 본 창)에서 바꾼 지도 설정을 바로 따른다. 화면 잠금·확대 배율은 창마다 따로 쓰는 보기라 맞추지 않는다.
+  useStorageSync({
+    [IMG_KEY]: () => setShowImg(localStorage.getItem(IMG_KEY) !== "0"),
+    [LOOT_KEY]: () => setLootG({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) }),
+    [PLAN_KEY]: () => setPlans(loadPlans()),
+    [PLAN_SEL_KEY]: () => {
+      const id = localStorage.getItem(PLAN_SEL_KEY) || null;
+      if (id !== planId) setPlanDone(new Set());
+      setPlanIdState(id);
+    },
+    [MY_LABELS_KEY]: () => {
+      if (LABEL_ON) setMyLabels(loadJson<Record<string, MyLabel[]>>(MY_LABELS_KEY, {}));
+    },
+    [MY_KEYS_KEY]: () => {
+      try {
+        const v = JSON.parse(localStorage.getItem(MY_KEYS_KEY) || "[]");
+        setMyKeys(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+      } catch {}
+    },
+    [ROT_KEY]: () => setRot(loadMapRot(slug, defRot)),
+  });
   const toggleHold = () =>
     setHold((h) => {
       try {
