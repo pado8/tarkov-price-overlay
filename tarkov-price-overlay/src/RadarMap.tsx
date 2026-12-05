@@ -78,8 +78,12 @@ function autoFloor(layers: NonNullable<MapDoc["img"]>["layers"], x: number, y: n
   }
   return null;
 }
-const SPAN_KEY = "tarkov.radar.mapSpan"; // 짧은 변이 몇 m 인지(확대 배율). 휠로 바꾸면 기억
+const SPAN_KEY = "tarkov.radar.mapSpan"; // 짧은 변이 몇 m 인지(확대 배율). 휠로 바꾸면 기억 — 큰 지도가 처음 여는 맵의 시작 배율
 const SPAN_DEFAULT = 300;
+// 12-05 사용자 '미니맵 기본이 너무 축소 · 매번 초기화돼 불편': 미니맵이 처음 여는 맵의 시작 배율을 큰 지도와 따로 기억한다.
+// 전엔 둘이 SPAN_KEY 하나를 같이 써서, 큰 지도로 세관을 867m·삼림을 1637m 로 넓게 보면 미니맵도 그만큼 축소된 채 시작했다.
+const SPAN_MINI_KEY = "tarkov.radar.mapSpanMini";
+const SPAN_MINI_DEFAULT = 120; // 미니맵은 내 주변을 크게(전엔 큰 지도와 같은 300m)
 const SPAN_MIN = 30;
 const SPAN_MAX = 4000;
 const FLOOR_M = 5; // 층 구역이 다르고 높이 차도 이보다 크면 다른 층으로 보고 흐리게
@@ -282,15 +286,15 @@ export function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function loadSpan(): number {
+function loadSpan(mini: boolean): number {
   try {
-    const n = Number(localStorage.getItem(SPAN_KEY));
+    const n = Number(localStorage.getItem(mini ? SPAN_MINI_KEY : SPAN_KEY));
     if (Number.isFinite(n) && n > 0) return Math.max(SPAN_MIN, Math.min(SPAN_MAX, n));
   } catch {}
-  return SPAN_DEFAULT;
+  return mini ? SPAN_MINI_DEFAULT : SPAN_DEFAULT;
 }
 // 11-29 통계 세션 넘김(사용자): 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
-// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 예전 공통 값(SPAN_KEY)
+// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 그 화면의 마지막 배율(SPAN_MINI_KEY·SPAN_KEY)
 const SPANS_KEY = "tarkov.radar.mapSpans";
 const spanKeyOf = (slug: string | null, mini: boolean) => (slug ? `${mini ? "m" : "b"}:${slug}` : "");
 function loadSpans(): Record<string, number> {
@@ -305,11 +309,11 @@ function loadSpans(): Record<string, number> {
 function loadSpanFor(slug: string | null, mini: boolean): [number, boolean] {
   const n = Number(loadSpans()[spanKeyOf(slug, mini)]);
   if (slug && Number.isFinite(n) && n > 0) return [Math.max(SPAN_MIN, Math.min(SPAN_MAX, n)), true];
-  return [loadSpan(), false];
+  return [loadSpan(mini), false];
 }
 function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
   try {
-    localStorage.setItem(SPAN_KEY, String(sp)); // 예전 공통 값도 갱신 — 처음 여는 맵의 시작 배율
+    localStorage.setItem(mini ? SPAN_MINI_KEY : SPAN_KEY, String(sp)); // 그 화면(미니/큰)의 마지막 배율 — 처음 여는 맵의 시작 배율
     const k = spanKeyOf(slug, mini);
     if (!k) return;
     const all = loadSpans();
