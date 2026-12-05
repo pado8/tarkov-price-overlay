@@ -1361,6 +1361,11 @@ const PIN_KEY = "tarkov.pinned";
 const TASKBAR_KEY = "tarkov.showInTaskbar";
 const HISTORY_KEY = "tarkov.history";
 const SETTINGS_HEIGHT_KEY = "tarkov.settingsHeight";
+// 12-05 설정창 정리(1.3.9): 한 줄로 4.5장이던 설정을 탭 6개로. 마지막에 본 탭을 기억한다
+const SETTINGS_TAB_KEY = "tarkov.settingsTab";
+const SETTINGS_TABS = ["general", "lookup", "map", "card", "quest", "etc"] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+const SETTINGS_TAB_LABEL = { general: "setTabGeneral", lookup: "setTabLookup", map: "setTabMap", card: "setTabCard", quest: "setTabQuest", etc: "setTabEtc" } as const;
 const QUEST_DISPLAY_MODE_KEY = "tarkov.questDisplayMode";
 const HIDEOUT_MGMT_LEVEL_KEY = "tarkov.hideoutMgmtLevel";
 // User-overridden card width (px). null = auto (scales with fontSize).
@@ -1985,6 +1990,10 @@ function App() {
       return { ...r, sectionOrder: arr };
     });
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => {
+    const v = localStorage.getItem(SETTINGS_TAB_KEY) as SettingsTab | null;
+    return v && SETTINGS_TABS.includes(v) ? v : "general";
+  });
   const [hotkey, setHotkey] = useState<string>(loadHotkey);
   const [toggleHotkey, setToggleHotkey] =
     useState<string>(loadToggleHotkey);
@@ -2081,6 +2090,27 @@ function App() {
   // height across sessions. The initial height is applied via ref on
   // mount (avoids fighting React state on every drag event).
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const pickSettingsTab = (k: SettingsTab) => {
+    setSettingsTab(k);
+    try {
+      localStorage.setItem(SETTINGS_TAB_KEY, k);
+    } catch {}
+    if (settingsRef.current) settingsRef.current.scrollTop = 0;
+  };
+  // 설명 글은 항목 옆 ⓘ 를 눌렀을 때만 그 자리에 펼친다(한 번에 하나). 항목 바로 뒤에 이어진 설명 글 전부가 대상
+  const toggleSetInfo = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const root = settingsRef.current;
+    const row = e.currentTarget.closest(".settings-row");
+    if (!root || !row) return;
+    const was = row.classList.contains("info-open");
+    root.querySelectorAll(".info-open").forEach((x) => x.classList.remove("info-open"));
+    root.querySelectorAll(".info-shown").forEach((x) => x.classList.remove("info-shown"));
+    if (was) return;
+    row.classList.add("info-open");
+    for (let n = row.nextElementSibling; n && (n.classList.contains("settings-sub") || n.classList.contains("settings-hint")); n = n.nextElementSibling) n.classList.add("info-shown");
+  };
   // Slider bounds for capture-region offsets/sizes. Static practical
   // values: EFT inventory hover tooltips appear within ~500px of the
   // cursor and rarely exceed 1000×1000 even for large backpacks. Wider
@@ -7091,33 +7121,6 @@ function App() {
 
         {showSettings && !captureModalOpen && (
           <div className="settings" ref={settingsRef}>
-            <details className="radar-help">
-              <summary>{t.setupTitle}</summary>
-              <SetupCheck t={t} />
-              <SafetyNote t={t} />
-            </details>
-            <button
-              className="reset-btn manual-btn"
-              title={t.manualHint}
-              onClick={() => {
-                reportEvent("help", "manual:settings");
-                openGuide(region.lang, "manual/");
-              }}
-            >
-              <Icon name="book" /> {t.manualBtn}
-            </button>
-            <button
-              className="reset-btn manual-btn"
-              onClick={() => {
-                reportEvent("help", "tour:replay");
-                setShowSettings(false);
-                setRadarActive(false);
-                setTourStep(0);
-              }}
-            >
-              {t.tourReplay}
-            </button>
-            <div className="support-note">{t.supportNote}</div>
             <div className="settings-row settings-feedback-row">
               <button
                 className="reset-btn feedback-btn"
@@ -7372,9 +7375,15 @@ function App() {
                 </div>
               );
             })()}
-            <div className="settings-section-header">
-              {t.generalSection}
+            <div className="settings-tabs" role="tablist">
+              {SETTINGS_TABS.map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={settingsTab === k} className={"settings-tab" + (settingsTab === k ? " on" : "")} onClick={() => pickSettingsTab(k)}>
+                  {t[SETTINGS_TAB_LABEL[k]]}
+                </button>
+              ))}
             </div>
+            {settingsTab === "general" && (<>
+            <div className="settings-section-header">{t.setGrpLang}</div>
             <div className="settings-row">
               <label>{t.language}</label>
               <select
@@ -7388,7 +7397,7 @@ function App() {
               </select>
             </div>
             <div className="settings-row" title={t.gameLanguageHint}>
-              <label>{t.gameLanguage}</label>
+              <label>{t.gameLanguage}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
                 value={getGameLang(region)}
                 onChange={(e) => updateRegion("gameLang", e.target.value as GameLang)}
@@ -7410,6 +7419,7 @@ function App() {
                 <option value="pvp-season">{t.gameModeSeason}</option>
               </select>
             </div>
+            <div className="settings-section-header">{t.setGrpAlert}</div>
             <div className="settings-row">
               <label>{t.sound}</label>
               <input
@@ -7420,7 +7430,7 @@ function App() {
             </div>
             {PRICE_ALARM_ON && (<>
             <div className="settings-row" title={t.subAlarm}>
-              <label>{t.alarmOn}</label>
+              <label>{t.alarmOn}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input type="checkbox" checked={alarmOn} onChange={(e) => setAlarmOn(e.target.checked)} />
             </div>
             <div className="settings-sub">{t.subAlarm}</div>
@@ -7436,14 +7446,14 @@ function App() {
               />
             )}
             <div className="settings-row" title={t.subTraderRst}>
-              <label>{t.traderRstOn}</label>
+              <label>{t.traderRstOn}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input type="checkbox" checked={rstOn} onChange={(e) => setRstOn(e.target.checked)} />
             </div>
             <div className="settings-sub">{t.subTraderRst}</div>
             {rstOn && (
               <>
                 <div className="settings-row">
-                  <label htmlFor="rst-lead">{t.traderRstLead}</label>
+                  <label htmlFor="rst-lead">{t.traderRstLead}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
                   <select id="rst-lead" value={rstLead} onChange={(e) => setRstLead(Number(e.target.value))}>
                     {RST_LEADS.map((m) => (
                       <option key={m} value={m}>{t.traderRstLeadMin.replace("{m}", String(m))}</option>
@@ -7474,8 +7484,9 @@ function App() {
                 </div>
               </>
             )}
+            <div className="settings-section-header">{t.setGrpCardWin}</div>
             <div className="settings-row" title={t.autoHideHint}>
-              <label>{t.autoHideToggle}</label>
+              <label>{t.autoHideToggle}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input
                 type="checkbox"
                 checked={region.autoHide}
@@ -7483,23 +7494,7 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.subAutoHide}</div>
-            <div className="settings-row" title={t.hoverDodgeHint}>
-              <label>{t.hoverDodge}</label>
-              <input type="checkbox" checked={hoverDodge} onChange={(e) => setHoverDodge(e.target.checked)} />
-            </div>
-            <div className="settings-sub">{t.subHoverDodge}</div>
-            {hoverDodge && (
-              <div className="settings-row" title={t.hoverDodgeModHint}>
-                <label>{t.hoverDodgeMod}</label>
-                <select value={hoverDodgeMod} onChange={(e) => setHoverDodgeMod(e.target.value)}>
-                  <option value="ctrl">Ctrl</option>
-                  <option value="shift">Shift</option>
-                  <option value="alt">Alt</option>
-                  <option value="none">{t.hoverDodgeModNone}</option>
-                </select>
-              </div>
-            )}
-            <div className="settings-row">
+            <div className="settings-row settings-child">
               <label>{t.hideDelay}</label>
               <input
                 type="number"
@@ -7515,6 +7510,11 @@ function App() {
                 }
               />
             </div>
+            <div className="settings-row" title={t.hoverDodgeHint}>
+              <label>{t.hoverDodge}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input type="checkbox" checked={hoverDodge} onChange={(e) => setHoverDodge(e.target.checked)} />
+            </div>
+            <div className="settings-sub">{t.subHoverDodge}</div>
             <div className="settings-row" title={t.pinHint}>
               <label><Icon name="pin" /> {t.pinWindow}</label>
               <input
@@ -7526,13 +7526,27 @@ function App() {
                 }}
               />
             </div>
+            <details className="settings-adv">
+              <summary>{t.setAdvanced}</summary>
+            {hoverDodge && (
+              <div className="settings-row" title={t.hoverDodgeModHint}>
+                <label>{t.hoverDodgeMod}</label>
+                <select value={hoverDodgeMod} onChange={(e) => setHoverDodgeMod(e.target.value)}>
+                  <option value="ctrl">Ctrl</option>
+                  <option value="shift">Shift</option>
+                  <option value="alt">Alt</option>
+                  <option value="none">{t.hoverDodgeModNone}</option>
+                </select>
+              </div>
+            )}
             <div className="settings-row" title={t.showInTaskbarHint}>
               <label>{t.showInTaskbar}</label>
               <input type="checkbox" checked={showInTaskbar} onChange={(e) => setShowInTaskbar(e.target.checked)} />
             </div>
-            <div className="settings-section-header">
-              {t.inputSection}
-            </div>
+            </details>
+            </>)}
+            {settingsTab === "lookup" && (<>
+            <div className="settings-section-header">{t.setGrpLookup}</div>
             <div className="settings-row">
               <label>{t.hotkey}</label>
               <button
@@ -7550,12 +7564,12 @@ function App() {
               </button>
             </div>
             <div className="settings-row" title={t.autoLookupHint}>
-              <label>{t.autoLookup}</label>
+              <label>{t.autoLookup}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input type="checkbox" checked={autoLookup} onChange={(e) => setAutoLookup(e.target.checked)} />
             </div>
             <div className="settings-sub">{t.subAutoLookup}</div>
-            <div className="settings-row" title={t.autoHotkeyHint}>
-              <label>{t.autoHotkey}</label>
+            <div className="settings-row settings-child" title={t.autoHotkeyHint}>
+              <label>{t.autoHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <span className="auto-hk">
                 <button
                   className="reset-btn hotkey-rec-btn"
@@ -7599,8 +7613,129 @@ function App() {
                   : <>{isMouseHotkey(toggleHotkey) && <Icon name="mouse" />} {formatHotkeyLabel(toggleHotkey, t)}</>}
               </button>
             </div>
+            <div className="settings-section-header">{t.setGrpCapture}</div>
+            <div className="settings-row">
+              <label>{t.captureRegion}</label>
+              <button
+                className="reset-btn hotkey-rec-btn"
+                onClick={() => setCaptureModalOpen(true)}
+                title={t.captureRegionConfigureHint}
+              >
+                {t.captureRegionConfigure}
+              </button>
+            </div>
+            <details className="settings-adv">
+              <summary>{t.setAdvanced}</summary>
+            <div className="settings-row" title={t.hotkeyPassthroughHint}>
+              <label>{t.hotkeyPassthrough}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input
+                type="checkbox"
+                checked={hotkeyPassthrough}
+                onChange={(e) => setHotkeyPassthrough(e.target.checked)}
+              />
+            </div>
+            <div className="settings-hint">
+              {hotkeyPassthrough ? t.hotkeyPassthroughOn.replace("{key}", formatHotkeyLabel(hotkey, t)) : t.hotkeyPassthroughHint}
+            </div>
+            <div className="settings-row">
+              <label title={t.windowRecoverHint}>{t.windowRecover}</label>
+              <button
+                className="reset-btn"
+                onClick={async () => {
+                  // Snap the overlay to the primary monitor's top-left
+                  // area. Works as a panic-button when a previously-saved
+                  // position lands on a disconnected secondary display.
+                  try {
+                    const mon = await primaryMonitor();
+                    if (!mon) return;
+                    const win = getCurrentWindow();
+                    const x = mon.position.x + 40;
+                    const y = mon.position.y + 40;
+                    await win.setPosition(new PhysicalPosition(x, y));
+                    localStorage.setItem(
+                      POSITION_KEY,
+                      JSON.stringify({ x, y })
+                    );
+                    await win.show();
+                    await win.setFocus();
+                  } catch (e) {
+                    log(`recover position failed: ${String(e)}`);
+                  }
+                }}
+              >
+                {t.windowRecoverBtn}
+              </button>
+            </div>
+            </details>
+            </>)}
+            {settingsTab === "map" && (<>
+            <div className="settings-section-header">{t.setGrpWide}</div>
+            <div className="settings-row" title={t.wideModeHint}>
+              <label>{t.wideMode}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input type="checkbox" checked={wideMode} onChange={toggleWide} />
+            </div>
+            <div className="settings-sub">{t.subWideMode}</div>
+            <div className="settings-row settings-child" title={t.wideMapSideHint}>
+              <label htmlFor="wide-map-side">{t.wideMapSide}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <select
+                id="wide-map-side"
+                value={wideMapSide}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  const side: WideMapSide = v === "left" || v === "top" || v === "bottom" ? v : "right";
+                  setWideMapSide(side);
+                  saveWideMapSide(localStorage, side);
+                }}
+              >
+                <option value="left">{t.wideMapSideLeft}</option>
+                <option value="right">{t.wideMapSideRight}</option>
+                <option value="top">{t.wideMapSideTop}</option>
+                <option value="bottom">{t.wideMapSideBottom}</option>
+              </select>
+            </div>
+            <div className="settings-sub">{t.wideMapSideHint}</div>
+            <div className="settings-row settings-child" title={t.radarMiniWithWideHint}>
+              <label htmlFor="mini-with-wide">{t.radarMiniWithWide}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input id="mini-with-wide" type="checkbox" checked={miniWithWide} onChange={(e) => pickMiniWithWide(e.target.checked)} />
+            </div>
+            <div className="settings-sub">{t.radarMiniWithWideHint}</div>
+            <div className="settings-section-header">{t.setGrpMini}</div>
+            <div className="settings-row" title={t.radarMiniAutoHideHint}>
+              <label htmlFor="mini-autohide">{t.radarMiniAutoHide}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input
+                id="mini-autohide"
+                type="checkbox"
+                checked={miniAutoHide}
+                onChange={(e) => {
+                  setMiniAutoHide(e.target.checked);
+                  if (!e.target.checked) {
+                    miniAutoHiddenRef.current = false;
+                    companionAutoShow("setting off");
+                  }
+                  try {
+                    localStorage.setItem(MINI_AUTO_HIDE_KEY, e.target.checked ? "1" : "0");
+                  } catch {}
+                }}
+              />
+            </div>
+            <div className="settings-sub">{t.radarMiniAutoHideHint}</div>
+            <div className="settings-row" title={t.radarMiniSnapHint}>
+              <label htmlFor="mini-snap">{t.radarMiniSnap}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input
+                id="mini-snap"
+                type="checkbox"
+                checked={miniSnap}
+                onChange={(e) => {
+                  setMiniSnap(e.target.checked);
+                  try {
+                    localStorage.setItem(MINI_SNAP_KEY, e.target.checked ? "1" : "0");
+                  } catch {}
+                }}
+              />
+            </div>
+            <div className="settings-sub">{t.radarMiniSnapHint}</div>
             <div className="settings-row" title={t.floorHotkeyHint}>
-              <label htmlFor="floor-hotkey">{t.floorHotkey}</label>
+              <label htmlFor="floor-hotkey">{t.floorHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
                 id="floor-hotkey"
                 value={floorHotkey}
@@ -7619,85 +7754,9 @@ function App() {
               </select>
             </div>
             <div className="settings-sub">{floorHotkeyFailed ? t.floorHotkeyFail : t.floorHotkeyHint}</div>
-            <div className="settings-row" title={t.hotkeyPassthroughHint}>
-              <label>{t.hotkeyPassthrough}</label>
-              <input
-                type="checkbox"
-                checked={hotkeyPassthrough}
-                onChange={(e) => setHotkeyPassthrough(e.target.checked)}
-              />
-            </div>
-            <div className="settings-hint">
-              {hotkeyPassthrough ? t.hotkeyPassthroughOn.replace("{key}", formatHotkeyLabel(hotkey, t)) : t.hotkeyPassthroughHint}
-            </div>
-            <div className="settings-section-header">
-              {t.mapSection}
-            </div>
-            <div className="settings-row" title={t.wideModeHint}>
-              <label>{t.wideMode}</label>
-              <input type="checkbox" checked={wideMode} onChange={toggleWide} />
-            </div>
-            <div className="settings-sub">{t.subWideMode}</div>
-            <div className="settings-row" title={t.wideMapSideHint}>
-              <label htmlFor="wide-map-side">{t.wideMapSide}</label>
-              <select
-                id="wide-map-side"
-                value={wideMapSide}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  const side: WideMapSide = v === "left" || v === "top" || v === "bottom" ? v : "right";
-                  setWideMapSide(side);
-                  saveWideMapSide(localStorage, side);
-                }}
-              >
-                <option value="left">{t.wideMapSideLeft}</option>
-                <option value="right">{t.wideMapSideRight}</option>
-                <option value="top">{t.wideMapSideTop}</option>
-                <option value="bottom">{t.wideMapSideBottom}</option>
-              </select>
-            </div>
-            <div className="settings-sub">{t.wideMapSideHint}</div>
-            <div className="settings-row" title={t.radarMiniSnapHint}>
-              <label htmlFor="mini-snap">{t.radarMiniSnap}</label>
-              <input
-                id="mini-snap"
-                type="checkbox"
-                checked={miniSnap}
-                onChange={(e) => {
-                  setMiniSnap(e.target.checked);
-                  try {
-                    localStorage.setItem(MINI_SNAP_KEY, e.target.checked ? "1" : "0");
-                  } catch {}
-                }}
-              />
-            </div>
-            <div className="settings-sub">{t.radarMiniSnapHint}</div>
-            <div className="settings-row" title={t.radarMiniAutoHideHint}>
-              <label htmlFor="mini-autohide">{t.radarMiniAutoHide}</label>
-              <input
-                id="mini-autohide"
-                type="checkbox"
-                checked={miniAutoHide}
-                onChange={(e) => {
-                  setMiniAutoHide(e.target.checked);
-                  if (!e.target.checked) {
-                    miniAutoHiddenRef.current = false;
-                    companionAutoShow("setting off");
-                  }
-                  try {
-                    localStorage.setItem(MINI_AUTO_HIDE_KEY, e.target.checked ? "1" : "0");
-                  } catch {}
-                }}
-              />
-            </div>
-            <div className="settings-sub">{t.radarMiniAutoHideHint}</div>
-            <div className="settings-row" title={t.radarMiniWithWideHint}>
-              <label htmlFor="mini-with-wide">{t.radarMiniWithWide}</label>
-              <input id="mini-with-wide" type="checkbox" checked={miniWithWide} onChange={(e) => pickMiniWithWide(e.target.checked)} />
-            </div>
-            <div className="settings-sub">{t.radarMiniWithWideHint}</div>
+            <div className="settings-section-header">{t.setGrpShot}</div>
             <div className="settings-row" title={t.radarSettingHint}>
-              <label>{t.radarSettingLabel}</label>
+              <label>{t.radarSettingLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input
                 type="checkbox"
                 checked={radarEnabled}
@@ -7710,7 +7769,7 @@ function App() {
             </div>
             <div className="settings-sub">{t.subRadarSetting}</div>
             <div className="settings-row" title={t.radarFolderHint}>
-              <label>{t.radarFolderLabel}</label>
+              <label>{t.radarFolderLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <button className="reset-btn" onClick={() => void pickRadarFolder()}>{t.radarFolderPick}</button>
                 {radarFolder?.folder && (
@@ -7737,8 +7796,10 @@ function App() {
                     : t.radarNoFolder
                   : "")}
             </div>
+            <details className="settings-adv">
+              <summary>{t.setAdvanced}</summary>
             <div className="settings-row" title={t.radarPruneHint}>
-              <label>{t.radarPruneLabel}</label>
+              <label>{t.radarPruneLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
                 value={String(radarFolder?.prune_keep ?? 0)}
                 onChange={(e) => void setRadarPrune(Number(e.target.value))}
@@ -7766,9 +7827,10 @@ function App() {
                 }
               }}
             />
-            <div className="settings-section-header">
-              {t.displaySection}
-            </div>
+            </details>
+            </>)}
+            {settingsTab === "card" && (<>
+            <div className="settings-section-header">{t.setGrpLook}</div>
             <div className="settings-row">
               <label>{t.fontSize}</label>
               <select
@@ -7852,6 +7914,7 @@ function App() {
                 <span className="opacity-readout">{region.bgOpacity}%</span>
               </div>
             </div>
+            <div className="settings-section-header">{t.setGrpShow}</div>
             <div className="settings-row">
               <label title={t.detailsOpenHint}>{t.detailsOpenDefault}</label>
               <input
@@ -7882,6 +7945,8 @@ function App() {
                 />
               </div>
             ))}
+            <details className="settings-adv settings-fold">
+              <summary>{t.setCardBlocks}</summary>
             {/* 카드 블록: 체크(표시 여부) + ▲▼(순서)를 한 목록으로 — 전엔 체크 13줄 + 순서 10줄이 같은 대상을 두 번 나열했다(11-02 설정 재편).
                 건스미스는 '퀘스트에 필요'와 같이 켜지고(showQuests), 칸당 가격 줄은 위 루팅 등급·무게 체크가 정한다 → 체크 없음 */}
             {(() => {
@@ -7944,10 +8009,10 @@ function App() {
                 </div>
               );
             })()}
-
-            <div className="settings-section-header">
-              {t.questSyncSection}
-            </div>
+            </details>
+            </>)}
+            {settingsTab === "quest" && (<>
+            <div className="settings-section-header">{t.setGrpQuest}</div>
             {/* 가장 영향이 큰 선택(어느 서버 진행도로 보일지)을 맨 위로. 기본은 게임 모드 따라가기 */}
             <div className="settings-row">
               <label title={t.questDisplayModeHint}>
@@ -7969,7 +8034,7 @@ function App() {
               </select>
             </div>
             <div className="settings-row">
-              <label title={t.questSyncEnableHint}>{t.questSyncEnable}</label>
+              <label title={t.questSyncEnableHint}>{t.questSyncEnable}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input
                 type="checkbox"
                 checked={questStatus?.enabled ?? true}
@@ -7980,7 +8045,7 @@ function App() {
             <div className="settings-sub">{t.subQuestSync}</div>
             {/* 11-06 진영은 퀘스트 로그 연동을 꺼도 직접 고를 수 있어야 해서 연동 상태(questStatus)와 상관없이 보인다 */}
             <div className="settings-row">
-              <label title={t.factionHint}>{t.factionLabel}</label>
+              <label title={t.factionHint}>{t.factionLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
                 value={region.faction}
                 onChange={(e) => updateRegion("faction", e.target.value as FactionSetting)}
@@ -8022,7 +8087,7 @@ function App() {
                   </span>
                 </div>
                 <div className="settings-row">
-                  <label title={t.guideOpenHint}>{t.guideOpen}</label>
+                  <label title={t.guideOpenHint}>{t.guideOpen}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
                   <button type="button" className="reset-btn" onClick={() => void openGuideWithProgress()} title={t.guideOpenHint}>
                     {t.guideOpenBtn}
                   </button>
@@ -8155,12 +8220,12 @@ function App() {
                 </div>
               </>
             )}
-
-            <details className="hideout-level-details" open>
+            <div className="settings-section-header">{t.setGrpHideout}</div>
+            <details className="hideout-level-details">
               <summary className="settings-section-header hideout-level-summary">
                 {t.hideoutLevelSection}
               </summary>
-              <div className="settings-hint" style={{ color: "var(--text-muted)", marginBottom: 4 }}>
+              <div className="settings-hint keep" style={{ color: "var(--text-muted)", marginBottom: 4 }}>
                 {t.hideoutLevelHint}
               </div>
               {hideoutStations.length === 0 ? (
@@ -8219,7 +8284,7 @@ function App() {
                       onClick={() => updateHideoutMgmtLevel(hideoutMgmtLevel + 1)}
                     >+</button>
                   </div>
-                  <div className="settings-hint" style={{ color: "var(--text-muted)" }}>{t.hideoutMgmtHint}</div>
+                  <div className="settings-hint keep" style={{ color: "var(--text-muted)" }}>{t.hideoutMgmtHint}</div>
                   <div className="settings-row" style={{ marginTop: 4 }}>
                     <label></label>
                     <button className="reset-btn" onClick={resetHideoutLevels}>
@@ -8229,88 +8294,9 @@ function App() {
                 </>
               )}
             </details>
-
-            <div className="settings-section-header">
-              {t.captureSection}
-            </div>
-            <div className="settings-row">
-              <label>{t.captureRegion}</label>
-              <button
-                className="reset-btn hotkey-rec-btn"
-                onClick={() => setCaptureModalOpen(true)}
-                title={t.captureRegionConfigureHint}
-              >
-                {t.captureRegionConfigure}
-              </button>
-            </div>
-            <div className="settings-row">
-              <label title={t.windowRecoverHint}>{t.windowRecover}</label>
-              <button
-                className="reset-btn"
-                onClick={async () => {
-                  // Snap the overlay to the primary monitor's top-left
-                  // area. Works as a panic-button when a previously-saved
-                  // position lands on a disconnected secondary display.
-                  try {
-                    const mon = await primaryMonitor();
-                    if (!mon) return;
-                    const win = getCurrentWindow();
-                    const x = mon.position.x + 40;
-                    const y = mon.position.y + 40;
-                    await win.setPosition(new PhysicalPosition(x, y));
-                    localStorage.setItem(
-                      POSITION_KEY,
-                      JSON.stringify({ x, y })
-                    );
-                    await win.show();
-                    await win.setFocus();
-                  } catch (e) {
-                    log(`recover position failed: ${String(e)}`);
-                  }
-                }}
-              >
-                {t.windowRecoverBtn}
-              </button>
-            </div>
-            <div className="settings-section-header">
-              {t.infoSection}
-            </div>
-            <div className="settings-row" title={t.statsToggleHint}>
-              <label>{t.statsToggle}</label>
-              <input
-                type="checkbox"
-                checked={statsEnabled}
-                onChange={(e) => {
-                  const enabled = e.target.checked;
-                  localStorage.setItem(
-                    STATS_CONSENT_KEY,
-                    enabled ? "true" : "false"
-                  );
-                  setStatsEnabled(enabled);
-                }}
-              />
-            </div>
-            <div className="settings-row">
-              <label>{t.autoCheckUpdate}</label>
-              <input
-                type="checkbox"
-                checked={autoCheckUpdate}
-                onChange={(e) => setAutoCheckUpdate(e.target.checked)}
-              />
-            </div>
-            {!isPortable && (
-              <div className="settings-row">
-                <label>
-                  {t.autoInstallUpdate}
-                  <span className="settings-hint-inline"> {t.autoInstallUpdateHint}</span>
-                </label>
-                <input
-                  type="checkbox"
-                  checked={autoInstallUpdate}
-                  onChange={(e) => setAutoInstallUpdate(e.target.checked)}
-                />
-              </div>
-            )}
+            </>)}
+            {settingsTab === "etc" && (<>
+            <div className="settings-section-header">{t.setGrpUpdate}</div>
             <div className="settings-row">
               <label>
                 {t.update}
@@ -8338,6 +8324,70 @@ function App() {
                     : t.updateCheckNow}
               </button>
             </div>
+            <div className="settings-row">
+              <label>{t.autoCheckUpdate}</label>
+              <input
+                type="checkbox"
+                checked={autoCheckUpdate}
+                onChange={(e) => setAutoCheckUpdate(e.target.checked)}
+              />
+            </div>
+            {!isPortable && (
+              <div className="settings-row">
+                <label>
+                  {t.autoInstallUpdate}
+                  <span className="settings-hint-inline"> {t.autoInstallUpdateHint}</span>
+                </label>
+                <input
+                  type="checkbox"
+                  checked={autoInstallUpdate}
+                  onChange={(e) => setAutoInstallUpdate(e.target.checked)}
+                />
+              </div>
+            )}
+            <div className="settings-section-header">{t.setGrpInfo}</div>
+            <div className="settings-row" title={t.statsToggleHint}>
+              <label>{t.statsToggle}</label>
+              <input
+                type="checkbox"
+                checked={statsEnabled}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  localStorage.setItem(
+                    STATS_CONSENT_KEY,
+                    enabled ? "true" : "false"
+                  );
+                  setStatsEnabled(enabled);
+                }}
+              />
+            </div>
+            <details className="radar-help">
+              <summary>{t.setupTitle}</summary>
+              <SetupCheck t={t} />
+              <SafetyNote t={t} />
+            </details>
+            <button
+              className="reset-btn manual-btn"
+              title={t.manualHint}
+              onClick={() => {
+                reportEvent("help", "manual:settings");
+                openGuide(region.lang, "manual/");
+              }}
+            >
+              <Icon name="book" /> {t.manualBtn}
+            </button>
+            <button
+              className="reset-btn manual-btn"
+              onClick={() => {
+                reportEvent("help", "tour:replay");
+                setShowSettings(false);
+                setRadarActive(false);
+                setTourStep(0);
+              }}
+            >
+              {t.tourReplay}
+            </button>
+            <div className="support-note">{t.supportNote}</div>
             <div className="copyright">
               <div className="copyright-line">{t.copyright}</div>
               <div className="copyright-line copyright-sub">{t.copyrightLine2}</div>
@@ -8345,6 +8395,7 @@ function App() {
               <div className="copyright-line copyright-sub">{t.copyrightLine4}</div>
               <div className="copyright-line copyright-sub">{t.copyrightLine5}</div>
             </div>
+            </>)}
           </div>
         )}
         {captureModalOpen && (
