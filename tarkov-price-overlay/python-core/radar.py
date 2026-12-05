@@ -867,7 +867,7 @@ def _live_log_mode(qt, newest: Path) -> Optional[str]:
 # 같은 맵을 쓰는 이벤트라 지도 선택 목록에서는 빼고, 로그·수동 선택으로 들어오면 일반 맵 데이터로 통째로 대신한다.
 EVENT_MAPS = {"infected-factory": "factory", "infected-lab": "the-lab"}
 # 12-05 사용자: '지도 리스트에 공장만 넣고 야간공장은 어차피 똑같으니까' — 직접 고르는 목록에서만 뺀다(같은 지도의 변형). 로그로 그 맵이 잡히면 전처럼 그 맵으로 보인다.
-MAP_LIST_HIDE = {"night-factory", "the-lab-dark"}
+MAP_LIST_HIDE = {"night-factory", "the-lab-dark", "ground-zero-21"}  # 12-05 사용자: 그라운드 제로도 21+ 와 똑같으니 그라운드 제로만
 
 _STORY: Optional[dict] = None
 
@@ -2115,6 +2115,9 @@ HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
 # 12-05 사용자: '공장도 광신도가 리스폰되는데 야간만이다, 맵은 똑같으니 왼쪽 위 타길라 아래에 광신도(야간에만 리스폰)를 넣자'.
 # 여기 적은 맵은 자기 자료에 광신도가 없으면 밤 맵의 광신도를 note="night" 로 가져온다(프런트가 '야간에만 리스폰'을 덧붙임).
 CULTISTS_FROM_NIGHT = {"factory": "night-factory"}
+# 12-05 사용자: '그라운드 제로도 21+ 랑 똑같으니 그라운드 제로만 남기고 광신도 사제 (맵 전역 · 21+ 이상 스폰) 이런 식으로'.
+# 변형 맵의 광신도를 본 맵 지도에 꼬리말(note)과 함께 가져온다: night = 야간에만, lv21 = 21레벨 이상 레이드에서만.
+CULTISTS_FROM = {"factory": ("night-factory", "night"), "ground-zero": ("ground-zero-21", "lv21")}
 QA_RAW_HAZARDS = False  # 지도 QA 편집 화면(maps-preview/qa_server.base_doc)만 켠다
 
 
@@ -2852,11 +2855,15 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):  # 언어 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로.
         if z.get("name") in map_labels.ZONE_NAMES:  # 사용자가 저장한 구역(boss_user.json)은 PVP 에서도 나오므로 모드와 상관없이(12-05)
             z["name"] = map_labels.ZONE_NAMES[z["name"]][li]
-    night = CULTISTS_FROM_NIGHT.get(slug)
-    if night and not doc.get("cultists"):
-        m_night = next((x for x in maps.values() if x.get("normalizedName") == night), None)
-        if m_night:
-            doc["cultists"] = [dict(z, note="night") for z in boss_zones(m_night, loc_maps, _doc("regular/maps_en") or {}, cult=True)]
+    c_ref, c_note = CULTISTS_FROM.get(slug) or (None, None)
+    if c_ref and not doc.get("cultists"):
+        m_c = next((x for x in maps.values() if x.get("normalizedName") == c_ref), None)
+        if m_c and pve:  # 확률은 모드별 자료로(구역 좌표는 일반 자료)
+            m_cp = next((x for x in ((_doc("pve/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == c_ref), None)
+            if m_cp and m_cp.get("bosses"):
+                m_c = dict(m_c, bosses=m_cp["bosses"])
+        if m_c:
+            doc["cultists"] = [dict(z, note=c_note) for z in boss_zones(m_c, loc_maps, _doc("regular/maps_en") or {}, cult=True)]
     hz_ref = HAZARDS_SAME_AS.get(slug)
     if hz_ref:
         m_ref = next((x for x in maps.values() if x.get("normalizedName") == hz_ref), None)

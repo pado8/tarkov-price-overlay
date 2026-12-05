@@ -432,7 +432,7 @@ const HOOD_NECK = "M0 5.2 L-1.5 8 L1.5 8 Z";
 const CULT_COLOR = "#a97cf0";
 function bossLabel(z: NonNullable<MapDoc["bosses"]>[number], t: Strings, max = 9): string {
   const body = `${z.name ? z.name + " · " : ""}${bossText(z, max)}`;
-  const tail = [z.anywhere ? t.radarBossAnywhere : "", z.note === "night" ? t.radarNightOnly : ""].filter(Boolean).join(" · ");
+  const tail = [z.anywhere ? t.radarBossAnywhere : "", z.note === "night" ? t.radarNightOnly : z.note === "lv21" ? t.radarLv21Only : ""].filter(Boolean).join(" · ");
   return tail ? `${body} (${tail})` : body;
 }
 
