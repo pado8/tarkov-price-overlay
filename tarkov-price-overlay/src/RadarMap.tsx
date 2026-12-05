@@ -656,6 +656,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       } catch {}
     },
     [ROT_KEY]: () => setRot(loadMapRot(slug, defRot)),
+    "tarkov.radar.myExitsOnly": () => setMyExitsOnly(localStorage.getItem("tarkov.radar.myExitsOnly") !== "0"), // 12-06 점검: '내 탈출구만' 칩도 광신도 칩과 같은 꼴이었다
   });
   const toggleHold = () =>
     setHold((h) => {

@@ -27,7 +27,8 @@ export function MiniWindow() {
   const [p, setP] = useState<MiniPayload | null>(null);
   const [miniSize, setMiniSize] = useState<number>(loadMiniSize);
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
-  useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()) }); // 12-05 본 창 설정에서 바꾼 지도 투명도를 바로 따른다
+  // 12-05 본 창 설정에서 바꾼 지도 투명도를 바로 따른다 · 12-06 점검: 미니맵 크기도
+  useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()), [RADAR_MINI_SIZE_KEY]: () => setMiniSize(loadMiniSize()) });
   const snapRef = useRef(true);
   snapRef.current = p?.snap ?? true;
 
