@@ -358,7 +358,7 @@ class HideoutCraftUsing(BaseModel):
 
 
 class GunsmithRef(BaseModel):
-    """조회한 아이템이 건스미스 퀘스트에 쓰임 — kind=req(반드시 포함) | ex(위키 예시 조립). 데이터: gunsmith.py"""
+    """조회한 아이템이 건스미스 퀘스트에 쓰임 — kind=req(반드시 포함) | ex(위키 예시 조립) | weapon(이 무기를 조립하는 퀘스트). 데이터: gunsmith.py"""
     quest: str
     kind: str = "req"
     weapon: str | None = None
@@ -703,7 +703,7 @@ def _build_response(
             )
             for n in price.get("needed_for_hideout", [])
         ],
-        gunsmith=[GunsmithRef(**g) for g in gunsmith.for_item(price.get("id"), lang)],
+        gunsmith=[GunsmithRef(**g) for g in (gunsmith.for_item(price.get("id"), lang) or (gunsmith.for_weapon(price.get("short_name"), lang) if price.get("caliber") else []))],
         price_age_sec=_catalog_age(lang, game_mode)[0],
         price_source=_catalog_age(lang, game_mode)[1],
         market_age_sec=(lambda a: None if a is None else int(a))(_market_age(lang, game_mode)),

@@ -47,6 +47,10 @@ check("빈 무기는 None", gunsmith.for_item("laser1", "ko")[0]["weapon"] is No
 check("모르는 아이템은 빈 목록", gunsmith.for_item("nope", "ko") == [])
 check("None 아이템은 빈 목록", gunsmith.for_item(None, "ko") == [])
 check("상태에 항목 수", gunsmith.status()["items"] == 2)
+w = gunsmith.for_weapon("AKM", "ko")
+check("무기 이름으로 건스미스 퀘스트(중복 없이)", [r["quest"] for r in w] == ["건스미스 - AKM"] and w[0]["kind"] == "weapon")
+check("다른 무기 이름은 따로", [r["quest"] for r in gunsmith.for_weapon("AKMN", "en")] == ["Gunsmith Master - Part 5"])
+check("모르는 무기는 빈 목록", gunsmith.for_weapon("Saiga", "ko") == [] and gunsmith.for_weapon(None, "ko") == [])
 
 print("\n" + ("전부 통과" if FAILS == 0 else f"{FAILS}건 실패"))
 sys.exit(1 if FAILS else 0)
