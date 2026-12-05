@@ -105,10 +105,22 @@ if ($SkipPython) {
     if ($SkipDeps) {
         Write-Host "[build] -SkipDeps → skipping pip install (assuming requirements unchanged)"
     } else {
+        # 12-05: another process running this venv's python (e.g. the map QA server) locks PIL\_imaging*.pyd;
+        # pip then fails half-way and leaves Pillow broken -> the bundle would ship without it. Stop first.
+        $venvFull = (Resolve-Path $venvPython).Path
+        $busy = Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $venvFull) }
+        if ($busy) {
+            $list = ($busy | ForEach-Object { "  PID $($_.ProcessId): $($_.CommandLine)" }) -join "`n"
+            throw "[build] venv python is in use by other processes (pip would break locked packages). Close them, or pass -SkipDeps:`n$list"
+        }
         Write-Host "[build] installing python deps + pyinstaller"
         & $venvPython -m pip install --upgrade pip
         & $venvPython -m pip install -r "$root\python-core\requirements.txt"
+        if ($LASTEXITCODE -ne 0) { throw "[build] pip install -r requirements.txt failed (exit $LASTEXITCODE)" }
         & $venvPython -m pip install pyinstaller
+        & $venvPython -c "import PIL.Image, requests, easyocr"
+        if ($LASTEXITCODE -ne 0) { throw "[build] python deps import check failed after pip install" }
     }
 
     # 2) PyInstaller bundle
