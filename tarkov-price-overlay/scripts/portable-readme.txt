@@ -25,7 +25,7 @@ Tarkov Price Overlay (Portable v{VERSION})
    지우고 새로 푸는 것을 권장합니다. (설정은 폴더 밖에 저장되어 안전)
 
 [개인정보 / 통계]
-앱 개선을 위해 익명 사용 통계(앱 실행/F2 사용 횟수, 조회한 아이템 종류(공개 아이템 ID), 버전, 국가, 해상도·주요 설정, 조회 실패 유형, 앱 비정상 종료 횟수, 가이드 사이트 연동 횟수)만 수집합니다.
+앱 개선을 위해 익명 사용 통계(앱 실행/F2 사용 횟수, 조회한 아이템 종류(공개 아이템 ID), 버전, 국가, 해상도·주요 설정, 조회 실패 유형, 앱 비정상 종료 횟수, 가이드 사이트 연동 횟수, 같은 PC 를 한 번만 세는 무작위 설치 ID — 재설치해도 유지)만 수집합니다.
 검색어·화면 내용·게임 내 위치·개인정보·IP는 절대 수집하지 않습니다.
 설정에서 언제든 끌 수 있습니다. (오픈소스라 수집 코드를 직접 확인 가능)
 지도 자료 보내기(선택·기본 꺼짐): 설정에서 켠 경우에만 스크린샷 파일
@@ -75,7 +75,8 @@ extracting fresh is recommended. (Your settings live outside the folder.)
 [Privacy / Stats]
 To improve the app, only anonymous usage stats are collected (app launches,
 F2 lookup counts, version, country, elevation (admin/non-admin), lookup-failure
-category, abnormal exit count, guide site link count). Searched item names, screen captures,
+category, abnormal exit count, guide site link count, and a random install ID
+that counts each PC once and survives reinstalls). Searched item names, screen captures,
 personal info, and IP are never collected. Turn it off anytime in Settings.
 (Open source — you can inspect the collection code yourself.)
 Send map data (optional, off by default): only if you turn it on in
