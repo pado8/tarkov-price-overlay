@@ -77,6 +77,9 @@ def http_ok(method, url, body):
 
 
 r = M.send(force=True, lines=lines, http=http_ok, now=T0)
+eq("④-0 동의가 엔진에 없으면 직접 보내기도 안 보냄(요청 없음)", (r, len(calls)), ({"ok": False, "skipped": "no_consent", "sent": 0}, 0))
+M.set_consent(True)
+r = M.send(force=True, lines=lines, http=http_ok, now=T0)
 eq("④ 보냄 2", r, {"ok": True, "sent": 2})
 body = calls[-1][2]
 eq("④ 본문 키(11-23 ver·bp = 공식 빌드 확인)", sorted(body), ["bp", "id", "shots", "v", "ver"])
@@ -108,6 +111,7 @@ eq("⑦ 지우기 요청 = DELETE ?id=익명 ID", (calls[-1][0], calls[-1][1].en
 st = M.load_state()
 eq("⑦ 새 익명 ID·빈 기록", (st["anon_id"] != old_id, st["sent"], st["last_send"]), (True, [], 0))
 eq("⑦ 지운 뒤엔 전부 새 줄", M.preview(more2)["new"], len(more2))
+eq("⑦ 지워도 동의(켬)는 그대로", st.get("consent"), True)
 
 # ⑨ 서버 닫힘(11-11, Worker vars.CLOSED) — 응답 closed:true → 줄은 '보냄'으로 안 적고 닫힘 표시, 닫힌 동안 자동은 GET /status 만, 열리면 재개
 srv = {"closed": True}
@@ -148,7 +152,7 @@ r = M.send(force=True, lines=more3, http=http_srv, now=T9 + 76 * 3600 + 5)
 eq("⑨ 직접 보내기는 /status 없이 POST, 열려 있으면 닫힘 지움", (r["sent"], calls9[-1][0], "closed" in M.load_state()), (1, "POST", False))
 
 # ⑩ 11-27(1.3.8) 보내기 실패 뒤 간격 — 1·2·4…24시간(전엔 매시간 영원히). '지금 보내기'는 간격 무시, 성공하면 지움
-M.save_state({"anon_id": "t10", "sent": [], "last_send": 0, "last_result": None})
+M.save_state({"anon_id": "t10", "sent": [], "last_send": 0, "last_result": None, "consent": True})
 T10 = T0 + 500 * 3600
 bad = lambda m, u, b: (503, {"error": "busy"})
 m10 = ["customs_preset|7.0, 7.0, 7.0_0, 0, 0, 1"]

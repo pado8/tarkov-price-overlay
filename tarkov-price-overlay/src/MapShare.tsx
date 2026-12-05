@@ -30,6 +30,13 @@ export function loadMapShareAsked(): boolean {
   }
 }
 
+/** 12-05 보안 점검: 설정 '지도 자료 보내기' 켬/끔을 엔진에도 알린다(엔진은 켜짐이 기록된 때만 보낸다). 실패는 무시 — 끔은 엔진 기본값 */
+export function setMapShareConsent(on: boolean): Promise<void> {
+  return fetch(`${PYTHON_API}/mapshare/consent`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) })
+    .then(() => undefined)
+    .catch(() => undefined);
+}
+
 /** 서버가 지금 받는지 — 실행 때 한 번(묻는 창 전·켜 둔 사람만). 실패·시간 초과면 열림으로 본다(지금처럼 묻는다) */
 export async function fetchMapShareClosed(): Promise<boolean> {
   const ac = new AbortController();
@@ -53,7 +60,9 @@ export function useMapShareAuto(on: boolean, onClosed?: (closed: boolean, first:
     if (!on) return;
     stat("msh"); // 11-10 통계: 켜 둔 채 실행한 횟수(하루 요약) → 켠 사람 수
     const go = () => {
-      fetch(`${PYTHON_API}/mapshare/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: false }) })
+      // 12-05 엔진도 동의를 확인한다 — 보내기 직전에 켜짐을 알린다(엔진이 다시 켜졌거나 예전 판에서 올라온 경우)
+      setMapShareConsent(true)
+        .then(() => fetch(`${PYTHON_API}/mapshare/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: false }) }))
         .then((r) => r.json())
         .then((j: { ok?: boolean; sent?: number; skipped?: string; closed?: boolean; closed_new?: boolean; reopened?: boolean }) => {
           if (j.closed) {

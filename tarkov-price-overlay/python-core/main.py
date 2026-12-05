@@ -121,7 +121,11 @@ app.add_middleware(
 # /progress 경로의 GET·OPTIONS 에만 사이트 출처 헤더를 붙인다(브라우저 로컬 네트워크 접근 프리플라이트 포함).
 # 사용자 데이터는 받는 쪽(사이트 JS)이 브라우저 안에서만 쓰고 어디에도 보내지 않는다.
 # 11-20 http://localhost:8099 추가 — 구글 로그인 로컬 시험은 localhost 에서만 된다(데이터 백업 사이트 시험)
-_SITE_ORIGIN_RE = re.compile(r"^(https://tarkov\.aquapado\.com|http://127\.0\.0\.1:8099|http://localhost:8099)$")
+# 12-05 보안 점검: 로컬 시험 출처(8099)는 출시판(PyInstaller 로 묶은 엔진)에서는 받지 않는다 — 소스로 띄운 엔진이거나
+# 환경 변수 TARKOV_SITE_DEV=1 일 때만(데이터 백업 사이트 로컬 시험)
+_SITE_DEV = (not getattr(sys, "frozen", False)) or os.environ.get("TARKOV_SITE_DEV") == "1"
+_SITE_ORIGIN_RE = re.compile(r"^(https://tarkov\.aquapado\.com|http://127\.0\.0\.1:8099|http://localhost:8099)$" if _SITE_DEV
+                             else r"^https://tarkov\.aquapado\.com$")
 
 # 11-20 사이트 연동 횟수(하루 요약 syh 찾음·syc 진행 읽음·syw 보냄): 운영 가이드 사이트 출처 요청만 메모리에서 센다
 # (로컬 시험 출처·앱 자신·거절된 요청은 안 셈). 앱이 지도 상태(/radar)·조회(/lookup) 응답으로 받아 가면 0 으로 돌린다 — 새 호출 없음.
@@ -137,11 +141,13 @@ def _count_site(request: Request | None, key: str) -> None:
 
 
 def _take_site_counts(request: Request | None) -> dict[str, int] | None:
-    """앱 자신의 요청(Origin 없음·앱 출처)에만 넘기고 비운다. 사이트 출처 요청에는 주지 않는다. 직접 호출(request 없음)은 안 건드림."""
+    """앱 웹뷰의 요청(앱 출처)에만 넘기고 비운다. 사이트·남의 출처·Origin 없는 호출에는 주지 않는다. 직접 호출(request 없음)은 안 건드림.
+    12-05 보안 점검: 전엔 Origin 없는 호출(같은 PC 의 다른 프로그램)도 비울 수 있었다 — 앱 웹뷰는 다른 출처(127.0.0.1)로 부르므로
+    늘 Origin 을 싣는다."""
     if request is None:
         return None
     origin = request.headers.get("origin")
-    if origin and (_SITE_ORIGIN_RE.match(origin) or not _allowed_origin.match(origin)):
+    if not origin or _SITE_ORIGIN_RE.match(origin) or not _allowed_origin.match(origin):
         return None
     with _site_counts_lock:
         if not _site_counts:
@@ -228,6 +234,33 @@ class _LocalHostOnly:
 
 
 app.add_middleware(_LocalHostOnly)
+
+
+class _SafeParams:
+    """12-05 보안 점검: 주소의 lang·game_lang·game_mode 가 문서 캐시 파일 이름(radar._doc_file 등)에 들어간다 —
+    형식이 다르면(역슬래시·'..' 같은 경로 글자) 받지 않는다. 언어 = 영문 소문자 2자(+ '-xx'), 모드 = 영문 소문자·숫자·'-' 20자."""
+
+    _RULES = {"lang": re.compile(r"^[a-z]{2}(-[a-z]{2})?$"), "game_lang": re.compile(r"^[a-z]{2}(-[a-z]{2})?$"),
+              "glang": re.compile(r"^[a-z]{2}$"), "game_mode": re.compile(r"^[a-z][a-z0-9-]{0,19}$")}
+
+    def __init__(self, app):  # noqa: D107
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("query_string"):
+            from urllib.parse import parse_qsl
+
+            for k, v in parse_qsl(scope["query_string"].decode("latin-1"), keep_blank_values=True):
+                rule = self._RULES.get(k)
+                if rule is not None and v and not rule.match(v):
+                    await send({"type": "http.response.start", "status": 400,
+                                "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+                    await send({"type": "http.response.body", "body": b"bad " + k.encode()})
+                    return
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(_SafeParams)
 
 
 def _reject_foreign_origin(request: Request) -> None:
@@ -2514,6 +2547,18 @@ def mapshare_send(req: MapShareSend) -> dict:
     return map_share.send(force=req.force, ver=idn.get("ver", ""), bp=idn.get("bp_anon", "") if anon_ok else "")
 
 
+class MapShareConsent(BaseModel):
+    on: bool
+
+
+@app.post("/mapshare/consent", dependencies=[Depends(_require_app_origin)])
+def mapshare_consent(req: MapShareConsent) -> dict:
+    """12-05 보안 점검: 앱 설정 '지도 자료 보내기' 켬/끔 — 엔진이 보내기 전에 확인한다(map_share.send)."""
+    import map_share
+
+    return map_share.set_consent(req.on)
+
+
 @app.post("/mapshare/forget", dependencies=[Depends(_reject_foreign_origin)])
 def mapshare_forget() -> dict:
     import map_share
@@ -2546,7 +2591,7 @@ def diag_setup() -> dict:
     return {"items": setup_check.check(get_radar().folder_info())}
 
 
-@app.get("/stats/raids")
+@app.post("/stats/raids", dependencies=[Depends(_require_app_origin)])
 def stats_raids() -> dict:
     """12-05 하루 요약 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz) — 엔진이 뜬 뒤 새로 시작한 레이드만, 가져가면 비운다(raid_count)."""
     return {"c": raid_count.take()}

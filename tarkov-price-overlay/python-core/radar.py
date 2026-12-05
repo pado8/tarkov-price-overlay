@@ -665,7 +665,8 @@ _doc_refreshing: set[str] = set()
 def _doc_file(path: str) -> Path:
     from quest_tracker import _state_dir  # 순환 import 방지
 
-    return _state_dir() / "mapdata" / (path.replace("/", "__") + ".json.gz")
+    # 12-05 보안 점검: 이름에 들어가는 lang 등은 입구(main._SafeParams)에서도 거르지만, 여기서도 영문·숫자·'_'·'-' 만 남긴다(역슬래시·'..' 같은 경로 글자 차단)
+    return _state_dir() / "mapdata" / (re.sub(r"[^A-Za-z0-9_-]", "_", path.replace("/", "__")) + ".json.gz")
 
 
 def _doc_fetch(path: str):

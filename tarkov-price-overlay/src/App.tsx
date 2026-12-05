@@ -20,7 +20,7 @@ import { RadarPanel, type RadarState, RADAR_SIZE_KEY, loadRadarSize, RADAR_WIDTH
 import { prefetchMap, loadMapTextScale, saveMapTextScale } from "./RadarMap";
 import { buildProofFor, setPartyIdent } from "./buildIdent";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
-import { MAP_SHARE_ASKED_KEY, MAP_SHARE_KEY, MapShareSettings, fetchMapShareClosed, loadMapShareAsked, loadMapShareOn, useMapShareAuto } from "./MapShare";
+import { MAP_SHARE_ASKED_KEY, MAP_SHARE_KEY, MapShareSettings, fetchMapShareClosed, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
@@ -859,7 +859,7 @@ const submitFeedback = async (
 async function takeRaidCounts(): Promise<void> {
   if (!IS_MAIN_WINDOW) return;
   try {
-    const r = (await (await fetch(`${PYTHON_API}/stats/raids`)).json()) as { c?: Record<string, number> };
+    const r = (await (await fetch(`${PYTHON_API}/stats/raids`, { method: "POST" })).json()) as { c?: Record<string, number> };
     for (const [k, n] of Object.entries(r.c ?? {})) if (/^r[qm][a-z]{1,2}$/.test(k) && n > 0) dailyAdd(k, n);
   } catch {
     // 엔진이 아직 안 떴으면 다음 차례에 — 엔진은 가져갈 때까지 들고 있다
@@ -2361,6 +2361,8 @@ function App() {
     try {
       localStorage.setItem(MAP_SHARE_KEY, mapShareOn ? "1" : "0");
     } catch {}
+    // 12-05 끄면 엔진에도 바로 알린다(켜짐은 보내기 직전에도 다시 알림 — useMapShareAuto)
+    if (IS_MAIN_WINDOW) void setMapShareConsent(mapShareOn);
   }, [mapShareOn]);
   // 11-11 서버 닫힘(받기 멈춤) — null = 확인 중. 실행 때 한 번, 아직 안 물었거나 켜 둔 사람만 Cloudflare /status 를 본다(그 밖엔 부르지 않음)
   // 11-19 묻는 창을 없앴으니 켜 둔 사람만 확인한다(설정의 '지금은 받지 않아요' 표시용)

@@ -227,6 +227,10 @@ def send(force: bool = False, lines: Optional[list[str]] = None, http: Http = _h
     now = time.time() if now is None else now
     with _lock:
         s = load_state()
+        # 12-05 보안 점검: 동의는 앱 설정(화면)에만 있어 엔진이 확인하지 않았다 — 끈 사람도 force 로 보낼 수 있었다.
+        # 앱이 켜고 끌 때마다 set_consent 로 알리고, 엔진은 켜짐이 기록된 때만 보낸다(직접 보내기 포함).
+        if not s.get("consent"):
+            return {"ok": False, "skipped": "no_consent", "sent": 0}
         if not force and now - float(s["last_send"] or 0) < MIN_INTERVAL_SEC:
             return {"ok": True, "skipped": "interval", "sent": 0}
         # 11-27(1.3.8) 보내기 실패 뒤엔 1·2·4·8·16·24시간 뒤에만 다시(전엔 매시간 영원히 — Workers 하루 10만 절약)
@@ -291,6 +295,16 @@ def send(force: bool = False, lines: Optional[list[str]] = None, http: Http = _h
     return {"ok": ok, "sent": len(new) if ok else 0, **({} if ok else {"error": j.get("error") or status}), **({"reopened": True} if reopened else {})}
 
 
+def set_consent(on: bool) -> dict:
+    """12-05 앱 설정 '지도 자료 보내기' 켬/끔을 엔진 상태에도 적는다(send 가 확인)."""
+    with _lock:
+        s = load_state()
+        if bool(s.get("consent")) != bool(on):
+            s["consent"] = bool(on)
+            save_state(s)
+    return {"ok": True, "consent": bool(on)}
+
+
 def forget(http: Http = _http) -> dict:
     """서버에서 이 익명 ID 로 보낸 자료를 지우고, 새 익명 ID·빈 기록으로 바꾼다."""
     with _lock:
@@ -303,5 +317,5 @@ def forget(http: Http = _http) -> dict:
     if status != 200 or not j.get("ok"):
         return {"ok": False, "error": j.get("error") or status}
     with _lock:
-        save_state({"anon_id": str(uuid.uuid4()), "sent": [], "last_send": 0, "last_result": None})
+        save_state({"anon_id": str(uuid.uuid4()), "sent": [], "last_send": 0, "last_result": None, "consent": bool(s.get("consent"))})
     return {"ok": True, "deleted": j.get("deleted", 0)}
