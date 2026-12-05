@@ -19,6 +19,7 @@ import main  # noqa: E402
 class _Resp:
     def __init__(self, status: int, body: bytes):
         self.status_code, self.text = status, body.decode("utf-8", "replace")
+        self.headers: dict[str, str] = {}
 
     def json(self):
         return json.loads(self.text)
@@ -51,11 +52,14 @@ class _Client:
         async def send(msg):
             if msg["type"] == "http.response.start":
                 out["status"] = msg["status"]
+                out["headers"] = {k.decode().lower(): v.decode() for k, v in msg.get("headers", [])}
             elif msg["type"] == "http.response.body":
                 out["body"] += msg.get("body", b"")
 
         asyncio.run(self.app(scope, receive, send))
-        return _Resp(out["status"], out["body"])
+        resp = _Resp(out["status"], out["body"])
+        resp.headers = out.get("headers", {})
+        return resp
 
     def get(self, path, params=None, headers=None):
         return self._call("GET", path, params=params, headers=headers)
@@ -125,6 +129,23 @@ r = c.post("/mapshare/consent", json={"on": False}, headers=APP)
 check("동의 끔 기록", r.status_code == 200 and r.json() == {"ok": True, "consent": False}, r.text)
 r = c.post("/mapshare/send", json={"force": True}, headers=APP)
 check("끈 상태에서 직접 보내기 → 안 보냄", r.json().get("skipped") == "no_consent", r.text[:100])
+
+# ── 앱 출처: tauri.localhost·개발 화면(1420)만 ──
+for o, ok in (("http://tauri.localhost", True), ("https://tauri.localhost", True), ("http://localhost:1420", True),
+              ("tauri://localhost", True), ("http://localhost:5173", False), ("http://localhost", False),
+              ("http://localhost:1420.evil.example", False), ("http://tauri.localhost:8080", False)):
+    check(f"앱 출처 {o} → {'허용' if ok else '거절'}", bool(main._allowed_origin.match(o)) == ok)
+check("다른 localhost 포트는 /stats/raids 403", c.post("/stats/raids", headers={"Origin": "http://localhost:5173"}).status_code == 403)
+
+# ── 지도 그림(밖에서 받은 SVG): sandbox CSP ──
+import radar  # noqa: E402
+
+_orig = radar.map_image_bytes
+radar.map_image_bytes = lambda m, layer=None: (b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", "image/svg+xml")
+r = c._call("GET", "/radar/mapimg", params={"map": "customs"})
+radar.map_image_bytes = _orig
+check("지도 그림 200", r.status_code == 200, r.status_code)
+check("지도 그림 sandbox·nosniff", r.headers.get("content-security-policy") == "sandbox" and r.headers.get("x-content-type-options") == "nosniff", r.headers)
 
 print("실패", FAILS)
 sys.exit(1 if FAILS else 0)

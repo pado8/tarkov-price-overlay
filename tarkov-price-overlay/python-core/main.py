@@ -105,7 +105,9 @@ app = FastAPI(title="Tarkov Price Overlay Core", lifespan=lifespan, docs_url=Non
 # Restricting to the Tauri webview origin makes /lookup (a JSON POST, always
 # preflighted) un-sendable from a foreign origin. Windows Tauri 2 serves the
 # app from http://tauri.localhost; `npm run dev` serves from localhost:1420.
-_ALLOWED_ORIGIN_RE = r"^(https?://(tauri\.localhost|localhost)(:\d+)?|tauri://localhost)$"
+# 12-05 security review: was any localhost port — narrowed to the vite dev port (tauri.conf.json devUrl) so another
+# local web server's page cannot read engine responses. `tauri dev` runs the bundled engine too, so keep 1420 here.
+_ALLOWED_ORIGIN_RE = r"^(https?://tauri\.localhost|http://localhost:1420|tauri://localhost)$"
 _allowed_origin = re.compile(_ALLOWED_ORIGIN_RE)
 
 app.add_middleware(
@@ -1996,7 +1998,11 @@ def radar_map_image(map: str, layer: str | None = None):
     if got is None:
         raise HTTPException(status_code=404, detail="no_map_image")
     data, mime = got
-    return Response(content=data, media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
+    # 12-05 보안 점검: 밖에서 받은 SVG 를 엔진 출처로 돌려주므로, 주소를 직접 열어도 그 안 스크립트가 엔진 출처로 못 돌게
+    # sandbox. 앱은 SVG <image href> 로만 그려 원래 스크립트가 안 돌고 이 헤더의 영향도 없다.
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "public, max-age=86400",
+                                                            "Content-Security-Policy": "sandbox",
+                                                            "X-Content-Type-Options": "nosniff"})
 
 
 class HideoutSyncRequest(BaseModel):
