@@ -2266,3 +2266,65 @@ html, body, #root {
 .settings-sub.auto-how { margin: 0 0 4px; padding-left: 16px; }
 .settings-sub.auto-how li { margin: 1px 0; }
 .settings-sub.auto-off { color: var(--warning); }
+
+/* ── 12-05 설정창 정리(1.3.9): 탭 6개 + 설명 글은 ⓘ 로 + 고급 접는 칸 ── */
+.settings-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 2px -2px 2px;
+  border-bottom: 1px solid rgba(200, 170, 100, 0.25);
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  background: rgb(30, 30, 30);
+}
+.settings-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--card-fs-sm, inherit);
+  padding: 5px 2px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-tab:hover { color: var(--text, #e8e2d0); }
+.settings-tab.on { color: var(--gold-text); border-bottom-color: var(--gold-text); font-weight: 600; }
+/* 탭 바로 아래 첫 묶음 이름은 위 줄을 긋지 않는다(탭 밑줄과 겹침) */
+.settings-tabs + .settings-section-header { border-top: 0; margin-top: 2px; }
+/* 설명 글: 기본은 접힘. ⓘ 를 누른 항목 뒤의 것만 보인다. 경고(auto-off)·keep 은 늘 보임 */
+.settings .settings-sub:not(.keep):not(.auto-off):not(.info-shown),
+.settings .settings-hint:not(.keep):not(.info-shown) { display: none; }
+.settings .info-shown { border-left: 2px solid rgba(200, 170, 100, 0.35); padding-left: 7px; margin-left: 2px; }
+.set-i {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  line-height: 13px;
+  margin-left: 5px;
+  padding: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font: italic 600 10px/13px Georgia, serif;
+  text-align: center;
+  vertical-align: middle;
+  cursor: pointer;
+  flex: none;
+}
+.set-i:hover, .settings-row.info-open .set-i { color: var(--gold-text); border-color: var(--gold-text); }
+/* 윗설정에 딸린 설정 */
+.settings-row.settings-child > label { padding-left: 14px; opacity: 0.85; }
+/* 고급·긴 목록 접는 칸 */
+.settings-adv { border-top: 1px solid rgba(200, 170, 100, 0.15); margin-top: 6px; padding-top: 4px; }
+.settings-adv > summary { color: var(--text-muted); font-size: var(--card-fs-xs); cursor: pointer; padding: 2px 0; user-select: none; }
+.settings-adv > summary:hover { color: var(--gold-text); }
+.settings-adv[open] { display: flex; flex-direction: column; gap: 4px; }
+.settings-adv.settings-fold { border-top: 0; margin-top: 0; }
+.settings-adv.settings-fold > summary { font-size: inherit; color: inherit; }
