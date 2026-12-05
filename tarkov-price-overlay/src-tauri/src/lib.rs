@@ -1240,13 +1240,27 @@ fn find_installed_copy(app: tauri::AppHandle) -> Option<String> {
     installed_copy_path(&product_name(&app)).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Windows 기본 프로그램의 전체 경로(12-05 보안 점검). 이름만 주면 Rust 는 이 앱 폴더부터 찾으므로
+/// 사용자가 쓸 수 있는 설치 폴더에 같은 이름 파일이 놓이면 그게 실행된다(관리자 재실행 경로 포함).
+/// %SystemRoot% 를 못 읽거나 파일이 없으면 예전처럼 이름만 쓴다.
+fn system_exe(rel: &str, name: &str) -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    let p = root.join(rel);
+    if p.is_file() { p } else { std::path::PathBuf::from(name) }
+}
+
+fn powershell_exe() -> std::path::PathBuf {
+    system_exe(r"System32\WindowsPowerShell\v1.0\powershell.exe", "powershell")
+}
+
 /// 설치판을 켜고 이 포터블은 끝낸다. 설치판이 단일 실행 잠금·사이드카 포트를 잡을 수 있게
 /// 1.5초 뒤에 켜지도록 숨은 PowerShell 에 맡기고 바로 종료한다(relaunch_as_admin 과 같은 방식).
 #[tauri::command]
 fn launch_installed_copy(app: tauri::AppHandle) -> Result<(), String> {
     let exe = installed_copy_path(&product_name(&app)).ok_or_else(|| "installed copy not found".to_string())?;
     let exe_str = exe.to_string_lossy().replace('\'', "''");
-    let mut cmd = std::process::Command::new("powershell");
+    let mut cmd = std::process::Command::new(powershell_exe());
     cmd.args([
         "-NoProfile",
         "-WindowStyle",
@@ -1272,7 +1286,7 @@ fn open_folder(path: String) -> Result<(), String> {
     if !p.is_dir() {
         return Err("folder not found".into());
     }
-    std::process::Command::new("explorer")
+    std::process::Command::new(system_exe("explorer.exe", "explorer"))
         .arg(p)
         .spawn()
         .map(|_| ())
@@ -1387,7 +1401,7 @@ fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Escape single quotes for the PowerShell single-quoted string literal.
     let exe_str = exe.to_string_lossy().replace('\'', "''");
-    std::process::Command::new("powershell")
+    std::process::Command::new(powershell_exe())
         .args([
             "-NoProfile",
             "-WindowStyle",

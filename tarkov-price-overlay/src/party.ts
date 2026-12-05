@@ -57,7 +57,15 @@ export type Friend = {
   rx?: number; // 내가 받은 시각(ms) — 반짝임용
 };
 
-const rand = (n: number) => Array.from({ length: n }, () => PARTY_ALPHABET[Math.floor(Math.random() * PARTY_ALPHABET.length)]).join("");
+// 12-05 보안 점검: 방 코드는 예측하기 어려운 난수로(Math.random 대신). 32비트 값을 나눠 쓰므로 치우침은 무시할 만큼 작다.
+const rand = (n: number) => {
+  const a = new Uint32Array(n);
+  crypto.getRandomValues(a);
+  return Array.from(a, (v) => PARTY_ALPHABET[v % PARTY_ALPHABET.length]).join("");
+};
+// 받은 이름·색은 서버가 이미 다듬지만 앱에서도 한 번 더(서버가 바뀌거나 이상한 값이 와도 화면이 길게 늘거나 엉뚱한 색 값이 안 들어가게).
+const safeName = (v: unknown) => [...String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "")].slice(0, 24).join("");
+const safeColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : "#9aa0a6");
 export const newPartyCode = () => rand(6);
 export const normCode = (s: string) => s.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6);
 export const validCode = (s: string) => CODE_RE.test(s);
@@ -245,15 +253,15 @@ export function useParty({ onCount, onHello }: Opts = {}) {
         setFriends(
           (Array.isArray(d.members) ? d.members : []).map((m: any) => ({
             mid: String(m.mid),
-            name: String(m.name),
-            color: String(m.color),
+            name: safeName(m.name),
+            color: safeColor(m.color),
             online: true,
             ...(m.last ? { map: m.last.map, x: m.last.x, z: m.last.z, yaw: m.last.yaw, at: m.last.at } : {}),
           })),
         );
         cbRef.current.onHello?.();
       } else if (d.t === "join") {
-        setFriends((F) => [...F.filter((f) => f.mid !== d.mid), { mid: String(d.mid), name: String(d.name), color: String(d.color), online: true, ...(F.find((f) => f.mid === d.mid) ? pickPos(F.find((f) => f.mid === d.mid)!) : {}) }]);
+        setFriends((F) => [...F.filter((f) => f.mid !== d.mid), { mid: String(d.mid), name: safeName(d.name), color: safeColor(d.color), online: true, ...(F.find((f) => f.mid === d.mid) ? pickPos(F.find((f) => f.mid === d.mid)!) : {}) }]);
       } else if (d.t === "leave") {
         setFriends((F) => F.map((f) => (f.mid === d.mid ? { ...f, online: false } : f)));
       } else if (d.t === "pos") {
@@ -263,7 +271,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
         set(K.at, String(Date.now()));
         setFriends((F) => {
           const rest = F.filter((f) => f.mid !== d.mid);
-          return [...rest, { mid: String(d.mid), name: String(d.name), color: String(d.color), online: true, map: d.map, x: d.x, z: d.z, yaw: d.yaw, at: d.at, rx: Date.now() }];
+          return [...rest, { mid: String(d.mid), name: safeName(d.name), color: safeColor(d.color), online: true, map: d.map, x: d.x, z: d.z, yaw: d.yaw, at: d.at, rx: Date.now() }];
         });
       } else if (d.t === "full") {
         full = true;
