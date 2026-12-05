@@ -49,6 +49,7 @@ query ItemByName($name: String!, $lang: LanguageCode, $gameMode: GameMode) {
         properties {
           __typename
           ... on ItemPropertiesAmmo { caliber }
+          ... on ItemPropertiesWeapon { caliber }
         }
       }
     }
@@ -208,6 +209,7 @@ query AllItems($lang: LanguageCode, $gameMode: GameMode) {
         properties {
           __typename
           ... on ItemPropertiesAmmo { caliber }
+          ... on ItemPropertiesWeapon { caliber }
         }
       }
     }
@@ -962,6 +964,15 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
                 caliber_raw = inner_props["caliber"]
                 ammo_pack_round_id = inner_item.get("id")
                 ammo_pack_round_name = inner_item.get("name")
+                break
+    # 12-06 사용자 'MK17 LB 는 탄 매트릭스가 안 나오고 MDR 7.62 는 나온다': 'Mk 17 LB'·'MDR 기본' 같은 무기 프리셋(types 에
+    # preset)은 자체 구경이 없다. 안에 든 첫 총(본체, json.tarkov.dev 실측 401개 모두 containsItems[0])의 구경을 쓴다.
+    # 방탄복·헬멧 프리셋(99개)은 안에 구경 있는 물건이 없어 그대로 None.
+    if not caliber_raw and "preset" in (item.get("types") or []):
+        for ci in item.get("containsItems") or []:
+            inner_props = (ci.get("item") or {}).get("properties") or {}
+            if isinstance(inner_props, dict) and inner_props.get("caliber"):
+                caliber_raw = inner_props["caliber"]
                 break
     caliber_raw = _CALIBER_MATRIX_ALIAS.get(caliber_raw, caliber_raw)
     caliber_display = _caliber_display(caliber_raw) if caliber_raw else None
