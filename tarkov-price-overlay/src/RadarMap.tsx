@@ -1010,7 +1010,11 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const bb: [number, number][] | null = doc.img && showImg ? doc.img.bounds : doc.bounds ? [[doc.bounds.minx, doc.bounds.minz], [doc.bounds.maxx, doc.bounds.maxz]] : null;
     if (!bb) return null;
     const c = [[bb[0][0], bb[0][1]], [bb[0][0], bb[1][1]], [bb[1][0], bb[0][1]], [bb[1][0], bb[1][1]]].map(([x, z]) => toScreen(x, z)).reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a));
-    return (i: number) => ({ x: c.x + 16, y: c.y + 16 + i * 24 });
+    // 12-05 사용자: '공장에 맵 전역 스폰 글씨들이 맵을 살짝 가리니까 올려줘 · 다른 맵들도 가리지 않게, 조금 더 왼쪽 위 모서리 쪽으로' —
+    // 그림 안쪽이 아니라 왼쪽 위 모서리 바로 위(그림 바깥)에 쌓는다: 마지막 줄이 그림 윗변 바로 위. 화면 위로 넘치면 그만큼만 내린다
+    const n = anyZones.length;
+    const down = Math.max(0, 14 - (c.y - 15 - (n - 1) * 24));
+    return (i: number) => ({ x: c.x + 13, y: c.y - 15 - (n - 1 - i) * 24 + down });
   })();
   const labels = new Map<string, { text: string; lx: number; ly: number }>();
   const zoneShown = new Map<number, number>(); // 11-23 겹치지 않아 그릴 지역명(구역 이름표) 번호 → 세로 비킴(px)
