@@ -13,7 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "devtools"] }
+# devtools 기능은 뺌(12-05 보안 점검): 출시판에서 우클릭·단축키로 DevTools 를 못 열게. 디버그 빌드(cargo tauri dev)는 그대로 열림.
+# 화면 점검용 CDP(--remote-debugging-port, dev/ui-shots.mjs)는 이 기능과 별개.
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-global-shortcut = "2"
