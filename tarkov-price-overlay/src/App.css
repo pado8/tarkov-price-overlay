@@ -2243,6 +2243,10 @@ html, body, #root {
 
 /* 11-08 첫 사용자 둘러보기 — 카드 안 단계 패널 + 짚는 머리글 요소 반짝임 */
 .tour { margin: 4px 0 2px; padding: 9px 10px 8px; border: 1px solid var(--border-emphasis); border-radius: var(--radius-md); background: var(--bg-gold-soft); font-size: var(--card-fs-sm); }
+/* 12-06 둘러보기 전수 점검: 지도 칩·파티 단계는 카드 내용(~1,550px)이 창보다 길어 짚을 칩 쪽으로 스크롤되는데, 창이 모니터
+   아래쪽에 있어 키울 수 있는 높이가 작으면(위 끝 y=700 → 340px) '다음'·'건너뛰기'가 든 이 상자가 위로 밀려 안 보였다.
+   카드(스크롤 칸) 위에 붙여 두고, 지도 위에 겹쳐도 읽히게 같은 검정 바탕에 금색을 얹어 불투명하게 */
+.tour:not(.tour-resume) { position: sticky; top: 0; z-index: 30; background: linear-gradient(var(--bg-gold-soft), var(--bg-gold-soft)), rgb(20, 20, 20); }
 .tour-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .tour-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .tour-skip { background: none; border: 0; color: var(--text-muted); cursor: pointer; font: inherit; padding: 0 2px; text-decoration: underline; }
