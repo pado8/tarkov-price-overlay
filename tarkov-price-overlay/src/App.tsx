@@ -273,11 +273,12 @@ function readPendingUpdate(): string | null {
   }
 }
 const SIDECAR_STARTING_MS = 45_000;
-function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, fails: number, blocked = false, portBusy = false): string {
+// 12-06 cpu = 엔진이 CPU 명령 오류(0xC000001D)로 포기했을 때 그 종류(old = 필요한 CPU 기능 없음, unstable = 기능은 있는데 죽음)
+function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, fails: number, blocked = false, portBusy = false, cpu = ""): string {
   if (blocked) return s.sidecarBlocked;
   if (missing) return s.sidecarMissing;
   if (portBusy) return s.sidecarPortBusy;
-  if (dead) return s.sidecarDead;
+  if (dead) return cpu === "old" ? s.sidecarCpuOld : cpu === "unstable" ? s.sidecarCpuUnstable : s.sidecarDead;
   if (Date.now() - APP_STARTED_AT < SIDECAR_STARTING_MS) return s.connStarting;
   return fails >= 3 ? `${s.connError} ${s.connErrorAvHint}` : s.connError;
 }
@@ -3018,6 +3019,7 @@ function App() {
   const sidecarMissingRef = useRef(false);
   // 11-15 releases 이슈 #5: Windows 스마트 앱 컨트롤이 서명 없는 새 시세 엔진을 막음(os error 4551) — 다시 실행해도 같으니 바로 알린다
   const sidecarBlockedRef = useRef(false);
+  const sidecarCpuRef = useRef(""); // 12-06 엔진이 CPU 명령 오류로 포기 — "old"·"unstable"(sidecarErrorText)
   const sidecarPortBusyRef = useRef(false); // 11-19 다른 프로그램이 포트 8765 를 잡아 엔진을 못 띄움
   const connFailRef = useRef(0); // 연결 실패 연속 횟수(조회 성공하면 0)
   useEffect(() => {
@@ -3027,6 +3029,9 @@ function App() {
       // 이유(spawn failed: … / unexpected exit code=…)를 짧은 태그로. 경로·개인정보 없음.
       // 11-18 셸이 엔진의 마지막 오류 이름·번호를 '|' 뒤에 붙인다(예: unexpected exit code=1|OSError_10048) — 그 부분도 담는다
       const [head, tag] = String(e.payload ?? "").split("|");
+      // 12-06 셸이 CPU 명령 오류(0xC000001D)면 ILLINS_no_<없는 기능>·ILLINS_cpuok 를 붙인다 → 안내를 그에 맞게
+      if (tag?.startsWith("ILLINS_no_")) sidecarCpuRef.current = "old";
+      else if (tag?.startsWith("ILLINS_cpuok")) sidecarCpuRef.current = "unstable";
       // 11-20 서버는 64자를 넘는 detail 을 통째로 버린다 → 'dead:' + 앞부분 + '|태그' 를 64자 안에. 꼬리 태그를 살리고 앞부분을 줄인다
       const tagPart = tag ? "|" + tag.replace(/[^A-Za-z0-9_]+/g, "").slice(0, 40) : "";
       const why = head.toLowerCase().replace(/[^a-z0-9_:=\-]+/g, "_").slice(0, Math.max(8, 64 - 5 - tagPart.length)) + tagPart;
@@ -3084,6 +3089,9 @@ function App() {
       resendEngineState();
     });
     const unEnginePort = listen("engine-port", () => resendEngineState()); // 11-23 다른 포트로 다시 뜸
+    // 12-06 엔진이 CPU 명령 오류(0xC000001D)로 죽은 횟수(하루 요약 eil) — 셸이 그 뒤부터 안전 CPU 모드로 띄운다.
+    // eil 이 있는데 sidecar_fail dead 가 없으면 안전 모드로 살아난 것
+    const unIllins = listen("sidecar-illins", () => dailyAdd("eil"));
     // 사이드카는 웹뷰가 듣기 전에 띄우므로 첫 실패 이벤트는 지나간다 → 뜰 때 한 번, 잠시 뒤 한 번 더 묻는다
     const ask = () => {
       invoke<boolean>("sidecar_missing_state")
@@ -3111,6 +3119,7 @@ function App() {
       unPortBusy.then((fn) => fn());
       unPortFree.then((fn) => fn());
       unRestart.then((fn) => fn());
+      unIllins.then((fn) => fn());
       unEnginePort.then((fn) => fn());
       window.clearTimeout(again);
     };
@@ -6271,7 +6280,7 @@ function App() {
             e instanceof Error && e.name === "AbortError"
               ? T[r.lang].timeout
               : e instanceof TypeError
-                ? sidecarErrorText(T[r.lang], sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current)
+                ? sidecarErrorText(T[r.lang], sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current, sidecarCpuRef.current)
                 : msg
           );
           setStatus("error");
@@ -6482,7 +6491,7 @@ function App() {
         e instanceof Error && e.name === "AbortError"
           ? t.timeoutShort
           : e instanceof TypeError
-            ? sidecarErrorText(t, sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current)
+            ? sidecarErrorText(t, sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current, sidecarCpuRef.current)
             : msg
       );
       setStatus("error");
@@ -8871,7 +8880,7 @@ function App() {
         {!showSettings && !radarActive && status === "error" && (
           <div className="error">
             <Icon name="warn" /> {error}{" "}
-            {(error === t.sidecarMissing || error === t.sidecarDead || error.startsWith(t.connError)) && (
+            {(error === t.sidecarMissing || error === t.sidecarDead || error === t.sidecarCpuOld || error === t.sidecarCpuUnstable || error.startsWith(t.connError)) && (
               <button className="status-link" onClick={() => openGuide(region.lang, "manual/#trouble")}>
                 {t.troubleHelp}
               </button>
@@ -8880,7 +8889,7 @@ function App() {
               className="status-link"
               onClick={() => {
                 dailyAdd("ste"); // 하루 요약: 오류 안내의 '서비스 상태 확인' 누름
-                const why = error === t.sidecarMissing ? "sidecarMissing" : error === t.sidecarDead ? "sidecarDead" : error.startsWith(t.connError) ? "connError" : "other";
+                const why = error === t.sidecarMissing ? "sidecarMissing" : error === t.sidecarDead ? "sidecarDead" : error === t.sidecarCpuOld || error === t.sidecarCpuUnstable ? "sidecarCpu" : error.startsWith(t.connError) ? "connError" : "other";
                 openStatusPage(region.lang, "status_err", why);
               }}
               title={t.statusPageHint}

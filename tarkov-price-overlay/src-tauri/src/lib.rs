@@ -1446,6 +1446,49 @@ static SIDECAR_MISSING_SENT: AtomicBool = AtomicBool::new(false);
 /// 재시도해도 같으니 바로 웹뷰에 알린다(실행당 한 번). 재시도는 그대로.
 static SIDECAR_BLOCKED_SENT: AtomicBool = AtomicBool::new(false);
 
+/// 12-06 통계: 1.3.8 에서 엔진이 0xC000001D(STATUS_ILLEGAL_INSTRUCTION — 이 CPU 가 못 도는 명령)로 연달아 죽어 포기한 PC 가
+/// 나왔다(sidecar_fail dead:unexpected_exit_code=-1073741795, 파이썬 오류 꼬리표 없음 = 네이티브 코드에서 죽음). 한 번 그렇게
+/// 죽으면 이번 실행 동안은 torch·oneDNN·OpenCV 를 AVX2 미만 경로로 띄우고(safe_cpu_env — 같은 OCR 결과·속도 확인), 실패 이유에
+/// 이 CPU 의 기능 꼬리표(cpu_feature_tag)를 붙여 통계·화면이 'CPU 가 지원 안 함'과 '기능은 있는데 죽음(불안정)'을 가른다.
+const STATUS_ILLEGAL_INSTRUCTION: i32 = 0xC000_001Du32 as i32;
+static SIDECAR_SAFE_CPU: AtomicBool = AtomicBool::new(false);
+
+/// 엔진 의존성(numpy 2.4 기본 = x86-64-v2, torch 는 AVX2 경로를 골라 씀)에 걸리는 CPU 기능 중 없는 것.
+/// 모두 있으면 "ILLINS_cpuok"(오버클럭·언더볼트·CPU 불안정 쪽), 없으면 "ILLINS_no_v2_avx_avx2" 처럼.
+fn cpu_feature_tag() -> String {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let mut miss: Vec<&str> = Vec::new();
+        if !(std::arch::is_x86_feature_detected!("sse4.2") && std::arch::is_x86_feature_detected!("popcnt")) {
+            miss.push("v2");
+        }
+        if !std::arch::is_x86_feature_detected!("avx") {
+            miss.push("avx");
+        }
+        if !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")) {
+            miss.push("avx2");
+        }
+        if miss.is_empty() {
+            "ILLINS_cpuok".to_string()
+        } else {
+            format!("ILLINS_no_{}", miss.join("_"))
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        "ILLINS_arch".to_string()
+    }
+}
+
+/// 안전 CPU 모드 환경 변수 — AVX2 이상 경로를 끈다(12-06 빌드 PC 에서 OCR 결과·시간 같음 확인).
+/// OpenCV 는 모르는 이름이면 경고를 내므로 AVX2·FMA3·FP16 만.
+const SAFE_CPU_ENV: [(&str, &str); 4] = [
+    ("ATEN_CPU_CAPABILITY", "default"),
+    ("ONEDNN_MAX_CPU_ISA", "SSE41"),
+    ("NPY_DISABLE_CPU_FEATURES", "AVX2 FMA3 AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR"),
+    ("OPENCV_CPU_DISABLE", "AVX2,FMA3,FP16"),
+];
+
 /// 11-11 받아 둔 업데이트를 다음 실행 때 설치할지 — 게임(EscapeFromTarkov.exe)이 켜져 있으면 설치·재시작하지 않는다.
 /// 앞 창 종류(foreground_kind)는 게임이 맨 앞일 때만 잡혀서, 게임을 켜 둔 채 다른 창을 보고 있으면 놓친다 → 프로세스 목록으로 본다.
 #[tauri::command]
@@ -1914,7 +1957,16 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
     };
     set_sidecar_port(&app, port);
     let cmd = match app.shell().sidecar("tarkov-server") {
-        Ok(c) => c.env("TPO_ENGINE_PORT", port.to_string()),
+        Ok(c) => {
+            let mut c = c.env("TPO_ENGINE_PORT", port.to_string());
+            if SIDECAR_SAFE_CPU.load(Ordering::SeqCst) {
+                println!("[sidecar] safe CPU mode (after illegal instruction) - AVX2+ paths off");
+                for (k, v) in SAFE_CPU_ENV {
+                    c = c.env(k, v);
+                }
+            }
+            c
+        }
         Err(e) => {
             // Config-level failure (bad externalBin) — retrying won't help,
             // but it shares the budget so a fluke still gets another shot.
@@ -2021,6 +2073,14 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
         };
         if next == 1 {
             SIDECAR_PORT_BUSY_SENT.store(false, Ordering::SeqCst);
+        }
+        if exit_code == Some(STATUS_ILLEGAL_INSTRUCTION) && last_err.is_none() {
+            // 12-06 이 CPU 가 못 도는 명령 — 다음부터 안전 CPU 모드로 띄우고, 그래도 죽으면 꼬리표 끝에 _safe
+            let was_safe = SIDECAR_SAFE_CPU.swap(true, Ordering::SeqCst);
+            let tag = cpu_feature_tag();
+            eprintln!("[sidecar] illegal instruction (0xC000001D) - {tag}, safe CPU mode was {was_safe}");
+            let _ = app.emit("sidecar-illins", tag.clone()); // 하루 요약 eil
+            why = format!("{why}|{tag}{}", if was_safe { "_safe" } else { "" });
         }
         if let Some(tag) = &last_err {
             // 포트 충돌이면 주인 종류만 붙인다(프로그램 이름·경로는 보내지 않는다)
@@ -2444,5 +2504,24 @@ mod floor_hotkey_tests {
             assert_ne!(u, parse_accel("F2").unwrap());
             assert_ne!(u, parse_accel("Shift+F2").unwrap());
         }
+    }
+}
+
+#[cfg(test)]
+mod illins_tests {
+    use super::*;
+
+    /// 12-06 통계에 찍힌 종료 코드(-1073741795)가 0xC000001D 와 같고, 이 PC(AVX2 있음)에선 cpuok 꼬리표
+    #[test]
+    fn illegal_instruction_code_and_cpu_tag() {
+        assert_eq!(STATUS_ILLEGAL_INSTRUCTION, -1073741795);
+        let tag = cpu_feature_tag();
+        assert!(tag.starts_with("ILLINS_"), "{tag}");
+        // 화면(App.tsx)이 '|' 뒤 꼬리표를 [A-Za-z0-9_] 로 걸러 40자까지 담는다 — 그 안에 들어가야 한다
+        assert!(tag.len() <= 40 && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "{tag}");
+        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") && std::arch::is_x86_feature_detected!("sse4.2") {
+            assert_eq!(tag, "ILLINS_cpuok");
+        }
+        assert_eq!(SAFE_CPU_ENV.len(), 4);
     }
 }
