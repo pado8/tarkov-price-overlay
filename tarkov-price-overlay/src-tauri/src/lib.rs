@@ -1489,6 +1489,40 @@ const SAFE_CPU_ENV: [(&str, &str); 4] = [
     ("OPENCV_CPU_DISABLE", "AVX2,FMA3,FP16"),
 ];
 
+/// 12-06 통계 후속: 그 PC 는 몇 분~수십 분 조회가 잘 되다 도중에 죽었다(CPU 기능은 있는데 불안정한 쪽으로 보임) — 앱을 다시 켜면
+/// 다시 일반 모드로 떠 같은 일을 되풀이했다. 한 번 이 오류가 나면 표시 파일을 남겨 30일 동안은 켤 때부터 안전 CPU 모드로 띄운다.
+/// 파일: %LOCALAPPDATA%\TarkovPriceOverlay\safe_cpu — 마지막으로 이 오류가 난 unix 초.
+const SAFE_CPU_KEEP_SECS: u64 = 30 * 24 * 3600;
+
+fn safe_cpu_marker() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    Some(std::path::PathBuf::from(base).join("TarkovPriceOverlay").join("safe_cpu"))
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// 표시 파일 내용(마지막 오류 시각)이 아직 유효한지 — 30일 안이면 안전 모드
+fn safe_cpu_still_valid(content: &str, now: u64) -> bool {
+    content.trim().parse::<u64>().map(|t| now.saturating_sub(t) < SAFE_CPU_KEEP_SECS).unwrap_or(false)
+}
+
+fn safe_cpu_persisted() -> bool {
+    safe_cpu_marker()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .is_some_and(|c| safe_cpu_still_valid(&c, unix_now()))
+}
+
+fn persist_safe_cpu() {
+    if let Some(p) = safe_cpu_marker() {
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(p, unix_now().to_string());
+    }
+}
+
 /// 11-11 받아 둔 업데이트를 다음 실행 때 설치할지 — 게임(EscapeFromTarkov.exe)이 켜져 있으면 설치·재시작하지 않는다.
 /// 앞 창 종류(foreground_kind)는 게임이 맨 앞일 때만 잡혀서, 게임을 켜 둔 채 다른 창을 보고 있으면 놓친다 → 프로세스 목록으로 본다.
 #[tauri::command]
@@ -1959,6 +1993,9 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
     let cmd = match app.shell().sidecar("tarkov-server") {
         Ok(c) => {
             let mut c = c.env("TPO_ENGINE_PORT", port.to_string());
+            if !SIDECAR_SAFE_CPU.load(Ordering::SeqCst) && safe_cpu_persisted() {
+                SIDECAR_SAFE_CPU.store(true, Ordering::SeqCst); // 지난 실행(30일 안)에 이 오류가 났던 PC — 켤 때부터
+            }
             if SIDECAR_SAFE_CPU.load(Ordering::SeqCst) {
                 println!("[sidecar] safe CPU mode (after illegal instruction) - AVX2+ paths off");
                 for (k, v) in SAFE_CPU_ENV {
@@ -2077,6 +2114,7 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
         if exit_code == Some(STATUS_ILLEGAL_INSTRUCTION) && last_err.is_none() {
             // 12-06 이 CPU 가 못 도는 명령 — 다음부터 안전 CPU 모드로 띄우고, 그래도 죽으면 꼬리표 끝에 _safe
             let was_safe = SIDECAR_SAFE_CPU.swap(true, Ordering::SeqCst);
+            persist_safe_cpu(); // 다음 실행도 켤 때부터 안전 모드(30일)
             let tag = cpu_feature_tag();
             eprintln!("[sidecar] illegal instruction (0xC000001D) - {tag}, safe CPU mode was {was_safe}");
             let _ = app.emit("sidecar-illins", tag.clone()); // 하루 요약 eil
@@ -2523,5 +2561,17 @@ mod illins_tests {
             assert_eq!(tag, "ILLINS_cpuok");
         }
         assert_eq!(SAFE_CPU_ENV.len(), 4);
+    }
+
+    /// 안전 모드 표시 파일: 30일 안이면 유효, 지났거나 깨졌으면 무효
+    #[test]
+    fn safe_cpu_marker_expiry() {
+        let now = 1_800_000_000u64;
+        assert!(safe_cpu_still_valid(&now.to_string(), now));
+        assert!(safe_cpu_still_valid(&(now - 29 * 24 * 3600).to_string(), now));
+        assert!(!safe_cpu_still_valid(&(now - 31 * 24 * 3600).to_string(), now));
+        assert!(!safe_cpu_still_valid("garbage", now));
+        assert!(!safe_cpu_still_valid("", now));
+        assert!(safe_cpu_still_valid(&format!("{now}{}{}", char::from(13), char::from(10)), now)); // 끝에 CRLF
     }
 }
