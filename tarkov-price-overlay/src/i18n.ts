@@ -666,6 +666,9 @@ export const T = {
       "로컬 서버에 연결할 수 없어요 — 자동 복구 중입니다. 잠시 후 다시 F2를 눌러주세요.",
     sidecarDead:
       "조회 서버를 복구하지 못했어요. 트레이 아이콘 우클릭 → 종료 후 앱을 다시 실행해 주세요.",
+    // 12-06 엔진이 CPU 명령 오류(0xC000001D)로 거듭 멈춤 — old = 필요한 CPU 기능이 없음, unstable = 기능은 있는데 죽음
+    sidecarCpuOld: "이 PC 의 CPU 가 시세 엔진(글자 인식)에 필요한 명령(SSE4.2·AVX 등)을 지원하지 않아 엔진이 멈췄어요. 이 PC 에서는 시세 조회를 쓸 수 없어요.",
+    sidecarCpuUnstable: "시세 엔진이 'CPU 명령 오류'로 거듭 멈췄어요. 이 CPU 는 필요한 명령을 지원하므로 오버클럭·언더볼트(메모리 XMP 포함) 설정이나 CPU 안정성 문제일 수 있어요. 인텔 13·14세대 CPU 라면 메인보드 BIOS 를 최신으로 올린 뒤 앱을 다시 실행해 주세요.",
     sidecarPortBusy: "다른 프로그램이 시세 엔진 포트(8765·18765·28765)를 모두 쓰고 있어 엔진을 켤 수 없어요. 그 프로그램을 끈 뒤 앱을 다시 실행해 주세요.",
     sidecarBlocked: "Windows 스마트 앱 컨트롤이 시세 엔진(tarkov-server.exe)을 막았어요 — 서명 없는 새 버전이라 아직 평판이 없어서예요. 앱을 다시 실행해도 같아요. 평판이 쌓이면 풀릴 수 있고, 그동안은 이전 버전을 쓰거나 Windows 보안 › 앱 및 브라우저 컨트롤 › 스마트 앱 컨트롤 설정을 확인해 주세요.",
     sidecarMissing: "시세 엔진 파일(tarkov-server.exe)이 없어요 — 백신이 격리했을 가능성이 커요. Windows 보안 › 보호 기록(또는 쓰는 백신)에서 복원·허용한 뒤 앱을 다시 실행하거나, 다시 설치해 주세요.",
@@ -1384,6 +1387,8 @@ export const T = {
       "Can't reach the local server — auto-recovering. Try F2 again in a few seconds.",
     sidecarDead:
       "The lookup server could not be recovered. Right-click the tray icon → Exit, then start the app again.",
+    sidecarCpuOld: "This PC's CPU lacks instructions the price engine (text recognition) needs (SSE4.2, AVX, etc.), so the engine stopped. Price lookups can't run on this PC.",
+    sidecarCpuUnstable: "The price engine keeps stopping with a 'CPU instruction error'. This CPU supports the needed instructions, so it may be overclock/undervolt (including memory XMP) settings or CPU instability. On Intel 13th/14th gen CPUs, update the motherboard BIOS, then restart the app.",
     sidecarPortBusy: "Other programs are using all price engine ports (8765, 18765, 28765), so the engine can't start. Close that program, then restart the app.",
     sidecarBlocked: "Windows Smart App Control blocked the price engine (tarkov-server.exe) — this new version is unsigned and has no reputation yet. Restarting the app won't help. It may clear once reputation builds; meanwhile use the previous version or check Windows Security › App & browser control › Smart App Control settings.",
     sidecarMissing: "The price engine file (tarkov-server.exe) is missing — most likely quarantined by your antivirus. Restore/allow it in Windows Security › Protection history (or your antivirus), then restart the app — or reinstall.",
@@ -2102,6 +2107,8 @@ export const T = {
       "Нет связи с локальным сервером — авто-восстановление. Повторите F2 через несколько секунд.",
     sidecarDead:
       "Не удалось восстановить сервер запросов. ПКМ по значку в трее → Выход, затем запустите приложение снова.",
+    sidecarCpuOld: "Процессор этого ПК не поддерживает инструкции, нужные движку цен (распознавание текста: SSE4.2, AVX и др.), поэтому движок остановился. Запросы цен на этом ПК недоступны.",
+    sidecarCpuUnstable: "Движок цен постоянно останавливается с «ошибкой инструкции процессора». Процессор поддерживает нужные инструкции, так что причина может быть в разгоне/андервольтинге (включая XMP памяти) или нестабильности CPU. Для Intel 13/14 поколения обновите BIOS материнской платы и перезапустите приложение.",
     sidecarPortBusy: "Другие программы заняли все порты движка цен (8765, 18765, 28765), поэтому он не запускается. Закройте её и перезапустите приложение.",
     sidecarBlocked: "Smart App Control в Windows заблокировал движок цен (tarkov-server.exe) — новая версия не подписана и ещё не набрала репутацию. Перезапуск приложения не поможет. Блокировка может пропасть, когда репутация накопится; пока используйте предыдущую версию или проверьте «Безопасность Windows › Управление приложениями и браузером › Параметры Smart App Control».",
     sidecarMissing: "Файл движка цен (tarkov-server.exe) отсутствует — скорее всего, его поместил в карантин антивирус. Восстановите или разрешите его в «Безопасность Windows › Журнал защиты» (или в вашем антивирусе) и перезапустите приложение — или переустановите его.",
@@ -2809,6 +2816,8 @@ export const T = {
     devReplyOk: "知道了",
     connError: "无法连接本地服务器——正在自动恢复。请稍后再按 F2。",
     sidecarDead: "查询服务器无法恢复。请右键点击托盘图标 → 退出，然后重新启动程序。",
+    sidecarCpuOld: "此电脑的 CPU 不支持价格引擎（文字识别）所需的指令（SSE4.2、AVX 等），引擎已停止。此电脑无法使用价格查询。",
+    sidecarCpuUnstable: "价格引擎因“CPU 指令错误”反复停止。此 CPU 支持所需指令，可能是超频/降压（包括内存 XMP）设置或 CPU 不稳定。若为 Intel 第 13/14 代 CPU，请将主板 BIOS 更新到最新后重新启动应用。",
     sidecarPortBusy: "其他程序占用了价格引擎的全部端口（8765、18765、28765），引擎无法启动。请关闭该程序后重新启动应用。",
     sidecarBlocked: "Windows 智能应用控制拦截了价格引擎（tarkov-server.exe）——新版本没有签名，还没有积累信誉。重新启动应用也一样。信誉积累后可能会解除；在此之前请使用上一个版本，或查看「Windows 安全中心 › 应用和浏览器控制 › 智能应用控制设置」。",
     sidecarMissing: "价格引擎文件（tarkov-server.exe）不见了——很可能被杀毒软件隔离。请在「Windows 安全中心 › 保护历史记录」（或你的杀毒软件）中还原/允许它，然后重新启动应用，或重新安装。",
