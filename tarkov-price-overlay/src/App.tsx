@@ -3206,7 +3206,10 @@ function App() {
       invoke<string | null>("take_unclean_exit")
         .then((d) => {
           if (d) {
-            dailyAdd("ucx");
+            // 12-06 앞 실행 버전(표시 끝의 "v<버전>")이 지금과 다르면 업데이트로 닫힌 것 — 플러그인이 설치 프로그램을 띄우고
+            // process::exit 로 끝내는 길(runInstall)이나 설치 프로그램의 taskkill 은 종료 표시를 못 지운다. ucu 로 따로 센다.
+            const prevVer = /\bv(\S+)$/.exec(d)?.[1];
+            dailyAdd(prevVer && prevVer !== "?" && prevVer !== APP_VERSION ? "ucu" : "ucx");
             console.log(`[run] unclean exit before this launch: ${d}`);
           }
         })
