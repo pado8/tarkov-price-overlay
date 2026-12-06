@@ -899,6 +899,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const viewFloor = floor === "auto" ? myFloor : floor === "base" ? null : floor;
   const qFloorOf = (q: RadarTarget) => (floorLayers.length ? autoFloor(floorLayers, q.x!, q.y ?? myY, q.z!) : null);
   const qOtherFloor = (q: RadarTarget) => floorLayers.length > 0 && qFloorOf(q) !== viewFloor;
+  // 12-06 사용자 '모든 아이템 오브젝트 층 구별이 안 돼 있다': 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
+  // 전엔 op()(내 층과 다르고 높이 차 5m 넘을 때만 0.45)라 층 칩으로 2층·지하를 골라도 그대로 진했고, 내 위치를 모르면 아예 안 흐렸다.
+  // 다른 층 것은 많이 흐리게 + 누르면 이름에 층 이름. 층 구역이 없는 맵(삼림·등대 등)은 그대로
+  const objFloorOf = (x: number, y: number, z: number) => (floorLayers.length ? autoFloor(floorLayers, x, y, z) : null);
+  const objOther = (x: number, y: number, z: number) => floorLayers.length > 0 && objFloorOf(x, y, z) !== viewFloor;
+  const objFloorTail = (x: number, y: number, z: number) => (objOther(x, y, z) ? ` · ${floorName(objFloorOf(x, y, z))}` : "");
   const questTargets: RadarTarget[] = (data.targets || []).filter((x) => x.kind === "quest" && x.x != null && x.z != null && !hiddenQuests.has(x.task ?? x.name));
   // 퀘스트가 하나도 안 찍힐 때 이유 한 줄(11-04 댓글 "연동해도 지도에 퀘스트가 안 뜬다") — 지도 퀘스트는 게임 로그 추적기의
   // '진행 중'만 쓰고, 사이트 연동과는 별개라 0개면 왜인지 알 길이 없었다. active_quests 는 좌표 스크린샷 + 맵 감지 때만 온다.
@@ -1352,22 +1358,28 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
             )}
             {plan && plan.stops.length > 0 && <PlanOverlay plan={plan} done={planDone} me={planMe} exit={planEx} warns={planWarn} toScreen={toScreen} />}
             {LOOT_ON &&
-              lootInDrawOrder(doc.loot ?? []).map((x, i) => {
+              (() => {
+                const rows = lootInDrawOrder(doc.loot ?? []);
+                if (!floorLayers.length) return rows;
+                const other = rows.filter((x) => objOther(x[0], x[1], x[2])); // 다른 층 것을 먼저 깔고 보고 있는 층 것을 위에
+                return other.length ? [...other, ...rows.filter((x) => !objOther(x[0], x[1], x[2]))] : rows;
+              })().map((x, i) => {
                 if (!lootG[x[3]]) return null;
                 const size = lootBadgeSize(v?.s ?? 1); // 멀리서 보면 점, 가까이 볼수록 큰 아이콘
                 const s = toScreen(x[0], x[2]);
                 if (s.x < -size || s.y < -size || s.x > box.w + size || s.y > box.h + size) return null; // 화면 밖은 그리지 않는다(시내 1,282개)
-                const name = (x[4] && doc.loot_names?.[x[4]]) || lootName(x[3], t);
+                const name = ((x[4] && doc.loot_names?.[x[4]]) || lootName(x[3], t)) + objFloorTail(x[0], x[1], x[2]);
                 const color = LOOT_COLOR[x[3]] ?? "#bbb";
                 const onPick = () => pick({ name, p: [x[0], x[1], x[2]] });
+                const lop = objOther(x[0], x[1], x[2]) ? Q_OTHER_FLOOR : 1;
                 if (!size) return (
-                  <g key={`lt${i}`} onClick={onPick} opacity={op(x[0], x[1], x[2])}>
+                  <g key={`lt${i}`} onClick={onPick} opacity={lop}>
                     <circle cx={s.x} cy={s.y} r={6} fill="transparent" />
                     <rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} rx={1} fill={color} stroke="#000" strokeWidth={0.3} />
                   </g>
                 );
                 return (
-                  <g key={`lt${i}`} className="radar-lootmark" data-loot={x[4] || x[3]} onClick={onPick} opacity={op(x[0], x[1], x[2])} transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
+                  <g key={`lt${i}`} className="radar-lootmark" data-loot={x[4] || x[3]} onClick={onPick} opacity={lop} transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
                     <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="transparent" />
                     <rect width={size} height={size} rx={size * 0.24} fill={color} stroke="#0b0e12" strokeWidth={0.8} />
                     <path d={LOOT_ICON_PATH[lootIconOf(x[4], x[3])]} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
@@ -1399,9 +1411,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const lootTxt = LOCK_LOOT_ON ? lockLootText(x.loot, t) : "";
                 const nearLoot = LOCK_LOOT_ON && !!x.loot;
                 // 이름: 잠긴 문 · 열쇠 이름 · 문 근처 상자(10m 안 어림)
-                const nm = `${t.radarLayerLocks}${x.type && x.type !== "door" ? " · " + x.type : ""}${x.kn ? ` · 🔑 ${x.kn}` : ""}${lootTxt ? ` · ${t.radarLockLoot}: ${lootTxt}` : ""}`;
+                const nm = `${t.radarLayerLocks}${x.type && x.type !== "door" ? " · " + x.type : ""}${objFloorTail(x.p[0], x.p[1], x.p[2])}${x.kn ? ` · 🔑 ${x.kn}` : ""}${lootTxt ? ` · ${t.radarLockLoot}: ${lootTxt}` : ""}`;
                 return (
-                  <g key={`lk${i}`} onClick={() => pick({ name: nm, p: x.p, keyId: x.key ?? undefined })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                  <g key={`lk${i}`} onClick={() => pick({ name: nm, p: x.p, keyId: x.key ?? undefined })} opacity={objOther(x.p[0], x.p[1], x.p[2]) ? Q_OTHER_FLOOR : 1}>
                     <circle cx={s.x} cy={s.y} r={8} fill="transparent" />
                     <rect x={s.x - 3} y={s.y - 3} width={6} height={6} fill={own ? "#7dff9a" : "#c08cff"} stroke={nearLoot ? "#fff" : "#000"} strokeWidth={nearLoot ? 1 : 0.7} transform={`rotate(45 ${s.x} ${s.y})`} />
                   </g>
@@ -1492,7 +1504,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 if (x.key !== highlightKey) return null;
                 const s = toScreen(x.p[0], x.p[2]);
                 return (
-                  <g key={`kl${i}`} onClick={() => pick({ name: `🔑 ${t.radarKeyDoor}${x.type === "trunk" ? " · " + t.radarLockTrunk : ""}`, p: x.p })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                  <g key={`kl${i}`} onClick={() => pick({ name: `🔑 ${t.radarKeyDoor}${x.type === "trunk" ? " · " + t.radarLockTrunk : ""}${objFloorTail(x.p[0], x.p[1], x.p[2])}`, p: x.p })} opacity={objOther(x.p[0], x.p[1], x.p[2]) ? DIM : 1}>
                     <circle cx={s.x} cy={s.y} r={11} fill="none" stroke="#ffd34d" strokeWidth={1.6} className="radar-keyring" />
                     <rect x={s.x - 4.5} y={s.y - 4.5} width={9} height={9} fill="#ffd34d" stroke="#000" strokeWidth={0.8} transform={`rotate(45 ${s.x} ${s.y})`} />
                     {label(`kl${i}`)}
