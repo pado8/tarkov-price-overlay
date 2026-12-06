@@ -21,6 +21,7 @@ export type MiniPayload = {
   fontSize: number;
   opacity: number; // %
   bgOpacity: number; // %
+  peek?: boolean; // 12-04 잠깐 가리기 — 지금 가려진 상태
 };
 
 export function MiniWindow() {
@@ -29,14 +30,22 @@ export function MiniWindow() {
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
   // 12-05 본 창 설정에서 바꾼 지도 투명도를 바로 따른다 · 12-06 점검: 미니맵 크기도
   useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()), [RADAR_MINI_SIZE_KEY]: () => setMiniSize(loadMiniSize()) });
+  const [peek, setPeek] = useState(false);
+  const peekRef = useRef(false);
+  peekRef.current = peek;
   const snapRef = useRef(true);
   snapRef.current = p?.snap ?? true;
 
   useEffect(() => {
-    const un = listen<MiniPayload>("mini-data", (e) => setP(e.payload));
+    const un = listen<MiniPayload>("mini-data", (e) => {
+      setP(e.payload);
+      setPeek(!!e.payload.peek);
+    });
+    const unPeek = listen<boolean>("mini-peek-state", (e) => setPeek(e.payload)); // 지도 자료 없이 가림 여부만(바로 반응하게)
     void emitTo("main", "mini-ready"); // 본 창이 지금 데이터를 다시 보낸다(창이 늦게 뜬 경우)
     return () => {
       un.then((f) => f());
+      unPeek.then((f) => f());
     };
   }, []);
 
@@ -86,7 +95,7 @@ export function MiniWindow() {
     const iv = window.setInterval(async () => {
       try {
         const [c, pos, size] = await Promise.all([invoke<{ x: number; y: number }>("get_cursor_position"), win.outerPosition(), win.outerSize()]);
-        const ignore = !(c.x >= pos.x && c.x < pos.x + size.width && c.y >= pos.y && c.y < pos.y + size.height);
+        const ignore = peekRef.current || !(c.x >= pos.x && c.x < pos.x + size.width && c.y >= pos.y && c.y < pos.y + size.height);
         since++;
         if (ignore !== last || since >= 5) {
           last = ignore;
@@ -101,7 +110,7 @@ export function MiniWindow() {
   if (!p) return null;
   const t = T[p.lang];
   return (
-    <div className="overlay pip">
+    <div className={`overlay pip${peek ? " peeked" : ""}`}>
       <div
         className="card card-mini"
         style={
