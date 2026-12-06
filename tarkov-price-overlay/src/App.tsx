@@ -29,6 +29,7 @@ import { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCo
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
 import { MINI_LABEL, type MiniPayload } from "./MiniWindow";
+import { PEEK_OFF, peekModRecord, peekStep, type PeekEvent, type PeekMode, type PeekState } from "./miniPeek";
 import { sellAdvice, stillNeeded, WEAK_ALTERNATIVES, type AdviceQuest, type AdviceHideout } from "./sellAdvice";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { loadAlarms, saveAlarms, upsertAlarm, removeAlarm, evaluate, type Alarm } from "./priceAlarm";
@@ -1362,6 +1363,8 @@ const MINI_WITH_WIDE_KEY = "tarkov.radar.miniWithWide"; // "1" = 나란히 보�
 const MINI_SNAP_KEY = "tarkov.radar.miniSnap"; // "0" = 미니맵 자석 끔(기본 켬, 11-12 피드백 #61)
 // 11-28 피드백 #67: "0" = 레이드가 끝나도 미니맵 그대로(기본 = 레이드 끝에 숨기고 다음 레이드 로딩 때 다시 띄움)
 const MINI_AUTO_HIDE_KEY = "tarkov.radar.miniAutoHide";
+const PEEK_KEY_KEY = "tarkov.radar.peekKey"; // 12-04 미니맵 잠깐 가리기 키(빈 값 = 없음, 기본)
+const PEEK_MODE_KEY = "tarkov.radar.peekMode"; // hold(기본) · toggle
 const WIDE_PREV_POS_KEY = "tarkov.wideMode.prevPos";
 // 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체(11-04 피드백 #54)
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
@@ -2013,7 +2016,7 @@ function App() {
     useState<string>(loadToggleHotkey);
   const [soundOn, setSoundOn] = useState<boolean>(loadSoundOn);
   const [recordingTarget, setRecordingTarget] = useState<
-    null | "lookup" | "toggle" | "auto" | "mini"
+    null | "lookup" | "toggle" | "auto" | "mini" | "peek"
   >(null);
   const recordingHotkey = recordingTarget !== null;
   // Mirror into a ref so the click-through poll (a stable [cardVisible] effect)
@@ -4117,8 +4120,69 @@ function App() {
   const companionOn = IS_MAIN_WINDOW && wideMode && miniWithWide && radarEnabled;
   const companionOnRef = useRef(companionOn);
   companionOnRef.current = companionOn;
+  // 12-04 사용자 '인게임 중 미니맵을 가릴 단축키': 본 창 미니맵·나란히와 함께 띄운 미니맵 창의 그림만 감춘다(창·자동 숨김 상태는 그대로).
+  // 키는 Rust 가 엿듣기만 한다(게임이 맨 앞일 때만). 레이드 로딩·끝, 설정 열기, 숨긴 창을 다시 띄울 때, 키·방식을 바꿀 때 풀린다.
+  const [peekKey, setPeekKey] = useState<string>(() => localStorage.getItem(PEEK_KEY_KEY) || "");
+  const [peekMode, setPeekMode] = useState<PeekMode>(() => (localStorage.getItem(PEEK_MODE_KEY) === "toggle" ? "toggle" : "hold"));
+  const [peekFailed, setPeekFailed] = useState(false);
+  const [peek, setPeek] = useState<PeekState>(PEEK_OFF);
+  const peekRef = useRef(peek);
+  const peekModeRef = useRef(peekMode);
+  peekModeRef.current = peekMode;
+  const peekCountedRef = useRef(false);
+  const stepPeek = (ev: PeekEvent) => {
+    const was = peekRef.current;
+    const visible = (companionOnRef.current && !companionAutoHiddenRef.current) || (pipActiveRef.current && cardVisibleRef.current); // 레이드 끝에 숨긴 미니맵은 떠 있는 것이 아니다
+    const now = peekStep(was, ev, peekModeRef.current, visible, Date.now());
+    if (now === was) return;
+    peekRef.current = now;
+    if (now.hidden === was.hidden) return; // '아직 눌림'은 시각만 — 다시 그리지 않는다
+    if (now.hidden) dailyAdd("mpq"); // 하루 요약: 미니맵을 잠깐 가린 횟수
+    setPeek(now);
+    emitTo(MINI_LABEL, "mini-peek-state", now.hidden).catch(() => {});
+  };
+  const stepPeekRef = useRef(stepPeek);
+  stepPeekRef.current = stepPeek;
+  useEffect(() => {
+    if (!IS_MAIN_WINDOW) return;
+    const un = listen<PeekEvent>("mini-peek", (e) => stepPeekRef.current(e.payload));
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PEEK_KEY_KEY, peekKey);
+      localStorage.setItem(PEEK_MODE_KEY, peekMode);
+    } catch {}
+    if (!IS_MAIN_WINDOW) return;
+    stepPeekRef.current("reset");
+    const key = recordingTarget === null ? peekKey : "";
+    if (key && !peekCountedRef.current) {
+      peekCountedRef.current = true;
+      dailyAdd("mpb"); // 하루 요약: 이 키를 정해 둔 세션
+    }
+    // 개발 시험용: localStorage tarkov.peekAnyWindow=1 이면 게임이 앞에 없어도(게임 없이 확인)
+    invoke("set_peek_key", { accelerator: key, anyWindow: localStorage.getItem("tarkov.peekAnyWindow") === "1" })
+      .then(() => setPeekFailed(false))
+      .catch((e) => {
+        setPeekFailed(true);
+        log(`React: peek key FAILED (${key}): ${e}`);
+      });
+  }, [peekKey, peekMode, recordingTarget]);
+  useEffect(() => {
+    if (!peek.hidden || peekMode !== "hold") return;
+    const iv = window.setInterval(() => stepPeekRef.current("tick"), 500);
+    return () => window.clearInterval(iv);
+  }, [peek.hidden, peekMode]);
+  useEffect(() => {
+    if (showSettings) stepPeekRef.current("reset");
+  }, [showSettings]);
+  useEffect(() => {
+    if (cardVisible) stepPeekRef.current("reset"); // 숨겼다 다시 띄운 창이 가려진 채로 나오지 않게
+  }, [cardVisible]);
   const miniPayloadRef = useRef<MiniPayload | null>(null);
-  miniPayloadRef.current = { data: radarData, lang: region.lang, showScav: radarShowScav, snap: miniSnap, fontSize: region.fontSize, opacity: region.opacity, bgOpacity: region.bgOpacity };
+  miniPayloadRef.current = { data: radarData, lang: region.lang, showScav: radarShowScav, snap: miniSnap, fontSize: region.fontSize, opacity: region.opacity, bgOpacity: region.bgOpacity, peek: peek.hidden };
   const sendMini = () => {
     if (miniPayloadRef.current) emitTo(MINI_LABEL, "mini-data", miniPayloadRef.current).catch(() => {});
   };
@@ -4176,6 +4240,7 @@ function App() {
         const [mainVis, miniVis] = await Promise.all([getCurrentWindow().isVisible(), mw.isVisible()]);
         if (dead || !mainVis || miniVis || companionAutoHiddenRef.current) return;
         await invoke("show_overlay_passive", { label: MINI_LABEL });
+        stepPeekRef.current("reset");
         sendMini();
         log("mini window: shown again (main visible)");
       } catch {}
@@ -4462,6 +4527,7 @@ function App() {
           radarMapRef.current = null; // 새 레이드 — 수동 선택은 풀고 로그 맵으로
           radarManualFallbackRef.current = null; // 로그로 맵이 잡히는 PC — 되돌릴 수동 맵 없음
           log(`radar: map loading ${d.loading!.map}`);
+          stepPeekRef.current("reset"); // 새 레이드 — 가려 둔 미니맵은 다시 보이게
           prefetchMap(d.loading!.map, region.lang, region.gameMode);
           dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
           // 12-04 우리가 내린 창뿐 아니라, 레이드 밖에서 사용자가 내려 둔 창도 새 레이드에 다시(설정 '레이드가 끝나면 숨기기'를 켠 사람만)
@@ -4481,6 +4547,7 @@ function App() {
         const rst = d.raid?.state ?? null;
         const prevRst = raidStateRef.current;
         raidStateRef.current = rst;
+        if (prevRst !== rst && rst === "out") stepPeekRef.current("reset");
         // 사용자가 토글 단축키로 이미 숨긴 미니맵(cardVisible 꺼짐)은 건드리지 않는다 — '우리가 숨김' 표시가 없으니 다음 레이드에도 안 띄움
         if (prevRst === "raid" && rst === "out" && miniAutoHideRef.current && pipActiveRef.current && cardVisibleRef.current) {
           log("radar: mini auto-hide (raid ended)");
@@ -4774,7 +4841,7 @@ function App() {
           setDodging(dodge);
           diag(dodge ? "dodge:on" : "dodge:off");
         }
-        setIgnore(!inside || dodge);
+        setIgnore(!inside || dodge || (pipActiveRef.current && peekRef.current.hidden));
         // Drive auto-hide from the poll — the single source of truth for
         // "cursor on card". The card's DOM mouseenter/mouseleave fire
         // unreliably because the window is click-through most of the time,
@@ -5624,10 +5691,11 @@ function App() {
     invoke("unregister_all_hotkeys").catch(() => {});
     // 다른 자리에서 이미 쓰는 키·버튼 — 같은 키를 두 자리에 넣으면 하나가 조용히 먹통이 된다
     const otherSlots = (
-      [["lookup", hotkey], ["toggle", toggleHotkey], ["auto", autoHotkey], ["mini", miniHotkey]] as const
+      [["lookup", hotkey], ["toggle", toggleHotkey], ["auto", autoHotkey], ["mini", miniHotkey], ["peek", peekKey]] as const
     )
       .filter(([slot, k]) => slot !== recordingTarget && !!k)
       .map(([, k]) => k as string);
+    let pendingMod: string | null = null; // 12-06 가리기 칸: Ctrl·Alt 단독 후보(뗄 때 정함, 그 사이 다른 키가 오면 조합)
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -5635,7 +5703,9 @@ function App() {
         setRecordingTarget(null);
         return;
       }
-      const accel = eventToAccelerator(e);
+      if (recordingTarget === "peek") pendingMod = peekModRecord(pendingMod, "down", e.code)[0];
+      // CapsLock 은 미니맵 가리기 칸만 — 다른 칸은 키를 가로채는 방식이라 CapsLock 을 막아 버린다
+      const accel = eventToAccelerator(e) ?? (recordingTarget === "peek" && e.code === "CapsLock" ? "CapsLock" : null);
       if (accel) {
         // Cross-slot guard (same as the mouse path below): recording the
         // SAME key into both slots doesn't error at the OS level — the
@@ -5653,8 +5723,24 @@ function App() {
         else if (recordingTarget === "toggle") setToggleHotkey(accel);
         else if (recordingTarget === "auto") setAutoHotkey(accel);
         else if (recordingTarget === "mini") setMiniHotkey(accel);
+        else if (recordingTarget === "peek") setPeekKey(accel);
         setRecordingTarget(null);
       }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (recordingTarget !== "peek") return;
+      e.preventDefault(); // Alt 를 떼면 창 메뉴로 포커스가 가는 것도 막는다
+      e.stopPropagation();
+      const [next, accel] = peekModRecord(pendingMod, "up", e.code);
+      pendingMod = next;
+      if (!accel) return;
+      if (otherSlots.includes(accel)) {
+        setHotkeyConflict(true);
+        return;
+      }
+      setHotkeyConflict(false);
+      setPeekKey(accel);
+      setRecordingTarget(null);
     };
     const onMouse = (e: MouseEvent) => {
       const accel = mouseEventToAccelerator(e);
@@ -5680,12 +5766,15 @@ function App() {
       else if (recordingTarget === "toggle") setToggleHotkey(accel);
       else if (recordingTarget === "auto") setAutoHotkey(accel);
       else if (recordingTarget === "mini") setMiniHotkey(accel);
+      else if (recordingTarget === "peek") setPeekKey(accel);
       setRecordingTarget(null);
     };
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("mousedown", onMouse, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("mousedown", onMouse, true);
       // Restore both grabs. If a hotkey changed, its useEffect will also fire
       // and re-register — duplicate registration is idempotent (each command
@@ -6672,7 +6761,7 @@ function App() {
   const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`;
   const stacked = wideMode && wideStacked(wideMapSide, portrait);
   return (
-    <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
+    <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
       // 세로 창 + 지도 위(피드백 #62): 카드를 대상 목록 띠 왼쪽에 놓는 데 쓰는 값(App.css .map-top.portrait)
       style={wideMode ? ({ ["--wide-card-w" as string]: cardW, ["--side-h" as string]: sideH ? `${sideH}px` : undefined } as React.CSSProperties) : undefined}
     >
@@ -7846,6 +7935,59 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.radarMiniSnapHint}</div>
+            <div className="settings-row" title={t.floorHotkeyHint}>
+              <label htmlFor="floor-hotkey">{t.floorHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <select
+                id="floor-hotkey"
+                value={floorHotkey}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFloorHotkey(v);
+                  try {
+                    localStorage.setItem(FLOOR_HOTKEY_KEY, v);
+                  } catch {}
+                }}
+              >
+                <option value="">{t.floorHotkeyOff}</option>
+                {Object.entries(FLOOR_HOTKEYS).map(([id, k]) => (
+                  <option key={id} value={id}>{k.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="settings-sub">{floorHotkeyFailed ? t.floorHotkeyFail : t.floorHotkeyHint}</div>
+            {/* 12-06 사용자 '설정창을 하나로 합쳐 키는 따로 — 잠깐 가리기와 아예 숨기기': 두 기능을 한 묶음에 나란히 */}
+            <div className="settings-section-header">{t.setGrpMiniHide}</div>
+            <div className="settings-row" title={t.peekKeyHint}>
+              <label>{t.peekKey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <span className="auto-hk">
+                <button
+                  className="reset-btn hotkey-rec-btn"
+                  onClick={() => setRecordingTarget((r) => (r === "peek" ? null : "peek"))}
+                  title={t.peekKeyHint}
+                >
+                  {recordingTarget === "peek"
+                    ? hotkeyConflict
+                      ? t.hotkeyConflict
+                      : t.recordingHotkey
+                    : peekKey
+                      ? <>{isMouseHotkey(peekKey) && <Icon name="mouse" />} {formatHotkeyLabel(peekKey, t)}</>
+                      : t.autoHotkeyNone}
+                </button>
+                {peekKey && recordingTarget !== "peek" && (
+                  <button className="reset-btn" onClick={() => setPeekKey("")}>{t.autoHotkeyClear}</button>
+                )}
+              </span>
+            </div>
+            {peekKey && (
+              <div className="settings-row">
+                <label htmlFor="peek-mode">{t.peekMode}</label>
+                <select id="peek-mode" value={peekMode} onChange={(e) => setPeekMode(e.target.value === "toggle" ? "toggle" : "hold")}>
+                  <option value="hold">{t.peekHold}</option>
+                  <option value="toggle">{t.peekToggle}</option>
+                </select>
+              </div>
+            )}
+            <div className={`settings-sub${peekFailed ? " keep" : ""}`}>{peekFailed ? t.peekFail : t.peekKeyHint}</div>
             <div className="settings-row" title={t.miniHotkeyHint}>
               <label>{t.miniHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <span className="auto-hk">
@@ -7868,26 +8010,6 @@ function App() {
               </span>
             </div>
             <div className={`settings-sub${miniHotkeyFailed ? " keep" : ""}`}>{miniHotkeyFailed ? t.floorHotkeyFail : t.miniHotkeyHint}</div>
-            <div className="settings-row" title={t.floorHotkeyHint}>
-              <label htmlFor="floor-hotkey">{t.floorHotkey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
-              <select
-                id="floor-hotkey"
-                value={floorHotkey}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setFloorHotkey(v);
-                  try {
-                    localStorage.setItem(FLOOR_HOTKEY_KEY, v);
-                  } catch {}
-                }}
-              >
-                <option value="">{t.floorHotkeyOff}</option>
-                {Object.entries(FLOOR_HOTKEYS).map(([id, k]) => (
-                  <option key={id} value={id}>{k.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="settings-sub">{floorHotkeyFailed ? t.floorHotkeyFail : t.floorHotkeyHint}</div>
             <div className="settings-section-header">{t.setGrpShot}</div>
             <div className="settings-row" title={t.radarSettingHint}>
               <label>{t.radarSettingLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>

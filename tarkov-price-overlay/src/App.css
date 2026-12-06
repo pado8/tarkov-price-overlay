@@ -2161,6 +2161,8 @@ html, body, #root {
 .card > .header { border-bottom-color: rgba(200, 170, 100, calc(0.3 * var(--card-op, 1))); }
 /* PiP: 창 = 지도 크기 그대로(오버레이 여백 없음) */
 .overlay.pip { padding: 0; }
+/* 12-04 미니맵 잠깐 가리기 — 창은 그대로, 그림만(클릭은 App·MiniWindow 가 게임으로 흘려보낸다) */
+.overlay.pip.peeked > .card { opacity: 0 !important; transition: none !important; pointer-events: none !important; }
 .overlay.pip > .card { max-height: none !important; height: auto; }
 
 /* 파티 방 친구 점(11-05) — 배정 색 원 + 방향 + 이름·경과 시간. 새 위치는 2초 반짝 */

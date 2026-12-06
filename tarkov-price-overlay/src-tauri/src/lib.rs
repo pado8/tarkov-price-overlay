@@ -434,7 +434,7 @@ fn parse_poll_key(accelerator: &str) -> Option<PollKey> {
                 } else {
                     match t.as_str() {
                         "insert" => 0x2D, "home" => 0x24, "end" => 0x23, "pageup" => 0x21, "pagedown" => 0x22,
-                        "delete" => 0x2E, "space" => 0x20, "tab" => 0x09, "enter" | "return" => 0x0D,
+                        "delete" => 0x2E, "capslock" => 0x14, "space" => 0x20, "tab" => 0x09, "enter" | "return" => 0x0D,
                         "`" | "backquote" | "grave" => 0xC0, "-" | "minus" => 0xBD, "=" | "equal" => 0xBB,
                         _ => return None,
                     }
@@ -448,6 +448,164 @@ fn parse_poll_key(accelerator: &str) -> Option<PollKey> {
     }
     pk.vk = main?;
     Some(pk)
+}
+
+/// 12-04 미니맵 잠깐 가리기 키 — 가로채지 않고 엿듣기만 한다(게임이 같은 키를 그대로 받는다). 마우스 휠·옆 버튼도 된다.
+#[derive(Default)]
+struct PeekBind {
+    key: Option<PollKey>,
+    /// 개발 시험용: 게임이 맨 앞이 아니어도 받는다
+    any_window: bool,
+    /// 키가 바뀔 때마다 1씩 — 폴링 스레드가 앞 키의 눌림 상태를 버린다
+    rev: u32,
+}
+struct PeekKey(Arc<Mutex<PeekBind>>);
+
+fn parse_peek_key(accelerator: &str) -> Option<PollKey> {
+    let mouse = match accelerator {
+        "MouseMiddle" => Some(0x04),
+        "MouseX1" => Some(0x05),
+        "MouseX2" => Some(0x06),
+        // 12-06 사용자 '미니맵 숨기기가 원래 알트나 컨트롤 되는거 아니였나?': 이 칸은 GetAsyncKeyState 로 읽어 수식 키 하나만도 된다
+        // (VK_CONTROL·VK_MENU = 왼쪽·오른쪽 둘 다). 전역 단축키 칸(RegisterHotKey)은 OS 가 수식 키 단독을 못 받아 그대로.
+        "Ctrl" => Some(0x11),
+        "Alt" => Some(0x12),
+        _ => None,
+    };
+    match mouse {
+        Some(vk) => Some(PollKey { vk, shift: false, ctrl: false, alt: false }),
+        None => parse_poll_key(accelerator),
+    }
+}
+
+/// 빈 값 = 끔.
+#[tauri::command]
+fn set_peek_key(app: tauri::AppHandle, accelerator: String, any_window: bool) -> Result<(), String> {
+    let key = if accelerator.is_empty() {
+        None
+    } else {
+        Some(parse_peek_key(&accelerator).ok_or_else(|| format!("unsupported key: {accelerator}"))?)
+    };
+    let state = app.state::<PeekKey>();
+    let mut b = state.0.lock().unwrap();
+    b.key = key;
+    b.any_window = any_window;
+    b.rev = b.rev.wrapping_add(1);
+    println!("[hotkey] minimap peek = {accelerator}");
+    Ok(())
+}
+
+/// 한 틱 판정. active = 우리가 '눌림'으로 받아들인 누름이 이어지는 중. ok = 새로 눌린 순간 게임이 앞이고 수식키가 맞음.
+/// 반환 = (주 키 눌림, active, 누름 신호, 뗌 신호). 틱 사이의 짧은 탭은 누름·뗌을 같이 낸다.
+fn peek_edge(prev_down: bool, active: bool, main_state: u16, ok: bool) -> (bool, bool, bool, bool) {
+    let (press, down) = key_edge(prev_down, main_state, ok);
+    let now_active = down && (active || press);
+    (down, now_active, press, (active || press) && !down)
+}
+
+fn start_peek_watch(app: tauri::AppHandle, bind: Arc<Mutex<PeekBind>>) {
+    thread::spawn(move || {
+        let (mut down, mut active, mut rev, mut beat) = (false, false, 0u32, 0u32);
+        loop {
+            let (key, any, now_rev) = {
+                let b = bind.lock().unwrap();
+                (b.key, b.any_window, b.rev)
+            };
+            if now_rev != rev {
+                rev = now_rev;
+                if active {
+                    active = false;
+                    let _ = app.emit("mini-peek", "release");
+                }
+                // 키를 정하느라 누르고 있는 것은 누름으로 세지 않는다(0x0001 '눌린 적 있음'도 여기서 읽어 버린다)
+                down = key.map(|k| async_key(k.vk) & 0x8000 != 0).unwrap_or(false);
+            }
+            let Some(k) = key else {
+                thread::sleep(Duration::from_millis(250));
+                continue;
+            };
+            let st = async_key(k.vk);
+            // 정한 수식키는 눌려 있어야 하지만 더 눌린 것은 봐준다 — 달리기(Shift)·앉기(Ctrl)를 누른 채로도 들어야 한다
+            let held = |vk: u16| async_key(vk) & 0x8000 != 0;
+            let fresh = !down && st & 0x8001 != 0;
+            let ok = fresh
+                && (!k.shift || held(0x10))
+                && (!k.ctrl || held(0x11))
+                && (!k.alt || held(0x12))
+                && (any || get_foreground_kind() == "game");
+            let (d, a, press, release) = peek_edge(down, active, st, ok);
+            down = d;
+            active = a;
+            if press {
+                beat = 0;
+                let _ = app.emit("mini-peek", "press");
+            }
+            if release {
+                let _ = app.emit("mini-peek", "release");
+            }
+            if active {
+                beat += 1;
+                if beat % 30 == 0 {
+                    let _ = app.emit("mini-peek", "held"); // 약 0.5초마다 — 화면이 뗌을 놓쳤는지 안다
+                }
+            }
+            thread::sleep(Duration::from_millis(16));
+        }
+    });
+}
+
+#[cfg(test)]
+mod peek_tests {
+    use super::{parse_peek_key, peek_edge};
+    const DOWN: u16 = 0x8000;
+    const TAP: u16 = 0x0001;
+    /// (주 키 상태, ok) 틱들 → 신호 문자열(P 누름 · R 뗌)
+    fn run(steps: &[(u16, bool)]) -> String {
+        let (mut d, mut a, mut out) = (false, false, String::new());
+        for &(st, ok) in steps {
+            let (nd, na, p, r) = peek_edge(d, a, st, ok);
+            d = nd;
+            a = na;
+            if p {
+                out.push('P');
+            }
+            if r {
+                out.push('R');
+            }
+        }
+        out
+    }
+    #[test]
+    fn hold_then_release() {
+        assert_eq!(run(&[(0, false), (DOWN | TAP, true), (DOWN, false), (DOWN, false), (0, false)]), "PR");
+    }
+    #[test]
+    fn quick_tap_gives_press_and_release() {
+        assert_eq!(run(&[(0, false), (TAP, true), (0, false)]), "PR");
+    }
+    #[test]
+    fn press_outside_game_is_ignored_until_next_press() {
+        // 다른 창에서 누른 채 게임으로 와도 새 누름이 아니다
+        assert_eq!(run(&[(DOWN | TAP, false), (DOWN, true), (0, false), (DOWN | TAP, true), (0, false)]), "PR");
+    }
+    #[test]
+    fn release_is_reported_even_if_game_lost_focus() {
+        assert_eq!(run(&[(DOWN | TAP, true), (DOWN, false), (0, false)]), "PR");
+    }
+    #[test]
+    fn keys_parse() {
+        assert_eq!(parse_peek_key("CapsLock").unwrap().vk, 0x14);
+        assert_eq!(parse_peek_key("MouseX2").unwrap().vk, 0x06);
+        let k = parse_peek_key("Ctrl+M").unwrap();
+        assert!(k.ctrl && k.vk == 0x4D);
+        assert!(parse_peek_key("Nope").is_none());
+        // 12-06 수식 키 하나만 — 주 키로 쓰고 수식키 조건은 없음(그 키 자체가 눌려 있으면 됨)
+        let c = parse_peek_key("Ctrl").unwrap();
+        assert!(c.vk == 0x11 && !c.ctrl && !c.alt && !c.shift);
+        let a = parse_peek_key("Alt").unwrap();
+        assert!(a.vk == 0x12 && !a.ctrl && !a.alt && !a.shift);
+        assert!(parse_peek_key("Shift").is_none());
+    }
 }
 
 /// 11-19 게임 안 O 키(탈출구 목록 보기) — 게임이 맨 앞일 때 누르면 'game-key-o' 이벤트(유닉스 초). 화면이 지도 상태
@@ -2257,6 +2415,7 @@ pub fn run() {
         .manage(Hotkeys(Mutex::new(HotkeyConfig::default())))
         .manage(MouseHotkeys(Arc::new(Mutex::new(MouseHotkeyConfig::default()))))
         .manage(MouseHotkeyStop(Arc::new(AtomicBool::new(false))))
+        .manage(PeekKey(Arc::new(Mutex::new(PeekBind::default()))))
         .manage(KeyPolls(Arc::new(Mutex::new(KeyPollConfig::default()))))
         // 시작값은 프론트가 저장된 설정으로 곧 덮어쓴다. 환경변수는 자동화 시험용(웹뷰 localStorage 없이 켜기).
         .manage(HotkeyPassthrough(AtomicBool::new(
@@ -2278,6 +2437,7 @@ pub fn run() {
             register_lookup_hotkey,
             register_toggle_hotkey,
             register_floor_hotkeys,
+            set_peek_key,
             register_auto_hotkey,
             register_auto_mouse,
             register_mini_hotkey,
@@ -2320,6 +2480,7 @@ pub fn run() {
             // 11-19 지금 버전의 받아 둔 설치 파일은 이미 설치된 것 — 지운다(update_cache.rs)
             update_cache::clear_installed(app.handle(), env!("CARGO_PKG_VERSION"));
             start_o_key_watch(app.handle().clone());
+            start_peek_watch(app.handle().clone(), app.state::<PeekKey>().0.clone());
             // Mouse-button hotkey poller — needs the AppHandle for emits and
             // shares the MouseHotkeys Arc so register_*_mouse takes effect
             // without restarting the thread.
