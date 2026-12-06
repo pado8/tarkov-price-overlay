@@ -865,6 +865,22 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const spanM = Math.max(x1 - x0, z1 - z0, 80) * 1.35;
     setView({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: Math.min(box.w, box.h) / spanM });
   };
+  // 12-07 사용자 '열쇠 조회할 때 지도가 마음대로 움직인다 — 같은 맵 열쇠면 열 수 있는 위치로 가는 게 맞다': 조회한 열쇠로 여는 문이
+  // 이 맵에 있으면 그 문(들)이 다 보이게 맞춘다(로그로 감지한 맵이면 내 위치도 함께). 이 맵에 문이 없으면 움직이지 않는다.
+  // 같은 열쇠·같은 맵이면 한 번만(다시 그려지거나 창 크기를 바꿔도 다시 맞추지 않음) — 창 크기가 아직 0 이면 잡힌 뒤에 한 번
+  const keyDoorSig = highlightKey && doc ? doc.locks.filter((x) => x.key === highlightKey).map((x) => `${x.p[0]},${x.p[2]}`).join(";") : "";
+  const keyDoorDoneRef = useRef("");
+  const boxReady = box.w > 0 && box.h > 0;
+  useEffect(() => {
+    if (!keyDoorSig) {
+      keyDoorDoneRef.current = "";
+      return;
+    }
+    const sig = `${slug}|${keyDoorSig}`;
+    if (!boxReady || keyDoorDoneRef.current === sig) return;
+    keyDoorDoneRef.current = sig;
+    fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
+  }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
