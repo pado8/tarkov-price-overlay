@@ -157,6 +157,10 @@ _PRICE_STATUS_PATTERNS = [
     # "PB" safe, and the per-call guard (drops only when SOME fragments
     # survive) protects a lone price-shaped name anyway.
     re.compile(r"^[P₽$€]\s?\d[\d,\.\s]{2,}\d$"),  # "P27 356", "P12,345"
+    # 12-07 사용자 제보: 거래 화면 툴팁 '₽15 736' 이 'P1s 736' 으로 읽혀(5→s) 위 패턴을 빠져나가 이름 뒤에 붙었고,
+    # 'ADAR 2-15 556x45 카반 P1s 736' 이 글자 수가 비슷한 'ADAR 2-15 5.56x45 카빈 PK-06'(프리셋, 시세 137,285)으로 퍼지 일치.
+    # 숫자 자리에 OCR 이 흔히 헷갈리는 s/S/l/I/O/o 가 섞인 가격도 — 단 끝은 세 자리 숫자 묶음이어야 한다(이름 오인 방지).
+    re.compile(r"^[P₽$€]\s?\d[\dsSlIoO]{0,2}[\s,\.]\d{3}([\s,\.]\d{3})*$"),  # "P1s 736", "P1O 250"
     re.compile(r"The trader", re.IGNORECASE),  # "The trader cannot buy…"
     re.compile(r"(Пусто|Недостаточ)"),  # Russian trader status copy
     # Korean trader status copy (the reported case: Korean game language).
@@ -176,6 +180,19 @@ def is_price_or_status_line(text: str) -> bool:
     position alone can't separate them."""
     t = (text or "").strip()
     return any(p.search(t) for p in _PRICE_STATUS_PATTERNS)
+
+
+# 12-07: 가격 줄이 이름과 한 조각으로 붙거나('… 카반 P1s 736') 'P1s' · '736' 두 조각으로 갈라지면 조각 필터로는 못 뗀다.
+# 이어 붙인 글자 끝의 '₽/P + 1~3자리(헷갈리는 글자 포함) + 세 자리 묶음' 꼬리를 떼어 낸다. 아이템 이름은 이런 꼬리로
+# 끝나지 않는다(전체 목록 ko/en/ru 로 확인 — test_catalog.py).
+_PRICE_TAIL = re.compile(r"\s+[P₽$€]\s?\d[\dsSlIoO]{0,2}(?:[\s,\.]\d{3})+\s*$")
+
+
+def strip_price_tail(text: str) -> str:
+    """'<이름> P1s 736' → '<이름>'. 떼고 남는 게 없으면 원문 그대로."""
+    t = (text or "").strip()
+    cut = _PRICE_TAIL.sub("", t).strip()
+    return cut or t
 
 
 # Inventory-full pickup tooltip. When your bag is full and you look at a

@@ -196,6 +196,16 @@ check("별칭은 기존 이름을 덮지 않음",
       ta._price_cache[("ko", "pve")]["전선"]["id"] == "5c06779c86f77426e00dd782" and ta._price_cache[("ko", "pve")]["Bolts"]["id"] == "bolts")
 for noise in ("SPACE", " space ", "거래하기", "P 1 141", "P27 356"):
     check(f"거래 화면 노이즈 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))
+# 12-07 사용자 제보: '₽15 736' 이 'P1s 736'(5→s)으로 읽혀 'ADAR … 카빈' 이 'ADAR … 카빈 PK-06'(프리셋)으로 퍼지 일치
+for noise in ("P1s 736", "P1O 250", "₽15 736"):
+    check(f"헷갈린 글자 섞인 가격 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))
+for name in ("P90", "PK-06", "PP-19-01"):
+    check(f"아이템 이름 {name!r} 는 상태줄 아님", not ocr.is_price_or_status_line(name))
+check("가격 꼬리 떼기 'ADAR 2-15 556x45 카반 P1s 736'", ocr.strip_price_tail("ADAR 2-15 556x45 카반 P1s 736") == "ADAR 2-15 556x45 카반")
+check("가격 꼬리 없으면 그대로", ocr.strip_price_tail("Dorm room 306 key") == "Dorm room 306 key")
+check("가격만 있으면 그대로", ocr.strip_price_tail("P1s 736") == "P1s 736")
+_all = {n for c in ta._price_cache.values() for k, e in c.items() for n in (k, e.get("name") or "") if n}
+check(f"목록 이름 {len(_all)}개 중 꼬리 떼기에 걸리는 이름 0", not [n for n in _all if ocr.strip_price_tail(n) != n.strip()])
 for name in ("PACA", "Salewa", "P226", "SPACE BLASTER", "전선"):
     check(f"아이템 이름 {name!r} 는 상태줄 아님", not ocr.is_price_or_status_line(name))
 # 스냅샷 복원 경로(_finish_install 공유)에서도 별칭이 붙는다
