@@ -6410,36 +6410,64 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // 12-05 미니맵만 숨기기·보이기 단축키. 나란히 보기와 함께 띄운 미니맵 창이면 그 창만 숨기고(나란히 창·카드는 그대로),
-  // 미니맵 모드(창 자체가 미니맵)면 창이 곧 미니맵이라 카드 토글과 같게. 미니맵이 없으면 아무것도 안 한다
+  // 12-05 미니맵 단축키 → 12-07 사용자 '미니맵 옵션이 꺼져 있더라도 단축키를 누르면 켜져야지 — 아예 숨기기가 아니라 ON/OFF':
+  // 미니맵이 보이면 끄고(옵션 자체를 끔), 안 보이면 켠다(옵션이 꺼져 있었어도 켜고 바로 띄움). 지도 기능이 꺼져 있었으면 같이 켠다.
+  // · 나란히 보기 중 = '나란히 보기 중에 게임 화면에도 미니맵 띄우기' 옵션을 켜고 끈다(켜면 그 창이 바로 뜨고, 끄면 바로 숨는다)
+  // · 나란히 보기가 아니면 = 본 창 미니맵 모드. 보이면 창을 숨기고, 아니면 미니맵 모드로 지도를 연다
   const miniHkAtRef = useRef(0);
+  const miniKeyRef = useRef<() => Promise<void>>(async () => {});
+  miniKeyRef.current = async () => {
+    const enableRadar = () => {
+      if (radarEnabled) return;
+      setRadarEnabled(true);
+      try {
+        localStorage.setItem(RADAR_ENABLED_KEY, "true");
+      } catch {}
+    };
+    if (wideMode) {
+      let shown = false;
+      if (companionOn) {
+        const mw = await TauriWindow.getByLabel(MINI_LABEL);
+        shown = !!mw && (await mw.isVisible()) && !companionAutoHiddenRef.current;
+      }
+      if (shown) {
+        pickMiniWithWide(false); // 옵션을 끄면 위 효과가 창을 숨긴다
+        dailyAdd("mhh"); // 하루 요약: 미니맵 단축키로 끔
+        log("mini hotkey: off (side-by-side minimap option off)");
+      } else if (companionOn) {
+        companionAutoHiddenRef.current = false; // 옵션은 켜져 있는데 레이드 끝 등으로 숨어 있던 것 — 다시 띄움
+        await invoke("show_overlay_passive", { label: MINI_LABEL });
+        sendMini();
+        dailyAdd("mhs");
+        log("mini hotkey: on (side-by-side minimap shown again)");
+      } else {
+        enableRadar();
+        pickMiniWithWide(true); // 옵션을 켜면 위 효과가 창을 바로 띄운다
+        dailyAdd("mhs"); // 하루 요약: 미니맵 단축키로 켬
+        log("mini hotkey: on (side-by-side minimap option on)");
+      }
+      return;
+    }
+    const winVisible = await getCurrentWindow().isVisible();
+    if (radarMini && radarActive && cardVisible && winVisible && !showSettings) {
+      dailyAdd("mhp"); // 하루 요약: 본 창 미니맵을 단축키로 끔
+      await toggleCardRef.current();
+      log("mini hotkey: off (main-window minimap hidden)");
+      return;
+    }
+    enableRadar();
+    if (!radarMini) pickRadarMini(true);
+    dailyAdd("mhp");
+    await openRadarRef.current(false, false);
+    log("mini hotkey: on (main-window minimap)");
+  };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     const un = listen("hotkey-mini", async () => {
       if (Date.now() - miniHkAtRef.current < 250) return; // 키 되풀이로 두 번 뒤집히지 않게
       miniHkAtRef.current = Date.now();
       try {
-        if (companionOnRef.current) {
-          const mw = await TauriWindow.getByLabel(MINI_LABEL);
-          if (!mw) return;
-          if (await mw.isVisible()) {
-            companionAutoHiddenRef.current = true; // 1.5초 확인이 다시 띄우지 않게 — 다음 레이드 로딩·첫 스크린샷엔 다시 뜬다
-            await invoke("hide_preview_rect", { label: MINI_LABEL });
-            dailyAdd("mhh"); // 하루 요약: 미니맵 단축키로 숨김
-            log("mini window: hidden (mini hotkey)");
-          } else {
-            companionAutoHiddenRef.current = false;
-            await invoke("show_overlay_passive", { label: MINI_LABEL });
-            sendMini();
-            dailyAdd("mhs"); // 하루 요약: 미니맵 단축키로 다시 보임
-            log("mini window: shown (mini hotkey)");
-          }
-        } else if (radarMiniRef.current) {
-          dailyAdd("mhp"); // 하루 요약: 미니맵 모드에서 미니맵 단축키
-          toggleCardRef.current();
-        } else {
-          log("mini hotkey: no minimap");
-        }
+        await miniKeyRef.current();
       } catch (e) {
         log(`mini hotkey: failed ${e instanceof Error ? e.message : String(e)}`);
       }
