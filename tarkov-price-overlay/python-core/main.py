@@ -61,6 +61,7 @@ from ocr import (
     _get_reader,
     is_price_or_status_line,
     recognize_text_fragments,
+    strip_price_tail,
     unwrap_nospace_item,
 )
 from quest_tracker import _normalize_request_mode, get_tracker
@@ -1194,6 +1195,11 @@ def _capture_and_lookup(
     t2 = time.perf_counter()
     _tm_add("o", t2 - t1)
     text = " ".join(fragments).strip()
+    # 12-07: 가격 줄이 이름 조각에 붙었거나 두 조각('P1s'·'736')으로 갈라져 위 필터를 빠져나간 경우 — 끝 꼬리를 뗀다.
+    cut = strip_price_tail(text)
+    if cut != text:
+        print(f"[lookup] OCR({label}) dropped price tail: {text[len(cut):].strip()!r}")
+        text = cut
     print(f"[lookup] OCR({label}): {text!r} ({len(fragments)} fragments)")
 
     # Everything read here is a candidate for the end-of-request cold rescue
