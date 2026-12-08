@@ -1713,6 +1713,37 @@ html, body, #root {
   user-select: text;
   cursor: text;
 }
+/* 12-08 송금 메모용 코드 — 폰에서 보고 칠 수 있게 크고 또렷하게 */
+.donate-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  border-radius: var(--radius-sm);
+}
+.donate-code-hint {
+  font-size: var(--card-fs-xs);
+  text-wrap: balance; /* 마지막 한 글자만 다음 줄로 떨어지지 않게 */
+  word-break: keep-all; /* 한국어를 낱말 중간에서 끊지 않게 */
+  color: var(--text-secondary);
+  text-align: center;
+}
+.donate-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.donate-code-val {
+  font-family: "Consolas", monospace;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  user-select: all;
+  cursor: text;
+}
 .donate-actions {
   display: flex;
   gap: 6px;
