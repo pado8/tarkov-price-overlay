@@ -719,6 +719,8 @@ export const T = {
     donateOpen: "PayPal 열기",
     donateCopyUrl: "URL 복사",
     donateCopied: "복사됨!",
+    donateCodeHint: "송금 메모에 이 코드를 적어 주세요 — 누가 보냈는지 알 수 있어요",
+    donateCodeCopy: "코드 복사",
     donateClose: "닫기",
     statsConsentOpenSource: "이 프로그램은 오픈소스로 투명하게 공개되어 있습니다.",
     statsConsentBody:
@@ -1446,6 +1448,8 @@ export const T = {
     donateOpen: "Open PayPal",
     donateCopyUrl: "Copy URL",
     donateCopied: "Copied!",
+    donateCodeHint: "Please put this code in the payment note — so we know who sent it",
+    donateCodeCopy: "Copy code",
     donateClose: "Close",
     statsConsentOpenSource: "This program is open source and fully transparent.",
     statsConsentBody:
@@ -2173,6 +2177,8 @@ export const T = {
     donateOpen: "Открыть PayPal",
     donateCopyUrl: "Копировать URL",
     donateCopied: "Скопировано!",
+    donateCodeHint: "Укажите этот код в комментарии к платежу — так мы поймём, от кого он",
+    donateCodeCopy: "Копировать код",
     donateClose: "Закрыть",
     statsConsentOpenSource: "Эта программа с открытым кодом и полностью прозрачна.",
     statsConsentBody:
@@ -2888,6 +2894,8 @@ export const T = {
     donateOpen: "打开 PayPal",
     donateCopyUrl: "复制 URL",
     donateCopied: "已复制！",
+    donateCodeHint: "请在付款备注中填写此代码 — 这样我们就知道是谁发送的",
+    donateCodeCopy: "复制代码",
     donateClose: "关闭",
     statsConsentOpenSource: "本程序开源且完全透明。",
     statsConsentBody: "为了改进程序，我们会发送匿名使用统计（启动和查询次数、你查询了哪些物品）。绝不会发送你的屏幕、搜索文字、位置或个人信息——你可以随时在设置中关闭。详细说明见 README。",

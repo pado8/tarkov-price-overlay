@@ -23,6 +23,7 @@ import { buildProofFor, setPartyIdent } from "./buildIdent";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import { MAP_SHARE_ASKED_KEY, MAP_SHARE_KEY, MapShareSettings, fetchMapShareClosed, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
+import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
 import { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
@@ -2996,6 +2997,15 @@ function App() {
     region.lang === "ko" ? "kakao" : "paypal"
   );
   const [donateCopied, setDonateCopied] = useState(false);
+  // 12-08 송금 메모용 코드(이 PC 의 짧은 코드 — 누가 후원했는지 알아보는 용도, 화면 안 계산)
+  const [donateCode, setDonateCode] = useState<string | null>(null);
+  const [donateCodeCopied, setDonateCodeCopied] = useState(false);
+  useEffect(() => {
+    if (!showDonate || donateCode) return;
+    donorCode(ensureInstallId())
+      .then(setDonateCode)
+      .catch((e) => log(`donate: code failed — ${String(e)}`));
+  }, [showDonate, donateCode]);
   const hideTimerRef = useRef<number | null>(null);
   // Lookup generation counter + in-flight flag. The counter lets a late
   // response (e.g. the 1.5s network retry losing a race against a newer F2
@@ -7563,6 +7573,30 @@ function App() {
                     />
                   </div>
                   <div className="donate-url">{activeUrl}</div>
+                  {donateCode && (
+                    <div className="donate-code">
+                      <div className="donate-code-hint">{t.donateCodeHint}</div>
+                      <div className="donate-code-row">
+                        <code className="donate-code-val">{donateCode}</code>
+                        <button
+                          className="reset-btn"
+                          onClick={() => {
+                            reportEvent("donate", "code_copy");
+                            dailyAdd("dcc"); // 하루 요약: 송금 메모용 코드 복사
+                            navigator.clipboard
+                              .writeText(donateCode)
+                              .then(() => {
+                                setDonateCodeCopied(true);
+                                window.setTimeout(() => setDonateCodeCopied(false), 1500);
+                              })
+                              .catch((e) => log(`donate: code clipboard failed — ${String(e)}`));
+                          }}
+                        >
+                          {donateCodeCopied ? t.donateCopied : t.donateCodeCopy}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
                       <button
