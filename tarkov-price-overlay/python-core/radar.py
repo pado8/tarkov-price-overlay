@@ -2721,7 +2721,7 @@ def _rejoin_fitted(hz: list, L, x0: float, z0: float) -> list:
 
 
 def fallback_names(doc: dict, lang: str) -> dict:
-    """언어 자료에 번역이 없어 영어로 남은 보스 이름(BOSS_NAME_FALLBACK)·구역·BTR 정류장 이름(PLACE_NAME_FALLBACK)을 그 언어로.
+    """언어 자료에 번역이 없어 영어로 남은 보스 이름(BOSS_NAME_FALLBACK)·구역 이름(PLACE_NAME_FALLBACK)을 그 언어로. BTR 정류장은 게임 표기(영어) 그대로.
     사용자가 QA 에서 쓴 구역 이름(label)은 한국어일 때 그것이 우선."""
     fix = BOSS_NAME_FALLBACK.get(lang) or {}
     place = PLACE_NAME_FALLBACK.get(lang) or {}
@@ -2732,8 +2732,8 @@ def fallback_names(doc: dict, lang: str) -> dict:
         label = z.pop("label", None)  # 사용자가 직접 쓴 구역 이름(한국어) — 다른 언어에선 게임 자료 이름 그대로
         if label and lang == "ko":
             z["name"] = label
-    for b in doc.get("btr") or []:
-        b["name"] = place.get(b.get("name") or "", b.get("name") or "")
+    # 12-09 사용자: "한국어여도 btr 정류장은 영어니까 영어로 표기해" — 게임 한국어판 BTR 조종수 목록이 영어(Pinewood Hotel·Tram 등)라
+    # 정류장 이름은 번역하지 않는다(탈출구 이름과 같은 원칙). 보스·광신도 구역 이름은 그대로 한국어.
     return doc
 
 

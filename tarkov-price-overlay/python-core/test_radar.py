@@ -370,7 +370,7 @@ _fn = lambda lang: r.fallback_names({"btr": [{"name": "Pinewood Hotel"}, {"name"
                                      "cultists": [{"name": "Rundown Village", "label": "광신도 오두막", "bosses": [{"name": "Goons"}]}]}, lang)
 _fk = _fn("ko")
 eq("영어로 남은 지도 이름 → 한국어", ([b["name"] for b in _fk["btr"]], [(z["name"], z["bosses"][0]["name"]) for z in _fk["bosses"]], _fk["cultists"][0]["name"]),
-   (["파인우드 호텔", "정류장", "Stop"], [("자동차 대리점", "카반"), ("OLI", "킬라")], "광신도 오두막"))
+   (["Pinewood Hotel", "정류장", "Stop"], [("자동차 대리점", "카반"), ("OLI", "킬라")], "광신도 오두막"))  # 12-09 BTR 정류장은 게임 표기(영어) 그대로
 _fe = _fn("en")
 eq("영어 화면은 그대로", ([b["name"] for b in _fe["btr"]][0], _fe["bosses"][0]["name"], _fe["bosses"][0]["bosses"][0]["name"], _fe["cultists"][0]["name"]),
    ("Pinewood Hotel", "Car Dealership", "Kaban", "Rundown Village"))
