@@ -7597,6 +7597,7 @@ function App() {
                       </div>
                     </div>
                   )}
+                  {donateCode && <div className="donate-code-hint donate-noads-hint">{t.donateNoadsHint}</div>}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
                       <button
