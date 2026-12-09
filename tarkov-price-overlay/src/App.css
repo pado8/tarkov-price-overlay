@@ -1995,6 +1995,7 @@ html, body, #root {
 .radar-sw.mine { background: #6fbf73; box-shadow: 0 0 0 2px #fff inset; } /* 11-06 내 탈출구만 */
 .radar-sw.transit { background: #6fa8dc; }
 .radar-sw.btr { background: #d9a86c; }
+.radar-sw.bpdocs { background: #f48fb1; } /* 12-09 배틀 패스 문서 자리 */
 .radar-mapsvg .radar-btrname { fill: #f0cf9c; font-weight: 600; }
 .radar-sw.quest { background: #f0c040; }
 .radar-sw.hazard { background: #ff9f1c; }
