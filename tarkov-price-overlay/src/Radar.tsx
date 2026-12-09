@@ -200,6 +200,10 @@ type Props = {
   onWidth?: (px: number) => void;
   fill?: boolean; // 패널이 크기를 정한다 — 크기 슬라이더 숨김
   highlightKey?: string | null; // 시세로 조회한 열쇠 — 지도에서 여는 문 강조
+  keySpawns?: { map: string; pts: [number, number, number][]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 나올 수 있는 자리
+  pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들의 자리(지금 맵)
+  keyPins?: { id: string; name: string; short?: string | null }[];
+  onUnpinKey?: (id: string) => void;
   story: string; // 지도에 띄울 스토리 챕터 id("" = 안 띄움)
   onPickStory: (id: string) => void;
   mini?: boolean; // 미니맵 모드(카드 안에서만 — 나란히 패널은 안 씀)
@@ -221,7 +225,7 @@ const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 
 // 11-07 레이드 진영 자동: 이 레이드(raid_ts)에 칩을 이미 맞췄는가 — 지도를 다시 열면 패널이 새로 만들어지므로 모듈에 둔다
 let sideAppliedFor: string | null = null;
 
-export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, onMiniClose }: Props) {
+export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, onMiniClose }: Props) {
   const [showParty, setShowParty] = useState(false);
   const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다(12-04)
   // 11-11 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸쳤다 — 실측 32px).
@@ -479,7 +483,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     return (
       <div className="radar radar-mini" style={{ width: miniSize }}>
         {ready ? (
-          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={miniSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mini mapAlpha={mapAlpha / 100} friends={friendsHere} />
+          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={miniSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mini mapAlpha={mapAlpha / 100} friends={friendsHere} />
         ) : (
           <div className="radar-mini-msg" style={{ width: miniSize, height: Math.round(miniSize * 0.5) }}>{msg}</div>
         )}
@@ -695,6 +699,30 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   );
   const toolbarOf = (withBtns: boolean) => (
     <>
+      {/* 11-08 지도에 고정한 열쇠 — 이 맵에 나오는 자리 수(없으면 흐리게), ✕ 로 풀기 */}
+      {keyPins && keyPins.length > 0 && (
+        <div className="radar-layers key-pins">
+          <span className="key-pins-h">📌 {t.keyPinsTitle}</span>
+          {keyPins.map((p) => {
+            const g = pinnedSpawns?.groups.find((x) => x.id === p.id);
+            const n = g?.pts.length ?? 0;
+            return (
+              <span
+                key={p.id}
+                className={`radar-chip${n ? " on" : ""}`}
+                title={`${p.name} — ${n ? t.keyPinHere.replace("{n}", String(n)) : t.keyPinNotHere}`}
+                style={g && n ? { borderColor: g.color, color: g.color } : undefined}
+              >
+                {g?.short || p.short || p.name.replace(/\s*\([^)]*\)\s*$/, "")}
+                {n ? ` ${n}` : ""}
+                <button className="key-pin-x" aria-label={t.keyPinRemove} title={t.keyPinRemove} onClick={() => onUnpinKey?.(p.id)}>
+                  ✕
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
       <div className="radar-foot">
           {mapPicker}
           {/* 스토리(메인 퀘스트) 챕터 — 게임이 스토리 진행을 로그에 안 남겨 자동 감지가 안 된다 → 진행 중인 챕터를 직접 고른다 */}
@@ -812,7 +840,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {fill ? (
         <div className={`radar-maprow${leftW != null ? " capw" : ""}`}>
           <div className="radar-leftcol" style={leftW != null ? { flex: "0 0 auto", width: leftW } : undefined}>
-            <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+            <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
               onSize={pickWideCap} sizeRange={[WIDE_MAP_CAP_MIN, fitSize ?? wideSize]} onWidth={pickWideCapW} widthRange={[WIDE_MAP_CAPW_MIN, fitW ?? WIDE_MAP_CAPW_MIN]} onSizeReset={resetWideMap} extraTools={sideBtns} />
             <div className="radar-under">{controls}</div>
           </div>
@@ -826,7 +854,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
         </div>
       ) : (
         <>
-          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
             onSize={(px) => { const v = Math.max(RADAR_SIZE_MIN, Math.min(RADAR_SIZE_MAX, px)); if (v !== size) onSize(v); }} sizeRange={[RADAR_SIZE_MIN, RADAR_SIZE_MAX]}
             width={width || undefined} widthRange={[RADAR_WIDTH_MIN, RADAR_WIDTH_MAX]}
             onWidth={onWidth ? (px) => { const v = Math.max(RADAR_WIDTH_MIN, Math.min(RADAR_WIDTH_MAX, px)); if (v !== width) onWidth(v); } : undefined}

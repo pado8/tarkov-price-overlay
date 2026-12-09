@@ -1994,6 +1994,12 @@ def radar_state(lang: str = "ko", game_mode: str = "regular", map: str | None = 
     return {**out, "site": sc} if sc else out
 
 
+@app.get("/radar/keyspawns")
+def radar_keyspawns(item_id: str, lang: str = "ko", game_mode: str = "regular", map: str | None = None) -> dict:
+    """열쇠가 바닥에 나올 수 있는 자리(tarkov.dev 맵 문서 lootLoose) — 지금 맵 자리(거리·방향)와 다른 맵별 개수. 열쇠가 아니면 reason."""
+    return get_radar().key_spawns(item_id, lang, game_mode, map_slug=map)
+
+
 @app.get("/radar/keylocks")
 def radar_keylocks(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
     """시세로 조회한 아이템이 열쇠면 지금 맵에서 그 열쇠로 여는 잠긴 문·트렁크(거리·방향). 아니면 locks 빈 목록."""

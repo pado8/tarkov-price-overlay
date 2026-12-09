@@ -17,7 +17,7 @@ export const BACKUP_KEYS: readonly string[] = [
   "tarkov.priceAlarmOn", "tarkov.priceAlarms",
   "tarkov.traderReset.on", "tarkov.traderReset.lead", "tarkov.traderReset.traders",
   // 지도
-  "tarkov.radar.enabled", "tarkov.radar.bigMe", "tarkov.radar.fixed", "tarkov.radar.hiddenQuests", "tarkov.radar.lootGroups", "tarkov.radar.lootKinds", "tarkov.radar.doneObjectives",
+  "tarkov.radar.enabled", "tarkov.radar.bigMe", "tarkov.radar.fixed", "tarkov.radar.hiddenQuests", "tarkov.radar.lootGroups", "tarkov.radar.lootKinds", "tarkov.radar.doneObjectives", "tarkov.keySpawns.on", "tarkov.keySpawns.pinned",
   "tarkov.radar.mapAlpha", "tarkov.radar.mapHold", "tarkov.radar.mapImg", "tarkov.radar.mapLayers", "tarkov.radar.mapRot.v2",
   "tarkov.radar.mapSpan", "tarkov.radar.mapSpanMini", "tarkov.radar.mapSpans", "tarkov.radar.mini", "tarkov.radar.miniAutoHide", "tarkov.radar.miniHotkey", "tarkov.radar.miniSize", "tarkov.radar.miniSnap", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
   "tarkov.radar.myKeys", "tarkov.radar.myLabels", "tarkov.radar.planSel", "tarkov.radar.plans", "tarkov.radar.showScav",

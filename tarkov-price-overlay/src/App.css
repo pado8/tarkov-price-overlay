@@ -2146,6 +2146,13 @@ html, body, #root {
 .key-locks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 2px; font-size: var(--card-fs-sm); color: var(--gold-bright); }
 .key-locks .link-btn { background: none; border: 1px solid var(--border-default); color: var(--gold-text); border-radius: var(--radius-md); padding: 0 6px; font-size: var(--card-fs-xs); line-height: 18px; cursor: pointer; }
 .key-locks .link-btn:hover { color: var(--text-primary); border-color: var(--gold-text); }
+.key-locks .link-btn.on { color: #4dd0e1; border-color: #4dd0e1; }
+.key-pins { margin: 4px 0 2px; align-items: center; }
+.key-pins-h { font-size: var(--card-fs-xs); color: var(--text-secondary); margin-right: 2px; }
+.key-pins .radar-chip { cursor: default; max-width: 100%; }
+.key-pins .radar-chip.on { border-color: #4dd0e1; }
+.key-pin-x { background: none; border: 0; padding: 0 0 0 2px; color: var(--text-secondary); cursor: pointer; font-size: 10px; line-height: 1; }
+.key-pin-x:hover { color: var(--text-primary); }
 
 /* 설정 "카드 블록" 목록(피드백 #51 순서 + 11-02 표시 체크 합침): [체크] 이름 ▲ ▼ */
 .order-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; }

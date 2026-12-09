@@ -285,6 +285,10 @@ function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, 
   if (Date.now() - APP_STARTED_AT < SIDECAR_STARTING_MS) return s.connStarting;
   return fails >= 3 ? `${s.connError} ${s.connErrorAvHint}` : s.connError;
 }
+function relArrow(rel: number | null): string {
+  if (rel == null) return "";
+  return ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][Math.round((((rel % 360) + 360) % 360) / 45) % 8];
+}
 function openGuide(lang: string, path: string): void {
   stat("gd"); // 11-09 하루 요약: 앱에서 가이드를 연 횟수
   openUrl(guideUrl(lang, path)).catch((e) => {
@@ -1354,6 +1358,11 @@ const DEFAULT_REGION: Region = {
 const STORAGE_KEY = "tarkov.captureRegion";
 const POSITION_KEY = "tarkov.windowPosition";
 const RADAR_ENABLED_KEY = "tarkov.radar.enabled";
+const KEY_SPAWNS_ON_KEY = "tarkov.keySpawns.on"; // 열쇠 나오는 곳 지도 표시(켜고 끄기)
+const KEY_PINS_KEY = "tarkov.keySpawns.pinned"; // 지도에 고정한 열쇠 [{id, name}]
+const KEY_PINS_MAX = 8;
+// 고정한 열쇠 색(순서대로) — 지도 배경(짙은 청록·회색)에서 서로 잘 갈리는 밝은 색
+const KEY_PIN_COLORS = ["#4dd0e1", "#f06292", "#c5e1a5", "#ffb74d", "#b39ddb", "#fff176", "#ff8a65", "#90caf9"];
 const RADAR_SCAV_KEY = "tarkov.radar.showScav";
 const RADAR_STORY_KEY = "tarkov.radar.story"; // 지도에 띄울 스토리 챕터 id("" = 안 띄움, "all" = 전부) — 게임이 스토리 진행을 로그에 안 남겨 사용자가 고른다
 // 새 스크린샷이 이보다 오래됐으면 지도를 자동으로 띄우지 않는다(앱을 늦게 켰을 때 옛 스크린샷으로 뜨지 않게)
@@ -2438,6 +2447,117 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, result?.item_id, radarEnabled]);
+  // 11-08 열쇠가 바닥에 나올 수 있는 자리(사이드카 /radar/keyspawns, 맵 문서 lootLoose) — 카드 한 줄 + 지도 표시(켜고 끄기)
+  type KeySpawns = {
+    map: { id: string; name: string } | null;
+    spawns: { p: [number, number, number]; dist: number | null; rel: number | null; dy: number | null; floor?: string | null }[]; // floor = 직접 확인한 층(12-05, 없으면 지도 층 범위로)
+    others: { id: string; name: string; n: number }[];
+    total: number;
+    reason: string | null;
+    short?: string | null; // 아이콘에 찍힌 영문 짧은 이름('Dorm 220')
+  };
+  const [keySpawns, setKeySpawns] = useState<KeySpawns | null>(null);
+  const [keySpawnsOn, setKeySpawnsOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(KEY_SPAWNS_ON_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const pickKeySpawnsOn = (on: boolean) => {
+    setKeySpawnsOn(on);
+    try {
+      localStorage.setItem(KEY_SPAWNS_ON_KEY, String(on));
+    } catch {}
+  };
+  // 레이드 밖(지금 맵 없음)이거나 지금 맵에 자리가 없을 때 '지도에서 보기'·사이트 요청으로 고른 맵 — 그 열쇠에만 쓴다
+  const keySpawnMapRef = useRef<{ id: string; map: string } | null>(null);
+  // 12-07 '바닥에 나오는 자리'로 지도를 옮기는 것은 직접 고른 때만('지도에서 보기'·사이트 요청) — F2·기록으로 조회만 했으면
+  // 점만 찍고 지도는 그대로(문이 이 맵에 있으면 지도는 문으로 간다). 그 열쇠 id
+  const keySpawnFitRef = useRef<string | null>(null);
+  const [keySpawnTick, setKeySpawnTick] = useState(0);
+  const keySpawnsUrl = (id: string, map?: string | null) =>
+    `${PYTHON_API}/radar/keyspawns?item_id=${encodeURIComponent(id)}&lang=${encodeURIComponent(dataLang(region.lang))}&game_mode=${encodeURIComponent(region.gameMode)}${map ? "&map=" + encodeURIComponent(map) : ""}`;
+  useEffect(() => {
+    const id = status === "success" ? result?.item_id : null;
+    if (!id || !radarEnabled) {
+      setKeySpawns(null);
+      return;
+    }
+    if (keySpawnMapRef.current && keySpawnMapRef.current.id !== id) keySpawnMapRef.current = null;
+    let dead = false;
+    fetch(keySpawnsUrl(id, keySpawnMapRef.current?.map))
+      .then((r) => (r.ok ? (r.json() as Promise<KeySpawns>) : null))
+      .then((d) => {
+        // 열쇠가 아니거나 데이터를 못 받았으면 줄을 안 띄운다. 열쇠인데 좌표가 없으면(no_coords) 가이드 안내 줄
+        if (!dead) setKeySpawns(d && (d.reason === null || d.reason === "no_coords") ? d : null);
+      })
+      .catch(() => {
+        if (!dead) setKeySpawns(null);
+      });
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, result?.item_id, radarEnabled, keySpawnTick]);
+  // 그 열쇠가 나오는 맵을 지도에 띄워 점을 찍는다(수동 맵 선택과 같음 — 새 레이드가 시작되면 로그 맵으로 풀린다)
+  const showKeyMap = (id: string, map: string) => {
+    keySpawnMapRef.current = { id, map };
+    keySpawnFitRef.current = id;
+    radarMapRef.current = map;
+    pickKeySpawnsOn(true);
+    setKeySpawnTick((n) => n + 1);
+    if (wideModeRef.current) void loadRadar();
+    else void openRadar(false, false);
+  };
+  // 11-08 열쇠 지도에 고정: 카드가 바뀌어도·앱을 다시 켜도 지금 보는 맵에 그 열쇠가 나오는 자리를 계속 그린다(여러 개)
+  type KeyPin = { id: string; name: string; short?: string | null };
+  const [keyPins, setKeyPins] = useState<KeyPin[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY_PINS_KEY) || "[]");
+      return Array.isArray(v) ? v.filter((p) => p && typeof p.id === "string").slice(0, KEY_PINS_MAX) : [];
+    } catch {
+      return [];
+    }
+  });
+  const saveKeyPins = (list: KeyPin[]) => {
+    setKeyPins(list);
+    try {
+      localStorage.setItem(KEY_PINS_KEY, JSON.stringify(list));
+    } catch {}
+  };
+  const toggleKeyPin = (id: string, name: string, short?: string | null) =>
+    saveKeyPins(keyPins.some((p) => p.id === id) ? keyPins.filter((p) => p.id !== id) : [...keyPins, { id, name, short }].slice(-KEY_PINS_MAX));
+  const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
+  const radarMapId = radarData?.map?.id ?? null;
+  useEffect(() => {
+    if (!radarMapId || !keyPins.length || !radarEnabled) {
+      setPinnedSpawns(null);
+      return;
+    }
+    let dead = false;
+    Promise.all(
+      keyPins.map((p, i) => {
+        // 열쇠마다 색 하나 + 아이콘 글자(짧은 이름) — 여러 개를 고정해도 어느 자리가 어느 열쇠인지 보이게
+        const base = { id: p.id, name: p.name, color: KEY_PIN_COLORS[i % KEY_PIN_COLORS.length] };
+        const shortOf = (d: KeySpawns | null) => d?.short || p.short || p.name.replace(/\s*\([^)]*\)\s*$/, "");
+        return fetch(keySpawnsUrl(p.id, radarMapId))
+          .then((r) => (r.ok ? (r.json() as Promise<KeySpawns>) : null))
+          .then((d) => ({ ...base, short: shortOf(d), pts: d && d.map ? d.spawns.map((s) => s.p) : [], floors: d && d.map ? d.spawns.map((s) => s.floor ?? null) : [] }))
+          .catch(() => ({ ...base, short: shortOf(null), pts: [] as [number, number, number][] }));
+      })
+    ).then((groups) => {
+      if (!dead) setPinnedSpawns({ map: radarMapId, groups: groups.filter((g) => g.pts.length) });
+    });
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radarMapId, keyPins, radarEnabled, region.lang, region.gameMode]);
+  const keySpawnPts =
+    keySpawns && keySpawnsOn && keySpawns.map && keySpawns.spawns.length && !keyPins.some((p) => p.id === result?.item_id) // 11-22 고정한 열쇠는 고정 묶음만
+      ? { map: keySpawns.map.id, pts: keySpawns.spawns.map((s) => s.p), floors: keySpawns.spawns.map((s) => s.floor ?? null), fit: keySpawnFitRef.current === result?.item_id }
+      : null;
   // 지도가 보는 스크린샷 폴더(사이드카가 기억; 자동 탐색 또는 사용자 지정)
   const [radarFolder, setRadarFolder] = useState<{ folder: string | null; source: "auto" | "manual"; auto: string | null; ok: boolean; prune_keep: number | null } | null>(null);
   const [radarFolderMsg, setRadarFolderMsg] = useState("");
@@ -9070,6 +9190,10 @@ function App() {
             onTextScale={pickMapTextScale}
             dragRegion={!pinned}
             highlightKey={keyLocks ? result?.item_id ?? null : null}
+            keySpawns={keySpawnPts}
+            pinnedSpawns={pinnedSpawns}
+            keyPins={keyPins}
+            onUnpinKey={(id) => saveKeyPins(keyPins.filter((p) => p.id !== id))}
             onSize={(px) => {
               setRadarSize(px);
               try {
@@ -9395,6 +9519,51 @@ function App() {
                     onClick={() => void openRadar(false)}
                   >
                     {t.keyLocksShow}
+                  </button>
+                )}
+              </div>
+            )}
+            {/* 조회한 열쇠가 바닥에 나올 수 있는 자리 — 지금 맵이면 몇 곳·가장 가까운 곳, 아니면 다른 맵별 개수, 좌표 없으면 가이드 */}
+            {keySpawns && (
+              <div className="key-locks key-spawns" title={keySpawns.others.map((o) => `${o.name} ${o.n}`).join(" · ") || undefined}>
+                <span>
+                  <Icon name="map" />{" "}
+                  {keySpawns.reason === "no_coords"
+                    ? t.keySpawnsNone
+                    : keySpawns.map && keySpawns.spawns.length
+                      ? t.keySpawnsLine.replace("{map}", keySpawns.map.name).replace("{n}", String(keySpawns.spawns.length)) +
+                        (keySpawns.spawns[0].dist != null
+                          ? ` · ${t.keySpawnsNearest.replace("{d}", String(Math.round(keySpawns.spawns[0].dist))).replace("{a}", relArrow(keySpawns.spawns[0].rel))}`
+                          : "")
+                      : t.keySpawnsOther.replace("{list}", keySpawns.others.slice(0, 4).map((o) => `${o.name} ${o.n}`).join(" · "))}
+                </span>
+                {keySpawns.reason === "no_coords" ? (
+                  <button className="link-btn" onClick={() => openGuide(region.lang, "keys/")}>
+                    {t.keySpawnsGuide}
+                  </button>
+                ) : !(keySpawns.map && keySpawns.spawns.length) && keySpawns.others.length > 0 && result?.item_id ? (
+                  <button className="link-btn" onClick={() => showKeyMap(result.item_id!, keySpawns.others[0].id)}>
+                    {t.keySpawnsOpenMap.replace("{map}", keySpawns.others[0].name)}
+                  </button>
+                ) : keySpawns.map && keySpawns.spawns.length > 0 && !keyPins.some((p) => p.id === result?.item_id) ? (
+                  <button
+                    className="link-btn"
+                    onClick={() => {
+                      if (keySpawnsOn) return pickKeySpawnsOn(false);
+                      pickKeySpawnsOn(true);
+                      if (!wideMode && !radarActive) void openRadar(false);
+                    }}
+                  >
+                    {keySpawnsOn ? t.keySpawnsHide : t.keySpawnsShow}
+                  </button>
+                ) : null}
+                {keySpawns.reason === null && result?.item_id && (
+                  <button
+                    className={`link-btn${keyPins.some((p) => p.id === result.item_id) ? " on" : ""}`}
+                    title={t.keyPinHint}
+                    onClick={() => toggleKeyPin(result.item_id!, result.item_name || result.item_id!, keySpawns.short)}
+                  >
+                    📌 {keyPins.some((p) => p.id === result.item_id) ? t.keyPinned : t.keyPin}
                   </button>
                 )}
               </div>
@@ -10465,6 +10634,10 @@ ${t.fleaFeeHint}`}
             onClose={toggleWide}
             size={paneSize}
             highlightKey={keyLocks ? result?.item_id ?? null : null}
+            keySpawns={keySpawnPts}
+            pinnedSpawns={pinnedSpawns}
+            keyPins={keyPins}
+            onUnpinKey={(id) => saveKeyPins(keyPins.filter((p) => p.id !== id))}
             onSize={() => {}}
             fill
           />

@@ -2964,6 +2964,102 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
     return doc
+# ── 열쇠 '나오는 곳'(11-08) ── 맵 문서 lootLoose = 바닥 루팅이 나올 수 있는 자리와 그 자리에 나오는 아이템 id 들.
+# regular·pve 문서의 lootLoose 가 19개 맵 모두 같아(11-08 비교) 이미 받는 regular 문서만 쓴다.
+# 변형 맵(밤 공장·어두운 연구소 등)은 같은 지형이라 본 맵(MAP_BASE)으로 합치고, 같은 자리(0.5m 안)는 하나로 센다.
+_spawn_cache: dict = {}
+# '열쇠 무더기' 지점: 한 자리에 후보 열쇠가 이만큼 이상이면 그 열쇠들의 전용 스폰 자리로 치지 않는다(11-08 사용자 제보 —
+# 기숙사 114호 열쇠가 시내 녹슨 피 묻은 열쇠 방 근처 '열쇠 63~81종' 자리로 찍힘). 실데이터 열쇠 지점 = 1~4종 249곳·5~15종 22곳
+# ·45종 이상 6곳으로 경계가 뚜렷하다. 가이드 사이트(tarkov-site guide_static.py KEY_PILE_MIN)와 같은 값.
+KEY_PILE_MIN = 20
+
+
+def key_ids_of(items_doc: dict) -> set[str]:
+    """tarkov.dev items 문서에서 열쇠(types 에 'keys') id 들."""
+    out = set()
+    for iid, it in (items_doc or {}).items():
+        types = it.get("types") or []
+        if "keys" in (types if isinstance(types, list) else str(types)):
+            out.add(iid)
+    return out
+
+
+def build_spawn_index(maps_doc: dict, key_ids: Optional[set] = None) -> dict[str, dict[str, list[list[float]]]]:
+    """아이템 id → {본 맵 slug: [[x, y, z], …]}. key_ids 를 주면 열쇠 무더기 지점(KEY_PILE_MIN 종 이상)의 열쇠는 뺀다."""
+    out: dict[str, dict[str, list[list[float]]]] = {}
+    seen: set[tuple] = set()
+    for m in maps_doc.values():
+        slug = m.get("normalizedName") or ""
+        base = EVENT_MAPS.get(slug) or MAP_BASE.get(slug, slug)
+        for spot in m.get("lootLoose") or []:
+            pos = spot.get("position") or {}
+            try:
+                p = [round(float(pos["x"]), 2), round(float(pos["y"]), 2), round(float(pos["z"]), 2)]
+            except (KeyError, TypeError, ValueError):
+                continue
+            ids = [i for i in spot.get("items") or [] if isinstance(i, str)]
+            pile = key_ids is not None and sum(1 for i in set(ids) if i in key_ids) >= KEY_PILE_MIN
+            for iid in ids:
+                if pile and iid in key_ids:
+                    continue  # 열쇠 무더기 — 열쇠가 아닌 아이템은 그대로 둔다
+                k = (iid, base, round(p[0] * 2), round(p[1] * 2), round(p[2] * 2))
+                if k in seen:
+                    continue
+                seen.add(k)
+                out.setdefault(iid, {}).setdefault(base, []).append(p)
+    return out
+
+
+def spawn_index() -> dict[str, dict[str, list[list[float]]]]:
+    maps = (_doc("regular/maps") or {}).get("maps") or {}
+    with _data_lock:
+        hit = _spawn_cache.get("idx")
+        if hit and hit[0] is maps:
+            return hit[1]
+    idx = build_spawn_index(maps, key_ids_of((_doc("regular/items") or {}).get("items") or {}))
+    with _data_lock:
+        _spawn_cache["idx"] = (maps, idx)
+    return idx
+
+
+def is_key_item(item_id: str) -> Optional[bool]:
+    """tarkov.dev items 문서의 types 에 'keys' 가 있으면 열쇠(열쇠 카드 포함). 문서를 못 받으면 None."""
+    items = (_doc("regular/items") or {}).get("items") or {}
+    it = items.get(item_id)
+    if it is None:
+        return None if not items else False
+    types = it.get("types") or []
+    return "keys" in (types if isinstance(types, list) else str(types))
+
+
+# 12-05 직접 확인한 바닥 루팅 자리의 층(맵 층 범위로는 틀리게 나오는 곳) — 맵 → [(x, z, 반경 m, 아래 높이, 위 높이, 그림 층 id)].
+# 시내 파인우드 호텔: 2층 바닥이 높이 약 5 m 인데 지도 '2층' 범위가 7.5~10 m 부터라 지상으로 판정됐다.
+# 215호 열쇠(사용자 12-05 스크린샷 — 2층 엘리베이터 로비 안마 의자 옆, 사진 두 장 시선 교점 (-40.8, 42.0) 이 자료 자리와 0.1 m).
+SPAWN_FLOOR_FIX: dict = {
+    "streets-of-tarkov": [(-40.8, 42.0, 3.0, 3.5, 8.0, "Second_Floor")],
+}
+
+
+def spawn_floor(map_slug: Optional[str], p: list) -> Optional[str]:
+    """바닥 루팅 자리 하나의 확인된 층(그림 층 id). 보정표에 없으면 None — 화면이 지도 층 범위로 판정한다."""
+    for x, z, r, y0, y1, g in SPAWN_FLOOR_FIX.get(map_slug or "") or []:
+        if math.hypot(float(p[0]) - x, float(p[2]) - z) <= r and y0 <= float(p[1]) <= y1:
+            return g
+    return None
+
+
+def spawn_rows(pts: list[list[float]], shot: Optional[dict], map_slug: Optional[str] = None) -> list[dict]:
+    rows = []
+    for p in pts:
+        row = {"p": p, "dist": None, "rel": None, "dy": None, "floor": spawn_floor(map_slug, p)}
+        if shot:
+            dist, rel = relative(shot["x"], shot["z"], shot.get("heading"), p[0], p[2])
+            row.update({"dist": round(dist, 1), "rel": None if rel is None else round(rel, 1), "dy": round(p[1] - shot["y"], 1)})
+        rows.append(row)
+    rows.sort(key=lambda r: (r["dist"] is None, r["dist"] or 0))
+    return rows
+
+
 def _recycle(paths: list[str]) -> int:
     """파일들을 Windows 휴지통으로(SHFileOperationW, FOF_ALLOWUNDO). 성공한 개수 반환. 비윈도우/실패 = 0."""
     if not paths or os.name != "nt":
@@ -3175,6 +3271,56 @@ class RadarService:
             out.append(row)
         out.sort(key=lambda r: (r["dist"] is None, r["dist"] or 0))
         return {"map": mp, "locks": out}
+
+    def key_spawns(self, item_id: str, lang: str = "ko", game_mode: str = "regular", map_slug: Optional[str] = None) -> dict:
+        """열쇠가 바닥에 나올 수 있는 자리(매번 나오진 않음). 지금 맵(또는 map_slug)의 자리는 가까운 순 + 다른 맵별 개수.
+        열쇠가 아니면 reason='not_key', 열쇠인데 좌표가 없으면 reason='no_coords'(상자·재킷 안에서만 나오는 열쇠 등)."""
+        res: dict = {"item_id": item_id, "map": None, "spawns": [], "others": [], "total": 0, "reason": None}
+        if not item_id:
+            res["reason"] = "no_item"
+            return res
+        try:
+            key = is_key_item(item_id)
+            idx = spawn_index()
+        except Exception as e:  # noqa: BLE001
+            res["reason"] = "no_data"
+            res["error"] = str(e)[:200]
+            return res
+        if key is False:
+            res["reason"] = "not_key"
+            return res
+        try:  # 지도 점 옆에 적을 짧은 이름 — 게임 아이콘에 찍힌 글자와 같은 영문 shortName('Dorm 220')
+            it = ((_doc("regular/items") or {}).get("items") or {}).get(item_id) or {}
+            res["short"] = _loc(_doc("regular/items_en") or {}, it.get("shortName")) or None
+        except Exception:  # noqa: BLE001
+            res["short"] = None
+        per_map = idx.get(item_id) or {}
+        res["total"] = sum(len(v) for v in per_map.values())
+        if not per_map:
+            res["reason"] = "no_coords" if key else "no_data"
+            return res
+        st = self.state(lang, game_mode)
+        shot = st.get("shot")
+        mp = st.get("map")
+        if map_slug:
+            base_of = lambda s: EVENT_MAPS.get(s) or MAP_BASE.get(s, s)  # noqa: E731
+            if not (mp and mp.get("id") and base_of(mp["id"]) == base_of(map_slug)):
+                shot = None  # 다른 맵을 보는 중 — 내 위치와 무관
+            mp = {"id": map_slug, "name": map_slug}
+        cur = None
+        if mp and mp.get("id"):
+            cur = EVENT_MAPS.get(mp["id"]) or MAP_BASE.get(mp["id"], mp["id"])
+            res["map"] = mp
+            res["spawns"] = spawn_rows(per_map.get(cur) or [], shot, cur)
+        loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
+        loc_en = _doc("regular/maps_en") or {}
+        names = {m.get("normalizedName"): _disp_name(loc_maps, loc_en, m.get("name"))
+                 for m in ((_doc("regular/maps") or {}).get("maps") or {}).values()}
+        if res["map"] and res["map"].get("name") == res["map"].get("id"):
+            res["map"]["name"] = names.get(res["map"]["id"]) or res["map"]["id"]
+        res["others"] = sorted(({"id": s, "name": names.get(s) or s, "n": len(v)} for s, v in per_map.items() if s != cur),
+                               key=lambda r: -r["n"])
+        return res
 
     def _quest_mode(self, game_mode: str) -> str:
         """11-23 지도 밖 퀘스트 계산(파티 같이 할 맵 추천)도 지도와 같은 '지금 하는 게임의 모드'로 —
