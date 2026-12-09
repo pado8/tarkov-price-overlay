@@ -1909,6 +1909,7 @@ html, body, #root {
 .radar-dist { font-variant-numeric: tabular-nums; color: var(--gold-light); font-weight: 600; text-align: right; }
 .radar-arrow { display: inline-block; text-align: center; color: var(--text-secondary); font-weight: 700; line-height: 1; }
 .radar-dy { font-size: var(--card-fs-xs); white-space: nowrap; }
+.radar-cols { text-align: right; font-size: var(--card-fs-xs); color: var(--text-secondary); opacity: 0.8; cursor: help; }
 .radar-dy.up { color: var(--success); }
 .radar-dy.down { color: var(--warning); }
 .radar-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
