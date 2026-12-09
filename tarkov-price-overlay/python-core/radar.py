@@ -1164,6 +1164,82 @@ def _fix_task_keys(t: dict, fx: dict) -> dict:
     return t
 
 
+def task_points(maps_doc: dict, task: dict) -> dict:
+    """퀘스트 하나의 '지도에 찍을 수 있는 목표 자리' 수를 맵별로 센다 → {맵 slug: 개수}(11-16 사이트 '앱 지도에 목표 표시').
+    build_targets 와 같은 근거(구역 zones·후보 위치 possibleLocations·탈출 목표 exitName)를 쓰고, 변형 맵(밤 공장 등)은 본 맵으로 합친다."""
+    maps = maps_doc or {}
+
+    def slug_of(mid) -> Optional[str]:
+        s = (maps.get(mid) or {}).get("normalizedName")
+        if not s:
+            return None
+        s = EVENT_MAPS.get(s, s)
+        return MAP_BASE.get(s, s)
+
+    def ok(p) -> bool:
+        return isinstance(p, dict) and p.get("x") is not None and p.get("z") is not None
+
+    seen: set = set()
+    for o in (task or {}).get("objectives") or []:
+        for z in o.get("zones") or []:
+            s = slug_of(z.get("map"))
+            if s and ok(z.get("position")):
+                seen.add((s, round(float(z["position"]["x"])), round(float(z["position"]["z"]))))
+        for pl in o.get("possibleLocations") or []:
+            s = slug_of(pl.get("map"))
+            if s and any(ok(p) for p in pl.get("positions") or []):
+                seen.add((s, "pl", o.get("id") or id(o)))  # 후보 여러 곳은 지도에 가장 가까운 한 곳만 찍는다
+        exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
+        if exit_name:
+            for mid, m in maps.items():
+                if o.get("maps") and mid not in set(o.get("maps") or []):
+                    continue
+                s = slug_of(mid)
+                for ex in m.get("extracts") or []:
+                    if s and (ex.get("name") or "").strip() == exit_name and ok(ex.get("position")):
+                        seen.add((s, round(float(ex["position"]["x"])), round(float(ex["position"]["z"]))))
+    out: dict = {}
+    for k in seen:
+        out[k[0]] = out.get(k[0], 0) + 1
+    return out
+
+
+PARTY_Q_MAX = 60  # 파티에 보내는 진행 중 퀘스트 수 상한(파티 Worker 의 Q_MAX_IDS 와 같게)
+
+
+def party_map_scores(maps_doc: dict, tasks: dict, lists: dict) -> list[dict]:
+    """파티원별 진행 중 퀘스트(lists = {멤버 id: 퀘스트 id 집합}) → 맵별 '같이 할 퀘스트' 수(11-16).
+    두 명 이상이 같이 진행 중이고 그 맵에 지도 목표가 있는 퀘스트만 센다.
+    [{map, shared(2명 이상 공통 퀘스트 수), full(전원 공통 수), people(그 맵 공통 퀘스트를 가진 사람 수), tasks: [퀘스트 id](많이 겹치는 순)}]
+    순서 = 겹치는 사람 수의 합(퀘스트마다 가진 사람 수를 더한 값 — 한 판에 여러 사람 퀘스트가 얼마나 진행되나)이 큰 순 → 전원 공통 → 공통 수.
+    (11-16 실자료: '전원 공통'을 먼저 보면 3명 중 한 명이 적게 겹칠 때 공통 7개 맵이 공통 2개 맵 뒤로 갔다.) 멤버가 2명 미만이면 빈 목록."""
+    members = [m for m, ids in (lists or {}).items() if ids is not None]
+    if len(members) < 2:
+        return []
+    holders: dict = {}
+    for m in members:
+        for tid in set(lists[m] or ()):
+            holders.setdefault(tid, set()).add(m)
+    by_map: dict = {}
+    for tid, hs in holders.items():
+        if len(hs) < 2:
+            continue
+        for slug in task_points(maps_doc, (tasks or {}).get(tid) or {}):
+            row = by_map.setdefault(slug, {"map": slug, "shared": 0, "full": 0, "weight": 0, "who": set(), "tasks": []})
+            row["shared"] += 1
+            row["weight"] += len(hs)
+            row["full"] += 1 if len(hs) == len(members) else 0
+            row["who"] |= hs
+            row["tasks"].append((len(hs), tid))
+    out = []
+    for row in by_map.values():
+        row["tasks"].sort(key=lambda x: (-x[0], x[1]))
+        out.append({"map": row["map"], "shared": row["shared"], "full": row["full"], "weight": row["weight"], "people": len(row["who"]),
+                    "tasks": [tid for _, tid in row["tasks"]]})
+    out.sort(key=lambda r: (-r["weight"], -r["full"], -r["shared"], r["map"]))
+    return out
+
+
 def all_tasks(tasks_doc: dict) -> dict:
     """퀘스트 문서의 상인 퀘스트 + 메인(스토리) 퀘스트 → {id: 퀘스트}.
     tarkov.dev 는 스토리 챕터를 이미 같은 모양(챕터별 tasks = 상인 퀘스트와 같은 필드)으로 만들지만 운영 데이터에서는
@@ -3100,6 +3176,57 @@ class RadarService:
         out.sort(key=lambda r: (r["dist"] is None, r["dist"] or 0))
         return {"map": mp, "locks": out}
 
+    def _quest_mode(self, game_mode: str) -> str:
+        """11-23 지도 밖 퀘스트 계산(파티 같이 할 맵 추천)도 지도와 같은 '지금 하는 게임의 모드'로 —
+        지도 상태(state)가 마지막으로 정한 모드를 쓴다(로그를 다시 읽지 않음). 화면이 보낸 설정 모드가 그때와 다르면 설정 그대로."""
+        q = getattr(self, "_qmode", None)
+        return q[1] if q and q[0] == game_mode else game_mode
+
+    # ── 11-16 파티원 진행 퀘스트로 '같이 할 맵' 추천 ──
+    def my_map_quests(self, game_mode: str = "regular") -> dict:
+        """내 진행 중 퀘스트 중 지도 목표가 있는 것만(파티에 보낼 목록 — 맵 추천에 쓸 수 없는 퀘스트는 안 보낸다). {m, s}."""
+        game_mode = self._quest_mode(game_mode)  # 11-23 지도와 같은 모드
+        jmode = _mode_doc(game_mode)
+        try:
+            import quest_tracker as qt
+            st = qt.get_tracker().all_status(game_mode)
+            active = sorted({qid for qid, s in st.items() if s == "started"} | manual_live(game_mode, st))  # 11-23 손 표시도
+            maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
+            tasks = all_tasks(_jdoc(jmode, "tasks") or {})
+        except Exception:  # noqa: BLE001
+            return {"m": jmode, "s": []}
+        ids = [tid for tid in active if tid in tasks and task_points(maps_doc, tasks[tid])]
+        return {"m": jmode, "s": ids[:PARTY_Q_MAX]}
+
+    def party_quests(self, members: list, lang: str = "ko", game_mode: str = "regular", top: int = 3) -> dict:
+        """members = [{mid, s: [퀘스트 id]}](같은 모드 파티원만 — 앱이 거른다) + 나 → 맵 추천 상위 top 개.
+        {maps: [{id, name, shared, full, people, quests: [이름 ≤3]}], members: 비교한 사람 수(나 포함)}"""
+        game_mode = self._quest_mode(game_mode)  # 11-23 지도와 같은 모드
+        jmode = _mode_doc(game_mode)
+        mine = self.my_map_quests(game_mode)["s"]
+        lists: dict = {"me": set(mine)}
+        for m in (members or [])[:5]:
+            mid = str((m or {}).get("mid") or "")[:40]
+            if mid and mid != "me":
+                lists[mid] = {x for x in ((m or {}).get("s") or [])[:PARTY_Q_MAX] if isinstance(x, str)}
+        try:
+            maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
+            tasks = all_tasks(_jdoc(jmode, "tasks") or {})
+            loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
+            loc_tasks = _jdoc(jmode, f"tasks_{lang}") or {}
+            if lang == "ko":
+                loc_tasks = quest_ko.overlay(loc_tasks)
+        except Exception:  # noqa: BLE001
+            return {"maps": [], "members": len(lists)}
+        by_slug = {m.get("normalizedName"): m for m in maps_doc.values()}
+        rows = []
+        for r in party_map_scores(maps_doc, tasks, lists)[:max(1, top)]:
+            names = [re.sub(r"\s*\[(?:PVP|PVE) ZONE\]\s*$", "", _loc(loc_tasks, (tasks.get(t) or {}).get("name"), (tasks.get(t) or {}).get("name")) or "")
+                     for t in r["tasks"][:3]]
+            rows.append({"id": r["map"], "name": _loc(loc_maps, (by_slug.get(r["map"]) or {}).get("name"), r["map"]),
+                         "shared": r["shared"], "full": r["full"], "people": r["people"], "quests": [n for n in names if n]})
+        return {"maps": rows, "members": len(lists)}
+
     def state(self, lang: str = "ko", game_mode: str = "regular", map_override: Optional[str] = None,
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
@@ -3191,6 +3318,7 @@ class RadarService:
             res["quest_mode"] = qmode
             res["quest_mode_source"] = qsrc
             game_mode = qmode  # 아래 퀘스트 계산(진행 중·스토리·열쇠)은 이 모드로
+            self._qmode = (res["setting_mode"], qmode)  # 파티 같이 할 맵 추천도 같은 모드로(_quest_mode)
             jmode = _mode_doc(game_mode)
             fresh = bool(shot) and (time.time() - shot["ts"]) < self.FRESH_SEC  # 레이드 시작 전(pre_raid)은 앱이 full 로 받는다
             if not (full or fresh or map_override):

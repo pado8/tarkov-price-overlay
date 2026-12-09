@@ -3,6 +3,7 @@
 // 웹소켓은 WebView 에서 바로 연다(사이드카·Rust 변경 없음). 프로토콜은 ops/party-worker/README.md.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { partyIdentQuery } from "./buildIdent";
+import { cleanList, nextMessage, Q_MIN_MS, type QuestList } from "./partyQuests";
 
 export const PARTY_URL = "wss://aquapado-party.aquapado.workers.dev"; // localStorage tarkov.party.url 로 바꿀 수 있다(로컬 시험용)
 const K = {
@@ -13,6 +14,7 @@ const K = {
   at: "tarkov.party.joinedAt", // 마지막으로 방에 있었던 시각 — 6시간 안이면 앱을 다시 켤 때 자동 재참가
   share: "tarkov.party.share",
   alias: "tarkov.party.alias", // 11-07 파티원 별명 {mid: 별명} — 내 화면에서만
+  shareQ: "tarkov.party.shareQuests", // 11-16 내 진행 퀘스트 공유(같이 할 맵 추천) — "0" 이면 끔
 };
 export const PARTY_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // 헷갈리는 0/O/1/I/L 제외(서버와 같은 집합)
 const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
@@ -94,8 +96,10 @@ export function defaultPartyName(): string {
   return `Player-${memberId().slice(-4).toUpperCase()}`;
 }
 
-// prx = 다시 접속 시도 · prg = 재접속을 멈춤(상한·오래 쉼·서버 끔) — 11-27 하루 요약
-type Opts = { onCount?: (key: "pc" | "pj" | "ps" | "pr" | "prx" | "prg") => void; onHello?: () => void };
+// prx = 다시 접속 시도 · prg = 재접속을 멈춤(상한·오래 쉼·서버 끔) — 11-27 하루 요약 · pqs = 내 퀘스트 목록을 보낸 횟수(11-16)
+type Opts = { onCount?: (key: "pc" | "pj" | "ps" | "pr" | "prx" | "prg" | "pqs") => void; onHello?: () => void };
+/** 같이 할 맵 추천(사이드카 POST /radar/partyquests 응답) */
+export type PartyRec = { maps: { id: string; name: string; shared: number; full: number; people: number; quests: string[] }[]; members: number };
 
 export function useParty({ onCount, onHello }: Opts = {}) {
   const [code, setCode] = useState<string | null>(null);
@@ -128,8 +132,54 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     }
   });
 
+  // 11-16 진행 퀘스트 공유 → 같이 할 맵 추천. 서버는 넘기기만 하고 기억하지 않으므로: 들어갈 때(hello)·새 사람이 들어올 때(join)·
+  // 내 목록이 바뀔 때만 보낸다(5.5초에 1개, 그 안에 또 바뀌면 최신 것만). 내 목록은 앱이 setMyQuests 로 넣어 준다(추가 기능이 꺼져 있으면 null).
+  const [shareQuests, setShareQuestsState] = useState<boolean>(() => get(K.shareQ) !== "0");
+  const [friendQuests, setFriendQuests] = useState<Record<string, QuestList>>({});
+  const [rec, setRec] = useState<PartyRec | null>(null);
+  const [questsOn, setQuestsOn] = useState(false); // 앱이 내 목록을 넣어 주는 중(추가 기능 켜짐) — 패널에 공유 칸·추천을 보일지
+  const myQRef = useRef<QuestList | null>(null);
+  const shareQRef = useRef(shareQuests);
+  shareQRef.current = shareQuests;
+  const qSentRef = useRef(""); // 이 연결에 마지막으로 보낸 글자
+  const qAtRef = useRef(0);
+  const qTimerRef = useRef(0);
+  const qForceRef = useRef(false);
+  const pushQuests = useCallback((force = false) => {
+    if (force) qForceRef.current = true;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const wait = qAtRef.current + Q_MIN_MS - Date.now();
+    if (wait > 0) {
+      if (!qTimerRef.current) qTimerRef.current = window.setTimeout(() => { qTimerRef.current = 0; pushQuests(); }, wait);
+      return;
+    }
+    const msg = nextMessage(myQRef.current, shareQRef.current, qSentRef.current, qForceRef.current);
+    qForceRef.current = false;
+    if (!msg) return;
+    try {
+      ws.send(msg);
+      qSentRef.current = msg;
+      qAtRef.current = Date.now();
+      cbRef.current.onCount?.("pqs");
+    } catch {}
+  }, []);
+  const setMyQuests = useCallback((l: QuestList | null) => {
+    myQRef.current = l ? cleanList(l) : null;
+    setQuestsOn(!!l);
+    pushQuests();
+  }, [pushQuests]);
+  const setShareQuests = useCallback((v: boolean) => {
+    setShareQuestsState(v);
+    shareQRef.current = v;
+    set(K.shareQ, v ? "1" : "0");
+    pushQuests();
+  }, [pushQuests]);
+
   const stopSocket = () => {
     window.clearTimeout(timerRef.current);
+    window.clearTimeout(qTimerRef.current);
+    qTimerRef.current = 0;
     window.clearTimeout(pendTimerRef.current); // 모아 둔 위치는 옛 연결 몫 — 버린다
     pendTimerRef.current = 0;
     pendingRef.current = null;
@@ -260,10 +310,24 @@ export function useParty({ onCount, onHello }: Opts = {}) {
           })),
         );
         cbRef.current.onHello?.();
+        setFriendQuests({});
+        qSentRef.current = ""; // 새 연결 — 서버는 아무것도 기억하지 않으니 처음부터
+        qAtRef.current = 0;
+        pushQuests(true);
+      } else if (d.t === "q") {
+        const l = cleanList(d);
+        if (l && typeof d.mid === "string") setFriendQuests((Q) => ({ ...Q, [String(d.mid)]: l }));
       } else if (d.t === "join") {
+        pushQuests(true); // 새로 들어온 사람은 내 목록을 모른다 — 한 번 다시 보낸다
         setFriends((F) => [...F.filter((f) => f.mid !== d.mid), { mid: String(d.mid), name: safeName(d.name), color: safeColor(d.color), online: true, ...(F.find((f) => f.mid === d.mid) ? pickPos(F.find((f) => f.mid === d.mid)!) : {}) }]);
       } else if (d.t === "leave") {
         setFriends((F) => F.map((f) => (f.mid === d.mid ? { ...f, online: false } : f)));
+        setFriendQuests((Q) => {
+          if (!(String(d.mid) in Q)) return Q;
+          const n = { ...Q };
+          delete n[String(d.mid)];
+          return n;
+        });
       } else if (d.t === "pos") {
         if (![d.x, d.z, d.yaw, d.at].every((v) => typeof v === "number" && Number.isFinite(v)) || typeof d.map !== "string") return;
         cbRef.current.onCount?.("pr");
@@ -308,6 +372,8 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     setPauseWhy(null);
     setMe(null);
     setFriends([]);
+    setFriendQuests({});
+    setRec(null);
     set(K.code, null);
     set(K.at, null);
   }, []);
@@ -414,7 +480,8 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   }, [connect]);
 
   const shown = friends.map((f) => (aliases[f.mid] ? { ...f, name: aliases[f.mid], orig: f.name } : f));
-  return { code, name, setName, applyName, share, setShare, status, pauseWhy, resume, me, friends: shown, setAlias, create, join, leave, sendPos };
+  return { code, name, setName, applyName, share, setShare, status, pauseWhy, resume, me, friends: shown, setAlias, create, join, leave, sendPos,
+    shareQuests, setShareQuests, friendQuests, setMyQuests, questsOn, rec, setRec };
 }
 
 function pickPos(f: Friend): Partial<Friend> {
