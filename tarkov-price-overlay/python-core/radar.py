@@ -3581,7 +3581,7 @@ class RadarService:
 def manual_live(game_mode: str, st: dict) -> set[str]:
     """11-23 손으로 '진행 중' 표시한 퀘스트 중 로그에 완료·실패가 아직 안 온 것 — 지도 상태(state)와 같은 규칙.
     파티에 보낼 내 퀘스트(my_map_quests)도 지도와 같은 집합이 되게 쓴다.
-    12-09 QA: 4089f3853(파티 퀘스트 공유)을 옮길 때 이 함수가 빠져 my_map_quests 가 NameError 를 삼키고
+    12-09 QA: 파티 퀘스트 공유를 옮길 때 이 함수가 빠져 my_map_quests 가 NameError 를 삼키고
     늘 빈 목록을 돌려줬다 → 파티원에게 퀘스트를 한 개도 안 보내 맵 추천이 안 떴다."""
     try:
         import manual_quests
