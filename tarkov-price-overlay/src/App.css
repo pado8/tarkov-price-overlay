@@ -2322,6 +2322,7 @@ html, body, #root {
 /* ── 12-05 설정창 정리(1.3.9): 탭 6개 + 설명 글은 ⓘ 로 + 고급 접는 칸 ── */
 .settings-tabs {
   display: flex;
+  flex-wrap: wrap; /* 12-09: 좁은 폭·큰 글자에서 탭 이름이 잘리지 않게 두 줄로 */
   gap: 2px;
   margin: 2px -2px 2px;
   border-bottom: 1px solid rgba(200, 170, 100, 0.25);
@@ -2331,7 +2332,7 @@ html, body, #root {
   background: rgb(30, 30, 30);
 }
 .settings-tab {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   background: none;
   border: 0;
