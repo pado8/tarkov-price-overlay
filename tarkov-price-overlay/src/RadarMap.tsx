@@ -1424,6 +1424,52 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
+            {/* 12-10 사용자 '보스 구역이 있으면 거기 전력이 필요한 탈출구를 눌러도 안 눌림' — 보스·광신도 구역(반투명 면)을 탈출구·스위치·환승·BTR·루팅 점보다 먼저 그려 아래에 깐다(뒤에 그리면 면이 위 표식의 클릭을 가로챔). 면 안쪽 빈 곳을 누르면 구역 이름은 그대로 */}
+            {layers.spawns &&
+              (doc.bosses ?? []).map((z, i) => {
+                // 11-24 사용자 '보스 빨간 상자 위치를 세밀하게': 스폰 점(게임 좌표)을 60m 무리로 나눠(서버) 무리마다 점 둘레 BOSS_PAD 를
+                // 둥글게 감싼 작은 윤곽 + 가운데 배지 하나. 점 1개면 원, 2개면 짧은 캡슐(60m 안이라 길게 늘어지지 않는다).
+                // 맵 전역(anywhere)은 정해진 자리가 없으니 지도 왼쪽 맨 위 모서리에 따로(11-25 사용자 '맵 전역은 왼쪽 위에') — 아래 anyAt
+                if (z.anywhere) return null;
+                const [cx, cz] = bossAt(z);
+                const c = toScreen(cx, cz);
+                const badges = z.main === false ? [] : [c]; // 11-25 배지는 구역마다 main 무리 하나(나머지 무리는 윤곽만)
+                return (
+                  <g key={`bz${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `☠ ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
+                    <polygon points={poly(bossShape(z))} fill="rgba(229,57,53,0.17)" stroke="#e53935" strokeWidth={1.2} strokeLinejoin="round" />
+                    {badges.map((b, k) => (
+                      <g key={k}>
+                        <circle cx={b.x} cy={b.y} r={9} fill="#e53935" stroke="#3a0606" strokeWidth={1.4} />
+                        <text x={b.x} y={b.y + 4.3} textAnchor="middle" fontSize={12} fill="#1c0303" fontWeight={700}>☠</text>
+                      </g>
+                    ))}
+                    {label(`bz${i}`)}
+                  </g>
+                );
+              })}
+            {layers.cult &&
+              (doc.cultists ?? []).map((z, i) => {
+                // 11-25 광신도: 보랏빛 윤곽 + main 무리에만 두건 표식. 맵 전역(GZ21+·야간 공장 아무 스캐브 스폰)은 지도 왼쪽 맨 위 모서리(anyAt)
+                if (z.anywhere) return null;
+                const [cx, cz] = bossAt(z);
+                const c = toScreen(cx, cz);
+                return (
+                  <g key={`ct${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `${t.radarLayerCult} · ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
+                    <polygon points={poly(bossShape(z))} fill="rgba(150,100,230,0.16)" stroke={CULT_COLOR} strokeWidth={1.2} strokeLinejoin="round" />
+                    {z.main !== false && (
+                      <g transform={`translate(${c.x} ${c.y})`}>
+                        <circle r={10} fill="#24122f" stroke={CULT_COLOR} strokeWidth={1.4} />
+                        <path d={HOOD_PATH} fill="#d9c6ff" />
+                        <path d={HOOD_FACE} fill="#0b0610" />
+                        <path d={HOOD_NECK} fill="#0b0610" />
+                        <circle cx={-1.35} cy={-0.4} r={0.7} fill="#ff4d4d" />
+                        <circle cx={1.35} cy={-0.4} r={0.7} fill="#ff4d4d" />
+                      </g>
+                    )}
+                    {label(`ct${i}`)}
+                  </g>
+                );
+              })}
             {layers.transits &&
               doc.transits.map((x, i) => {
                 const s = toScreen(x.p[0], x.p[2]);
@@ -1558,51 +1604,6 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   <g key={`lk${i}`} onClick={() => pick({ name: nm, p: x.p, keyId: x.key ?? undefined })} opacity={objOther(x.p[0], x.p[1], x.p[2]) ? Q_OTHER_FLOOR : 1}>
                     <circle cx={s.x} cy={s.y} r={8} fill="transparent" />
                     <rect x={s.x - 3} y={s.y - 3} width={6} height={6} fill={own ? "#7dff9a" : "#c08cff"} stroke={nearLoot ? "#fff" : "#000"} strokeWidth={nearLoot ? 1 : 0.7} transform={`rotate(45 ${s.x} ${s.y})`} />
-                  </g>
-                );
-              })}
-            {layers.spawns &&
-              (doc.bosses ?? []).map((z, i) => {
-                // 11-24 사용자 '보스 빨간 상자 위치를 세밀하게': 스폰 점(게임 좌표)을 60m 무리로 나눠(서버) 무리마다 점 둘레 BOSS_PAD 를
-                // 둥글게 감싼 작은 윤곽 + 가운데 배지 하나. 점 1개면 원, 2개면 짧은 캡슐(60m 안이라 길게 늘어지지 않는다).
-                // 맵 전역(anywhere)은 정해진 자리가 없으니 지도 왼쪽 맨 위 모서리에 따로(11-25 사용자 '맵 전역은 왼쪽 위에') — 아래 anyAt
-                if (z.anywhere) return null;
-                const [cx, cz] = bossAt(z);
-                const c = toScreen(cx, cz);
-                const badges = z.main === false ? [] : [c]; // 11-25 배지는 구역마다 main 무리 하나(나머지 무리는 윤곽만)
-                return (
-                  <g key={`bz${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `☠ ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
-                    <polygon points={poly(bossShape(z))} fill="rgba(229,57,53,0.17)" stroke="#e53935" strokeWidth={1.2} strokeLinejoin="round" />
-                    {badges.map((b, k) => (
-                      <g key={k}>
-                        <circle cx={b.x} cy={b.y} r={9} fill="#e53935" stroke="#3a0606" strokeWidth={1.4} />
-                        <text x={b.x} y={b.y + 4.3} textAnchor="middle" fontSize={12} fill="#1c0303" fontWeight={700}>☠</text>
-                      </g>
-                    ))}
-                    {label(`bz${i}`)}
-                  </g>
-                );
-              })}
-            {layers.cult &&
-              (doc.cultists ?? []).map((z, i) => {
-                // 11-25 광신도: 보랏빛 윤곽 + main 무리에만 두건 표식. 맵 전역(GZ21+·야간 공장 아무 스캐브 스폰)은 지도 왼쪽 맨 위 모서리(anyAt)
-                if (z.anywhere) return null;
-                const [cx, cz] = bossAt(z);
-                const c = toScreen(cx, cz);
-                return (
-                  <g key={`ct${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `${t.radarLayerCult} · ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
-                    <polygon points={poly(bossShape(z))} fill="rgba(150,100,230,0.16)" stroke={CULT_COLOR} strokeWidth={1.2} strokeLinejoin="round" />
-                    {z.main !== false && (
-                      <g transform={`translate(${c.x} ${c.y})`}>
-                        <circle r={10} fill="#24122f" stroke={CULT_COLOR} strokeWidth={1.4} />
-                        <path d={HOOD_PATH} fill="#d9c6ff" />
-                        <path d={HOOD_FACE} fill="#0b0610" />
-                        <path d={HOOD_NECK} fill="#0b0610" />
-                        <circle cx={-1.35} cy={-0.4} r={0.7} fill="#ff4d4d" />
-                        <circle cx={1.35} cy={-0.4} r={0.7} fill="#ff4d4d" />
-                      </g>
-                    )}
-                    {label(`ct${i}`)}
                   </g>
                 );
               })}
