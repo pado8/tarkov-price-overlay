@@ -32,6 +32,7 @@
 | 지도: 탈출구·트랜짓·위험·자물쇠·상자·스폰·보스 좌표 | json `regular/maps`·`maps_{lang}` | 6시간 메모리 캐시 | GitHub 미러 → 문서 없음 | tarkov.dev | `radar.py` |
 | 지도: 지금 있는 탈출구·진영 | `data/extracts_ours.json` ← `scripts/extracts_ours.py`(tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외, 11-13 위키 표에서 바꿈) | 번들 | 거르지 않음 | 자체 | `extract_current.py` |
 | 지도: 탈출 조건 문구 | `extract_conditions.py` — 사실 자료(FACTS) + 우리 문장 틀(_render), 11-13 위키 문장에서 바꿈 | 코드 | — | 자체 | |
+| 지도: 배틀 패스 문서 자리 | [szepiz/tarkov-quest-data](https://github.com/szepiz/tarkov-quest-data) `api/firstparty/battlepass.json` 좌표, 층 대응은 matt14509/tarkov-price-overlay(MIT, 우리 파생판) 참고, 이름은 게임 아이템 이름 | 번들(12-09) | 자리가 있는 11개 맵만 | 좌표 **CC0** · 층 대응 MIT | `src/battlePassDocs.ts` |
 | 지도: 퀘스트 목표·필요 열쇠 | json tasks·items | 6시간 캐시 | 열쇠만 빠짐 | tarkov.dev | `radar.py` |
 | 지도: 스토리 목표 위치 | `data/story_marks.json` ← szepiz/tarkov-quest-data | 번들(생성 스크립트 없음) | 빈 값 | **CC0** | `radar.py` |
 | 지도 그림(SVG 10맵) | assets.tarkov.dev `maps/svg/*.svg` | 첫 표시, 7일 캐시 | 오래된 캐시 → 좌표만 | **NC + "치트·부당 이득 도구 사용 금지" 조항**(tarkov-dev-svg-maps) | `radar.py` |

@@ -12,6 +12,7 @@ import type { RadarState, RadarTarget } from "./Radar";
 import type { Friend } from "./party";
 import { Icon } from "./Icon";
 import { stat } from "./statBus";
+import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
 // 11-22 지도 글자 크기 배율(%) — 피드백 #65-1 '4K 모니터에서 지도 글자가 너무 작다'. 이름표·지역명·파티원 이름에만 곱한다(점·아이콘은 그대로).
 // 본 창·미니맵 창이 같은 값을 쓰도록 localStorage 에 두고, 다른 창은 storage 이벤트, 같은 창은 아래 이벤트로 바로 따라온다.
@@ -124,8 +125,8 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(12-05 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
-export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
-export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
+export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
+export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
 
 type Strings = { [k: string]: string };
 type Props = {
@@ -174,7 +175,7 @@ const PREP_ON = false;
 // 11-20 통계: 지도 표시 칩을 켠 횟수를 칩마다(하루 요약). 합계 mly 는 예전 값과 비교하려고 그대로 둔다
 const CHIP_STAT: Record<string, string> = {
   pmc: "mlp", scav: "mls", transit: "mlt", quest: "mlq", hazard: "mlh", spawn: "mlb",
-  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv",
+  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // 12-09 bpo = 배틀 패스 문서 층을 켬
 };
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
@@ -913,6 +914,16 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 11-06 사용자: '퀘스트가 몇 층이든 같은 자리에 똑같이 보여 헷갈린다' → 퀘스트는 **보고 있는 층**(자동 = 내 층, 칩으로 고르면 그 층)
   // 기준: 그 층 것은 또렷이, 다른 층 것은 많이 흐리게 + 층 이름 표시, 누르면 그 층으로 바꾼다. 층 구역이 없는 맵은 그대로.
   const viewFloor = floor === "auto" ? myFloor : floor === "base" ? null : floor;
+  // 12-09 배틀 패스 문서가 나온 자리(battlePassDocs.ts, szepiz CC0). 층은 자료에 적힌 지도 층 id(null = 지상)로 나눈다 —
+  // 높이(y)가 없어 지도 층 범위로 다시 잴 수 없다. 보고 있는 층과 다르면 흐리게 + 층 이름.
+  const bpDocs = mini ? [] : bpDocsForMap(slug);
+  const bpSeenRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    // 하루 요약 bpv: 문서 자리가 있는 맵을 지도에서 봄(칩이 보임, 앱 한 번 켤 때 맵마다 1번) — 노출
+    if (!slug || bpDocs.length === 0 || bpSeenRef.current.has(slug)) return;
+    bpSeenRef.current.add(slug);
+    stat("bpv");
+  }, [slug, bpDocs.length]);
   const qFloorOf = (q: RadarTarget) => (floorLayers.length ? autoFloor(floorLayers, q.x!, q.y ?? myY, q.z!) : null);
   const qOtherFloor = (q: RadarTarget) => floorLayers.length > 0 && qFloorOf(q) !== viewFloor;
   // 12-06 사용자 '모든 아이템 오브젝트 층 구별이 안 돼 있다': 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
@@ -1328,6 +1339,23 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
+            {layers.bpdocs &&
+              bpDocs.map(([x, z, f, kind], i) => {
+                const s = toScreen(x, z);
+                const other = floorLayers.length > 0 && f !== viewFloor;
+                const nm = t[`bpDoc${kind}` as `bpDoc${BpDocKind}`];
+                return (
+                  <g key={`bp${i}`} onClick={() => { stat("bpk"); pick({ name: `📄 ${nm}${floorLayers.length ? " · " + floorName(f) : ""}`, p: [x, myY, z] }); }} opacity={other ? Q_OTHER_FLOOR : 0.95} style={{ cursor: "pointer" }} data-bp={kind}>
+                    <path d={`M${s.x - 4.5} ${s.y - 6}h6l3 3v9h-9z`} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={1} strokeLinejoin="round" />
+                    <path d={`M${s.x - 2.5} ${s.y - 1}h5M${s.x - 2.5} ${s.y + 1.5}h5`} stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} />
+                    {other && (
+                      <text x={s.x + 8} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
+                        {floorName(f)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
             {layers.btr &&
               (doc.btr ?? []).map((x, i) => {
                 // 11-28 BTR 정류장: 사용자 '누르면 내리는 위치와 이름이 보이게' — 표식 + 이름표(늘 보임)
@@ -1649,6 +1677,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {mine && chip(myExitsOnly, "mine", t.radarMyExits.replace("{n}", String(mine.size)), toggleMyExits)}
         {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
         {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
+        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"))}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
         {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
