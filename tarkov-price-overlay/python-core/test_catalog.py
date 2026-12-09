@@ -202,6 +202,13 @@ for noise in ("P1s 736", "P1O 250", "₽15 736"):
 for name in ("P90", "PK-06", "PP-19-01"):
     check(f"아이템 이름 {name!r} 는 상태줄 아님", not ocr.is_price_or_status_line(name))
 check("가격 꼬리 떼기 'ADAR 2-15 556x45 카반 P1s 736'", ocr.strip_price_tail("ADAR 2-15 556x45 카반 P1s 736") == "ADAR 2-15 556x45 카반")
+# 12-09 실제 화면 QA: 같은 툴팁이 'Pis 736'(1→i)으로도 읽혀 PK-06 으로 다시 감 — 이 PC 조회 기록의 실제 꼴(첫 자리도 헷갈린 글자)
+check("가격 꼬리 떼기 'ADAR 2-15 5.56x45 카볍 Pis 736'", ocr.strip_price_tail("ADAR 2-15 5.56x45 카볍 Pis 736") == "ADAR 2-15 5.56x45 카볍")
+for noise in ("Pis 736", "Pz 210", "Pzo 137", "Psg 605", "Pig 811", "Pi4 688", "Pii 045", "Pso 675"):
+    check(f"실제로 읽힌 가격 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))
+    check(f"실제로 읽힌 가격 {noise!r} 꼬리 떼기", ocr.strip_price_tail("AK-74N " + noise) == "AK-74N")
+for name in ("PL-15", "Pi31", "PSR 762", "PL15"):
+    check(f"가격 아닌 조각 {name!r} 는 상태줄 아님", not ocr.is_price_or_status_line(name))
 check("가격 꼬리 없으면 그대로", ocr.strip_price_tail("Dorm room 306 key") == "Dorm room 306 key")
 check("가격만 있으면 그대로", ocr.strip_price_tail("P1s 736") == "P1s 736")
 _all = {n for c in ta._price_cache.values() for k, e in c.items() for n in (k, e.get("name") or "") if n}

@@ -146,6 +146,9 @@ def _has_tooltip_background(hsv: np.ndarray, bbox) -> bool:
 # fuzzy match, and as retry candidates they can fuzzy-map to the wrong
 # item. No single regex covers all the formats, so this is a pattern list
 # — any hit marks the fragment as price/status noise.
+# 12-09 가격 숫자 자리에 OCR 이 흔히 넣는 비슷한 글자(1→i·I·l·|, 2→z·Z, 5→s·S, 9→g, 0→o·O). 첫 자리는 0 이 아니라 o·O 는 뺀다.
+_DIGITISH_FIRST = r"[\dzZsSgiIl|]"
+_DIGITISH = r"[\dzZsSgiIlOo|]"
 _PRICE_STATUS_PATTERNS = [
     re.compile(r"^\d[\d,\.\s]*\s*[₽$€]$"),  # "98,000₽", "123 $"
     re.compile(r"^[₽$€]\s*\d"),  # "₽ 123"
@@ -160,7 +163,9 @@ _PRICE_STATUS_PATTERNS = [
     # 12-07 사용자 제보: 거래 화면 툴팁 '₽15 736' 이 'P1s 736' 으로 읽혀(5→s) 위 패턴을 빠져나가 이름 뒤에 붙었고,
     # 'ADAR 2-15 556x45 카반 P1s 736' 이 글자 수가 비슷한 'ADAR 2-15 5.56x45 카빈 PK-06'(프리셋, 시세 137,285)으로 퍼지 일치.
     # 숫자 자리에 OCR 이 흔히 헷갈리는 s/S/l/I/O/o 가 섞인 가격도 — 단 끝은 세 자리 숫자 묶음이어야 한다(이름 오인 방지).
-    re.compile(r"^[P₽$€]\s?\d[\dsSlIoO]{0,2}[\s,\.]\d{3}([\s,\.]\d{3})*$"),  # "P1s 736", "P1O 250"
+    # 12-09 실제 화면 QA: 같은 ADAR 툴팁이 'Pis 736'(1→i)으로도 읽혀 PK-06 으로 다시 갔다. 이 PC 조회 기록의 실제 꼴 —
+    # 'Pz 210'·'Pzo 137'(2→z·0→o) · 'Psg 605'·'Pig 811'(9→g) · 'Pis 736'·'Pi4 688'·'Pii 045'(1→i) · 'Pso 675' — 첫 자리도 헷갈리는 글자를 받는다.
+    re.compile(r"^[P₽$€]\s?" + _DIGITISH_FIRST + _DIGITISH + r"{0,2}[\s,\.]\d{3}([\s,\.]\d{3})*$"),  # "P1s 736", "Pis 736", "Pzo 137"
     re.compile(r"The trader", re.IGNORECASE),  # "The trader cannot buy…"
     re.compile(r"(Пусто|Недостаточ)"),  # Russian trader status copy
     # Korean trader status copy (the reported case: Korean game language).
@@ -188,7 +193,7 @@ def is_price_or_status_line(text: str) -> bool:
 # 12-07: 가격 줄이 이름과 한 조각으로 붙거나('… 카반 P1s 736') 'P1s' · '736' 두 조각으로 갈라지면 조각 필터로는 못 뗀다.
 # 이어 붙인 글자 끝의 '₽/P + 1~3자리(헷갈리는 글자 포함) + 세 자리 묶음' 꼬리를 떼어 낸다. 아이템 이름은 이런 꼬리로
 # 끝나지 않는다(전체 목록 ko/en/ru 로 확인 — test_catalog.py).
-_PRICE_TAIL = re.compile(r"\s+[P₽$€]\s?\d[\dsSlIoO]{0,2}(?:[\s,\.]\d{3})+\s*$")
+_PRICE_TAIL = re.compile(r"\s+[P₽$€]\s?" + _DIGITISH_FIRST + _DIGITISH + r"{0,2}(?:[\s,\.]\d{3})+\s*$")
 
 
 def strip_price_tail(text: str) -> str:
