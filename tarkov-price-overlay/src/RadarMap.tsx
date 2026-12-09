@@ -259,10 +259,6 @@ function loadMapRot(slug: string | null | undefined, fallback = 0): number {
 export const LOOT_KEY = "tarkov.radar.lootGroups";
 // 12-02 묶음 안 종류(LootRow[4] = normalizedName)별 끄기 — 끈 종류만 false 로 저장해 새로 생긴 종류는 켜진 채로 보인다
 export const LOOT_KIND_KEY = "tarkov.radar.lootKinds";
-// 12-09 '알짜 상자만' — 켜면 묶음·종류 고르기와 상관없이 이 종류만 보인다(끄면 원래 고른 대로).
-// 착안: matt14509/tarkov-price-overlay(MIT, 1.3.8 파생판)의 'Жирные' 상자 필터. 은행 금고도 금고라 넣었다.
-export const LOOT_RICH_KEY = "tarkov.radar.lootRich";
-export const LOOT_RICH = new Set(["shturmans-stash", "safe", "bank-safe", "technical-supply-crate", "ration-supply-crate", "medical-supply-crate", "plastic-suitcase"]);
 // 이번 레이드 이동 자취(11-13): 스크린샷을 찍을 때마다 내 위치를 쌓는다. 지도 패널을 닫았다 열어도 남게 모듈에 둔다(앱을 끄면 사라짐)
 // 11-23 이름표 겹침 판정용 글자 폭 어림 — 한글·한자(U+2E80~)는 글자 크기만큼, 그 밖(영문·키릴)은 좁게. 전엔 모두 5.4px 로 쳐서 한글 이름표가 좁게 잡혔다
 const textW = (text: string, wide: number, narrow: number) => [...text].reduce((a, ch) => a + (ch.charCodeAt(0) >= 0x2e80 ? wide : narrow), 0);
@@ -478,19 +474,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const { doc, err } = useMapDoc(slug, lang, data.quest_mode ?? data.setting_mode ?? "regular");
   const [showImg, setShowImg] = useState<boolean>(() => localStorage.getItem(IMG_KEY) !== "0");
   const [lootG, setLootG] = useState<Record<string, boolean>>(() => ({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) })); // 새로 생긴 묶음은 기본값으로
-  const [lootRich, setLootRich] = useState<boolean>(() => localStorage.getItem(LOOT_RICH_KEY) === "1");
-  const toggleLootRich = () =>
-    setLootRich((o) => {
-      try {
-        localStorage.setItem(LOOT_RICH_KEY, o ? "0" : "1");
-      } catch {
-        /* 저장 실패는 무시 */
-      }
-      return !o;
-    });
   const [lootK, setLootK] = useState<Record<string, boolean>>(() => loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)); // 끈 종류만 false
   const [lootOpen, setLootOpen] = useState<string | null>(null); // 종류 칩을 펼친 묶음(한 번에 하나)
-  const lootShow = (x: LootRow): boolean => (lootRich ? !!x[4] && LOOT_RICH.has(x[4]) : !!lootG[x[3]] && !(x[4] && lootK[x[4]] === false));
+  // 12-09 '알짜 상자만'(💰) 칩은 뺌 — 고른 종류가 우리 자료로 잰 게 아니라서(사용자 "알짜배기 빼자")
+  const lootShow = (x: LootRow): boolean => !!lootG[x[3]] && !(x[4] && lootK[x[4]] === false);
   // 이 맵의 묶음별 종류와 개수(많은 순) — 종류 칩·묶음 칩의 '보이는 수/전체'
   const lootKinds = useMemo(() => {
     const m: Record<string, Record<string, number>> = {};
@@ -717,7 +704,6 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     [IMG_KEY]: () => setShowImg(localStorage.getItem(IMG_KEY) !== "0"),
     [LOOT_KEY]: () => setLootG({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) }),
     [LOOT_KIND_KEY]: () => setLootK(loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)), // 상자 종류 칩
-    [LOOT_RICH_KEY]: () => setLootRich(localStorage.getItem(LOOT_RICH_KEY) === "1"), // 12-09 알짜 상자만
     [PLAN_KEY]: () => setPlans(loadPlans()),
     [PLAN_SEL_KEY]: () => {
       const id = localStorage.getItem(PLAN_SEL_KEY) || null;
@@ -1839,16 +1825,6 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           <button type="button" className={`radar-chip${LOOT_ORDER.some((g) => lootG[g]) ? " on" : ""}`} aria-pressed={LOOT_ORDER.some((g) => lootG[g])} onClick={() => { stat("lta"); toggleAllLoot(); }} data-chip="loot-all">
             📦 {t.radarLootAll} {doc!.loot!.length}
           </button>
-          {(() => {
-            const n = doc!.loot!.reduce((a, x) => a + (x[4] && LOOT_RICH.has(x[4]) ? 1 : 0), 0);
-            if (!n) return null;
-            return (
-              <button type="button" className={`radar-chip radar-lootrich${lootRich ? " on" : ""}`} aria-pressed={lootRich} title={t.radarLootRichHint}
-                onClick={() => { if (!lootRich) stat("ltr"); toggleLootRich(); }} data-chip="loot-rich">
-                💰 {t.radarLootRich} {n}
-              </button>
-            );
-          })()}
           {LOOT_ORDER.map((g) => {
             const n = doc!.loot!.reduce((a, x) => a + (x[3] === g ? 1 : 0), 0);
             if (!n) return null;
