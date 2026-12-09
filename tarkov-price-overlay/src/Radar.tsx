@@ -608,20 +608,32 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
               </button>
             )}
           </span>
-          {x.dist != null && <span className="radar-dist">{Math.round(x.dist)}m</span>}
+          {x.dist != null && <span className="radar-dist" title={t.radarColDistHint}>{Math.round(x.dist)}m</span>}
           {x.rel != null && heading != null && (
-            <span className="radar-arrow" style={{ transform: `rotate(${x.rel}deg)` }} aria-hidden="true">
+            <span className="radar-arrow" style={{ transform: `rotate(${x.rel}deg)` }} title={t.radarColDirHint} aria-hidden="true">
               ↑
             </span>
           )}
           {x.dy != null && Math.abs(x.dy) >= 2.5 && (
-            <span className={`radar-dy ${x.dy > 0 ? "up" : "down"}`}>
+            <span className={`radar-dy ${x.dy > 0 ? "up" : "down"}`} title={t.radarColDyHint}>
               {x.dy > 0 ? "▲" : "▼"}
               {Math.round(Math.abs(x.dy))}m
             </span>
           )}
         </div>
       ));
+  // 12-09 사용자: 목록 오른쪽 '60m ↘ ▲5m' 세 칸이 무엇인지 설명이 필요 → 목록 위에 '남은 거리 · 방향 · 높이'(보이는 칸만)
+  const shownRows = visible.slice(0, listMax);
+  const colNames = [
+    shownRows.some((x) => x.dist != null) && t.radarColDist,
+    heading != null && shownRows.some((x) => x.rel != null) && t.radarColDir,
+    shownRows.some((x) => x.dy != null && Math.abs(x.dy) >= 2.5) && t.radarColDy,
+  ].filter(Boolean) as string[];
+  const colLegend = colNames.length > 0 && (
+    <div className="radar-cols" title={[t.radarColDistHint, t.radarColDirHint, t.radarColDyHint].join("\n")}>
+      {colNames.join(" · ")}
+    </div>
+  );
   const doneBlock = doneHere.length > 0 && (
         <div className="radar-hidden">
           <button type="button" className="radar-link" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>
@@ -665,6 +677,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const targetList = (
     <div className="radar-list">
       {emptyHint}
+      {colLegend}
       {rows}
       {hiddenBlock}
     </div>
@@ -847,6 +860,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           <div className="radar-side">
             <div className="radar-side-in">
               {emptyHint}
+              {colLegend}
               <FitList t={t}>{rows}</FitList>
               {hiddenBlock}
             </div>
