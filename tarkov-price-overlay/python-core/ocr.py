@@ -218,7 +218,7 @@ def strip_price_tail(text: str) -> str:
 # standard localizations (best-effort — refine if a client uses other copy).
 # 12-09: 러시아어 띠는 대문자라 ru+en OCR 이 생김새가 같은 라틴 글자로 읽는 일이 잦다("HET MECTA") → 앞머리만 키릴로 접어 다시 본다.
 # 앞이 잘려 'МЕСТА (X)'만 읽힌 경우도 괄호가 바로 따라올 때만 받는다. 한국어는 '공간 없음' 표기도 받는다(게임 문구가 바뀌어도 걸리게).
-# (같은 띠를 고친 파생판 matt14509/tarkov-price-overlay(MIT) 의 수정을 참고 — 중국어 앞머리는 앱 OCR 이 중국어를 못 읽어 넣지 않음)
+# (중국어 앞머리는 앱 OCR 이 중국어를 못 읽어 넣지 않음)
 _LAT_TO_CYR_PREFIX = str.maketrans({
     "A": "А", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О", "P": "Р", "T": "Т", "X": "Х", "Y": "У",
     "a": "а", "c": "с", "e": "е", "o": "о", "p": "р", "x": "х", "y": "у",

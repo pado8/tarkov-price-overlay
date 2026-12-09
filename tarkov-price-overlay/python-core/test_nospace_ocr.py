@@ -1,6 +1,5 @@
 """가방이 가득 찼을 때 가운데 '공간 부족 (아이템)' 띠 글자 읽기(12-09).
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_nospace_ocr.py
-(같은 띠를 고친 파생판 matt14509/tarkov-price-overlay(MIT) 의 시험 항목을 참고해 우리 문구에 맞춤)
 """
 import sys
 import types

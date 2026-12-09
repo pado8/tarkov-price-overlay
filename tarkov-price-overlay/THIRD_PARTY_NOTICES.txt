@@ -11,7 +11,6 @@ Other sources (no notice text required, credited in the app's Settings):
 - Some data (uses of untradeable items, example builds): Escape from Tarkov Wiki — CC BY-NC-SA
 - Story quest positions: szepiz/tarkov-quest-data (api/firstparty) — CC0, with thanks
 - Battle Pass document positions: szepiz/tarkov-quest-data (api/firstparty/battlepass.json) — CC0, with thanks
-- Battle Pass document floor mapping: adapted from matt14509/tarkov-price-overlay (MIT, a fork of this app)
 
 ================================================================================
 karpitony/eft-where-am-i — https://github.com/karpitony/eft-where-am-i

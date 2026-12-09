@@ -185,7 +185,7 @@ def has_nospace_banner(image: np.ndarray | None) -> bool:
     조건: 순빨강(초록≈파랑 — 갈색 나무·벽은 초록>파랑이라 빠짐) 덩어리가 가로로 길고(가로 ≥ 세로×3.5 — 인벤토리 칸은 네모),
     상자 가로 가운데 근처·세로 가운데보다 아래에 있고 가장자리에 닿지 않으며(메뉴 '버리기' 버튼 등 빠짐), 안에 흰 글자 획이 3~45%.
     이 PC 게임 스크린샷 6,015장(한국어판, 2560x1440) 가운데 상자로 실측: 진짜 띠 18장 전부 잡고 잘못 잡은 것 2장(인벤토리 화면).
-    처음 참고한 파생판 matt14509/tarkov-price-overlay(MIT) 의 판정(색만 느슨)은 1,500장 중 161장을 잘못 잡아 조였다."""
+    색만 느슨하게 보는 판정은 1,500장 중 161장을 잘못 잡아 조였다."""
     if image is None or cv2 is None or getattr(image, "size", 0) == 0 or image.ndim < 3:
         return False
     b = image[:, :, 0].astype(np.int16)
