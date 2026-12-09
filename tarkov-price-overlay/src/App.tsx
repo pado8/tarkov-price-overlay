@@ -6968,7 +6968,7 @@ function App() {
   // 지도가 열려 있으면 카드 폭을 지도 크기 + 카드 안쪽 여백(14×2 + 테두리 2)에 맞춰 넓힌다(사용자가 더 넓혔으면 그대로)
   // 설정이 열려 있으면 최소 360px — 긴 라벨·셀렉트·버튼 묶음이 좁은 카드에서 서로 밀어내지 않게(11-02 점검)
   // 미니맵 모드는 지도 크기 그대로(카드 기본 폭·사용자가 넓힌 폭 무시 — '어느 선 이하로 안 줄어든다' 피드백)
-  const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? Math.max(360, Math.round((360 * region.fontSize) / FONT_DEFAULT)) : 0))}px`; // 12-09 QA: 글자 16px+ 영어·러시아어에서 설정 탭 이름이 360px 에 잘림 → 글자 크기에 비례
+  const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
   const stacked = wideMode && wideStacked(wideMapSide, portrait);
   return (
     <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
@@ -7532,6 +7532,8 @@ function App() {
 
         {showSettings && !captureModalOpen && (
           <div className="settings" ref={settingsRef}>
+            {/* 12-09 사용자: '아래 후원 버튼으로…' 문구는 후원 버튼 위에 — 기타 탭 맨 아래에 있던 걸 버튼 줄 위로(기타 탭에서만) */}
+            {settingsTab === "etc" && <div className="support-note">{t.supportNote}</div>}
             <div className="settings-row settings-feedback-row">
               <button
                 className="reset-btn feedback-btn"
@@ -8888,7 +8890,6 @@ function App() {
             >
               {t.tourReplay}
             </button>
-            <div className="support-note">{t.supportNote}</div>
             <div className="copyright">
               <div className="copyright-line">{t.copyright}</div>
               <div className="copyright-line copyright-sub">{t.copyrightLine2}</div>
