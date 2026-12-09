@@ -141,6 +141,8 @@ type Props = {
   hiddenQuests: Set<string>; // 사용자가 숨긴 퀘스트(task id) — 지도 점·이름표에서 뺀다
   size: number; // 지도 높이(px). 폭은 카드 폭을 따라간다
   fixed: boolean; // true = 지도 고정(↻ 90° 회전만) · false = 바라보는 쪽이 위
+  keySpawns?: { map: string; pts: Pt[]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 바닥에 나올 수 있는 자리(청록 동그라미, 그 맵일 때만)
+  pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
   highlightKey?: string | null; // 시세로 조회한 열쇠 아이템 id — 이 열쇠로 여는 문을 금색으로 강조(잠긴 문 레이어와 무관)
   bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈린다는 요청 대응(11-04)
   mini?: boolean; // 미니맵 모드 — 정사각형 지도만(칩·층·안내 줄 없음), 도구 버튼은 마우스를 올렸을 때만(CSS)
@@ -460,7 +462,7 @@ function hazardPt(h: MapDoc["hazards"][number]): Pt | null {
   return null;
 }
 
-export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
+export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
   const ts = useMapTextScale(); // 11-22 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 '12초 전'이 '8초 전'으로 나왔다 — 11-05 시험에서 발견)
@@ -813,6 +815,21 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     setView((cur) => cur ?? (last && last.slug === slug ? last.v : null));
   }, [me?.x, me?.z]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 열쇠 나오는 곳이 새로 들어오면 그 자리들이 다 보이게 맞춘다 — 12-07 직접 고른 때만(사이트 요청·'지도에서 보기', fit).
+  // F2·기록 조회는 점만 찍는다: 다른 맵 문을 여는 열쇠도 이 맵 바닥에 나올 수 있어 지도가 엉뚱한 곳으로 가던 것(사용자 '마음대로 움직인다')
+  // 직접 고른 맵(레이드 밖에서 다른 맵을 보는 중)이면 내 위치는 다른 맵 좌표라 빼고, 로그로 감지한 맵이면 내 위치도 함께 보이게
+  const ksSig = keySpawns && keySpawns.map === slug ? keySpawns.pts.map((p) => `${p[0]},${p[2]}`).join(";") : "";
+  useEffect(() => {
+    if (!ksSig || !keySpawns?.fit) return;
+    const pts = keySpawns.pts.map((p) => [p[0], p[2]]);
+    if (me && data.map_source !== "manual") pts.push([me.x, me.z]);
+    const xs = pts.map((p) => p[0]);
+    const zs = pts.map((p) => p[1]);
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const spanM = Math.max(x1 - x0, z1 - z0, 80) * 1.35;
+    setView({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: Math.min(box.w, box.h) / spanM });
+  }, [ksSig]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -954,6 +971,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     }
     const sig = `${slug}|${keyDoorSig}`;
     if (!boxReady || keyDoorDoneRef.current === sig) return;
+    if (keySpawns?.fit && keySpawns.map === slug) return; // 바닥 자리를 직접 보러 온 것 — 그쪽 맞춤이 우선
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1004,6 +1022,13 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 12-06 사용자 '모든 아이템 오브젝트 층 구별이 안 돼 있다': 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
   // 전엔 op()(내 층과 다르고 높이 차 5m 넘을 때만 0.45)라 층 칩으로 2층·지하를 골라도 그대로 진했고, 내 위치를 모르면 아예 안 흐렸다.
   // 다른 층 것은 많이 흐리게 + 누르면 이름에 층 이름. 층 구역이 없는 맵(삼림·등대 등)은 그대로
+  // 12-05 열쇠 나오는 자리의 층 — 엔진이 직접 확인한 층(fixed: 그림 층 id, 'base' 아님)을 주면 그것, 없으면 지도 층 범위로.
+  // 보고 있는 층과 다르면 흐리게 + 이름 옆에 층 이름(퀘스트 점과 같은 규칙). name = ' · 2층' 꼴(층이 없는 맵이면 빈 문자열)
+  const spawnFloorTag = (p: Pt, fixed?: string | null): { other: boolean; name: string } => {
+    if (!floorLayers.length) return { other: false, name: "" };
+    const f = fixed ?? autoFloor(floorLayers, p[0], p[1], p[2]);
+    return { other: f !== viewFloor, name: ` · ${floorName(f)}` };
+  };
   const objFloorOf = (x: number, y: number, z: number) => (floorLayers.length ? autoFloor(floorLayers, x, y, z) : null);
   const objOther = (x: number, y: number, z: number) => floorLayers.length > 0 && objFloorOf(x, y, z) !== viewFloor;
   const objFloorTail = (x: number, y: number, z: number) => (objOther(x, y, z) ? ` · ${floorName(objFloorOf(x, y, z))}` : "");
@@ -1204,6 +1229,15 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         const w = textW(l.text, 10, 6.2) * ts;
         boxes.push({ x1: s.x - w / 2, y1: s.y - 5 - 11 * ts, x2: s.x + w / 2, y2: s.y + 3 });
       });
+    // 11-24 실화면: 지도에 고정한 열쇠 자리(점선 원 + 짧은 이름)도 '가택 연금' 이름표와 겹쳤다 → 같이 막는다
+    // (아래 렌더와 같은 위치·크기 — 원 반지름 7, 이름은 점 오른쪽 9px·글자 10px 고정)
+    if (pinnedSpawns && pinnedSpawns.map === slug)
+      pinnedSpawns.groups.forEach((g) =>
+        g.pts.forEach((p) => {
+          const s = toScreen(p[0], p[2]);
+          boxes.push({ x1: s.x - 8, y1: s.y - 8, x2: s.x + 10 + textW(g.short, 10, 6.2), y2: s.y + 8 });
+        }),
+      );
     // 11-23 지역명도 겹침 판정에 넣는다 — 전엔 판정 밖이라 이름표와 겹쳐 그려졌다(지도 글자를 키우면 더 심함).
     // 지역명은 자리가 고정이라 비켜 갈 수 없다 → 퀘스트·열쇠 문 이름표(우선순위 0 이하)를 먼저 놓고(점검: 점이 긴 지역명 안에 있으면
     // 자리 후보가 다 막혀 퀘스트 이름표가 사라졌다), 그다음 지역명(놓인 것과 겹치면 뺌), 나머지 이름표는 비어 있는 자리로 비켜 간다.
@@ -1620,6 +1654,40 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 if (dy === undefined) return null; // 11-23 이름표와 겹치는 지역명은 뺀다(위 이름표 자리 잡기) · 11-24 막히면 위·아래로 비킴
                 const s = toScreen(z.p[0], z.p[2]);
                 return <text key={`zn${i}`} x={s.x} y={s.y + dy} textAnchor="middle" className="radar-zonename">{z.name}</text>;
+              })}
+            {pinnedSpawns &&
+              pinnedSpawns.map === slug &&
+              pinnedSpawns.groups.map((g) =>
+                g.pts.map((p, i) => {
+                  const s = toScreen(p[0], p[2]);
+                  const sf = spawnFloorTag(p, g.floors?.[i]);
+                  return (
+                    <g key={`kp${g.id}${i}`} onClick={() => pick({ name: `📌 ${g.name} · ${t.radarKeySpawn}${sf.name}`, p })} opacity={sf.other ? Q_OTHER_FLOOR : op(p[0], p[1], p[2])}>
+                      <circle cx={s.x} cy={s.y} r={7} fill="rgba(0,0,0,0.25)" stroke={g.color} strokeWidth={1.5} strokeDasharray="3 2" />
+                      <circle cx={s.x} cy={s.y} r={2.2} fill={g.color} />
+                      <text x={s.x + 9} y={s.y + 3.5} fontSize={10} fontWeight={700} fill={g.color} stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke" className="key-pin-label">
+                        {g.short}{sf.other ? sf.name : ""}
+                      </text>
+                    </g>
+                  );
+                })
+              )}
+            {keySpawns &&
+              keySpawns.map === slug &&
+              keySpawns.pts.map((p, i) => {
+                const s = toScreen(p[0], p[2]);
+                const sf = spawnFloorTag(p, keySpawns.floors?.[i]);
+                return (
+                  <g key={`ks${i}`} onClick={() => pick({ name: `🗝 ${t.radarKeySpawn}${sf.name}`, p })} opacity={sf.other ? Q_OTHER_FLOOR : op(p[0], p[1], p[2])}>
+                    <circle cx={s.x} cy={s.y} r={7} fill="rgba(77,208,225,0.22)" stroke="#4dd0e1" strokeWidth={1.6} />
+                    <circle cx={s.x} cy={s.y} r={2.2} fill="#4dd0e1" />
+                    {sf.other && (
+                      <text x={s.x + 9} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#4dd0e1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
+                        {sf.name.replace(/^ · /, "")}
+                      </text>
+                    )}
+                  </g>
+                );
               })}
             {highlightKey &&
               doc.locks.map((x, i) => {
