@@ -2128,6 +2128,8 @@ html, body, #root {
 
 /* 대상 목록: 퀘스트 개별 숨김(✕)과 '숨긴 퀘스트 n개' 복원 줄 */
 .radar-hide { flex: none; background: none; border: 0; color: var(--text-muted); font-size: var(--card-fs-xs); line-height: 1; padding: 0 4px; cursor: pointer; opacity: 0.55; }
+.radar-hide.radar-done-chip { font-size: 10px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; margin-right: 2px; }
+.radar-hide.radar-done-chip:hover { color: #8bc34a; }
 .radar-row:hover .radar-hide, .radar-hide:focus-visible { opacity: 1; }
 .radar-hide:hover { color: var(--danger); }
 .radar-hidden { margin-top: 4px; font-size: var(--card-fs-xs); color: var(--text-muted); }

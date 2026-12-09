@@ -31,6 +31,15 @@ function statEmpty(k: string): void {
 }
 const emptyKey = (d: RadarState) => (!d.folder ? "rnf" : !d.shot && !d.pre_raid ? "rns" : "rnm");
 const HIDDEN_Q_KEY = "tarkov.radar.hiddenQuests"; // 사용자가 목록에서 ✕ 로 숨긴 퀘스트 [{id, name}] — 맵과 무관하게 유지, 복원 전까지
+const DONE_OBJ_KEY = "tarkov.radar.doneObjectives"; // '모드:목표id' → 표시 이름
+function loadDoneObjs(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(DONE_OBJ_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
 type HiddenQuest = { id: string; name: string };
 function loadHidden(): HiddenQuest[] {
   try {
@@ -57,6 +66,8 @@ export type RadarTarget = {
   cond?: string[]; // 탈출구 조건 태그(python-core/extract_conditions.py, 위키 기준)
   dest?: string | null; // 트랜짓 목적지
   objective?: string;
+  obj?: string; // 목표 id — 목표별 '했음' 표시용
+  objs?: string[]; // 같은 자리로 합쳐진 점의 목표 id 전부
   optional?: boolean;
   task?: string;
   slug?: string; // 가이드 퀘스트 페이지 slug(tarkov.dev normalizedName)
@@ -385,6 +396,40 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   };
   const questKey = (x: RadarTarget) => x.task ?? x.name;
   const hiddenSet = new Set(hiddenQ.map((h) => h.id));
+  // 목표별 '했음' — 게임 로그엔 퀘스트 시작·완료·실패만 있고 목표 진행은 없다. 목록의 '했음'으로 찍은 목표 점을 지도·목록에서 뺀다
+  // (게임 모드별, 퀘스트를 끝내면 어차피 사라짐). 같은 자리로 합쳐진 점(objs 2개 이상)은 목표 id 전부를 한꺼번에.
+  const doneScope = data?.quest_mode ?? data?.setting_mode ?? "";
+  const [doneObjs, setDoneObjs] = useState<Record<string, string>>(loadDoneObjs);
+  const objKeys = (x: RadarTarget): string[] =>
+    x.kind !== "quest" ? [] : (x.objs?.length ? x.objs : x.obj ? [x.obj] : []).map((o) => `${doneScope}:${o}`);
+  const saveDoneObjs = (n: Record<string, string>) => {
+    setDoneObjs(n);
+    try {
+      localStorage.setItem(DONE_OBJ_KEY, JSON.stringify(n));
+    } catch {}
+  };
+  const markObjDone = (x: RadarTarget) => {
+    const ks = objKeys(x);
+    if (!ks.length) return;
+    stat("qdn");
+    const label = x.objective ? `${x.name} · ${x.objective}` : x.name;
+    saveDoneObjs({ ...doneObjs, ...Object.fromEntries(ks.map((k) => [k, label])) });
+  };
+  const undoObj = (ks: string[]) => {
+    const n = { ...doneObjs };
+    for (const k of ks) delete n[k];
+    saveDoneObjs(n);
+  };
+  // 같은 이름(합쳐진 점 하나를 기록한 것)은 한 줄로 — 되돌리기는 묶인 기록 전부
+  const doneHere = Array.from(
+    Object.entries(doneObjs)
+      .filter(([k]) => k.startsWith(`${doneScope}:`))
+      .reduce((m, [k, name]) => m.set(name, [...(m.get(name) ?? []), k]), new Map<string, string[]>()),
+  );
+  const [showDone, setShowDone] = useState(false);
+  const dataView: RadarState | null = data
+    ? { ...data, targets: (data.targets ?? []).filter((x) => { const ks = objKeys(x); return !ks.length || !ks.every((k) => doneObjs[k]); }) }
+    : data;
   const hideQuest = (x: RadarTarget) => {
     const id = questKey(x);
     if (!hiddenSet.has(id)) saveHidden([...hiddenQ, { id, name: x.story && x.objective ? `${x.name} · ${x.objective}` : x.name }]);
@@ -408,6 +453,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     [HIDDEN_Q_KEY]: () => setHiddenQ(loadHidden()),
     [BIGME_KEY]: () => setBigMe(localStorage.getItem(BIGME_KEY) === "1"),
     [FIXED_KEY]: () => setFixed(localStorage.getItem(FIXED_KEY) !== "0"),
+    [DONE_OBJ_KEY]: () => setDoneObjs(loadDoneObjs()),
   });
   const header = (
     <div className="radar-head">
@@ -433,7 +479,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     return (
       <div className="radar radar-mini" style={{ width: miniSize }}>
         {ready ? (
-          <RadarMap data={data!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={miniSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mini mapAlpha={mapAlpha / 100} friends={friendsHere} />
+          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={miniSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mini mapAlpha={mapAlpha / 100} friends={friendsHere} />
         ) : (
           <div className="radar-mini-msg" style={{ width: miniSize, height: Math.round(miniSize * 0.5) }}>{msg}</div>
         )}
@@ -505,7 +551,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
 
   // 목록은 퀘스트 목표만(퀘스트 칩·개별 숨김을 따른다). 11-06 사용자: '탈출구까지 나와 목록이 너무 길어 가려지는 게 많다'
   // → 탈출구·트랜짓은 지도 위 표시로만. 퀘스트가 없을 때 이유는 지도 칩 아래 안내 줄(RadarMap questNote)이 알려 준다.
-  const visible = (data.targets ?? []).filter((x) => x.kind === "quest" && !x.alt && layers.quests && !hiddenSet.has(questKey(x)));
+  const visible = (dataView!.targets ?? []).filter((x) => x.kind === "quest" && !x.alt && layers.quests && !hiddenSet.has(questKey(x)));
   // 대상 목록(진행 중 퀘스트 목표 요약 — 탈출구·트랜짓은 지도에만) — 카드는 지도 아래, 나란히 패널은 지도 오른쪽 열
   const heading = data.shot?.heading ?? null;
   const stale = (data.shot?.age ?? 0) > STALE_SEC;
@@ -547,6 +593,11 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
                 <Icon name="book" />
               </button>
             )}
+            {x.kind === "quest" && (x.obj || x.objs?.length) && (
+              <button type="button" className="radar-hide radar-done radar-done-chip" onClick={() => markObjDone(x)} title={t.radarObjDone} aria-label={t.radarObjDone}>
+                {t.radarObjDoneShort}
+              </button>
+            )}
             {x.kind === "quest" && (
               <button type="button" className="radar-hide" onClick={() => hideQuest(x)} title={t.radarHideQuest} aria-label={t.radarHideQuest}>
                 <Icon name="x" />
@@ -567,7 +618,21 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
         </div>
       ));
-  const hiddenBlock = hiddenQ.length > 0 && (
+  const doneBlock = doneHere.length > 0 && (
+        <div className="radar-hidden">
+          <button type="button" className="radar-link" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>
+            {t.radarDoneObjs.replace("{n}", String(doneHere.length))} {showDone ? "▴" : "▾"}
+          </button>
+          {showDone &&
+            doneHere.map(([name, ks]) => (
+              <div className="radar-hidden-row" key={ks[0]}>
+                <span className="radar-name">{name}</span>
+                <button type="button" className="radar-link" onClick={() => undoObj(ks)}>{t.radarRestore}</button>
+              </div>
+            ))}
+        </div>
+      );
+  const hiddenBlock0 = hiddenQ.length > 0 && (
         <div className="radar-hidden">
           <button type="button" className="radar-link" onClick={() => setShowHidden((v) => !v)} aria-expanded={showHidden}>
             {t.radarHiddenQuests.replace("{n}", String(hiddenQ.length))} {showHidden ? "▴" : "▾"}
@@ -585,6 +650,12 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
         </div>
       );
+  const hiddenBlock = (
+    <>
+      {doneBlock}
+      {hiddenBlock0}
+    </>
+  );
   const emptyHint = null; // 퀘스트가 없을 때 이유는 지도 칩 아래 한 줄(questNote)이 이미 보여 준다 — 같은 말을 두 번 하지 않게
   // 카드: 가까운 8개. 나란히: 목록 열 높이에 들어가는 만큼만(스크롤 없음) — 나머지 먼 대상은 지도에만(11-05 피드백)
   const targetList = (
@@ -741,7 +812,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {fill ? (
         <div className={`radar-maprow${leftW != null ? " capw" : ""}`}>
           <div className="radar-leftcol" style={leftW != null ? { flex: "0 0 auto", width: leftW } : undefined}>
-            <RadarMap data={data} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+            <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
               onSize={pickWideCap} sizeRange={[WIDE_MAP_CAP_MIN, fitSize ?? wideSize]} onWidth={pickWideCapW} widthRange={[WIDE_MAP_CAPW_MIN, fitW ?? WIDE_MAP_CAPW_MIN]} onSizeReset={resetWideMap} extraTools={sideBtns} />
             <div className="radar-under">{controls}</div>
           </div>
@@ -755,7 +826,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
         </div>
       ) : (
         <>
-          <RadarMap data={data} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+          <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
             onSize={(px) => { const v = Math.max(RADAR_SIZE_MIN, Math.min(RADAR_SIZE_MAX, px)); if (v !== size) onSize(v); }} sizeRange={[RADAR_SIZE_MIN, RADAR_SIZE_MAX]}
             width={width || undefined} widthRange={[RADAR_WIDTH_MIN, RADAR_WIDTH_MAX]}
             onWidth={onWidth ? (px) => { const v = Math.max(RADAR_WIDTH_MIN, Math.min(RADAR_WIDTH_MAX, px)); if (v !== width) onWidth(v); } : undefined}
