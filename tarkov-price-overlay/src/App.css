@@ -2068,6 +2068,10 @@ html, body, #root {
 .radar-lootrow .radar-chip { font-size: 11px; }
 .radar-lootbadge { flex: none; vertical-align: -3px; }
 .radar-chip:not(.on) .radar-lootbadge { opacity: 0.35; }
+/* 12-02 루팅 묶음 안 종류 필터 — 묶음 칩 + 펼치기 단추를 한 덩어리로, 펼친 종류 칩 줄은 살짝 들여서 */
+.radar-lootgrp { display: inline-flex; gap: 1px; }
+.radar-lootgrp .radar-lootmore { padding-left: 4px; padding-right: 4px; min-width: 0; }
+.radar-lootkinds { margin-top: 2px; padding-left: 10px; border-left: 2px solid rgba(255, 255, 255, 0.12); }
 .radar-lootmark { cursor: pointer; }
 .quest-warning.gunsmith .quest-trader { color: var(--gold-bright); }
 .quest-sub { color: var(--text-muted); }

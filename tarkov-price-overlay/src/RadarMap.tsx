@@ -54,6 +54,7 @@ import { remapDone } from "./planDone";
 import { PLAN_KEY } from "./LootPlan";
 import { useStorageSync } from "./storageSync";
 import { LOOT_GROUP_ICON, LOOT_ICON_PATH, lootBadgeSize, lootIconOf, lootInDrawOrder, type LootRow } from "./lootIcons";
+import { lootKindName } from "./lootKindNames";
 
 const ROT_KEY = "tarkov.radar.mapRot.v2"; // {[slug]: 0|90|180|270} — v2: 기본 회전이 tarkov.dev 지도 방향으로 바뀌어 옛 수동 회전은 버린다
 export const LAYER_KEY = "tarkov.radar.mapLayers";
@@ -166,7 +167,7 @@ const PLAN_ON = false;
 const LABEL_ON = false;
 // 11-18 루팅 상자 층은 아이콘을 완성해 다음 버전에 낸다(사용자 결정) — 그 전까지 층 버튼·묶음 줄·지도 위 아이콘을 숨긴다.
 // 이 PC 에 저장된 묶음 선택은 지우지 않는다.
-const LOOT_ON = false;
+const LOOT_ON = true; // 12-09 사용자 '루팅 상자 공개판으로' — 11-18 61e731239 에서 숨긴 상자 층을 다시 켬(잠긴 문 근처 상자 수 LOCK_LOOT_ON 은 그대로 꺼짐)
 // 11-18 잠긴 문의 '문 근처 상자' 수는 방 안 파밍 종류를 정확히 가릴 근거가 생기기 전까지 내지 않는다(사용자 결정). 열쇠 이름은 그대로.
 const LOCK_LOOT_ON = false;
 // 11-20 사용자: 공개판 레이드 준비는 사이트 레이드 준비(할 퀘스트 고르기·챙길 것)와 달라 혼란 → 공개판에서는 뺀다.
@@ -254,6 +255,12 @@ function loadMapRot(slug: string | null | undefined, fallback = 0): number {
 
 // 루팅 상자 층(11-13): 묶음별 켜고 끄기 — 기억은 LOOT_KEY
 export const LOOT_KEY = "tarkov.radar.lootGroups";
+// 12-02 묶음 안 종류(LootRow[4] = normalizedName)별 끄기 — 끈 종류만 false 로 저장해 새로 생긴 종류는 켜진 채로 보인다
+export const LOOT_KIND_KEY = "tarkov.radar.lootKinds";
+// 12-09 '알짜 상자만' — 켜면 묶음·종류 고르기와 상관없이 이 종류만 보인다(끄면 원래 고른 대로).
+// 착안: matt14509/tarkov-price-overlay(MIT, 1.3.8 파생판)의 'Жирные' 상자 필터. 은행 금고도 금고라 넣었다.
+export const LOOT_RICH_KEY = "tarkov.radar.lootRich";
+export const LOOT_RICH = new Set(["shturmans-stash", "safe", "bank-safe", "technical-supply-crate", "ration-supply-crate", "medical-supply-crate", "plastic-suitcase"]);
 // 이번 레이드 이동 자취(11-13): 스크린샷을 찍을 때마다 내 위치를 쌓는다. 지도 패널을 닫았다 열어도 남게 모듈에 둔다(앱을 끄면 사라짐)
 // 11-23 이름표 겹침 판정용 글자 폭 어림 — 한글·한자(U+2E80~)는 글자 크기만큼, 그 밖(영문·키릴)은 좁게. 전엔 모두 5.4px 로 쳐서 한글 이름표가 좁게 잡혔다
 const textW = (text: string, wide: number, narrow: number) => [...text].reduce((a, ch) => a + (ch.charCodeAt(0) >= 0x2e80 ? wide : narrow), 0);
@@ -271,10 +278,10 @@ export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#4fc3f7", 
 const LOOT_DEFAULT: Record<string, boolean> = { w: true, t: true, m: true, v: true, j: true, s: true, f: true, c: true, b: true, d: true }; // 처음엔 전부 켬, 사용자가 고른 것은 LOOT_KEY 에 저장
 const lootName = (g: string, t: Strings): string => t[`radarLoot_${g}`] ?? t.radarLayerLoot;
 const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(묶음 색이 모두 밝다)
-const LootChipIcon = ({ g }: { g: string }) => (
+const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
   <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
     <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />
-    <path d={LOOT_ICON_PATH[LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
+    <path d={LOOT_ICON_PATH[kind ? lootIconOf(kind, g) : LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
   </svg>
 );
 
@@ -469,6 +476,26 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const { doc, err } = useMapDoc(slug, lang, data.quest_mode ?? data.setting_mode ?? "regular");
   const [showImg, setShowImg] = useState<boolean>(() => localStorage.getItem(IMG_KEY) !== "0");
   const [lootG, setLootG] = useState<Record<string, boolean>>(() => ({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) })); // 새로 생긴 묶음은 기본값으로
+  const [lootRich, setLootRich] = useState<boolean>(() => localStorage.getItem(LOOT_RICH_KEY) === "1");
+  const toggleLootRich = () =>
+    setLootRich((o) => {
+      try {
+        localStorage.setItem(LOOT_RICH_KEY, o ? "0" : "1");
+      } catch {
+        /* 저장 실패는 무시 */
+      }
+      return !o;
+    });
+  const [lootK, setLootK] = useState<Record<string, boolean>>(() => loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)); // 끈 종류만 false
+  const [lootOpen, setLootOpen] = useState<string | null>(null); // 종류 칩을 펼친 묶음(한 번에 하나)
+  const lootShow = (x: LootRow): boolean => (lootRich ? !!x[4] && LOOT_RICH.has(x[4]) : !!lootG[x[3]] && !(x[4] && lootK[x[4]] === false));
+  // 이 맵의 묶음별 종류와 개수(많은 순) — 종류 칩·묶음 칩의 '보이는 수/전체'
+  const lootKinds = useMemo(() => {
+    const m: Record<string, Record<string, number>> = {};
+    for (const x of doc?.loot ?? []) if (x[4]) (m[x[3]] ??= {})[x[4]] = ((m[x[3]] ?? {})[x[4]] ?? 0) + 1;
+    return Object.fromEntries(Object.entries(m).map(([g, c]) => [g, Object.entries(c).sort((a, b) => b[1] - a[1])])) as Record<string, [string, number][]>;
+  }, [doc]);
+  const lootLabel = (kind: string | undefined, g: string) => lootKindName(kind, kind ? doc?.loot_names?.[kind] : undefined, lang, lootName(g, t));
   // 루팅 계획(11-13): 이 PC 에만 저장. planId = 지금 띄운 계획, planDone = 이번 레이드에 지난 지점
   const [plans, setPlans] = useState<LootPlan[]>(loadPlans);
   const [planOpen, setPlanOpen] = useState(false);
@@ -563,6 +590,26 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       savePlans(n);
       return n;
     });
+  // 11-21 '아이템' 한 번에 켜고 끄기 — 끌 때 켜져 있던 묶음을 기억해 두고 다시 켤 때 그대로(기억이 없으면 전부)
+  const lootPrevRef = useRef<Record<string, boolean> | null>(null);
+  const toggleAllLoot = () =>
+    setLootG((o) => {
+      const anyOn = LOOT_ORDER.some((g) => o[g]);
+      let n: Record<string, boolean>;
+      if (anyOn) {
+        lootPrevRef.current = o;
+        n = Object.fromEntries(LOOT_ORDER.map((g) => [g, false]));
+      } else {
+        const prev = lootPrevRef.current;
+        n = prev && LOOT_ORDER.some((g) => prev[g]) ? prev : Object.fromEntries(LOOT_ORDER.map((g) => [g, true]));
+      }
+      try {
+        localStorage.setItem(LOOT_KEY, JSON.stringify(n));
+      } catch {
+        /* 저장 실패는 무시 */
+      }
+      return n;
+    });
   const toggleLoot = (g: string) =>
     setLootG((o) => {
       const n = { ...o, [g]: !o[g] };
@@ -573,6 +620,32 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       }
       return n;
     });
+  const saveLootK = (n: Record<string, boolean>) => {
+    try {
+      localStorage.setItem(LOOT_KIND_KEY, JSON.stringify(n));
+    } catch {
+      /* 저장 실패는 무시 */
+    }
+    return n;
+  };
+  // 묶음을 켤 때 이 맵에 있는 그 묶음 종류가 전부 꺼져 있으면 종류도 다시 다 켠다(켰는데 아무것도 안 보이는 일 없게)
+  const toggleLootGroup = (g: string, kinds: string[]) => {
+    if (!lootG[g] && kinds.length && kinds.every((k) => lootK[k] === false))
+      setLootK((o) => saveLootK(Object.fromEntries(Object.entries(o).filter(([k]) => !kinds.includes(k)))));
+    toggleLoot(g);
+  };
+  // 종류 칩: 묶음이 꺼져 있으면 묶음을 켜고 그 종류를 켠다. 켜져 있으면 그 종류만 켜고 끈다.
+  // 마지막 남은 종류를 끄면 묶음도 끈다(묶음 칩이 '켜짐'인데 지도엔 아무것도 없는 상태를 만들지 않게)
+  const toggleLootKind = (g: string, k: string, kinds: string[]) => {
+    if (!lootG[g]) {
+      setLootK((o) => { const n = { ...o }; delete n[k]; return saveLootK(n); });
+      toggleLoot(g);
+      return;
+    }
+    const off = lootK[k] !== false;
+    setLootK((o) => { const n = { ...o }; if (off) n[k] = false; else delete n[k]; return saveLootK(n); });
+    if (off && kinds.every((x) => x === k || lootK[x] === false)) toggleLoot(g);
+  };
   const [myExitsOnly, setMyExitsOnly] = useState<boolean>(() => {
     try {
       return localStorage.getItem("tarkov.radar.myExitsOnly") !== "0";
@@ -641,6 +714,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   useStorageSync({
     [IMG_KEY]: () => setShowImg(localStorage.getItem(IMG_KEY) !== "0"),
     [LOOT_KEY]: () => setLootG({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) }),
+    [LOOT_KIND_KEY]: () => setLootK(loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)), // 상자 종류 칩
+    [LOOT_RICH_KEY]: () => setLootRich(localStorage.getItem(LOOT_RICH_KEY) === "1"), // 12-09 알짜 상자만
     [PLAN_KEY]: () => setPlans(loadPlans()),
     [PLAN_SEL_KEY]: () => {
       const id = localStorage.getItem(PLAN_SEL_KEY) || null;
@@ -1411,11 +1486,11 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const other = rows.filter((x) => objOther(x[0], x[1], x[2])); // 다른 층 것을 먼저 깔고 보고 있는 층 것을 위에
                 return other.length ? [...other, ...rows.filter((x) => !objOther(x[0], x[1], x[2]))] : rows;
               })().map((x, i) => {
-                if (!lootG[x[3]]) return null;
+                if (!lootShow(x)) return null; // 12-02 묶음 안 종류 필터 · 12-09 알짜 상자만
                 const size = lootBadgeSize(v?.s ?? 1); // 멀리서 보면 점, 가까이 볼수록 큰 아이콘
                 const s = toScreen(x[0], x[2]);
                 if (s.x < -size || s.y < -size || s.x > box.w + size || s.y > box.h + size) return null; // 화면 밖은 그리지 않는다(시내 1,282개)
-                const name = ((x[4] && doc.loot_names?.[x[4]]) || lootName(x[3], t)) + objFloorTail(x[0], x[1], x[2]);
+                const name = lootLabel(x[4], x[3]) + objFloorTail(x[0], x[1], x[2]);
                 const color = LOOT_COLOR[x[3]] ?? "#bbb";
                 const onPick = () => pick({ name, p: [x[0], x[1], x[2]] });
                 const lop = objOther(x[0], x[1], x[2]) ? Q_OTHER_FLOOR : 1;
@@ -1693,12 +1768,50 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       </div>}
       {LOOT_ON && !mini && (doc?.loot?.length ?? 0) > 0 && (
         <div className="radar-layers radar-lootrow">
+          <button type="button" className={`radar-chip${LOOT_ORDER.some((g) => lootG[g]) ? " on" : ""}`} aria-pressed={LOOT_ORDER.some((g) => lootG[g])} onClick={() => { stat("lta"); toggleAllLoot(); }} data-chip="loot-all">
+            📦 {t.radarLootAll} {doc!.loot!.length}
+          </button>
+          {(() => {
+            const n = doc!.loot!.reduce((a, x) => a + (x[4] && LOOT_RICH.has(x[4]) ? 1 : 0), 0);
+            if (!n) return null;
+            return (
+              <button type="button" className={`radar-chip radar-lootrich${lootRich ? " on" : ""}`} aria-pressed={lootRich} title={t.radarLootRichHint}
+                onClick={() => { if (!lootRich) stat("ltr"); toggleLootRich(); }} data-chip="loot-rich">
+                💰 {t.radarLootRich} {n}
+              </button>
+            );
+          })()}
           {LOOT_ORDER.map((g) => {
             const n = doc!.loot!.reduce((a, x) => a + (x[3] === g ? 1 : 0), 0);
             if (!n) return null;
+            const kinds = lootKinds[g] ?? [];
+            const ks = kinds.map(([k]) => k);
+            const shown = kinds.reduce((a, [k, c]) => a + (lootK[k] === false ? 0 : c), 0) + (n - kinds.reduce((a, [, c]) => a + c, 0));
+            const many = kinds.length > 1; // 종류가 하나뿐인 묶음(서랍·재킷·캐리어)은 펼칠 것 없음
             return (
-              <button key={g} type="button" className={`radar-chip${lootG[g] ? " on" : ""}`} aria-pressed={!!lootG[g]} onClick={() => { stat("lto"); toggleLoot(g); }} data-chip={`loot-${g}`}>
-                <LootChipIcon g={g} /> {lootName(g, t)} {n}
+              <span key={g} className="radar-lootgrp">
+                <button type="button" className={`radar-chip${lootG[g] ? " on" : ""}`} aria-pressed={!!lootG[g]} onClick={() => { stat("lto"); toggleLootGroup(g, ks); }} data-chip={`loot-${g}`}>
+                  <LootChipIcon g={g} /> {lootName(g, t)} {lootG[g] && shown < n ? `${shown}/${n}` : n}
+                </button>
+                {many && (
+                  <button type="button" className={`radar-chip radar-lootmore${lootOpen === g ? " on" : ""}`} aria-expanded={lootOpen === g}
+                    title={t.radarLootKinds} onClick={() => { if (lootOpen !== g) stat("ltx"); setLootOpen((o) => (o === g ? null : g)); }} data-chip={`loot-more-${g}`}>
+                    {lootOpen === g ? "▴" : "▾"}
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {LOOT_ON && !mini && lootOpen && (lootKinds[lootOpen]?.length ?? 0) > 1 && (
+        <div className="radar-layers radar-lootrow radar-lootkinds" data-loot-kinds={lootOpen}>
+          {lootKinds[lootOpen].map(([k, c]) => {
+            const on = !!lootG[lootOpen] && lootK[k] !== false;
+            return (
+              <button key={k} type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on}
+                onClick={() => { stat("ltk"); toggleLootKind(lootOpen, k, lootKinds[lootOpen].map(([x]) => x)); }} data-chip={`loot-kind-${k}`}>
+                <LootChipIcon g={lootOpen} kind={k} /> {lootLabel(k, lootOpen)} {c}
               </button>
             );
           })}
