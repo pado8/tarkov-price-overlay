@@ -3432,6 +3432,21 @@ class RadarService:
             return res
 
 
+def manual_live(game_mode: str, st: dict) -> set[str]:
+    """11-23 손으로 '진행 중' 표시한 퀘스트 중 로그에 완료·실패가 아직 안 온 것 — 지도 상태(state)와 같은 규칙.
+    파티에 보낼 내 퀘스트(my_map_quests)도 지도와 같은 집합이 되게 쓴다.
+    12-09 QA: 4fe2c8bbb(파티 퀘스트 공유)를 유료판에서 옮길 때 이 함수가 빠져 my_map_quests 가 NameError 를 삼키고
+    늘 빈 목록을 돌려줬다 → 파티원에게 퀘스트를 한 개도 안 보내 맵 추천이 안 떴다."""
+    try:
+        import manual_quests
+        import quest_tracker as qt
+
+        man = manual_quests.get(qt._normalize_request_mode(game_mode))
+    except Exception:  # noqa: BLE001
+        return set()
+    return {q for q in man if st.get(q) not in ("completed", "failed")}
+
+
 def quest_candidates(lang: str, game_mode: str, slug: str) -> list[dict]:
     """11-23 이 맵에 목표 자리가 있고 아직 끝내지 않은 퀘스트(손으로 '진행 중' 표시 고르기용). 지도 목표와 같은 규칙(build_targets)으로
     거르고 퀘스트마다 한 줄 — [{id, name, started(로그), manual(손 표시)}], 이름순. 스토리 목표는 따로라 넣지 않는다."""
