@@ -6335,6 +6335,7 @@ function App() {
               if (tw === "present" || tw === "waited_ok") dailyAdd("fwp");
               else if (tw === "waited_none") dailyAdd("fwn");
               else if (tw === "off") dailyAdd("fwo");
+              else if (tw === "nospace") dailyAdd("fns"); // 12-09 가방 가득 참 '공간 부족' 띠를 봤는데 실패
               if (data.scan?.blk) dailyAdd("fbk");
               if (data.scan?.wm === "win") dailyAdd("fwm");
               else if (data.scan?.wm === "full") dailyAdd("ffm");
@@ -6361,6 +6362,7 @@ function App() {
             dailyStages(data.timing);
             if (data.tooltip_wait === "waited_none") dailyAdd("twn"); // 툴팁이 떠 있었는데 판정이 놓쳐 끝까지 기다린 성공 조회
             if (data.tooltip_wait === "off") dailyAdd("two"); // 11-09 이 PC 에선 판정이 계속 빗나가 대기를 끈 상태의 성공 조회(자가 보정)
+            if (data.tooltip_wait === "nospace") dailyAdd("tns"); // 12-09 '공간 부족 (아이템)' 띠에서 바로 찾은 조회(툴팁 대기 없이)
           }
         } catch (e) {
           const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);

@@ -179,6 +179,9 @@ def is_price_or_status_line(text: str) -> bool:
     in the trade grid a price can sit on the same row as a name, so bbox
     position alone can't separate them."""
     t = (text or "").strip()
+    # 12-09: 러시아어 'Недостаточно места (X)' 공간 부족 띠가 상인 상태 줄(Недостаточ…)로 지워져 이름까지 사라졌다 — 띠는 남긴다
+    if unwrap_nospace_item(t):
+        return False
     return any(p.search(t) for p in _PRICE_STATUS_PATTERNS)
 
 
@@ -208,11 +211,18 @@ def strip_price_tail(text: str) -> str:
 # prefix. The caller further guards by only using the result if it resolves to
 # a real item. KO is confirmed from a user screenshot; EN/RU cover BSG's
 # standard localizations (best-effort — refine if a client uses other copy).
+# 12-09: 러시아어 띠는 대문자라 ru+en OCR 이 생김새가 같은 라틴 글자로 읽는 일이 잦다("HET MECTA") → 앞머리만 키릴로 접어 다시 본다.
+# 앞이 잘려 'МЕСТА (X)'만 읽힌 경우도 괄호가 바로 따라올 때만 받는다. 한국어는 '공간 없음' 표기도 받는다(게임 문구가 바뀌어도 걸리게).
+# (같은 띠를 고친 파생판 matt14509/tarkov-price-overlay(MIT) 의 수정을 참고 — 중국어 앞머리는 앱 OCR 이 중국어를 못 읽어 넣지 않음)
+_LAT_TO_CYR_PREFIX = str.maketrans({
+    "A": "А", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О", "P": "Р", "T": "Т", "X": "Х", "Y": "У",
+    "a": "а", "c": "с", "e": "е", "o": "о", "p": "р", "x": "х", "y": "у",
+})
 _NOSPACE_PREFIX = re.compile(
     r"^\s*(?:"
-    r"공간\s*[이가]?\s*부족"  # KO (confirmed): "공간 부족" / "공간이 부족"
+    r"공간\s*[이가]?\s*(?:부족|없음)"  # KO (confirmed): "공간 부족" / "공간이 부족" (+ "공간 없음")
     r"|not\s*enough\s*(?:free\s*)?space|no\s*(?:free\s*)?space|insufficient\s*space|no\s*room"  # EN
-    r"|недостаточно\s*(?:свободного\s*)?места|нет\s*места|не\s*хватает\s*места"  # RU
+    r"|недостаточно\s*(?:свободного\s*)?места|нет\s*места|не\s*хватает\s*места|места(?=\s*[(\[（{<])"  # RU
     r")\s*",
     re.IGNORECASE,
 )
@@ -223,10 +233,14 @@ def unwrap_nospace_item(text: str) -> str | None:
     return the ItemName, else None. Tolerant of OCR dropping/mangling the
     brackets around the name."""
     t = (text or "").strip()
+    if not t:
+        return None
     m = _NOSPACE_PREFIX.match(t)
     if not m:
+        m = _NOSPACE_PREFIX.match(t.translate(_LAT_TO_CYR_PREFIX))  # 길이가 같아 m.end() 를 원문에 그대로 쓴다
+    if not m:
         return None
-    inner = t[m.end():].strip().strip("()[]{}<>（）ㅁ ").strip()
+    inner = t[m.end():].strip().strip("()[]{}<>（）ㅁ|/\\ ").strip()
     return inner or None
 
 
