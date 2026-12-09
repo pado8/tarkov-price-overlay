@@ -58,7 +58,7 @@ eq("⑥ 깨진 입력", svc.party_quests([None, {"mid": "", "s": ["c1"]}, {"mid"
 eq("⑥ 파티원 없음", svc.party_quests([], "ko", "regular"), {"maps": [], "members": 1})
 
 # ⑦ 12-09 QA: 진짜 my_map_quests(가짜로 바꿔 끼우지 않음) — 로그 '진행 중' + 손 표시 '진행 중', 끝난 것·좌표 없는 것은 뺌.
-#   유료판에서 옮길 때 manual_live 가 빠져 NameError 를 삼키고 늘 빈 목록이던 것을 잡는다.
+#   옮길 때 manual_live 가 빠져 NameError 를 삼키고 늘 빈 목록이던 것을 잡는다.
 import sys
 import types
 
