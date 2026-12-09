@@ -2461,6 +2461,30 @@ def progress_story(req: StorySiteRequest, request: Request = None) -> dict:
     return {"ok": True, "done": len(saved["done"]), "hidden": len(marks & set(saved["done"])), "chapter": saved["chapter"]}
 
 
+# 11-16 파티원 진행 퀘스트로 '같이 할 맵' 추천 — 목록은 파티 Worker 가 중계만 하고, 계산은 여기서(퀘스트→맵 자료가 여기 있다).
+_QUEST_ID_RE = re.compile(r"^[0-9a-f]{24}$")
+
+
+class PartyQuestsRequest(BaseModel):
+    game_mode: str = "regular"
+    lang: str = "ko"
+    members: list[dict] = []  # [{mid, s: [퀘스트 id]}] — 같은 모드 파티원만
+
+
+@app.get("/radar/partyquests/mine")
+def radar_partyquests_mine(game_mode: str = "regular") -> dict:
+    """파티에 보낼 내 목록 {m, s} — 진행 중이고 지도 목표가 있는 퀘스트 id(최대 60)."""
+    return get_radar().my_map_quests(game_mode)
+
+
+@app.post("/radar/partyquests", dependencies=[Depends(_reject_foreign_origin)])
+def radar_partyquests(req: PartyQuestsRequest) -> dict:
+    lang = req.lang if req.lang in ("ko", "en", "ru", "zh") else "en"
+    members = [{"mid": str(m.get("mid") or "")[:40], "s": [x for x in (m.get("s") or [])[:60] if isinstance(x, str) and _QUEST_ID_RE.match(x)]}
+               for m in (req.members or [])[:5] if isinstance(m, dict)]
+    return get_radar().party_quests(members, lang, req.game_mode)
+
+
 class RadarFolderRequest(BaseModel):
     path: str = ""  # 빈 문자열 = 자동 탐색으로 되돌리기
 

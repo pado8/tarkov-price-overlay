@@ -2390,3 +2390,6 @@ html, body, #root {
 .settings-row-stack .quest-path-row > button { flex: none; }
 /* 셀렉트도 글자 길이만큼(60% 상한 때문에 '게임 모드 따라가기 (PVP)'가 잘렸다) — 모자랄 때만 줄어든다 */
 .settings-row:not(.settings-row-stack) > select { flex: 0 1 auto; max-width: none; min-width: 80px; }
+/* 11-16 파티 패널의 '같이 할 맵' 추천 줄 */
+.party-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.party-rec .radar-chip { font-size: 11px; }

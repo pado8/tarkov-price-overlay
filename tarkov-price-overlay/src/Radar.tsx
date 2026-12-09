@@ -712,7 +712,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
           {withBtns && sideBtns}
         </div>
-        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} />}
+        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} onPickMap={onPickMap} />}
       </>
   );
   const toolbar = toolbarOf(false); // 지도가 있는 화면 — 버튼은 도구 줄에
@@ -845,7 +845,8 @@ function error(data: RadarState, t: Strings) {
   return data.error ? <div className="radar-warn">{t.radarDataError}</div> : null;
 }
 
-function PartyPanel({ party, t, maps, mapId }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null }) {
+function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void }) {
+  const recSeen = useRef(false); // 11-16 추천 줄 노출 지표(pq)는 패널을 연 동안 한 번만
   const [codeIn, setCodeIn] = useState("");
   const [copied, setCopied] = useState(false);
   const [bad, setBad] = useState(false);
@@ -927,6 +928,30 @@ function PartyPanel({ party, t, maps, mapId }: { party: PartyApi; t: Strings; ma
           <label className="radar-chk">
             <input type="checkbox" checked={party.share} onChange={(e) => party.setShare(e.target.checked)} /> {t.partyShare}
           </label>
+          {/* 11-16 진행 퀘스트 공유 → 같이 할 맵 추천 */}
+          {party.questsOn && (
+            <>
+              <label className="radar-chk" title={t.partyShareQHint}>
+                <input type="checkbox" checked={party.shareQuests} onChange={(e) => party.setShareQuests(e.target.checked)} /> {t.partyShareQ}
+              </label>
+              <div className="party-rec" ref={(el) => { if (el && party.rec?.maps.length && !recSeen.current) { recSeen.current = true; stat("pq"); } }}>
+                <span className="party-note">{t.partyRecTitle}</span>{" "}
+                {!party.rec ? (
+                  <span className="party-note">{t.partyRecWait}</span>
+                ) : party.rec.maps.length === 0 ? (
+                  <span className="party-note">{t.partyRecNone}</span>
+                ) : (
+                  party.rec.maps.map((m) => (
+                    <button key={m.id} type="button" className={`radar-chip${m.id === mapId ? " on" : ""}`} title={m.quests.join(" · ")}
+                      onClick={() => { stat("pqm"); onPickMap?.(m.id); }}>
+                      {t.partyRecRow.replace("{map}", m.name).replace("{n}", String(m.shared))}
+                      {party.rec!.members > 2 && m.full > 0 ? t.partyRecAll.replace("{n}", String(m.full)) : ""}
+                    </button>
+                  ))
+                )}
+              </div>
+            </>
+          )}
           {party.me && (
             <div className="party-mem">
               <span className="party-dot" style={{ background: party.me.color }} /> {party.name.trim() || defaultPartyName()} ({t.partyMe})

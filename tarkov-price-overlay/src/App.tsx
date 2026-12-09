@@ -11,7 +11,8 @@ import { open as openFolderDialog, message, ask } from "@tauri-apps/plugin-dialo
 import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_MAX_BYTES, type PendingRestore, type ProgressBackup } from "./backup";
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
-import { useParty, setPartyRemoteOff } from "./party";
+import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
+import { sameModeMembers, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
 import { holdStep, HOLD_START, type HoldState } from "./cursorHold";
 import { effectiveFaction, filterFactionQuests, type FactionSetting } from "./factionQuests";
@@ -2724,6 +2725,55 @@ function App() {
       dead = true;
     };
   }, [activeLang, region.gameMode]);
+  // 11-16 파티원 진행 퀘스트 공유 → 같이 할 맵 추천. 내 목록(진행 중 + 지도 목표 있는 퀘스트)은 사이드카가 만든다 —
+  // 방에 있을 때만, 방에 들어갈 때와 새 스크린샷·진행 퀘스트 수가 바뀔 때 다시 읽어 넘긴다(바뀐 게 없으면 party 가 안 보낸다).
+  const partyOn = party.status === "on";
+  useEffect(() => {
+    if (!partyOn) {
+      party.setMyQuests(null);
+      return;
+    }
+    let dead = false;
+    fetch(`${PYTHON_API}/radar/partyquests/mine?game_mode=${encodeURIComponent(region.gameMode)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!dead && j) party.setMyQuests(j as QuestList);
+      })
+      .catch(() => {});
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyOn, region.gameMode, radarData?.shot?.id, radarData?.active_quests]);
+  const friendQSig = JSON.stringify(party.friendQuests);
+  useEffect(() => {
+    if (!partyOn || !party.questsOn || friendQSig === "{}") {
+      party.setRec(null);
+      return;
+    }
+    let dead = false;
+    const run = async () => {
+      try {
+        const mine = (await (await fetch(`${PYTHON_API}/radar/partyquests/mine?game_mode=${encodeURIComponent(region.gameMode)}`)).json()) as QuestList;
+        const members = sameModeMembers(mine, party.friendQuests);
+        if (!members.length) {
+          if (!dead) party.setRec({ maps: [], members: 1 });
+          return;
+        }
+        const res = await fetch(`${PYTHON_API}/radar/partyquests`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ game_mode: region.gameMode, lang: dataLang(region.lang), members }),
+        });
+        if (!dead && res.ok) party.setRec((await res.json()) as PartyRec);
+      } catch {}
+    };
+    void run();
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyOn, party.questsOn, friendQSig, region.gameMode, region.lang, radarData?.active_quests]);
   const [autoLookup, setAutoLookup] = useState<boolean>(() => {
     try {
       return localStorage.getItem(AUTO_LOOKUP_KEY) === "1";
