@@ -1100,11 +1100,11 @@ def _tw_probe(tooltip_now) -> None:
 
 
 def _wait_for_tooltip(attempts: list, client_seq) -> str:
-    """present(이미 있음) · label(바닥 이름표) · waited_ok(기다려서 뜸) · waited_none(끝내 없음) · skip(판정 안 함)"""
+    """present(이미 있음) · label(바닥 이름표) · nospace(가운데 공간 부족 띠) · waited_ok(기다려서 뜸) · waited_none(끝내 없음) · skip(판정 안 함)"""
     if os.environ.get("TPO_TOOLTIP_WAIT") == "0":
         return "skip"
     try:
-        from tooltip_detect import has_label, has_tooltip
+        from tooltip_detect import has_label, has_nospace_banner, has_tooltip
     except Exception as e:  # noqa: BLE001
         print(f"[tooltip] detector unavailable: {e!r}")
         return "skip"
@@ -1126,6 +1126,10 @@ def _wait_for_tooltip(attempts: list, client_seq) -> str:
             return "present"
         if "ground" in boxes and has_label(capture_region(*boxes["ground"])):
             return "label"
+        # 12-09 가방이 가득 차 툴팁 대신 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 기다려도 툴팁은 안 뜬다(예전엔 끝까지 기다린 뒤
+        # waited_none 이 되고, 공유 키면 가운데 상자까지 빠져 조회 실패). 띠가 보이면 바로 nospace 로 넘겨 가운데 상자부터 읽는다.
+        if "center" in boxes and has_nospace_banner(capture_region(*boxes["center"])):
+            return "nospace"
         deadline = time.perf_counter() + TOOLTIP_WAIT_MAX_SEC
         while time.perf_counter() < deadline:
             time.sleep(TOOLTIP_POLL_SEC)
@@ -1759,7 +1763,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
     # wrapper read here. Sized generously (a wide line, tolerant of the text
     # sitting a bit above/below true center) — tune with in-game data if needed.
     if can_clamp:
-        cbox = _monitor_center_box(cursor_x, cursor_y, 720, 160)
+        cbox = _monitor_center_box(cursor_x, cursor_y, 720, 200)  # 12-09 160→200: 띠가 정가운데보다 아래라 160 에선 위가 잘려 못 읽던 장면 실측(M856)
         if cbox is not None:
             attempts.append(("center", *cbox))
 
@@ -1808,6 +1812,19 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
     # → 가운데 안내 상자·넓은 상자·새 아이템 구제만 빼고 셋(primary·mirror·ground)만 읽는다(OCR 5~6번 → 최대 3번). 판정이 꺼진 PC(off)도
     # 같게. 바닥 상자를 남기는 이유: 바닥 이름표 판정(has_label)도 작은 UI 에선 놓칠 수 있어, 빼면 레이드 중 바닥 아이템 조회가 사라진다.
     shared_lite = False
+    if tip_state == "nospace":
+        # 12-09 공간 부족 띠: 가운데 상자를 맨 앞으로(나머지는 그 뒤 그대로 — 띠가 아니면 nospace_only 라 다음 상자로 넘어간다)
+        attempts = [a for a in attempts if a[0] == "center"] + [a for a in attempts if a[0] != "center"]
+    if req.shared and tip_state == "off":
+        # 판정이 꺼진 PC 는 위 띠 판정을 안 거친다 — 공유 키라도 띠가 보이면 가운데 상자는 남긴다
+        try:
+            from tooltip_detect import has_nospace_banner
+            cb = next((a[1:] for a in attempts if a[0] == "center"), None)
+            if cb is not None and has_nospace_banner(capture_region(*cb)):
+                tip_state = "nospace"
+                attempts = [a for a in attempts if a[0] == "center"] + [a for a in attempts if a[0] != "center"]
+        except Exception as e:  # noqa: BLE001
+            print(f"[tooltip] nospace check failed: {e!r}")
     if req.shared and tip_state in ("waited_none", "off"):
         shared_lite = True
         attempts = [a for a in attempts if a[0] in ("primary", "mirror", "ground")]
@@ -1824,7 +1841,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         # 11-19 커서 주변 상자가 전부 빗나갔다 → 커서 주변에서 툴팁 패널을 직접 찾는다. 가운데 상자보다 먼저 본다: 가운데 상자는 인벤토리가
         # 열려 있으면 화면 가운데의 칸 글자를 읽어 엉뚱한 아이템을 내놓는다(실제 화면 재현: 배터리 툴팁인데 Tri-Zip 군장).
         # 공유 키의 스크린샷용 누름(shared_lite)은 가운데 상자가 빠져 있어 여기 오지 않는다.
-        if label == "center" and mon_wh:
+        if label == "center" and mon_wh and tip_state != "nospace":  # 띠가 보이면 넓게 찾기보다 가운데 띠부터
             try:
                 scan_text, scan_price, scan_info = _scan_for_tooltip(
                     cursor_x, cursor_y, mon_wh[1], lang, game_mode, req.corrections, rescue_pool, ocr_mag, req.client_seq,

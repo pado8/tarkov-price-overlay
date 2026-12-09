@@ -1,6 +1,6 @@
 """툴팁 대기 시험(11-04). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_wait.py
 - tooltip_detect: 실제 게임 화면 조각(test_data/tip_*.png) + 합성 그림으로 툴팁·바닥 이름표 판정
-- main._wait_for_tooltip: 캡처를 바꿔 끼워 '이미 있음·바닥 이름표·기다려서 뜸·끝내 없음·끔' 경로와 대기 시간
+- main._wait_for_tooltip: 캡처를 바꿔 끼워 '이미 있음·바닥 이름표·공간 부족 띠·기다려서 뜸·끝내 없음·끔' 경로와 대기 시간
 """
 import os
 import sys
@@ -117,6 +117,52 @@ def boom(*a):
 main.capture_region = boom
 main._lookup_superseded = lambda seq: False
 eq("캡처 오류 → skip(예전처럼 바로 읽음)", main._wait_for_tooltip(ATT, 1), "skip")
+
+# 3-1) 12-09 가방이 가득 찰 때 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 툴팁을 끝까지 기다리지 않고 nospace
+def banner(bg=45):
+    im = np.full((200, 720, 3), bg, np.uint8)
+    im[110:129, 290:430] = (22, 25, 54)  # 실측 BGR(어두운 빨강)
+    im[115:124, 300:420:3] = 220         # 흰 글자 획
+    return im
+
+
+BAN = banner()
+eq("빨간 공간 부족 띠 → 띠 있음", td.has_nospace_banner(BAN), True)
+eq("BGRA 도 같은 판정", td.has_nospace_banner(np.dstack([BAN, np.full(BAN.shape[:2], 255, np.uint8)])), True)
+eq("실제 툴팁 화면은 띠 아님", td.has_nospace_banner(TIP), False)
+eq("실제 빈 인벤토리 화면은 띠 아님", td.has_nospace_banner(NONE), False)
+eq("실제 바닥 이름표 화면은 띠 아님", td.has_nospace_banner(LABEL), False)
+plain = BAN.copy(); plain[115:124, 300:420:3] = (22, 25, 54)
+eq("글자 없는 빨간 상자는 띠 아님", td.has_nospace_banner(plain), False)
+thin = np.full((200, 720, 3), 45, np.uint8); thin[110:114, 290:430] = (22, 25, 54)
+eq("얇은 빨간 줄(체력 막대 등)은 띠 아님", td.has_nospace_banner(thin), False)
+eq("판정 불가(None)는 False — 예전 흐름 그대로", td.has_nospace_banner(None), False)
+brown = BAN.copy(); brown[110:129, 290:430] = (40, 70, 95)  # 갈색(나무 의자·벽 — 실측 오탐)
+eq("갈색 상자는 띠 아님", td.has_nospace_banner(brown), False)
+top = np.full((200, 720, 3), 45, np.uint8); top[0:23, 250:480] = (22, 25, 54); top[6:15, 300:420:3] = 220
+eq("상자 위 끝에 걸친 빨간 버튼('버리기')은 띠 아님", td.has_nospace_banner(top), False)
+side = BAN.copy(); side[110:129, 290:430] = 45; side[110:129, 20:160] = (22, 25, 54); side[115:124, 30:150:3] = 220
+eq("가로 가운데에서 먼 빨간 상자는 띠 아님", td.has_nospace_banner(side), False)
+sq = np.full((200, 720, 3), 45, np.uint8); sq[105:165, 330:390] = (22, 25, 54); sq[120:150, 340:380:3] = 220
+eq("네모난 빨간 칸(인벤토리 바탕)은 띠 아님", td.has_nospace_banner(sq), False)
+
+ATT_C = ATT + [("center", 600, 400, 720, 200)]
+
+
+def run_c(center_img):
+    boxes = {a[0]: a[1:] for a in ATT_C}
+    imgs = {"primary": NONE, "mirror": NONE, "ground": NONE, "center": center_img}
+    main.capture_region = lambda x, y, w, h: imgs[next(k for k, v in boxes.items() if v == (x, y, w, h))]
+    t0 = time.perf_counter()
+    r = main._wait_for_tooltip(ATT_C, 1)
+    return r, time.perf_counter() - t0
+
+
+main._lookup_superseded = lambda seq: False
+r, dt = run_c(BAN)
+eq("가운데 띠 → nospace, 기다리지 않음", (r, dt < 0.04), ("nospace", True))
+r, dt = run_c(NONE[:200, :720] if NONE.shape[0] >= 200 else np.full((200, 720, 3), 45, np.uint8))
+eq("띠 없으면 예전처럼 waited_none", r, "waited_none")
 
 # 4) 진단 기록: 플래그가 있을 때만 대기 결과 한 줄
 import json  # noqa: E402

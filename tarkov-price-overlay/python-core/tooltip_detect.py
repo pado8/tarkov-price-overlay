@@ -178,6 +178,43 @@ def has_tooltip(image: np.ndarray | None) -> bool:
     return find_panel(image, need_border=True) is not None
 
 
+def has_nospace_banner(image: np.ndarray | None) -> bool:
+    """가방이 가득 찬 채 바닥·상자 아이템을 볼 때 화면 가운데 조금 아래에 뜨는 어두운 빨강 '공간 부족 (아이템)' 띠가
+    캡처(모니터 가운데 상자)에 있나(12-09). 판정 불가(None·cv2 없음·흑백)는 False — 띠 판정은 '가운데 상자를 먼저 읽을까'만
+    정하므로 놓쳐도 예전 흐름 그대로 돈다.
+    조건: 순빨강(초록≈파랑 — 갈색 나무·벽은 초록>파랑이라 빠짐) 덩어리가 가로로 길고(가로 ≥ 세로×3.5 — 인벤토리 칸은 네모),
+    상자 가로 가운데 근처·세로 가운데보다 아래에 있고 가장자리에 닿지 않으며(메뉴 '버리기' 버튼 등 빠짐), 안에 흰 글자 획이 3~45%.
+    이 PC 게임 스크린샷 6,015장(한국어판, 2560x1440) 가운데 상자로 실측: 진짜 띠 18장 전부 잡고 잘못 잡은 것 2장(인벤토리 화면).
+    처음 참고한 파생판 matt14509/tarkov-price-overlay(MIT) 의 판정(색만 느슨)은 1,500장 중 161장을 잘못 잡아 조였다."""
+    if image is None or cv2 is None or getattr(image, "size", 0) == 0 or image.ndim < 3:
+        return False
+    b = image[:, :, 0].astype(np.int16)
+    gr = image[:, :, 1].astype(np.int16)
+    r = image[:, :, 2].astype(np.int16)
+    red = ((r - gr >= 18) & (r - b >= 18) & (np.abs(gr - b) <= 14) & (r >= 36) & (r <= 170)).astype(np.uint8)
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(red, 8)
+    g = _gray(image)
+    H, W = g.shape[:2]
+    min_w = max(36, int(W * 0.05))
+    max_h = max(64, int(H * 0.45))
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in st[i])
+        if h < 9 or h > max_h or w < min_w or w < 3.5 * h:
+            continue
+        if abs((x + w / 2) - W / 2) > W * 0.12:  # 띠는 화면 가로 가운데
+            continue
+        if x <= 0 or y <= 0 or x + w >= W or y + h >= H:  # 상자 가장자리에 걸친 것은 띠가 아니라 큰 UI 조각
+            continue
+        if y + h / 2 < H * 0.5:  # 띠는 정가운데보다 아래(1440p 에서 +50px 쯤)
+            continue
+        if area / float(w * h) < 0.5:
+            continue
+        bright = float((g[y:y + h, x:x + w] > 110).mean())
+        if 0.03 <= bright <= 0.45:
+            return True
+    return False
+
+
 def has_label(image: np.ndarray | None) -> bool:
     """레이드 바닥 아이템 이름표(검은 상자 + 흰 글자)가 캡처에 있나. 판정 불가는 True."""
     if image is None or cv2 is None or getattr(image, "size", 0) == 0:
