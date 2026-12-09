@@ -1,8 +1,7 @@
 // 12-09 배틀 패스 문서가 나온 자리(지도 층 '배틀 패스 문서', 피드백 #73).
 // 좌표: szepiz/tarkov-quest-data api/firstparty/battlepass.json (2026-08-26, CC0-1.0) — 사람이 게임에서 찾은 자리를 지도 편집기로 찍은 것.
 //   https://github.com/szepiz/tarkov-quest-data · '나온 적 있는 자리'이지 반드시 나오는 자리는 아니다.
-// 층: 원본의 편집기 층 번호를 이 앱의 지도 층 id 로 바꾼 대응은 matt14509/tarkov-price-overlay(MIT, 우리 1.3.8 파생판)의
-//   src/battlePassDocuments.ts 에서 가져왔다. 216개 핀 모두 맵별 대응이 어긋나지 않고, 층 id 가 이 앱 지도 층에 전부 있는 것을 확인했다.
+// 층: 원본의 편집기 층 번호를 이 앱의 지도 층 id 로 바꾼 대응표. 216개 핀 모두 맵별 대응이 어긋나지 않고, 층 id 가 이 앱 지도 층에 전부 있는 것을 확인했다.
 // 이름: 게임 아이템 이름(tarkov.dev 로케일) — i18n 의 bpDoc* 키. 'Classified documents' 는 원본에 자리가 없어 뺐다.
 // 다시 만들 때: 원본 json 을 받아 같은 대응으로 바꾸고 tests/battlePassDocs.test.mjs 를 돌린다.
 
