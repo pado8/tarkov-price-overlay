@@ -1001,7 +1001,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   }, [pickOpen, data.map?.id, qmKey, manualAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 탈출구 진영별 표시: scav 는 showScav, 나머지(pmc·shared)는 pmc 레이어
-  const showExtract = (faction: string) => (faction === "scav" ? showScav : layers.pmc);
+  // 12-09 공용(shared) 탈출구는 PMC·스캐브 둘 다 쓴다 — 전엔 PMC 칩에만 묶여, 스캐브 레이드(PMC 칩이 자동으로 꺼짐)에서 사라졌다.
+  // 이제 둘 중 하나라도 켜져 있으면 보이고, 초록 점 + 흰 테두리로 구분한다.
+  const showExtract = (faction: string) => (faction === "scav" ? showScav : faction === "shared" ? layers.pmc || showScav : layers.pmc);
   // 11-06 내 탈출구: 탈출구 목록(O)을 연 채 찍은 스크린샷에서 사이드카가 읽은 이번 레이드 탈출구(영어 원문). '내 탈출구만' 칩이
   // 켜져 있으면(기본) 그것만 그린다. 아직 못 읽었으면 예전처럼 전부.
   const mine = data.my_exits && data.my_exits.length ? new Set(data.my_exits) : null;
@@ -1374,9 +1376,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   const s = toScreen(x.p[0], x.p[2]);
                   const c = x.faction === "scav" ? SCAV_COLOR : "#6fbf73";
                   return (
-                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.name, en: x.en && x.en !== x.name ? x.en : undefined, p: x.p, sw: x.sw })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.faction === "shared" ? `${x.name} · ${t.radarExtractShared}` : x.name, en: x.en && x.en !== x.name ? x.en : undefined, p: x.p, sw: x.sw })} data-faction={x.faction} opacity={op(x.p[0], x.p[1], x.p[2])}>
                       {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(111,191,115,0.15)" stroke={c} strokeWidth={1} />}
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
+                      {x.faction === "shared" && <circle cx={s.x} cy={s.y} r={5.6} fill="none" stroke={SCAV_COLOR} strokeWidth={1.6} />}
                       <circle cx={s.x} cy={s.y} r={4} fill={c} stroke="#000" strokeWidth={0.8} />
                       {label(`ex${i}`)}
                     </g>
