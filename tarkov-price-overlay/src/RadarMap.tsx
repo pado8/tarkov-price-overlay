@@ -1246,10 +1246,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         }
       });
     };
-    // 우선순위: 퀘스트 0 → PMC 탈출구 1 → 스캐브 탈출구 2 → 트랜짓 3, 같은 종류끼리는 가까운 순
+    // 우선순위: 퀘스트 0 → 트랜짓 0.9 → PMC 탈출구 1 → 스캐브 탈출구 2, 같은 종류끼리는 가까운 순
+    // 12-11 사용자 '화면을 축소하면 트랜짓이 몇 개 사라진다': 전엔 트랜짓이 맨 끝(3)이라 축소해 이름표가 겹치면 가장 먼저 빠졌다.
+    // 트랜짓은 맵마다 0~4개라 PMC 탈출구 앞으로 올려도 다른 이름표를 크게 밀어내지 않는다.
     const cands: { key: string; text: string; p: Pt; off: number; pr: number }[] = [];
     if (highlightKey) doc.locks.forEach((x, i) => { if (x.key === highlightKey) cands.push({ key: `kl${i}`, text: `🔑 ${t.radarKeyDoor}`, p: x.p, off: 12, pr: -1 }); });
-    if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.name, p: x.p, off: 5, pr: 3 }));
+    if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.name, p: x.p, off: 5, pr: 0.9 }));
     // 위험 구역(지뢰·저격수)은 이름표를 안 단다 — 시내처럼 지뢰 구역이 수십 개면 '지뢰' 글자가 지도를 덮는다(점을 누르면 이름이 나온다)
     // 보스 이름표는 구역마다 한 번(main 무리) — 무리마다 달면 삼림 '제재소 · 슈트르만 60%'가 다섯 번 반복됐다(11-24)
     if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
