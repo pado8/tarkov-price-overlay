@@ -2178,7 +2178,7 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
     """가이드 사이트용 진행도 요약 — 게임 로그에서 읽은 퀘스트 상태(모드별) + 앱 설정의 은신처 단계.
     읽기 전용이고 화면 내용은 전혀 들어 있지 않다. CORS 는 _ProgressCORS 가 이 경로에만 붙인다."""
     _count_site(request, "syc")
-    # 12-10 사이트 출처의 진행도 읽기 = 사이트와 연동함 → 마지막 연동 시각 기록(앱이 통계를 꺼 두었어도 30일 동안 보내는 근거,
+    # 12-10 사이트 출처의 진행도 읽기 = 사이트와 연동함 → 마지막 연동 시각 기록(앱이 통계를 꺼 두었어도 보내는 근거,
     # 사용자 결정 "연동하면 꺼도 보냄"). 이 PC 안에만 두고 밖으로 보내지 않는다
     if request is not None and _SITE_ORIGIN_RE.match(request.headers.get("origin") or ""):
         _mark_site_link()
@@ -2666,7 +2666,7 @@ def _mark_site_link(now: float | None = None) -> None:
 
 @app.get("/app/site-link", dependencies=[Depends(_require_app_origin)])
 def app_site_link_get() -> dict:
-    """12-10 화면이 '마지막 사이트 연동 시각'을 읽는다(통계를 꺼 두었어도 연동 뒤 30일은 보냄 — reportEvent)."""
+    """12-10 화면이 '마지막 사이트 연동 시각'을 읽는다(통계를 꺼 두었어도 연동한 적이 있으면 보냄 — reportEvent)."""
     return {"ts": _load_site_link()}
 
 

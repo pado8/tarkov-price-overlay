@@ -64,7 +64,7 @@ for o in (SITE, "https://evil.example"):
     except HTTPException as e:
         eq(f"⑤ {o} 에서 /app/stats 막힘", e.status_code, 403)
 
-# ⑥ 12-10 마지막 사이트 연동 시각(통계를 꺼도 연동 뒤 30일은 보냄의 근거)
+# ⑥ 12-10 마지막 사이트 연동 시각(통계를 꺼도 연동한 적이 있으면 보냄의 근거)
 eq("⑥ 연동 전 — 기록 없음", main.app_site_link_get(), {"ts": None})
 try:
     main.progress(None, Req("https://evil.example"))
