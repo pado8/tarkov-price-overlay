@@ -1984,6 +1984,9 @@ html, body, #root {
 .radar-pick-list { max-height: 220px; overflow-y: auto; margin-top: 4px; padding: 4px 6px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; }
 .radar-pick-row { display: flex; align-items: center; gap: 6px; font-size: var(--card-fs-sm); padding: 2px 0; cursor: pointer; }
 .radar-pick-row input:disabled + span { opacity: 0.7; }
+/* 12-11 직접 퀘스트 추가하기 — 검색 칸 · '이 맵' 표시 */
+.radar-pick-search { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 3px 6px; font-size: var(--card-fs-sm); color: var(--text-primary); background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; }
+.radar-pick-here { margin-left: auto; padding: 0 5px; border-radius: 3px; font-size: calc(var(--card-fs-sm) * 0.9); color: var(--gold-light); border: 1px solid currentColor; white-space: nowrap; }
 .radar-maplabel { font-size: calc(9px * var(--map-ts, 1)); fill: var(--text-secondary); paint-order: stroke; stroke: rgba(0, 0, 0, 0.85); stroke-width: 2.5px; pointer-events: none; }
 /* 지도 이름표(탈출구·퀘스트 이름)도 지도 불투명도를 따른다 — 11-05 '지도 그림만 투명해지고 글씨는 그대로' 피드백. 점·화살표 표식은 그대로 */
 .radar-mapwrap .radar-maplabel { opacity: var(--map-alpha, 1); }

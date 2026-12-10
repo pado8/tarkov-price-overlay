@@ -3593,9 +3593,12 @@ def manual_live(game_mode: str, st: dict) -> set[str]:
     return {q for q in man if st.get(q) not in ("completed", "failed")}
 
 
-def quest_candidates(lang: str, game_mode: str, slug: str) -> list[dict]:
-    """11-23 이 맵에 목표 자리가 있고 아직 끝내지 않은 퀘스트(손으로 '진행 중' 표시 고르기용). 지도 목표와 같은 규칙(build_targets)으로
-    거르고 퀘스트마다 한 줄 — [{id, name, started(로그), manual(손 표시)}], 이름순. 스토리 목표는 따로라 넣지 않는다."""
+def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None = None) -> list[dict]:
+    """12-11 '직접 퀘스트 추가하기'(사용자: "내가 안 깬 퀘스트들 중에 안 받은 퀘스트들 중에 셀프로 직접 추가") — 아직 끝내지 않았고
+    (완료·실패 아님) 게임 로그에 받은 기록도 없는 퀘스트 전부 + 이미 직접 추가한 것. 맵과 상관없이 모두 넣고, 이 맵에 목표 자리가
+    있으면 here=True(화면이 위로 올림). [{id, name, trader, here, manual}] 이름순. 스토리 목표는 따로라 넣지 않는다.
+    faction('BEAR'|'USEC') 을 알면 반대 진영 전용 퀘스트는 뺀다.
+    (11-23~12-10: 이 맵에 목표가 있는 퀘스트만 + 로그로 진행 중인 것도 회색으로 보였다 — 목표 자리가 없는 BTR 퀘스트 등이 빠졌다)"""
     import manual_quests
     import quest_tracker as qt
 
@@ -3605,20 +3608,34 @@ def quest_candidates(lang: str, game_mode: str, slug: str) -> list[dict]:
     except Exception:  # noqa: BLE001
         st = {}
     man = manual_quests.get(qt._normalize_request_mode(game_mode))
-    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
     tasks = all_tasks(_jdoc(jmode, "tasks") or {})
     loc_tasks = _jdoc(jmode, f"tasks_{lang}") or {}
     if lang == "ko":
         loc_tasks = quest_ko.overlay(loc_tasks)
     open_ids = {tid for tid in tasks if st.get(tid) not in ("completed", "failed")}
-    pts = build_targets(maps_doc, slug, loc_maps, tasks, loc_tasks, open_ids, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
-    out: dict[str, dict] = {}
-    for p in pts:
-        tid = p.get("task")
-        if p.get("kind") == "quest" and tid and tid not in out:
-            out[tid] = {"id": tid, "name": p.get("name") or tid, "started": st.get(tid) == "started", "manual": tid in man}
-    return sorted(out.values(), key=lambda r: r["name"])
+    here: set[str] = set()
+    if slug:
+        maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
+        loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
+        pts = build_targets(maps_doc, slug, loc_maps, tasks, loc_tasks, open_ids, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
+        here = {p["task"] for p in pts if p.get("kind") == "quest" and p.get("task")}
+    out: list[dict] = []
+    for tid in open_ids:
+        # 로그로 이미 받은(진행 중) 퀘스트는 빼고, 직접 추가해 둔 것은 그대로 보인다(끄려면 여기서)
+        if st.get(tid) == "started" and tid not in man:
+            continue
+        q = tasks.get(tid) or {}
+        fn = q.get("factionName") or "Any"
+        if faction and fn not in ("Any", faction) and tid not in man:
+            continue
+        out.append({
+            "id": tid,
+            "name": _loc(loc_tasks, f"{tid} name", q.get("name") or tid),
+            "trader": q.get("trader") or "",
+            "here": tid in here,
+            "manual": tid in man,
+        })
+    return sorted(out, key=lambda r: str(r["name"]))
 
 
 _service: Optional[RadarService] = None
