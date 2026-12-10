@@ -372,6 +372,21 @@ const initInstallId = async (): Promise<void> => {
 const STATS_NOTICE_KEY = "tarkov.statsNoticeShown";
 const loadStatsEnabled = (): boolean =>
   localStorage.getItem(STATS_CONSENT_KEY) !== "false";
+// 12-10 사용자 결정 "연동하면 꺼도 보냄": 가이드 사이트와 연동한 PC 는 설정에서 통계를 꺼 두었어도 마지막 연동 뒤 30일 동안
+// 같은 익명 통계를 보낸다(설정 설명·첫 실행 안내·README·처리방침에 같은 뜻). 마지막 연동 시각은 엔진이 기록하고(/app/site-link),
+// 화면은 시작 직후에도 쓰려고 localStorage 에 사본을 둔다.
+const SITE_LINK_KEY = "tarkov.siteLinkTs";
+const SITE_LINK_STATS_MS = 30 * 86400 * 1000;
+const loadSiteLinkTs = (): number => {
+  const v = Number(localStorage.getItem(SITE_LINK_KEY) || 0);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+};
+/** 실제로 통계를 쌓고 보낼지 — 설정이 켜져 있거나, 꺼져 있어도 마지막 사이트 연동 뒤 30일 안 */
+const statsActive = (): boolean => {
+  if (loadStatsEnabled()) return true;
+  const ts = loadSiteLinkTs();
+  return ts > 0 && Date.now() - ts < SITE_LINK_STATS_MS;
+};
 const loadStatsNoticeShown = (): boolean =>
   localStorage.getItem(STATS_NOTICE_KEY) === "true";
 
@@ -544,7 +559,8 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
 
 async function flushStats(): Promise<void> {
   // 12-10 끈 뒤엔 대기열에 남은 것도 보내지 않는다 — 전엔 끄기 전에 쌓인 기록이 끈 뒤 다음 전송 칸(30~120분)에 그대로 나갔다
-  if (!loadStatsEnabled()) {
+  // (사이트와 연동한 PC 는 꺼도 마지막 연동 뒤 30일은 보냄 — statsActive)
+  if (!statsActive()) {
     if (statsQueue.length) {
       statsQueue = [];
       persistStatsQueue();
@@ -610,7 +626,7 @@ function dropLocalStats(): void {
 const IS_MAIN_WINDOW = typeof window === "undefined" || !new URLSearchParams(window.location.search).get("window");
 
 const reportEvent = (eventType: StatsEvent, detail?: string, ts?: number) => {
-  if (!IS_MAIN_WINDOW || !loadStatsEnabled()) return; // 미리보기 창은 통계를 쌓지 않는다(11-07 중복 원인)
+  if (!IS_MAIN_WINDOW || !statsActive()) return; // 미리보기 창은 통계를 쌓지 않는다(11-07 중복 원인) · 12-10 연동 PC 는 꺼도 30일
   statsQueue.push({
     install_id: ensureInstallId(),
     event_type: eventType,
@@ -925,6 +941,19 @@ async function refreshBuildIdent(): Promise<void> {
     // 엔진이 아직 안 떴으면 다음 차례에
   }
   void tellEngineStats(loadStatsEnabled());
+  void syncSiteLink();
+}
+/** 12-10 엔진이 기록한 마지막 사이트 연동 시각(초)을 화면 사본(localStorage, ms)으로 — mark=true 면 '지금 연동함'을 먼저 알린다 */
+async function syncSiteLink(mark = false): Promise<void> {
+  if (!IS_MAIN_WINDOW) return;
+  try {
+    const r = await fetch(`${PYTHON_API}/app/site-link`, { method: mark ? "POST" : "GET" });
+    if (!r.ok) return;
+    const ts = Number(((await r.json()) as { ts?: number | null }).ts || 0);
+    if (Number.isFinite(ts) && ts > 0) localStorage.setItem(SITE_LINK_KEY, String(Math.round(ts * 1000)));
+  } catch {
+    // 엔진이 아직 안 떴으면 다음 차례(refreshBuildIdent)에
+  }
 }
 /** 12-10 익명 통계 켜짐 여부를 엔진에 알린다(시작·30분마다·엔진 재시작 뒤·설정 바꿀 때) — 가이드 사이트가 /health 의 stats 로
  *  판별만 한다(사용자 지시 "일단 판별할수있게"). 같은 PC 안 요청이고 엔진은 이 값을 밖으로 보내지 않는다. */
@@ -5607,6 +5636,7 @@ function App() {
         const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
         // 윈도우 명령줄(브라우저 실행) 한도 32,767자 아래로 — 넘으면 사이트의 직접 읽기(버튼)로 연동하게 둔다
         hash = b64.length < 30000 ? `#sync=${encodeURIComponent(b64)}` : "#sync-fail=too_long";
+        if (b64.length < 30000) void syncSiteLink(true); // 12-10 사이트 연동함(통계를 꺼 두었어도 30일 보냄의 근거)
       } else {
         hash = `#sync-fail=http_${r.status}`;
       }
