@@ -372,20 +372,18 @@ const initInstallId = async (): Promise<void> => {
 const STATS_NOTICE_KEY = "tarkov.statsNoticeShown";
 const loadStatsEnabled = (): boolean =>
   localStorage.getItem(STATS_CONSENT_KEY) !== "false";
-// 12-10 사용자 결정 "연동하면 꺼도 보냄": 가이드 사이트와 연동한 PC 는 설정에서 통계를 꺼 두었어도 마지막 연동 뒤 30일 동안
-// 같은 익명 통계를 보낸다(설정 설명·첫 실행 안내·README·처리방침에 같은 뜻). 마지막 연동 시각은 엔진이 기록하고(/app/site-link),
+// 12-10 사용자 결정 "연동하면 꺼도 보냄" + "30일이라는 말을 굳이해야하나? 계속받을건데 빼줘": 가이드 사이트와 한 번이라도 연동한 PC 는
+// 설정에서 통계를 꺼 두었어도 기간 없이 같은 익명 통계를 보낸다(설정 설명·첫 실행 안내·README·처리방침에 같은 뜻). 마지막 연동 시각은 엔진이 기록하고(/app/site-link),
 // 화면은 시작 직후에도 쓰려고 localStorage 에 사본을 둔다.
 const SITE_LINK_KEY = "tarkov.siteLinkTs";
-const SITE_LINK_STATS_MS = 30 * 86400 * 1000;
 const loadSiteLinkTs = (): number => {
   const v = Number(localStorage.getItem(SITE_LINK_KEY) || 0);
   return Number.isFinite(v) && v > 0 ? v : 0;
 };
-/** 실제로 통계를 쌓고 보낼지 — 설정이 켜져 있거나, 꺼져 있어도 마지막 사이트 연동 뒤 30일 안 */
+/** 실제로 통계를 쌓고 보낼지 — 설정이 켜져 있거나, 꺼져 있어도 사이트와 연동한 기록이 있으면(기간 없음) */
 const statsActive = (): boolean => {
   if (loadStatsEnabled()) return true;
-  const ts = loadSiteLinkTs();
-  return ts > 0 && Date.now() - ts < SITE_LINK_STATS_MS;
+  return loadSiteLinkTs() > 0;
 };
 const loadStatsNoticeShown = (): boolean =>
   localStorage.getItem(STATS_NOTICE_KEY) === "true";
@@ -559,7 +557,7 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
 
 async function flushStats(): Promise<void> {
   // 12-10 끈 뒤엔 대기열에 남은 것도 보내지 않는다 — 전엔 끄기 전에 쌓인 기록이 끈 뒤 다음 전송 칸(30~120분)에 그대로 나갔다
-  // (사이트와 연동한 PC 는 꺼도 마지막 연동 뒤 30일은 보냄 — statsActive)
+  // (사이트와 연동한 PC 는 꺼도 보냄 — statsActive)
   if (!statsActive()) {
     if (statsQueue.length) {
       statsQueue = [];
@@ -626,7 +624,7 @@ function dropLocalStats(): void {
 const IS_MAIN_WINDOW = typeof window === "undefined" || !new URLSearchParams(window.location.search).get("window");
 
 const reportEvent = (eventType: StatsEvent, detail?: string, ts?: number) => {
-  if (!IS_MAIN_WINDOW || !statsActive()) return; // 미리보기 창은 통계를 쌓지 않는다(11-07 중복 원인) · 12-10 연동 PC 는 꺼도 30일
+  if (!IS_MAIN_WINDOW || !statsActive()) return; // 미리보기 창은 통계를 쌓지 않는다(11-07 중복 원인) · 12-10 연동 PC 는 꺼도 보냄
   statsQueue.push({
     install_id: ensureInstallId(),
     event_type: eventType,
@@ -5636,7 +5634,7 @@ function App() {
         const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
         // 윈도우 명령줄(브라우저 실행) 한도 32,767자 아래로 — 넘으면 사이트의 직접 읽기(버튼)로 연동하게 둔다
         hash = b64.length < 30000 ? `#sync=${encodeURIComponent(b64)}` : "#sync-fail=too_long";
-        if (b64.length < 30000) void syncSiteLink(true); // 12-10 사이트 연동함(통계를 꺼 두었어도 30일 보냄의 근거)
+        if (b64.length < 30000) void syncSiteLink(true); // 12-10 사이트 연동함(통계를 꺼 두었어도 보냄의 근거)
       } else {
         hash = `#sync-fail=http_${r.status}`;
       }
