@@ -419,7 +419,11 @@ type StatsEvent =
   //          11-07 시작 카드·사용 설명서: start:shown | start:manual | start:got_it | start:done(첫 조회 성공) | manual:settings
   //          11-19 도움 상자의 설명서 manual:help · 회복 recovered:<capture|autoscale|manual|tip|none>(예전 recovered)
   | "daily" // 사용자당 하루 1행(날짜 바뀐 뒤 첫 플러시). detail = hist=;man=;wide=;pin=;fb=;don=;lat=(중앙값ms);n=
-  | "donate"; // 11-06 후원 창 사용: open:<탭> | tab:<탭> | paypal_open | copy:<탭> (탭 = kakao|paypal). 금액·결제 정보 없음
+  | "donate" // 11-06 후원 창 사용: open:<탭> | tab:<탭> | paypal_open | copy:<탭> (탭 = kakao|paypal). 금액·결제 정보 없음
+  // 12-10 설정에서 익명 통계를 끈 수·다시 켠 수(사용자 지시 "끄는 수를 이제부터라도 집계"). detail 없음.
+  // stats_off 는 끄는 순간 대기열 없이 그 1건만 바로 보내고, 그 뒤로는 아무것도 안 보낸다(sendStatsOffNow)
+  | "stats_off"
+  | "stats_on";
 // Telemetry is BATCHED to spare the stats DB's serverless compute budget.
 // Every event used to be its own POST → its own INSERT → its own wake of the
 // (autosuspending) Postgres compute, so a busy raid kept the DB awake all
@@ -539,6 +543,14 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
 }
 
 async function flushStats(): Promise<void> {
+  // 12-10 끈 뒤엔 대기열에 남은 것도 보내지 않는다 — 전엔 끄기 전에 쌓인 기록이 끈 뒤 다음 전송 칸(30~120분)에 그대로 나갔다
+  if (!loadStatsEnabled()) {
+    if (statsQueue.length) {
+      statsQueue = [];
+      persistStatsQueue();
+    }
+    return;
+  }
   if (statsFlushInFlight || !statsQueue.length) return;
   statsFlushInFlight = true;
   try {
@@ -575,6 +587,23 @@ function scheduleStatsFlush(): void {
     // themselves, so an empty queue simply stops scheduling.
     if (statsQueue.length) scheduleStatsFlush();
   }, msToNextFlushWindow());
+}
+
+/** 12-10 설정에서 통계를 끌 때: 'stats_off' 1건만 대기열을 거치지 않고 바로 보내고(실패해도 다시 안 보냄),
+ *  남은 대기열·예약 전송·오늘 하루 요약을 버린다. 그 뒤로는 flushStats·reportEvent 가 동의를 보고 아무것도 안 보낸다. */
+function sendStatsOffNow(): void {
+  void postStats([{ install_id: ensureInstallId(), event_type: "stats_off", version: APP_VERSION, ts: Date.now() }]);
+  dropLocalStats();
+}
+/** 대기열·예약 전송·오늘 하루 요약 버리기 — 끌 때, 그리고 다시 켤 때(꺼 둔 동안 센 하루 요약이 켠 날 요약에 섞여 나가지 않게) */
+function dropLocalStats(): void {
+  statsQueue = [];
+  persistStatsQueue();
+  if (statsFlushTimer != null) {
+    clearTimeout(statsFlushTimer);
+    statsFlushTimer = null;
+  }
+  resetDailyAcc();
 }
 
 // 본 창 여부 — 캡처 영역 미리보기 창은 index.html?window=preview-* 로 같은 번들을 띄운다(main.tsx 가 App 을 정적 import)
@@ -622,6 +651,11 @@ const persistDaily = () => {
     localStorage.setItem(DAILY_KEY, JSON.stringify(dailyAcc));
   } catch {}
 };
+/** 12-10 오늘 하루 요약을 비운다(통계를 끄거나 다시 켤 때 — dropLocalStats) */
+function resetDailyAcc(): void {
+  dailyAcc = { d: kstDay(), c: {}, lat: [], st: {} };
+  persistDaily();
+}
 function dailyRollover(): void {
   if (!IS_MAIN_WINDOW) return; // 전날 요약은 본 창만 보내고 비운다(미리보기 창이 같은 저장소를 읽어 또 보내던 것, 11-07)
   const today = kstDay();
@@ -8872,11 +8906,18 @@ function App() {
                 checked={statsEnabled}
                 onChange={(e) => {
                   const enabled = e.target.checked;
+                  // 12-10 끄는 수·켜는 수 집계: 끌 때는 'stats_off' 1건만 바로 보내고 남은 기록은 버림(그 뒤 전송 없음),
+                  // 켤 때는 꺼 둔 동안 센 하루 요약을 버린 뒤 'stats_on' 1건을 평소처럼 대기열로
+                  if (!enabled) sendStatsOffNow();
                   localStorage.setItem(
                     STATS_CONSENT_KEY,
                     enabled ? "true" : "false"
                   );
                   setStatsEnabled(enabled);
+                  if (enabled) {
+                    dropLocalStats();
+                    reportEvent("stats_on");
+                  }
                 }}
               />
             </div>
