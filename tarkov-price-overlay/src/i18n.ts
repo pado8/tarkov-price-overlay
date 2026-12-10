@@ -766,6 +766,7 @@ export const T = {
     donateCodeHint: "송금 메모에 이 코드를 적어 주세요 — 누가 보냈는지 알 수 있어요",
     donateCodeCopy: "코드 복사",
     donateNoadsHint: "후원이 확인되면 이 PC 에서 보는 가이드 사이트(tarkov.aquapado.com) 광고를 꺼 드려요",
+    donateVerified: "✓ 후원이 확인됐어요 — 이 PC 에서 보는 가이드 사이트(tarkov.aquapado.com) 광고가 꺼져 있어요",
     donateClose: "닫기",
     statsConsentOpenSource: "이 프로그램은 오픈소스로 투명하게 공개되어 있습니다.",
     statsConsentBody:
@@ -1540,6 +1541,7 @@ export const T = {
     donateCodeHint: "Please put this code in the payment note — so we know who sent it",
     donateCodeCopy: "Copy code",
     donateNoadsHint: "Once your donation is confirmed, we'll turn off ads on the guide site (tarkov.aquapado.com) for this PC",
+    donateVerified: "✓ Donation confirmed — ads on the guide site (tarkov.aquapado.com) are off for this PC",
     donateClose: "Close",
     statsConsentOpenSource: "This program is open source and fully transparent.",
     statsConsentBody:
@@ -2314,6 +2316,7 @@ export const T = {
     donateCodeHint: "Укажите этот код в комментарии к платежу — так мы поймём, от кого он",
     donateCodeCopy: "Копировать код",
     donateNoadsHint: "После подтверждения пожертвования мы отключим рекламу на сайте-гайде (tarkov.aquapado.com) для этого ПК",
+    donateVerified: "✓ Пожертвование подтверждено — реклама на сайте-гайде (tarkov.aquapado.com) на этом ПК отключена",
     donateClose: "Закрыть",
     statsConsentOpenSource: "Эта программа с открытым кодом и полностью прозрачна.",
     statsConsentBody:
@@ -3076,6 +3079,7 @@ export const T = {
     donateCodeHint: "请在付款备注中填写此代码 — 这样我们就知道是谁发送的",
     donateCodeCopy: "复制代码",
     donateNoadsHint: "确认捐助后，我们会为这台电脑关闭指南网站（tarkov.aquapado.com）的广告",
+    donateVerified: "✓ 已确认捐助 — 这台电脑上的指南网站（tarkov.aquapado.com）广告已关闭",
     donateClose: "关闭",
     statsConsentOpenSource: "本程序开源且完全透明。",
     statsConsentBody: "为了改进程序，我们会发送匿名使用统计（启动和查询次数、你查询了哪些物品）。绝不会发送你的屏幕、搜索文字、位置或个人信息——你可以随时在设置中关闭。详细说明见 README。",
