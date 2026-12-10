@@ -770,7 +770,7 @@ export const T = {
     donateClose: "닫기",
     statsConsentOpenSource: "이 프로그램은 오픈소스로 투명하게 공개되어 있습니다.",
     statsConsentBody:
-      "더 나은 개선을 위해 익명 사용 통계(실행·조회 횟수, 조회한 아이템 종류)를 보냅니다. 화면·검색어·위치·개인 정보는 보내지 않으며, 설정에서 언제든 끌 수 있어요(가이드 사이트와 연동한 PC는 꺼도 보내요). 자세한 항목은 README에 있습니다.",
+      "더 나은 개선을 위해 익명 사용 통계(실행·조회 횟수, 조회한 아이템 종류)를 보냅니다. 화면·검색어·위치·개인 정보는 보내지 않아요. 자세한 항목은 README에 있습니다.",
     statsConsentAccept: "확인",
     statsToggle: "익명 사용 통계 전송",
     statsToggleHint: "익명 설치 ID·버전·나라와 기능별 사용 횟수(하루 요약)만 — 개인 정보·검색한 아이템 이름·화면은 보내지 않아요. 끄면 '통계 끔' 한 번만 보내고 그 뒤로는 보내지 않아요(가이드 사이트와 연동한 PC는 계속 보내요)",
@@ -1545,7 +1545,7 @@ export const T = {
     donateClose: "Close",
     statsConsentOpenSource: "This program is open source and fully transparent.",
     statsConsentBody:
-      "To help improve the app, anonymous usage stats (launch and lookup counts, which items you look up) are sent. Your screen, search text, location and personal info are never sent — you can turn this off anytime in settings (a PC linked with the guide site still sends). Full details are in the README.",
+      "To help improve the app, anonymous usage stats (launch and lookup counts, which items you look up) are sent. Your screen, search text, location and personal info are never sent. Full details are in the README.",
     statsConsentAccept: "Got it",
     statsToggle: "Send anonymous usage stats",
     statsToggleHint: "Anonymous install ID, version, country and per-feature usage counts (daily summary) only — no personal info, searched item names or screenshots. Turning it off sends a single \"stats off\" notice, then nothing more (a PC linked with the guide site keeps sending)",
@@ -2320,7 +2320,7 @@ export const T = {
     donateClose: "Закрыть",
     statsConsentOpenSource: "Эта программа с открытым кодом и полностью прозрачна.",
     statsConsentBody:
-      "Чтобы улучшать приложение, отправляется анонимная статистика использования (число запусков и запросов, какие предметы вы проверяете). Экран, текст запросов, местоположение и личные данные не отправляются — это можно отключить в настройках в любой момент (ПК, связанный с сайтом-гайдом, всё равно отправляет). Подробности — в README.",
+      "Чтобы улучшать приложение, отправляется анонимная статистика использования (число запусков и запросов, какие предметы вы проверяете). Экран, текст запросов, местоположение и личные данные не отправляются. Подробности — в README.",
     statsConsentAccept: "Понятно",
     statsToggle: "Отправлять анонимную статистику",
     statsToggleHint: "Только анонимный ID установки, версия, страна и счётчики использования функций (сводка за день) — без личных данных, названий искомых предметов и снимков экрана. При отключении отправляется одно уведомление «статистика выключена», после этого — ничего (ПК, связанный с сайтом-гайдом, продолжает отправлять)",
@@ -3082,7 +3082,7 @@ export const T = {
     donateVerified: "✓ 已确认捐助 — 这台电脑上的指南网站（tarkov.aquapado.com）广告已关闭",
     donateClose: "关闭",
     statsConsentOpenSource: "本程序开源且完全透明。",
-    statsConsentBody: "为了改进程序，我们会发送匿名使用统计（启动和查询次数、你查询了哪些物品）。绝不会发送你的屏幕、搜索文字、位置或个人信息——你可以随时在设置中关闭（与指南网站联动过的电脑关闭后仍会发送）。详细说明见 README。",
+    statsConsentBody: "为了改进程序，我们会发送匿名使用统计（启动和查询次数、你查询了哪些物品）。绝不会发送你的屏幕、搜索文字、位置或个人信息。详细说明见 README。",
     statsConsentAccept: "知道了",
     statsToggle: "发送匿名使用统计",
     statsToggleHint: "仅匿名安装 ID、版本、国家和各功能使用次数（每日汇总）——不发送个人信息、所查物品名称或截图。关闭时只发送一次“已关闭统计”，之后不再发送（与指南网站联动过的电脑会继续发送）",
