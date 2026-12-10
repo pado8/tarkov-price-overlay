@@ -2178,6 +2178,10 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
     """가이드 사이트용 진행도 요약 — 게임 로그에서 읽은 퀘스트 상태(모드별) + 앱 설정의 은신처 단계.
     읽기 전용이고 화면 내용은 전혀 들어 있지 않다. CORS 는 _ProgressCORS 가 이 경로에만 붙인다."""
     _count_site(request, "syc")
+    # 12-10 사이트 출처의 진행도 읽기 = 사이트와 연동함 → 마지막 연동 시각 기록(앱이 통계를 꺼 두었어도 30일 동안 보내는 근거,
+    # 사용자 결정 "연동하면 꺼도 보냄"). 이 PC 안에만 두고 밖으로 보내지 않는다
+    if request is not None and _SITE_ORIGIN_RE.match(request.headers.get("origin") or ""):
+        _mark_site_link()
     tracker = get_tracker()
     # game_mode 없음·"auto" = 앱이 지금 쓰는 서버(사이트 첫 연동용). 앱이 아직 안 알려 줬으면 예전처럼 PVP.
     if game_mode in (None, "", "auto"):
@@ -2619,6 +2623,58 @@ def app_ident(req: AppIdent) -> dict:
         _app_ident.clear()
         _app_ident.update(clean)
     return {"ok": True}
+
+
+_site_link_ts: float | None = None
+_site_link_loaded = False
+SITE_LINK_WRITE_SEC = 3600  # 사이트가 자주 물어도 파일은 1시간에 한 번만 다시 쓴다
+
+
+def _site_link_path():
+    from quest_tracker import _state_dir
+
+    return _state_dir() / "site_link.json"
+
+
+def _load_site_link() -> float | None:
+    """12-10 이 PC 가 가이드 사이트와 마지막으로 연동한 시각(초). 없으면 None. 사이드카만 다시 떠도 기억하게 파일에 둔다."""
+    global _site_link_ts, _site_link_loaded
+    if not _site_link_loaded:
+        try:
+            v = json.loads(_site_link_path().read_text(encoding="utf-8")).get("ts")
+            _site_link_ts = float(v) if isinstance(v, (int, float)) and v > 0 else None
+        except Exception:  # noqa: BLE001 — 없거나 깨졌으면 연동 기록 없음
+            _site_link_ts = None
+        _site_link_loaded = True
+    return _site_link_ts
+
+
+def _mark_site_link(now: float | None = None) -> None:
+    global _site_link_ts, _site_link_loaded
+    now = time.time() if now is None else now
+    prev = _load_site_link()
+    if prev is not None and 0 <= now - prev < SITE_LINK_WRITE_SEC:
+        return
+    _site_link_ts, _site_link_loaded = now, True
+    try:
+        p = _site_link_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"ts": now}), encoding="utf-8")
+    except Exception as ex:  # noqa: BLE001
+        print(f"[app] site link save failed: {ex}")
+
+
+@app.get("/app/site-link", dependencies=[Depends(_require_app_origin)])
+def app_site_link_get() -> dict:
+    """12-10 화면이 '마지막 사이트 연동 시각'을 읽는다(통계를 꺼 두었어도 연동 뒤 30일은 보냄 — reportEvent)."""
+    return {"ts": _load_site_link()}
+
+
+@app.post("/app/site-link", dependencies=[Depends(_require_app_origin)])
+def app_site_link_post() -> dict:
+    """12-10 앱의 '사이트 연동하기'(진행도를 실어 가이드 열기)가 성공했을 때 화면이 알린다."""
+    _mark_site_link()
+    return {"ts": _load_site_link()}
 
 
 class AppStats(BaseModel):

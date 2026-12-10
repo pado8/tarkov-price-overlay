@@ -64,5 +64,32 @@ for o in (SITE, "https://evil.example"):
     except HTTPException as e:
         eq(f"⑤ {o} 에서 /app/stats 막힘", e.status_code, 403)
 
+# ⑥ 12-10 마지막 사이트 연동 시각(통계를 꺼도 연동 뒤 30일은 보냄의 근거)
+eq("⑥ 연동 전 — 기록 없음", main.app_site_link_get(), {"ts": None})
+try:
+    main.progress(None, Req("https://evil.example"))
+except Exception:  # noqa: BLE001 — 진행도 계산이 이 시험 폴더에서 실패해도 기록 여부만 본다
+    pass
+eq("⑥ 남의 출처 /progress — 기록 안 함", main._load_site_link(), None)
+try:
+    main.progress(None, Req())
+except Exception:  # noqa: BLE001
+    pass
+eq("⑥ 출처 없는 /progress — 기록 안 함", main._load_site_link(), None)
+try:
+    main.progress(None, Req(SITE))
+except Exception:  # noqa: BLE001
+    pass
+t1 = main._load_site_link()
+eq("⑥ 사이트 출처 /progress — 기록함", isinstance(t1, float) and t1 > 0, True)
+main._mark_site_link(t1 + 60)
+eq("⑥ 1시간 안 다시 연동 — 파일 다시 안 씀", main._load_site_link(), t1)
+main._mark_site_link(t1 + 2 * 3600)
+eq("⑥ 1시간 뒤 — 새 시각", main._load_site_link(), t1 + 2 * 3600)
+main._site_link_ts, main._site_link_loaded = None, False
+eq("⑥ 엔진만 다시 떠도 파일에서 기억", main._load_site_link(), t1 + 2 * 3600)
+r = main.app_site_link_post()
+eq("⑥ 앱의 '사이트 연동하기' 알림 → 시각 응답", isinstance(r["ts"], float), True)
+
 print("전부 통과" if not fails else f"실패 {fails}개")
 sys.exit(1 if fails else 0)
