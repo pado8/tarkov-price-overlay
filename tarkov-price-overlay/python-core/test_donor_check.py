@@ -154,6 +154,20 @@ eq("⑥ 서버가 꺼져도 이용권 유지", (D.site_pass(ID), bool(st.get("er
 eq("⑥ 실패 뒤 다음 확인은 1시간 뒤", D._next_wait(st, time.time()), D.RETRY_SEC)
 eq("⑥ 이용권이 끝난 뒤엔 없음", D.site_pass(ID, now=srv["lic_exp"] / 1000 + 1), "")
 
+# ⑧ 앱을 다시 켜도(배경 확인을 새로 시작) 마지막 확인 뒤 간격이 안 지났으면 묻지 않음 — 후원 창을 열면 바로
+srv["down"] = False
+D.refresh(ident)
+D._started = False
+D._wake.set()  # 앞의 배경 반복은 여기서 깨어 남은 시간만큼 다시 잔다
+time.sleep(0.2)
+before = srv["check"]
+D._force.clear()
+D.start_background(lambda: ident)
+time.sleep(0.5)
+eq("⑧ 다시 켬 — 방금 확인했으면 서버 요청 0", srv["check"] - before, 0)
+D.register(ident)
+eq("⑧ 후원 창을 열면 바로 확인", wait(lambda: srv["check"] - before >= 1), True)
+
 print("전부 통과" if not fails else f"실패 {fails}")
 sys.stdout.flush()
 os._exit(0 if not fails else 1)

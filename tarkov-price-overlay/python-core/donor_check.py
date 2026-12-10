@@ -37,6 +37,7 @@ _lock = threading.Lock()
 _save_lock = threading.Lock()
 _state: dict | None = None
 _wake = threading.Event()
+_force = threading.Event()  # register() 가 깨우면 기다림 없이 바로 묻는다
 _started = False
 _machine_cache: str | None = None
 
@@ -155,6 +156,7 @@ def register(idn: dict, timeout: float = 8.0) -> dict:
         except Exception as e:  # noqa: BLE001
             err = type(e).__name__
     _put(st)
+    _force.set()
     _wake.set()
     return {"ok": err is None, "registered": bool(st.get("code_reg")), **({"error": err} if err else {})}
 
@@ -238,8 +240,16 @@ def start_background(get_ident: Callable[[], dict]) -> None:
             else:
                 st = _cur(iid)
                 if wanted(st):
-                    st = refresh(idn)
-                    wait = _next_wait(st, time.time())
+                    now = time.time()
+                    last = st.get("tried_at")
+                    # 12-10 앱을 켤 때마다 묻지 않게 — 마지막으로 물은 뒤 정해진 간격이 안 지났으면 남은 만큼만 기다린다(후원 창을 열면 바로)
+                    left = (float(last) + _next_wait(st, now) - now) if isinstance(last, (int, float)) and last <= now else 0.0
+                    if _force.is_set() or left <= 0:
+                        _force.clear()
+                        st = refresh(idn)
+                        wait = _next_wait(st, time.time())
+                    else:
+                        wait = left
             _wake.wait(wait)
             _wake.clear()
 
