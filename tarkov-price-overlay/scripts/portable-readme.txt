@@ -30,7 +30,7 @@ Tarkov Price Overlay (Portable v{VERSION})
 v1.4.0부터 가이드 사이트와 연동한 PC는 설정에서 통계를 꺼 두었어도 같은 항목을 보냅니다. (오픈소스라 수집 코드를 직접 확인 가능)
 지도 자료 보내기(선택·기본 꺼짐): 설정에서 켠 경우에만 스크린샷 파일
 이름의 맵·위치·방향 숫자만 하루 한 번쯤 보냅니다(지도 개선용). 사진·날짜·시각·설치 ID 는
-보내지 않고 무작위 익명 ID 로만 구분합니다. 설정 체크로 언제든 끌 수 있습니다.
+보내지 않고 무작위 익명 ID 로만 구분합니다.
 데이터 백업(선택): 가이드 사이트 '내 오버레이 데이터 백업'에서 직접 백업·복원할 때만 이 PC 의 앱과
 설정·진행도를 주고받습니다. 앱은 혼자서 백업을 내보내지 않고, 복원은 앱 확인 창에서 수락해야 적용됩니다.
 공식 빌드 확인값: 파티·지도 자료 보내기·백업·가이드 사이트 연동을 쓸 때 '공식 배포판에서 왔다'는 짧은 확인값
@@ -83,7 +83,7 @@ guide site keeps sending the same stats even if they are turned off in Settings.
 Send map data (optional, off by default): only if you turn it on in
 Settings, the map/position/facing numbers from screenshot file names
 are sent about once a day to improve the map. No images, dates, times or
-install ID — only a random anonymous ID. Untick it in Settings anytime.
+install ID — only a random anonymous ID.
 Data backup (optional): settings and progress are exchanged with this PC's app
 only when you back up or restore yourself on the guide site ('My overlay data
 backup'). The app never exports a backup on its own, and a restore applies only

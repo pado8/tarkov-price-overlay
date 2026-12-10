@@ -97,7 +97,7 @@
 - ⚙️ 기본 ON, 첫 실행 1회 안내. 설정에서 끄면 '통계 끔' 1건만 보내고 그 뒤로는 보내지 않음 — 단 **v1.4.0부터 가이드 사이트와 연동한 PC는 설정에서 꺼 두었어도 같은 항목을 보냄**(연동한 적이 없는 PC는 설정대로). 피드백(설정 → ✉)도 같은 백엔드에 저장됨
 - 🔓 수집 코드는 `src/App.tsx`의 `reportEvent` 참고
 - 🗺️ 지도: 게임이 스크린샷을 저장할 때 **파일명에 적어 두는 좌표·방향**, 게임 `application` 로그의 맵 로딩 줄, 그리고 `output` 로그의 퀘스트 조건 경고 줄(스토리 챕터 진행 추정용)만 **이 PC 안에서** 읽습니다. 게임 메모리는 읽지 않습니다. 통계로는 **지도를 연 횟수**(직접 열기/스크린샷 자동)만 보내고, 스크린샷 내용(사진)은 어디에도 보내지 않습니다. 좌표·맵 이름도 보내지 않습니다 — 아래 '지도 자료 보내기'를 직접 켠 경우만 예외. 설정에서 끌 수 있고, "스크린샷 자동 정리"를 켜면 좌표가 적힌 스크린샷만 오래된 것부터 **휴지통**으로 보냅니다(영구 삭제 아님, 기본 꺼짐)
-- 🗺️ 지도 자료 보내기(선택·기본 꺼짐 — 앱을 켜면 한 번 묻고, 설정 체크로 언제든 끔): 켜면 스크린샷 파일 이름에 적힌 **맵·위치·방향 숫자만** 하루 한 번쯤 보냅니다(지도 기능 개발·개선용). 사진·날짜·시각·설치 ID 는 보내지 않고 무작위 익명 ID 로만 구분하며, 끄면 그 뒤로는 보내지 않습니다. 보내는 코드는 `python-core/map_share.py`
+- 🗺️ 지도 자료 보내기(선택·기본 꺼짐 — 앱을 켜면 한 번 묻고, 설정 › 지도 체크로 켬): 켜면 스크린샷 파일 이름에 적힌 **맵·위치·방향 숫자만** 하루 한 번쯤 보냅니다(지도 기능 개발·개선용). 사진·날짜·시각·설치 ID 는 보내지 않고 무작위 익명 ID 로만 구분하며, 끄면 그 뒤로는 보내지 않습니다. 보내는 코드는 `python-core/map_share.py`
 
 ---
 
@@ -470,7 +470,7 @@ This program uses **screen capture + OCR (text recognition) only**.
 - ❌ Does **NOT** hook the game window or use low-level keyboard hooks
 - ❌ Does **NOT** modify any game files
 - ✅ Uses standard Win32 desktop capture (BitBlt) + a transparent topmost window + `RegisterHotKey` (OS-level hotkey)
-- 🗺️ Map: reads only the coordinates the game writes into screenshot file names, the map-loading lines of the game's `application` log and the quest-condition warning lines of the `output` log (to infer story chapter progress) — all on this PC. Screenshots (images) are never sent; only a count of map opens goes to the anonymous stats. Coordinates and map names are not sent either — unless you turn on the optional **Send map data** (asked once when you launch the app, off by default, untick it anytime in Settings): then only the map/position/facing numbers from screenshot file names are sent about once a day under a random anonymous ID (no images, dates, times or install ID), and nothing more is sent once you turn it off. Code: `python-core/map_share.py`.
+- 🗺️ Map: reads only the coordinates the game writes into screenshot file names, the map-loading lines of the game's `application` log and the quest-condition warning lines of the `output` log (to infer story chapter progress) — all on this PC. Screenshots (images) are never sent; only a count of map opens goes to the anonymous stats. Coordinates and map names are not sent either — unless you turn on the optional **Send map data** (asked once when you launch the app, off by default, turned on with the Settings › Map checkbox): then only the map/position/facing numbers from screenshot file names are sent about once a day under a random anonymous ID (no images, dates, times or install ID), and nothing more is sent once you turn it off. Code: `python-core/map_share.py`.
 
 Technically this is **the same category as YouTube screen recorders or Discord screen sharing**. It is fundamentally different from memory hacks, ESP, or aimbots.
 
