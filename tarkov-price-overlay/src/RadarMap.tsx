@@ -1054,10 +1054,13 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (questModeNote && !mini) stat("qml");
   }, [!!questModeNote, data.quest_mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 11-23 손으로 '진행 중' 표시 — 로그가 생기기 전에 받은 퀘스트를 직접 고른다(이 맵에 목표가 있고 아직 안 끝낸 퀘스트).
-  // 로그에 완료·실패가 오면 엔진이 manual_resolved 로 알려 지운다.
+  // 12-11 '직접 퀘스트 추가하기'(사용자: 안 깬 퀘스트 중 안 받은 퀘스트를 셀프로 추가) — 안 끝냈고 게임 로그에 받은 기록도 없는
+  // 퀘스트 전부(맵 상관없음, 반대 진영 전용은 뺌)에서 골라 '진행 중'에 더한다. 이 맵에 목표가 있는 것은 위로, 검색 칸으로 찾는다.
+  // (11-23~12-10: 이 맵에 목표가 있는 퀘스트만 + 로그로 진행 중인 것도 회색으로 보였다.) 로그에 완료·실패가 오면 엔진이 manual_resolved 로 알려 지운다.
+  type PickRow = { id: string; name: string; trader: string; trader_name?: string; here: boolean; manual: boolean };
   const [pickOpen, setPickOpen] = useState(false);
-  const [pickList, setPickList] = useState<null | "loading" | { id: string; name: string; started: boolean; manual: boolean }[]>(null);
+  const [pickList, setPickList] = useState<null | "loading" | PickRow[]>(null);
+  const [pickQuery, setPickQuery] = useState("");
   const [manualAll, setManualAll] = useState(loadManualStarted);
   const qmKey = questModeKey(data.quest_mode ?? data.setting_mode);
   // 체크 표시는 이 PC 에 저장된 목록 기준(점검: 엔진 값으로 그려 엔진이 다시 떠 목록이 빈 동안 빈칸으로 보이는데 누르면 해제됐다)
@@ -1073,7 +1076,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (!slug) return;
     const seq = ++pickSeq.current; // 마지막 요청의 답만 쓴다(빠르게 눌렀거나 맵이 바뀐 뒤 늦게 온 옛 답이 덮지 않게)
     setPickList("loading");
-    let list: { id: string; name: string; started: boolean; manual: boolean }[] = [];
+    let list: PickRow[] = [];
     try {
       // 지도 이름표와 같은 언어로(중국어는 퀘스트 자료가 없어 지도도 영어를 쓴다)
       const q = new URLSearchParams({ game_mode: data.quest_mode ?? data.setting_mode ?? "regular", map: slug, lang: lang === "zh" ? "en" : lang });
@@ -1875,24 +1878,31 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           {pickOpen && (
             <div className="radar-pick-list">
               <div className="radar-note">{t.radarManualHint}</div>
+              <input
+                type="search"
+                className="radar-pick-search"
+                value={pickQuery}
+                placeholder={t.radarManualSearch}
+                onChange={(e) => setPickQuery(e.target.value)}
+              />
               {pickList === "loading" || pickList == null ? (
                 <div className="radar-note">…</div>
-              ) : pickList.length === 0 ? (
-                <div className="radar-note">{t.radarManualNone}</div>
-              ) : (
-                pickList.map((q) => (
+              ) : (() => {
+                const qn = pickQuery.trim().toLowerCase();
+                // 직접 추가한 것 → 이 맵에 목표 있음 → 나머지(엔진이 이름순으로 줌)
+                const rows = pickList
+                  .filter((q) => !qn || q.name.toLowerCase().includes(qn) || (q.trader_name ?? "").toLowerCase().includes(qn))
+                  .sort((a, b) => Number(mineHere.has(b.id)) - Number(mineHere.has(a.id)) || Number(b.here) - Number(a.here));
+                if (rows.length === 0) return <div className="radar-note">{t.radarManualNone}</div>;
+                return rows.map((q) => (
                   <label key={q.id} className="radar-pick-row">
-                    <input
-                      type="checkbox"
-                      checked={q.started || mineHere.has(q.id)}
-                      disabled={q.started && !mineHere.has(q.id)}
-                      onChange={() => toggleManualStarted(qmKey, q.id)}
-                    />
+                    <input type="checkbox" checked={mineHere.has(q.id)} onChange={() => toggleManualStarted(qmKey, q.id)} />
                     <span>{q.name}</span>
-                    {q.started && !mineHere.has(q.id) && <span className="radar-note"> · {t.radarManualFromLog}</span>}
+                    {q.trader_name && <span className="radar-note"> · {q.trader_name}</span>}
+                    {q.here && <span className="radar-pick-here">{t.radarManualHere}</span>}
                   </label>
-                ))
-              )}
+                ));
+              })()}
             </div>
           )}
         </div>

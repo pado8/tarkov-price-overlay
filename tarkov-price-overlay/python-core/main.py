@@ -2720,12 +2720,27 @@ def quests_manual_started(req: ManualStarted) -> dict:
 
 @app.get("/quests/candidates", dependencies=[Depends(_require_app_origin)])
 def quests_candidates(game_mode: str = "regular", map: str = "", lang: str = "ko") -> dict:
-    """11-23 이 맵에 목표가 있고 아직 끝내지 않은 퀘스트 — 손으로 '진행 중' 표시 고르기 목록."""
+    """12-11 '직접 퀘스트 추가하기' 목록 — 안 끝냈고 안 받은 퀘스트 전부(+직접 추가한 것). map 이 있으면 그 맵에 목표가 있는 것에 here 표시."""
     import radar
 
-    if not map:
-        return {"quests": []}
-    return {"quests": radar.quest_candidates(lang, game_mode, map)}
+    # 반대 진영 전용 퀘스트는 뺀다 — /progress 와 같은 진영 판단(앱 설정에서 고른 진영, 없으면 진영 전용 퀘스트 기록으로 추정)
+    fac = _load_app_faction()
+    if not fac:
+        try:
+            fac = faction.detect(dict(get_tracker().all_status(game_mode)))
+        except Exception:  # noqa: BLE001
+            fac = None
+    rows = radar.quest_candidates(lang, game_mode, map, fac)
+    # 상인 이름(검색·표시용) — tarkov.dev 상인 이름표(<id> Nickname, 상인 초기화 시계와 같은 자료). 못 읽으면 빈칸
+    try:
+        import trader_reset
+
+        names = trader_reset._default_names("pve" if (game_mode or "").lower() == "pve" else "regular", lang)
+    except Exception:  # noqa: BLE001
+        names = {}
+    for r in rows:
+        r["trader_name"] = names.get(f"{r['trader']} Nickname") or ""
+    return {"quests": rows}
 
 
 @app.post("/mapshare/send", dependencies=[Depends(_reject_foreign_origin)])
