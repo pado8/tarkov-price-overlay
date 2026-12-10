@@ -3170,6 +3170,22 @@ function App() {
   // 12-08 송금 메모용 코드(이 PC 의 짧은 코드 — 누가 후원했는지 알아보는 용도, 화면 안 계산)
   const [donateCode, setDonateCode] = useState<string | null>(null);
   const [donateCodeCopied, setDonateCodeCopied] = useState(false);
+  // 12-10 후원 확인: 후원 창을 열면 확인 코드를 확인 서버에 한 번 등록하고 이 PC 의 확인을 시작한다(안 연 설치는 서버 요청 0).
+  // 승인돼 있으면 창에 '후원이 확인됐어요' 한 줄
+  const [donorApproved, setDonorApproved] = useState(false);
+  useEffect(() => {
+    if (!showDonate) return;
+    let dead = false;
+    fetch(`${PYTHON_API}/donor/register`, { method: "POST" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ approved?: boolean }>) : null))
+      .then((d) => {
+        if (!dead) setDonorApproved(!!d?.approved);
+      })
+      .catch(() => {});
+    return () => {
+      dead = true;
+    };
+  }, [showDonate]);
   useEffect(() => {
     if (!showDonate || donateCode) return;
     donorCode(ensureInstallId())
@@ -7771,7 +7787,7 @@ function App() {
                       </div>
                     </div>
                   )}
-                  {donateCode && <div className="donate-code-hint donate-noads-hint">{t.donateNoadsHint}</div>}
+                  {donateCode && <div className="donate-code-hint donate-noads-hint">{donorApproved ? t.donateVerified : t.donateNoadsHint}</div>}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
                       <button

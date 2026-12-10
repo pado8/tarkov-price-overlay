@@ -91,6 +91,9 @@ async def lifespan(_app: FastAPI):
     get_tracker().start()
     gunsmith.start_background_refresh()  # 건스미스 부품 표(가이드 사이트 JSON) — 실패해도 조회엔 영향 없음
     guide_index.start_background_refresh()  # 11-04 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
+    import donor_check
+
+    donor_check.start_background(_ident)  # 12-10 후원 확인 — 후원 창을 연 설치·승인 받은 설치만 서버에 묻는다(그 밖엔 요청 0)
     print("[startup] warmup complete")
     yield
 
@@ -780,6 +783,14 @@ def health(request: Request = None) -> dict:
         # 11-23 사이트 연동 확인용(사이트가 서버 /v1/verify 에 묻는다) — 사이트 출처에만
         idn = _ident()
         out.update({"iid": idn.get("iid", ""), "ver": idn.get("ver", ""), "bp": idn.get("bp", "")})
+        # 12-10 후원 확인: 확인 서버가 이 PC 를 승인해 서명 이용권을 줬을 때만 noads + pass. 사이트는 pass 를 확인 서버에 다시 물어
+        # 광고를 끈다(noads 표시만으로는 안 꺼짐). 사이트 출처에만 싣는다
+        import donor_check
+
+        lic = donor_check.site_pass(idn.get("iid", ""))
+        if lic:
+            out["features"].append("noads")
+            out["pass"] = lic
     return out
 
 
@@ -2288,6 +2299,23 @@ def _require_app_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     if origin and (not _allowed_origin.match(origin) or _SITE_ORIGIN_RE.match(origin)):
         raise HTTPException(status_code=403, detail="forbidden_origin")
+
+
+@app.post("/donor/register", dependencies=[Depends(_require_app_origin)])
+def donor_register() -> dict:
+    """12-10 후원 창을 열 때(앱 화면만) — 송금 메모용 확인 코드를 확인 서버에 한 번 등록하고 이 설치의 후원 확인을 시작한다."""
+    import donor_check
+
+    r = donor_check.register(_ident())
+    return {**r, **donor_check.status(_ident())}
+
+
+@app.get("/donor/status", dependencies=[Depends(_require_app_origin)])
+def donor_status() -> dict:
+    """12-10 후원 창 표시용 — {approved, waiting, lic_exp}. 서버에 묻지 않는다."""
+    import donor_check
+
+    return donor_check.status(_ident())
 
 
 def _backup_data(raw) -> dict[str, str] | None:
