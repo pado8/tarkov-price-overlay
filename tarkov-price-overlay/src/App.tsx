@@ -924,6 +924,21 @@ async function refreshBuildIdent(): Promise<void> {
   } catch {
     // 엔진이 아직 안 떴으면 다음 차례에
   }
+  void tellEngineStats(loadStatsEnabled());
+}
+/** 12-10 익명 통계 켜짐 여부를 엔진에 알린다(시작·30분마다·엔진 재시작 뒤·설정 바꿀 때) — 가이드 사이트가 /health 의 stats 로
+ *  판별만 한다(사용자 지시 "일단 판별할수있게"). 같은 PC 안 요청이고 엔진은 이 값을 밖으로 보내지 않는다. */
+async function tellEngineStats(on: boolean): Promise<void> {
+  if (!IS_MAIN_WINDOW) return;
+  try {
+    await fetch(`${PYTHON_API}/app/stats`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on }),
+    });
+  } catch {
+    // 엔진이 아직 안 떴으면 다음 차례(refreshBuildIdent)에
+  }
 }
 // 11-23 점검: 엔진은 표식·손 '진행 중' 표시를 메모리에만 들고 있어, 엔진만 다시 뜨면(충돌 뒤 재시작·포트를 바꿔 다시 뜸·
 // 포트가 풀려 늦게 뜸) 다음 주기(표식 30분·손 표시 3분)까지 비었다 → 그런 알림을 받으면 엔진이 뜰 즈음 두 번 다시 보낸다(같은 PC 안 요청).
@@ -8914,6 +8929,7 @@ function App() {
                     enabled ? "true" : "false"
                   );
                   setStatsEnabled(enabled);
+                  void tellEngineStats(enabled); // 12-10 사이트 판별용(엔진 /health stats)
                   if (enabled) {
                     dropLocalStats();
                     reportEvent("stats_on");

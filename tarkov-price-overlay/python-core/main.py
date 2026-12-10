@@ -787,6 +787,11 @@ def health(request: Request = None) -> dict:
         # 광고를 끈다(noads 표시만으로는 안 꺼짐). 사이트 출처에만 싣는다
         import donor_check
 
+        # 12-10 사이트가 이 앱의 익명 통계 켜짐 여부를 알 수 있게(판별만 — 쓰임은 사용자가 나중에 정함). 1 켜짐·0 꺼짐,
+        # 화면이 아직 안 알려 줬으면 키 없음(모름 ≠ 꺼짐). 이 값은 엔진 밖으로 보내지 않는다
+        st = _load_app_stats()
+        if st is not None:
+            out["stats"] = st
         lic = donor_check.site_pass(idn.get("iid", ""))
         if lic:
             out["features"].append("noads")
@@ -2094,6 +2099,29 @@ def _load_app_mode() -> str | None:
     return _app_mode_cache or None
 
 
+_app_stats_cache: int | None = None
+_app_stats_loaded = False
+
+
+def _app_stats_path():
+    from quest_tracker import _state_dir
+
+    return _state_dir() / "app_stats.json"
+
+
+def _load_app_stats() -> int | None:
+    """12-10 화면이 마지막으로 알려 준 익명 통계 설정 — 1 켜짐·0 꺼짐·None 모름. 사이드카만 다시 떠도 기억하게 파일에도 둔다."""
+    global _app_stats_cache, _app_stats_loaded
+    if not _app_stats_loaded:
+        try:
+            v = json.loads(_app_stats_path().read_text(encoding="utf-8")).get("on")
+            _app_stats_cache = (1 if v else 0) if isinstance(v, bool) else None
+        except Exception:  # noqa: BLE001 — 없거나 깨졌으면 모름
+            _app_stats_cache = None
+        _app_stats_loaded = True
+    return _app_stats_cache
+
+
 _app_faction_cache: str | None = None
 
 
@@ -2591,6 +2619,26 @@ def app_ident(req: AppIdent) -> dict:
         _app_ident.clear()
         _app_ident.update(clean)
     return {"ok": True}
+
+
+class AppStats(BaseModel):
+    on: bool
+
+
+@app.post("/app/stats", dependencies=[Depends(_require_app_origin)])
+def app_stats(req: AppStats) -> dict:
+    """12-10 화면이 시작 때·설정에서 통계를 켜고 끌 때 알린다(같은 PC 안 요청). 사이트 출처 /health 의 stats 로만 쓴다."""
+    global _app_stats_cache, _app_stats_loaded
+    v = 1 if req.on else 0
+    if v != _load_app_stats():
+        _app_stats_cache, _app_stats_loaded = v, True
+        try:
+            p = _app_stats_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"on": bool(req.on)}), encoding="utf-8")
+        except Exception as ex:  # noqa: BLE001
+            print(f"[app] stats flag save failed: {ex}")
+    return {"ok": True, "stats": v}
 
 
 @app.get("/mapshare/anon", dependencies=[Depends(_require_app_origin)])
