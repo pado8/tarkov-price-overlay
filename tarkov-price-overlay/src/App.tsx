@@ -22,7 +22,7 @@ import { prefetchMap, loadMapTextScale, saveMapTextScale } from "./RadarMap";
 import { useStorageSync } from "./storageSync";
 import { buildProofFor, setPartyIdent } from "./buildIdent";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
-import { MAP_SHARE_ASKED_KEY, MAP_SHARE_KEY, MapShareSettings, fetchMapShareClosed, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
+import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
@@ -2447,33 +2447,31 @@ function App() {
   const [historyVisible, setHistoryVisible] = useState(false);
   // ── 지도(미니맵) — 게임 스크린샷을 찍으면 그 위치 기준으로 띄운다(Radar.tsx, radar.py)
   const [radarActive, setRadarActive] = useState(false);
-  // 지도 자료 보내기(선택·기본 꺼짐) — 켰을 때만 하루 한 번쯤 스크린샷 좌표를 보낸다(MapShare.tsx·map_share.py)
-  const [mapShareOn, setMapShareOn] = useState<boolean>(loadMapShareOn);
+  // 지도 자료 보내기 — 12-10 사용자 결정(1번 '거절한 사람만 빼고 합치기'): 익명 사용 통계에 합침. 통계를 보내는 PC(설정 켬 또는
+  // 사이트와 연동 — statsActive 와 같은 조건)는 스크린샷 좌표 숫자도 하루 한 번쯤 보낸다(MapShare.tsx·map_share.py).
+  // 예전에 묻는 창·설정에서 직접 끈 PC(답함 + 켬 아님)는 빼고, 따로 켜고 끄던 설정 줄은 없앴다(통계 설정 하나로).
+  const [mapShareOn] = useState<boolean>(loadMapShareOn);
+  const [mapShareAsked] = useState<boolean>(loadMapShareAsked);
+  const mapShareDeclined = mapShareAsked && !mapShareOn;
+  const mapShareActive = IS_MAIN_WINDOW && !mapShareDeclined && (statsEnabled || loadSiteLinkTs() > 0);
   useEffect(() => {
-    try {
-      localStorage.setItem(MAP_SHARE_KEY, mapShareOn ? "1" : "0");
-    } catch {}
-    // 12-05 끄면 엔진에도 바로 알린다(켜짐은 보내기 직전에도 다시 알림 — useMapShareAuto)
-    if (IS_MAIN_WINDOW) void setMapShareConsent(mapShareOn);
-  }, [mapShareOn]);
-  // 11-11 서버 닫힘(받기 멈춤) — null = 확인 중. 실행 때 한 번, 아직 안 물었거나 켜 둔 사람만 Cloudflare /status 를 본다(그 밖엔 부르지 않음)
-  // 11-19 묻는 창을 없앴으니 켜 둔 사람만 확인한다(설정의 '지금은 받지 않아요' 표시용)
-  const [mapShareClosed, setMapShareClosed] = useState<boolean | null>(() => (loadMapShareOn() ? null : false));
-  useEffect(() => {
-    if (mapShareClosed !== null) return;
-    let alive = true;
-    fetchMapShareClosed().then((c) => alive && setMapShareClosed(c));
-    return () => {
-      alive = false;
-    };
+    if (!IS_MAIN_WINDOW) return;
+    // 엔진은 앱이 알린 동의가 켜짐일 때만 보낸다 — 통계를 끄면(연동 없음) 바로 끔
+    void setMapShareConsent(mapShareActive);
+    // 통계: 합치면서 새로 보내기 시작한 PC(전엔 직접 켜지 않았음) — 한 번만
+    if (mapShareActive && !mapShareOn) {
+      try {
+        if (localStorage.getItem(MAP_SHARE_MERGED_KEY) !== "1") {
+          localStorage.setItem(MAP_SHARE_MERGED_KEY, "1");
+          reportEvent("help", "mapshare:merged");
+        }
+      } catch {}
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useMapShareAuto(mapShareOn, (closed, first) => {
+  }, [mapShareActive]);
+  useMapShareAuto(mapShareActive, (_closed, first) => {
     if (first) reportEvent("help", "mapshare:closed_seen"); // 11-11 통계: 닫힘 응답을 이 PC 가 처음 받음
-    setMapShareClosed(closed);
   });
-  // 앱을 켜면 카드 맨 위에서 한 번 묻기 — 답하면 다시 안 물음(설정 체크로 변경). 둘러보기 중엔 묻지 않는다. 서버가 닫혔으면 묻지 않음(다시 열리면 다시 물음)
-  const [mapShareAsked, setMapShareAsked] = useState<boolean>(loadMapShareAsked);
   const radarActiveRef = useRef(false); // 창 크기 계산 클로저용(아래 cardHeightOverrideForResize)
   radarActiveRef.current = radarActive;
   const [radarData, setRadarData] = useState<RadarState | null>(null);
@@ -8397,22 +8395,7 @@ function App() {
               </select>
             </div>
             <div className="settings-hint">{t.radarPruneHint}</div>
-            <MapShareSettings
-              t={t}
-              on={mapShareOn}
-              closed={mapShareClosed === true}
-              onToggle={(v) => {
-                reportEvent("help", v ? "mapshare:on" : "mapshare:off"); // 11-10 통계: 설정에서 바꾼 것
-                setMapShareOn(v);
-                // 11-17 설정에서 직접 정했으면 묻는 창을 더 띄우지 않는다 — 안 그러면 창이 남아 '싫어요'가 방금 고른 값을 뒤집었다
-                if (!mapShareAsked) {
-                  setMapShareAsked(true);
-                  try {
-                    localStorage.setItem(MAP_SHARE_ASKED_KEY, "1");
-                  } catch {}
-                }
-              }}
-            />
+            {/* 12-10 '지도 자료 보내기' 설정 줄 없앰 — 익명 사용 통계에 합침(위 mapShareActive) */}
             </details>
             </>)}
             {settingsTab === "card" && (<>

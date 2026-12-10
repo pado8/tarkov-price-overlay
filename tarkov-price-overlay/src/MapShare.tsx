@@ -1,4 +1,5 @@
-// 지도 자료 보내기(선택·기본 꺼짐). 사용자가 켠 경우에만 사이드카 /mapshare/send 를 부른다.
+// 지도 자료 보내기. 12-10부터 익명 사용 통계에 합침 — 통계를 보내는 PC 는 보낸다(예전에 직접 끈 PC 빼고, App.tsx mapShareActive).
+// (11-09~12-09: 선택·기본 꺼짐, 사용자가 켠 경우에만 사이드카 /mapshare/send 를 불렀다)
 // 11-19 앱 실행 때 묻던 창(MapShareAsk)은 없앴다(사용자: 이미 켠 사람만 계속, 새로 켜는 건 설정 체크로만). 설정엔 체크 한 줄(MapShareSettings) — 내용·형식은 python-core/map_share.py.
 // 11-11 닫힘: 서버가 받기를 멈추면(Worker vars.CLOSED) 묻는 창을 띄우지 않고 설정에 '지금은 받지 않아요' — 켬 값은 사용자 것이라 그대로.
 import { useEffect, useRef } from "react";
@@ -7,6 +8,7 @@ import { stat } from "./statBus";
 
 export const MAP_SHARE_KEY = "tarkov.mapShare.on"; // "1" = 켬
 export const MAP_SHARE_ASKED_KEY = "tarkov.mapShare.asked"; // "1" = 묻는 창에 답함(다시 안 물음)
+export const MAP_SHARE_MERGED_KEY = "tarkov.mapShare.merged"; // 12-10 통계에 합쳐 새로 보내기 시작함을 한 번 알렸음
 const FIRST_DELAY_MS = 90 * 1000; // 켠 뒤 첫 보내기(게임 시작과 겹치지 않게)
 const EVERY_MS = 1 * 3600 * 1000; // 이후 확인 간격 — 실제 보내기는 사이드카가 12시간 간격으로 거른다(11-10 12→3시간, 11-13 다시 12시간)
 const STATUS_URL = "https://aquapado-mapshare.aquapado.workers.dev/status"; // {ok, closed} — Cloudflare(5분 캐시)
