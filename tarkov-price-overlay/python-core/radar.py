@@ -1926,7 +1926,19 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         code = "b" if "boss" in cats else "n" if "sniper" in cats else "p" if "pmc" in sides else "s" if "scav" in sides else "o"
         spawns.append(note(pt(s["position"])) + [code])
     weapons = [note(pt(w["position"])) for w in m.get("stationaryWeapons") or [] if ok(w.get("position"))]
-    switches = [{"id": i, "p": p} for i, p in sw_pos.items()]
+    # 12-12 피드백 #76 '맵에 있는 스위치 표시' — 맵 전체 스위치를 '스위치' 층으로(미니맵도 같은 층 설정). 이름 = tarkov.dev 이름(한국어 자료도 영어 원문)
+    # ex = 이 스위치로 여는 탈출구(extracts 안 번호, extract_conditions.SWITCHES 짝) — 누르면 그 탈출구 순서 강조를 같이 띄운다
+    ex_of: dict[str, int] = {}
+    for xi, x in enumerate(extracts):
+        for w in x.get("sw") or []:
+            ex_of.setdefault(w["id"], xi)
+    sw_name = {w.get("id"): (_loc(loc_maps, w.get("name")) or _loc(loc_en or {}, w.get("name")) or "") for w in m.get("switches") or [] if w.get("id")}
+    switches = []
+    for i, p in sw_pos.items():
+        row = {"id": i, "p": p, "name": sw_name.get(i) or ""}
+        if i in ex_of:
+            row["ex"] = ex_of[i]
+        switches.append(row)
     # 11-28 BTR 정류장(삼림·시내) — 이름은 게임 로케일(한국어 클라이언트도 영어 원문)
     btr = [{"name": _loc(loc_maps, b.get("name")) or _loc(loc_en or {}, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
     # 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0) — 좌표 변환값은 data/td_maps.json(scripts/td_maps.py). bounds 는 좌표만의 경계(그림 경계는 img.bounds, '전체' 보기가 합친다)
