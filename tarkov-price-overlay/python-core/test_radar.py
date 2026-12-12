@@ -579,7 +579,11 @@ _ex = {e["name"]: e for e in _doc["extracts"]}
 eq("D-2 에 스위치 2개(순서대로)", [w["kind"] for w in _ex["EXFIL_Bunker_D2"].get("sw") or []], ["power", "button"])
 eq("D-2 스위치 좌표", [round(w["p"][0]) for w in _ex["EXFIL_Bunker_D2"]["sw"]], [1, 2])
 eq("벙커 문은 스위치 좌표가 문서에 없으면 sw 없음", "sw" in _ex["EXFIL_Bunker"], False)
-eq("switches 는 id 와 좌표", sorted(_doc["switches"][0].keys()), ["id", "p"])
+# 12-12 피드백 #76 스위치 층: 이름 칸 + 여는 탈출구 번호(ex, 짝이 있을 때만)
+eq("switches 는 id·좌표·이름(+탈출구 번호)", all({"id", "p", "name"} <= set(w) <= {"id", "p", "name", "ex"} for w in _doc["switches"]), True)
+_sw_d2 = [w for w in _doc["switches"] if w["id"] in {x["id"] for x in _ex["EXFIL_Bunker_D2"]["sw"]}]
+eq("D-2 스위치는 D-2 탈출구를 가리킴", [_doc["extracts"][w["ex"]]["name"] for w in _sw_d2], ["EXFIL_Bunker_D2"] * len(_sw_d2))
+eq("D-2 스위치 2개 다 층에 있음", len(_sw_d2), 2)
 
 # 11-27 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저라 PMC 줄의 조명탄이 빠졌다
 _md = (r._doc("regular/maps") or {}).get("maps") or {}

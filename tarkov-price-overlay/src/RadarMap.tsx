@@ -120,14 +120,14 @@ export type MapDoc = {
   bosses?: BossZone[]; // 보스 스폰 구역(구역별 합침, 마을 단위 무리마다 하나). anywhere = 맵 전역(아무 스캐브 스폰·돌아다니는 파르티잔) → 상자 없이 표식 하나 · main = 배지·이름표를 다는 무리
   cultists?: BossZone[]; // 11-25 광신도(사제) — 보스와 따로, '광신도' 층·두건 표식
   weapons: Pt[];
-  switches: { id: string; p: Pt }[];
+  switches: { id: string; p: Pt; name?: string; ex?: number }[]; // 12-12 name = tarkov.dev 이름(영어 원문) · ex = 이 스위치로 여는 탈출구(extracts 번호)
   btr?: { name: string; p: Pt }[]; // 11-28 BTR 정류장(삼림·시내) — 내리는 자리와 이름
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(12-05 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
-export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
-export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false }; // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
+export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
+export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true }; // 12-12 switches = 피드백 #76 '맵에 있는 스위치 표시'(6개 맵 39개뿐이라 기본 켬) // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
 
 type Strings = { [k: string]: string };
 type Props = {
@@ -179,7 +179,9 @@ const PREP_ON = false;
 const CHIP_STAT: Record<string, string> = {
   pmc: "mlp", scav: "mls", transit: "mlt", quest: "mlq", hazard: "mlh", spawn: "mlb",
   lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // 12-09 bpo = 배틀 패스 문서 층을 켬
+  switch: "mlw", // 12-12 스위치 층을 켬
 };
+const SWITCH_COLOR = "#4dd0e1"; // 12-12 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
 const FRIEND_FLASH_MS = 2000; // 새 위치는 2초 반짝임
@@ -1579,6 +1581,27 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
+            {/* 12-12 피드백 #76 — 맵 전체 스위치(전원·레버·버튼·함정 스위치). 탈출구를 여는 것은 누르면 그 탈출구 순서 강조를 같이 띄운다 */}
+            {layers.switches &&
+              (doc.switches ?? []).map((w, i) => {
+                const s = toScreen(w.p[0], w.p[2]);
+                const ex = w.ex != null ? doc.extracts[w.ex] : undefined;
+                const nm = w.name || t.radarLayerSwitches;
+                return (
+                  <g
+                    key={`swall${i}`}
+                    className="radar-switch"
+                    data-sw={w.id}
+                    onClick={() => { stat("swk"); pick({ name: ex ? `⚡ ${nm} → ${ex.name}` : `⚡ ${nm}`, p: w.p, sw: ex?.sw }); }}
+                    opacity={op(w.p[0], w.p[1], w.p[2])}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <circle cx={s.x} cy={s.y} r={8} fill="transparent" />
+                    <path d={`M${s.x} ${s.y - 5.5}L${s.x + 5.5} ${s.y}L${s.x} ${s.y + 5.5}L${s.x - 5.5} ${s.y}z`} fill={SWITCH_COLOR} stroke="#000" strokeWidth={0.9} strokeLinejoin="round" />
+                    <path d={`M${s.x + 0.8} ${s.y - 3.6}L${s.x - 1.8} ${s.y + 0.4}H${s.x + 0.2}L${s.x - 0.8} ${s.y + 3.6}L${s.x + 1.8} ${s.y - 0.4}H${s.x - 0.2}z`} fill="#06262b" />
+                  </g>
+                );
+              })}
             {/* 11-09 고른 탈출구가 레버·전원 식이면 눌러야 하는 스위치를 순서 번호로 강조 + 탈출구까지 점선 */}
             {sel?.sw &&
               sel.sw.map((w, i) => {
@@ -1814,7 +1837,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {chip(showScav, "scav", t.radarLayerScav, () => onToggleScav(!showScav))}
         {mine && chip(myExitsOnly, "mine", t.radarMyExits.replace("{n}", String(mine.size)), toggleMyExits)}
         {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
-        {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
+        {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
+{(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
         {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"))}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
