@@ -4372,8 +4372,11 @@ function App() {
           pipMoveArmedAtRef.current = Date.now() + 800;
           dprHoldRef.current = null; // 배율 왕복 멈춤이 남아 있으면 내용 크기로 못 돌아간다
           dprFlipsRef.current = [];
-          applyRef.current?.(); // 폭 800·내용 높이로
+          // 12-13 피드백 #77 '미니맵만 띄우다 F2 하면 시세 카드가 잘림': 높이 한계(recompute)를 원래 자리로 옮기기 전에 재면
+          // 미니맵이 있던 자리(화면 아래쪽이면 남은 공간이 작음) 기준으로 한계가 잡혀 카드가 잘렸다. 옮긴 뒤의 이동 이벤트는
+          // pipMoveArmedAt 로 무시되니 다시 재지도 않았다 → 먼저 원래 자리로 옮기고 그 자리 기준으로 잰다.
           await win.setPosition(new PhysicalPosition(p.x, p.y));
+          applyRef.current?.(); // 원래 자리 기준 높이 한계 → 폭 800·내용 높이로
           log("pip: off");
         }
       } catch (e) {
