@@ -513,7 +513,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
               title={t.radarPickMap}
               aria-label={t.radarPickMap}
             >
-              <option value="">{data.map_source === "log" && data.map ? `${t.radarFromLog}: ${data.map.name}` : t.radarPickMap}</option>
+              <option value="">{/* 12-14 사용자: 미니맵은 작아서 '로그로 감지:' 없이 지금 보이는 맵 이름만(큰 지도 아래 칸은 그대로) */}{data.map_source === "log" && data.map ? data.map.name : t.radarPickMap}</option>
               {data.maps.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
