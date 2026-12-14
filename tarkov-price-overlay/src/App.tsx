@@ -3231,6 +3231,11 @@ function App() {
       const ib = questStatus?.ignore_before_by_mode ?? {};
       head.push("퀘스트 " + (["pvp", "pve", "season"] as const).map((m) => `${m}:프레스티지=${day(pr[m])},무시기준=${day(ib[m])}`).join(" "));
     } catch {}
+    // 12-14 CPU 명령 오류 PC(설치 2aae312a: 피드백 #71·#74 진단에 CPU·종료 코드가 없어 원인을 못 가름) — 엔진이 죽어 있어도 셸이 대답한다
+    try {
+      const eng = await Promise.race([invoke<string>("engine_diag"), new Promise<string>((r) => window.setTimeout(() => r("?"), 1000))]);
+      head.push(`엔진 ${eng} · 이번 실행 재시작=${restartCountRef.current} CPU오류=${illinsCountRef.current}${sidecarCpuRef.current ? "(" + sidecarCpuRef.current + ")" : ""} 마지막=${lastRestartWhyRef.current || "-"} 연속실패=${connFailRef.current} 포기=${sidecarDeadRef.current ? 1 : 0}`);
+    } catch {}
     return diagBlock(head, Math.max(200, room));
   };
   // "empty" = 내용 없이 보내기를 눌렀을 때(전송 실패와 다른 안내 — t.feedbackEmpty)
@@ -3300,6 +3305,8 @@ function App() {
   const connFailRef = useRef(0); // 연결 실패 연속 횟수(조회 성공하면 0)
   const illinsSentRef = useRef(false); // 12-14 이번 실행에 illins 를 이미 보냄
   const connHelpSentRef = useRef(false); // 12-14 이번 실행에 연속 연결 실패 안내를 이미 셈
+  const restartCountRef = useRef(0); // 12-14 이번 실행의 조용한 재시작 수(피드백 진단 첨부)
+  const illinsCountRef = useRef(0); // 12-14 이번 실행의 CPU 명령 오류 수(피드백 진단 첨부)
   const lastRestartWhyRef = useRef(""); // 12-14 마지막 조용한 재시작의 종료 코드·꼬리표(c-1073741795|ILLINS_cpuok_safe 꼴)
   // 12-14 조회 연결 실패(엔진이 안 받음) 한 번 — 연달아 3번째면 실행당 1번 help engine_fail:3:<cpu 안내 old|unstable|없으면 av> 로 셈
   // (1.3.9 에서 조회 24번이 전부 fetch_error 인데 안내·기록이 없던 PC). 엔진이 첫 대답 전이면 세지 않는다(그땐 '켜지는 중')
@@ -3379,6 +3386,7 @@ function App() {
       const code = /code=(-?\d+)/.exec(rest[0] ?? "")?.[1];
       const tail = (rest[1] ?? "").replace(/[^A-Za-z0-9_]+/g, "").slice(0, 30);
       lastRestartWhyRef.current = [code != null ? `c${code}` : "", tail].filter(Boolean).join("|");
+      restartCountRef.current++;
       dailyAdd("sr"); // 11-09 조용한 재시작 횟수(하루 요약 sr)
       resendEngineState();
     });
@@ -3388,6 +3396,7 @@ function App() {
     // 12-14 실행당 1번 바로 sidecar_fail illins:<ILLINS_cpuok|ILLINS_no_…>[_safe] — 하루 요약을 안 보내는 PC 도 보이게.
     // 안내(sidecarErrorText)도 포기 전부터 CPU 쪽으로 — 이 실행에서 오류가 났을 때만
     const unIllins = listen<string>("sidecar-illins", (e) => {
+      illinsCountRef.current++;
       dailyAdd("eil");
       const tag = String(e.payload ?? "").replace(/[^A-Za-z0-9_]+/g, "").slice(0, 50);
       if (tag.startsWith("ILLINS_no_")) sidecarCpuRef.current = "old";

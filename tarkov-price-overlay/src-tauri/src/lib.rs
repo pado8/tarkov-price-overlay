@@ -1672,6 +1672,23 @@ fn safe_cpu_persisted() -> bool {
         .is_some_and(|c| safe_cpu_still_valid(&c, unix_now()))
 }
 
+/// 12-14 피드백 진단 첨부: 엔진(CPU) 상태 한 줄 — 엔진이 죽어 있어도 셸이 대답한다. 로컬 값만(밖으로 보내지 않음, 진단 첨부를 켠 피드백에만 실림).
+/// cpu=<ILLINS_cpuok|ILLINS_no_…> 안전모드=<이번 실행 0|1> 표시=<safe_cpu 파일: 없음|n일 전>
+#[tauri::command]
+fn engine_diag() -> String {
+    let mark = safe_cpu_marker()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|c| c.trim().parse::<u64>().ok())
+        .map(|t| format!("{}일 전", unix_now().saturating_sub(t) / 86400))
+        .unwrap_or_else(|| "없음".to_string());
+    format!(
+        "cpu={} 안전모드={} 표시={}",
+        cpu_feature_tag(),
+        if SIDECAR_SAFE_CPU.load(Ordering::SeqCst) { 1 } else { 0 },
+        mark
+    )
+}
+
 fn persist_safe_cpu() {
     if let Some(p) = safe_cpu_marker() {
         if let Some(dir) = p.parent() {
@@ -2449,6 +2466,7 @@ pub fn run() {
             sidecar_blocked_state,
             sidecar_port_busy_state,
             engine_port,
+            engine_diag,
             update_cache::update_download,
             update_cache::update_install_saved,
             update_cache::update_saved_version,
