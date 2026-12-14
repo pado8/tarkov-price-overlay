@@ -2190,6 +2190,10 @@ html, body, #root {
 .radar-mini-tools button:hover { border-color: var(--gold-bright); }
 .radar-mini-tools button:disabled { opacity: 0.4; cursor: default; }
 .radar-mini-grip { cursor: move; user-select: none; }
+/* 12-14 미니맵 맵 선택 — 작은 미니맵(100px)에서도 도구 줄이 넘치지 않게 줄이고, 목록을 연 동안은 도구 줄이 사라지지 않게 */
+.radar-mini-map { min-width: 0; max-width: 110px; flex: 0 1 auto; font-size: var(--card-fs-xs); padding: 1px 2px; background: rgba(0, 0, 0, 0.7); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
+.radar-mini:focus-within .radar-mini-tools { opacity: 1; pointer-events: auto; }
+
 .radar-mini-msg { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; box-sizing: border-box; font-size: var(--card-fs-xs); color: var(--text-secondary); background: rgba(14, 15, 18, 0.8); border: 1px solid var(--border-default); border-radius: 8px; }
 .radar-mini-stale { position: absolute; left: 6px; bottom: 6px; font-size: var(--card-fs-xxs); color: var(--warning, #e8b84a); background: rgba(0, 0, 0, 0.6); padding: 1px 5px; border-radius: 3px; pointer-events: none; }
 .radar-mini-btn { align-self: flex-start; font-size: var(--card-fs-xs); padding: 3px 9px; background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }

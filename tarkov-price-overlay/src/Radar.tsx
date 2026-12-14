@@ -501,6 +501,26 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           >
             ⠿
           </span>
+          {/* 12-14 사용자 '미니맵에 맵 바꾸는 기능' — 큰 지도 아래 칸과 같은 선택(빈 값 = 로그로 감지). 맵을 아직 모를 때도 고를 수 있게 ready 와 상관없이 */}
+          {data && data.maps.length > 0 && (
+            <select
+              className="radar-mini-map"
+              value={data.map_source === "manual" && data.map ? data.map.id : ""}
+              onChange={(e) => {
+                if (e.target.value) stat("mmk"); // 12-14 미니맵에서 맵을 직접 고른 횟수
+                onPickMap(e.target.value || null);
+              }}
+              title={t.radarPickMap}
+              aria-label={t.radarPickMap}
+            >
+              <option value="">{data.map_source === "log" && data.map ? `${t.radarFromLog}: ${data.map.name}` : t.radarPickMap}</option>
+              {data.maps.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
           <button type="button" onClick={() => step(-20)} disabled={miniSize <= RADAR_MINI_MIN} title={t.radarMiniSmaller} aria-label={t.radarMiniSmaller}>−</button>
           <button type="button" onClick={() => step(20)} disabled={miniSize >= RADAR_MINI_MAX} title={t.radarMiniBigger} aria-label={t.radarMiniBigger}>+</button>
           {onMiniClose ? (
