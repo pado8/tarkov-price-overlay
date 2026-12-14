@@ -105,6 +105,7 @@ export type RadarState = {
   pre_raid?: boolean; // 11-08 새 레이드 로딩 중·첫 스크린샷 전 — 맵은 로그로 알지만 내 위치(shot)는 없다
   loading?: { map: string; ts: number }; // 11-08 마지막 스크린샷 뒤에 시작한 맵 로딩 — 가벼운 응답에도 실려 앱이 지도를 미리 받는다
   raid?: { state: "raid" | "out" | "menu"; ts: number | null }; // 11-28 #67 지금 게임 세션의 레이드 상태(out = 레이드가 끝나 은신처·메뉴)
+  raid_clock?: { end: number; total?: number }; // 12-14 레이드 시계 — 게임 output 로그 GameTimer 의 끝 시각(epoch 초). 늦게 들어간 스캐브 판도 맞다
   story_chapters?: { id: string; name: string }[]; // 스토리 챕터 선택 목록(스토리 순)
   story_auto?: string[]; // '자동' 일 때 로그로 추정한 진행 중 챕터 id 들(없으면 빈 배열)
   story_site_hidden?: number; // 11-10 가이드 사이트에서 체크해 지도에서 뺀 스토리 목표 수(POST /progress/story)

@@ -620,6 +620,31 @@ eq("번역표에 있는 값은 덮지 않음", r.with_story_loc({_mark: "원래 
 eq("영어는 그대로(같은 dict)", r.with_story_loc({"a": "b"}, "en"), {"a": "b"})
 eq("러시아어도 채움", _mark in r.with_story_loc({}, "ru"), True)
 
+# 12-14 레이드 시계 — output 로그 GameTimer 줄(이 PC 로그 모양 그대로)
+_G = "{ts}|1.3.5.1|Info|output|GameTimer utcNow:{now} start:{st} escape:{esc} PastTime:{past} stop:01/01/0001 00:00:00 (startTime:{st2}, sessionTime:{ses})"
+_c, _b = r.parse_clock_lines(_G.format(ts="2026-12-14 01:09:23.273", now="12/13/2026 16:09:23", st="12/13/2026 16:09:23", esc="12/13/2026 16:49:23", past="00:00:00.0010000", st2="12/13/2026 16:09:23", ses="00:40:00"))
+eq("시계: 처음부터 들어간 판 = 40분", round(_c["end"] - _c["ts"]), 2400)
+eq("시계: 전체 길이", _c["total"], 2400.0)
+_c, _ = r.parse_clock_lines(_G.format(ts="2026-02-06 19:50:03.000", now="02/06/2026 10:50:03", st="02/06/2026 10:32:30", esc="02/06/2026 11:12:30", past="00:17:32.8080000", st2="", ses=""))
+eq("시계: PvP 스캐브 늦은 투입 = 22분 27초 남음", round(_c["end"] - _c["ts"]), 22 * 60 + 27)
+_c, _ = r.parse_clock_lines(_G.format(ts="2026-12-14 01:54:46.974", now="12/13/2026 16:54:47", st="12/13/2026 16:54:47", esc="", past="00:00:00", st2="", ses=""))
+eq("시계: escape 가 빈 줄(메뉴·은신처)은 무시", _c, None)
+_c, _ = r.parse_clock_lines(_G.format(ts="2026-12-14 01:00:00.000", now="13.12.2026 16:00:00", st="13.12.2026 16:00:00", esc="13.12.2026 16:35:00", past="00:00:00", st2="", ses=""))
+eq("시계: 일.월.연 날짜도", round(_c["end"] - _c["ts"]), 2100)
+_c, _ = r.parse_clock_lines(_G.format(ts="2026-12-14 01:00:00.000", now="?? ??", st="?? ??", esc="?? ??", past="00:05:00", st2="", ses="00:40:00"))
+eq("시계: 날짜를 못 읽으면 sessionTime − PastTime", round(_c["end"] - _c["ts"]), 2100)
+_c, _b = r.parse_clock_lines(_G.format(ts="2026-02-20 16:20:00.000", now="02/20/2026 07:20:00", st="02/20/2026 07:20:00", esc="02/20/2026 08:00:00", past="00:00:00", st2="", ses="00:40:00")
+                             + "\n2026-02-20 16:30:00.000|1.0|Info|output|Escape dateTime update to:02/20/2026 07:49:03 from:02/20/2026 08:00:00")
+eq("시계: 서버가 끝을 당기면 새 끝으로(10분 지나 19분 3초 남음)", round(_c["end"] - _c["ts"]), 19 * 60 + 3)
+_now = time.time()
+eq("시계 보냄: 레이드 중·이번 레이드 줄", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), {"end": round(_now + 600)})
+eq("시계 안 보냄: 레이드 밖", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "out", "ts": _now - 5}, _now), None)
+eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), None)
+# 12-14 피드백 #75 BTR 노선 모델 — 삼림·시내·등대만, 노선 4개씩
+eq("BTR 모델: 삼림 노선 4개", len((r.btr_model_for("woods") or {}).get("routes") or []), 4)
+eq("BTR 모델: 등대 정차 60~80초(로그와 맞는 값)", (r.btr_model_for("lighthouse") or {}).get("pause"), [60, 80])
+eq("BTR 모델: 세관은 없음", r.btr_model_for("customs"), None)
+
 print(f"\n{'전부 통과' if not fails else str(fails) + '건 실패'}")
 import sys as _sys
 _sys.exit(1 if fails else 0)

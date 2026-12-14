@@ -4797,6 +4797,10 @@ function App() {
         if (!res.ok) return;
         const d = (await res.json()) as RadarState;
         takeSiteCounts(d.site);
+        // 12-14 레이드 시계: 전체 지도는 새 스크린샷 때만 다시 받으므로, 시계 끝 시각이 바뀌면(레이드 시작·서버가 끝을 당김·레이드 끝) 여기서 바로 합친다
+        const rcEnd = d.raid_clock?.end ?? null;
+        const curData = radarDataRef.current;
+        if (curData && (curData.raid_clock?.end ?? null) !== rcEnd) setRadarData((p) => (p ? { ...p, raid_clock: d.raid_clock } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if (wideModeRef.current && !radarDataRef.current && !radarLoading) void loadRadar();
         // 11-08 사용자 '맵 로딩할 때 어떤 맵인지 알아서 미리': 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.

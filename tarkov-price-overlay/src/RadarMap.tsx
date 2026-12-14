@@ -12,6 +12,7 @@ import type { RadarState, RadarTarget } from "./Radar";
 import type { Friend } from "./party";
 import { Icon } from "./Icon";
 import { stat } from "./statBus";
+import { btrGuesses, mmss, type BtrModel } from "./btrModel";
 import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
 // 11-22 지도 글자 크기 배율(%) — 피드백 #65-1 '4K 모니터에서 지도 글자가 너무 작다'. 이름표·지역명·파티원 이름에만 곱한다(점·아이콘은 그대로).
@@ -122,12 +123,13 @@ export type MapDoc = {
   weapons: Pt[];
   switches: { id: string; p: Pt; name?: string; ex?: number }[]; // 12-12 name = tarkov.dev 이름(영어 원문) · ex = 이 스위치로 여는 탈출구(extracts 번호)
   btr?: { name: string; p: Pt }[]; // 11-28 BTR 정류장(삼림·시내) — 내리는 자리와 이름
+  btr_model?: BtrModel | null; // 12-14 피드백 #75 BTR 노선 모델(삼림·시내·등대) — 레이드 시계로 예상 위치 계산(btrModel.ts)
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(12-05 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
-export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
-export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true }; // 12-12 switches = 피드백 #76 '맵에 있는 스위치 표시'(6개 맵 39개뿐이라 기본 켬) // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
+export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean; btrGuess: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
+export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true, btrGuess: true }; // 12-14 btrGuess = 피드백 #75 BTR 예상 위치(레이드 시계가 있을 때만 그림) // 12-12 switches = 피드백 #76 '맵에 있는 스위치 표시'(6개 맵 39개뿐이라 기본 켬) // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
 
 type Strings = { [k: string]: string };
 type Props = {
@@ -180,6 +182,7 @@ const CHIP_STAT: Record<string, string> = {
   pmc: "mlp", scav: "mls", transit: "mlt", quest: "mlq", hazard: "mlh", spawn: "mlb",
   lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // 12-09 bpo = 배틀 패스 문서 층을 켬
   switch: "mlw", // 12-12 스위치 층을 켬
+  btrguess: "mlg", // 12-14 BTR 예상 층을 켬
 };
 const SWITCH_COLOR = "#4dd0e1"; // 12-12 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
@@ -458,6 +461,59 @@ function hazardPt(h: MapDoc["hazards"][number]): Pt | null {
     return [x, 0, z];
   }
   return null;
+}
+
+const CLOCK_MAX_SEC = 3 * 3600;
+const clockStatMemo: { end: number | null } = { end: null };
+
+/** 12-14 레이드 시계 — 남은 시간을 1초마다 줄여 그린다(이 부품만 다시 그림). exact=false 는 어림('~' 표시) */
+function RaidClock({ end, exact, max, t }: { end: number; exact: boolean; max: number; t: Strings }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const iv = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(iv);
+  }, []);
+  const left = Math.floor(end - now);
+  if (left <= 0 || left > max) return null;
+  const txt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  return (
+    <span className={`radar-raidclock${left <= 300 ? " low" : ""}`} title={exact ? t.radarRaidClockHint : t.radarRaidLeftHint} data-tool="raid-clock">
+      ⏱ {exact ? "" : "~"}{txt}
+    </span>
+  );
+}
+
+/** 12-14 피드백 #75 BTR 예상 위치 — 노선마다(같은 자리는 묶음) 지금 있을 자리. 1초마다 이 층만 다시 그린다 */
+function BtrGuessLayer({ m, end, total, toScreen, t, mini, onPick }: { m: BtrModel; end: number; total: number; toScreen: (x: number, z: number) => { x: number; y: number }; t: Strings; mini: boolean; onPick: (name: string, x: number, z: number) => void }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const iv = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(iv);
+  }, []);
+  const elapsed = total - (end - now);
+  if (elapsed < 0 || elapsed > total + 5) return null;
+  const nm = (k?: string) => (k && m.stops[k]?.name) || t.radarBtrEdge;
+  return (
+    <g className="radar-btrguess">
+      {btrGuesses(m, elapsed).map((g) => {
+        const s = toScreen(g.x, g.z);
+        const rt = `(${t.radarBtrRoute} ${g.routes.join("·")})`;
+        const base = g.state === "stop" ? t.radarBtrGuessStop.replace("{stop}", nm(g.at)) : g.state === "drive" ? t.radarBtrGuessDrive.replace("{from}", nm(g.from)).replace("{to}", nm(g.to)) : t.radarBtrGuessWait;
+        const text = base.replace("{r}", rt).replace("{t}", mmss(g.next)) + t.radarBtrGuessErr.replace("{t}", mmss(g.err)) + (m.chance < 100 ? t.radarBtrGuessChance.replace("{p}", String(m.chance)) : "");
+        const wait = g.state === "wait";
+        return (
+          <g key={g.routes.join("-")} className={`radar-btrguess-mk ${g.state}`} data-routes={g.routes.join(",")} onClick={() => onPick(text, g.x, g.z)}>
+            <title>{text}</title>
+            <circle cx={s.x} cy={s.y} r={11} fill="transparent" />
+            <rect x={s.x - 11} y={s.y - 6} width={22} height={12} rx={3} fill={wait ? "rgba(255,112,67,0.45)" : "#ff7043"} stroke="#000" strokeWidth={0.9} strokeDasharray={wait ? "2 2" : undefined} />
+            <text x={s.x} y={s.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight={800} fill="#fff">BTR</text>
+            {/* 12-14 실화면: 오른쪽에 두면 BTR 정류장 이름표(같은 자리 오른쪽)와 겹쳤다 → 표식 바로 위 가운데 */}
+            {!mini && <text x={s.x} y={s.y - 9} textAnchor="middle" className="radar-maplabel radar-btrguess-lbl">{g.routes.join("·")}{wait ? ` ${mmss(g.next)}` : ""}</text>}
+          </g>
+        );
+      })}
+    </g>
+  );
 }
 
 export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
@@ -759,9 +815,20 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const last = trailMemo.pts[trailMemo.pts.length - 1];
     if (!last || Math.hypot(last[0] - me.x, last[1] - me.z) >= TRAIL_MIN_M) trailMemo.pts.push([me.x, me.z]);
   }
-  // 남은 레이드 시간(초) 어림: PMC 는 처음부터 들어가므로 '맵 로딩 시각 + 맵 레이드 길이'. 스캐브는 중간 투입이라 알 수 없다(null → 직접 입력)
-  const raidLeftSec = data.raid_side === "pmc" && data.raid_ts && doc?.raid_min ? Math.round(doc.raid_min * 60 - (Date.now() / 1000 - data.raid_ts)) : null;
-  const raidLeft = raidLeftSec != null && raidLeftSec > 0 && raidLeftSec <= (doc?.raid_min ?? 0) * 60 ? raidLeftSec : null;
+  // 남은 레이드 시간(초). 12-14: 게임 output 로그의 레이드 타이머 끝 시각(data.raid_clock — 스캐브 중간 투입도 맞다)이 있으면 그것,
+  // 없으면 예전 어림(PMC 는 처음부터 들어가므로 '맵 로딩 시각 + 맵 레이드 길이', 스캐브는 null → 계획 패널에서 직접 입력)
+  const clockExact = data.raid_clock?.end != null;
+  const clockEnd = clockExact ? data.raid_clock!.end : data.raid_side === "pmc" && data.raid_ts && doc?.raid_min ? data.raid_ts + doc.raid_min * 60 : null;
+  const clockMax = clockExact ? CLOCK_MAX_SEC : (doc?.raid_min ?? 0) * 60;
+  const raidLeftSec = clockEnd != null ? Math.round(clockEnd - Date.now() / 1000) : null;
+  const raidLeft = raidLeftSec != null && raidLeftSec > 0 && raidLeftSec <= clockMax ? raidLeftSec : null;
+  useEffect(() => {
+    // 12-14 통계: 로그 레이드 시계가 뜬 레이드 수(끝 시각마다 한 번 — 지도를 다시 열어도 같은 레이드는 안 셈)
+    const e = data.raid_clock?.end;
+    if (e == null || clockStatMemo.end === e) return;
+    clockStatMemo.end = e;
+    stat("rck");
+  }, [data.raid_clock?.end]);
   useEffect(() => {
     setPlanDone(new Set());
   }, [raidKey]);
@@ -1175,11 +1242,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   if (doc && v) {
     // 도구 버튼(오른쪽 위)·축척/방향 표시(아래 줄) 자리는 미리 막아 이름표가 그 밑에 깔리지 않게
     const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [
-      { x1: box.w - 170, y1: 0, x2: box.w, y2: 30 },
+      { x1: box.w - (!mini && raidLeft != null ? 225 : 170), y1: 0, x2: box.w, y2: 30 }, // 12-14 레이드 시계가 도구 줄 앞에 붙으면 그만큼 더
       { x1: 0, y1: box.h - 20, x2: box.w, y2: box.h },
     ];
     // 화면 틀 왼쪽 위에 얹힌 표시(남은 시간·층 이름)도 막는다 — 구석의 이름표·지역명이 그 밑에 깔리지 않게. 미니맵은 지도가 작아 막지 않는다(도구 자리와 같은 취급)
-    if (!mini && (raidLeft != null || (doc.img && showImg && floorNow))) boxes.push({ x1: 0, y1: 0, x2: 90, y2: 30 });
+    if (!mini && doc.img && showImg && floorNow) boxes.push({ x1: 0, y1: 0, x2: 90, y2: 30 });
+    if (mini && raidLeft != null) boxes.push({ x1: box.w - 58, y1: 0, x2: box.w, y2: 24 }); // 12-14 미니맵 오른쪽 위 레이드 시계 자리
     // 지도 안 왼쪽 위의 맵 전역 표시(아이콘 + 글) 자리
     if (anyAt) anyZones.forEach((x, i) => { const p = anyAt(i); boxes.push({ x1: p.x - 12, y1: p.y - 11, x2: p.x + 16 + bossLabel(x.z, t, 3).length * 7, y2: p.y + 11 }); });
     if (me) {
@@ -1519,6 +1587,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
+            {layers.btrGuess && doc.btr_model && clockEnd != null && (
+              <BtrGuessLayer m={doc.btr_model} end={clockEnd} total={data.raid_clock?.total ?? doc.btr_model.minutes * 60} toScreen={toScreen} t={t} mini={!!mini}
+                onPick={(name, x, z) => { stat("bgk"); pick({ name, p: [x, 0, z] }); }} />
+            )}
             {doc.extracts.map((x, i) => {
                   if (!showEx(x)) return null; // 이름표 키(ex{i})가 원본 인덱스라 filter 로 줄이면 안 됨
                   const s = toScreen(x.p[0], x.p[2]);
@@ -1807,6 +1879,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           </>
         )}
         <div className="radar-maptools">
+          {/* 12-14 사용자 '미니맵과 나란히 모드 지도 오른쪽 위에 레이드 시계' — 큰 지도에선 도구 줄 맨 앞(예전 왼쪽 위 '⏱ N분' 어림 자리를 옮김) */}
+          {!mini && raidLeft != null && clockEnd != null && <RaidClock end={clockEnd} exact={clockExact} max={clockMax} t={t} />}
           <button type="button" className={hold ? "on" : undefined} aria-pressed={hold} onClick={() => { stat("mth"); toggleHold(); }} onDoubleClick={(e) => e.stopPropagation()} title={hold ? t.radarMapHoldOn : t.radarMapHoldOff} aria-label={t.radarMapHold}><Icon name="lock" /></button>
           {view && <button type="button" onClick={() => { stat("mtc"); centerMe(); }} title={t.radarMapMe}><Icon name="target" /> {t.radarMapMe}</button>}
           <button type="button" onClick={() => { stat("mtf"); fit(); }} title={t.radarMapFit}>{t.radarMapFit}</button>
@@ -1815,7 +1889,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {v && <div className="radar-mapscale">━ {scaleM}m</div>}
         {headingUp && <div className="radar-mapup">▲ {t.radarMapHeadingUp}</div>}
         {doc?.img && showImg && <div className="radar-mapcredit">{doc.img.credit}</div>}
-        {raidLeft != null && !mini && <div className="radar-raidleft" title={t.radarRaidLeftHint}>⏱ {Math.max(1, Math.round(raidLeft / 60))}{t.radarMinShort}</div>}
+        {mini && raidLeft != null && clockEnd != null && <div className="radar-raidclock-mini"><RaidClock end={clockEnd} exact={clockExact} max={clockMax} t={t} /></div>}
         {doc?.img && showImg && floorNow && <div className="radar-mapfloor">{floorName(floorNow)}</div>}
       </div>
       {!mini && ((doc && slug) || extraTools) && (
@@ -1839,6 +1913,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
         {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
 {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
+        {doc?.btr_model && chip(layers.btrGuess, "btrguess", t.radarLayerBtrGuess, () => onToggleLayer("btrGuess"))}
         {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"))}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
