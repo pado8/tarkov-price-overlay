@@ -649,6 +649,137 @@ class _GameAlive:
 _game_alive = _GameAlive()
 
 
+# ── 레이드 시계(12-14) ──────────────────────────────────────────────
+# 사용자 '미니맵과 나란히 모드 지도 오른쪽 위에 레이드 시계'. 게임 output 로그는 레이드가 시작될 때마다
+#   GameTimer utcNow:12/13/2026 16:09:23 start:… escape:12/13/2026 16:49:23 PastTime:00:00:00.001 … (startTime:…, sessionTime:00:40:00)
+# 를 남긴다(이 PC 로그 977판 전부 — 메모장/BTR-전수조사-261214.html). 남은 시간 = escape − utcNow 라서 PvP 스캐브처럼 진행 중인 판에
+# 들어가도(PastTime 17분 등) 맞다. 판 도중 서버가 끝을 당기면 'Escape dateTime update to:<새 끝> from:<옛 끝>' 이 뒤따른다.
+# 날짜는 이 PC 에선 늘 월/일/연이지만 다른 언어 설정 PC 는 모를 일이라 여러 모양을 시험하고, 못 읽으면 sessionTime − PastTime.
+# output 로그는 한 세션에 20MB 까지 커져 처음 한 번만 끝까지 읽고 그 뒤로는 새로 붙은 부분만 읽는다.
+_CLK_TS = r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\|"
+CLOCK_TIMER_RE = re.compile(_CLK_TS + r".*?GameTimer utcNow:(\S+ \S+) start:\S+ \S+ escape:(\S+ \S+) PastTime:([\d:.]+).*?sessionTime:([\d:.]*)\)")
+CLOCK_ESC_RE = re.compile(_CLK_TS + r".*?Escape dateTime update to:(\S+ \S+) from:")
+_CLK_FMTS = ("%m/%d/%Y %H:%M:%S", "%d.%m.%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S")
+CLOCK_MAX_SEC = 3 * 3600  # 이보다 긴 남은 시간은 잘못 읽은 것
+
+
+def _clk_line_epoch(ts: str) -> Optional[float]:
+    try:
+        return time.mktime(time.strptime(ts[:19], "%Y-%m-%d %H:%M:%S")) + (float("0" + ts[19:]) if len(ts) > 19 else 0.0)
+    except ValueError:
+        return None
+
+
+def _clk_span(s: str) -> Optional[float]:
+    """'00:17:32.8080000' → 초"""
+    m = re.fullmatch(r"(?:(\d+)\.)?(\d+):(\d\d):(\d\d(?:\.\d+)?)", s or "")
+    if not m:
+        return None
+    return int(m.group(1) or 0) * 86400 + int(m.group(2)) * 3600 + int(m.group(3)) * 60 + float(m.group(4))
+
+
+def _clk_dt(s: str, fmt: str) -> Optional[float]:
+    import calendar
+    try:
+        return float(calendar.timegm(time.strptime(s, fmt)))
+    except ValueError:
+        return None
+
+
+def parse_clock_lines(text: str, base: Optional[dict] = None) -> tuple[Optional[dict], Optional[dict]]:
+    """output 로그 본문 → (마지막 시계 {'ts': 줄 시각, 'end': 끝 시각(epoch), 'total': 레이드 전체 초|None}, 다음 읽기용 기준).
+    기준(base) = 마지막 GameTimer 줄 {'ts', 'now'(utcNow epoch), 'fmt'} — 'Escape dateTime update' 줄은 utcNow 가 없어 이걸로 잰다."""
+    clock = None
+    for line in text.splitlines():
+        if "GameTimer utcNow:" in line:
+            m = CLOCK_TIMER_RE.match(line)
+            if not m:
+                continue
+            t = _clk_line_epoch(m.group(1))
+            if t is None:
+                continue
+            left, fmt, now_e = None, None, None
+            for f in _CLK_FMTS:
+                a, b = _clk_dt(m.group(2), f), _clk_dt(m.group(3), f)
+                if a is not None and b is not None and 0 < b - a <= CLOCK_MAX_SEC:
+                    left, fmt, now_e = b - a, f, a
+                    break
+            total = _clk_span(m.group(5))
+            if left is None:
+                past = _clk_span(m.group(4))
+                if total and past is not None and 0 < total - past <= CLOCK_MAX_SEC:
+                    left = total - past
+            if left is None:
+                continue
+            base = {"ts": t, "now": now_e, "fmt": fmt}
+            clock = {"ts": t, "end": t + left, "total": total}
+        elif "Escape dateTime update to:" in line and base and base.get("fmt"):
+            m = CLOCK_ESC_RE.match(line)
+            if not m:
+                continue
+            t = _clk_line_epoch(m.group(1))
+            e = _clk_dt(m.group(2), base["fmt"])
+            if t is None or e is None or t < base["ts"]:
+                continue
+            left = e - (base["now"] + (t - base["ts"]))
+            if 0 < left <= CLOCK_MAX_SEC:
+                clock = {"ts": t, "end": t + left, "total": (clock or {}).get("total")}
+    return clock, base
+
+
+class _RaidClock:
+    """가장 새 로그 폴더의 output 로그에서 마지막 레이드 시계. 파일마다 읽은 자리를 기억해 새로 붙은 부분만 읽는다."""
+
+    def __init__(self) -> None:
+        self._files: dict[str, dict] = {}
+
+    def latest(self, folder: Optional[Path]) -> Optional[dict]:
+        if not folder:
+            return None
+        best = None
+        for lf in sorted(Path(folder).glob("*output_*.log")):
+            key = str(lf)
+            st = self._files.get(key) or {"pos": 0, "clock": None, "base": None}
+            try:
+                size = lf.stat().st_size
+                if size < st["pos"]:  # 파일이 새로 쓰였다
+                    st = {"pos": 0, "clock": None, "base": None}
+                if size > st["pos"]:
+                    with open(lf, "rb") as fh:
+                        fh.seek(st["pos"])
+                        chunk = fh.read(size - st["pos"])
+                    cut = chunk.rfind(b"\n") + 1  # 덜 쓰인 마지막 줄은 다음에
+                    if cut > 0:
+                        # 시계 줄만 골라 글자로 바꾼다(20MB 전부를 줄 단위로 훑지 않게)
+                        keep = [ln for ln in chunk[:cut].split(b"\n") if b"GameTimer utcNow:" in ln or b"Escape dateTime update to:" in ln]
+                        if keep:
+                            c, st["base"] = parse_clock_lines(b"\n".join(keep).decode("utf-8", "ignore"), st["base"])
+                            if c:
+                                st["clock"] = c
+                        st["pos"] += cut
+            except OSError:
+                continue
+            self._files[key] = st
+            c = st["clock"]
+            if c and (best is None or c["ts"] > best["ts"]):
+                best = c
+        return best
+
+
+def raid_clock_for(clock: Optional[dict], rs: Optional[dict], now: float) -> Optional[dict]:
+    """레이드 중이고, 시계 줄이 이번 레이드(로딩 뒤) 것이며, 아직 안 끝났을 때만 앱에 보낼 시계."""
+    if not clock or not rs or rs.get("state") != "raid":
+        return None
+    if rs.get("ts") is not None and clock["ts"] < float(rs["ts"]) - 2:
+        return None  # 지난 레이드 시계
+    if clock["end"] < now - 60:
+        return None
+    out = {"end": round(clock["end"])}
+    if clock.get("total"):
+        out["total"] = round(clock["total"])
+    return out
+
+
 # ── tarkov.dev 데이터 ─────────────────────────────────────────────
 _DATA_TTL = 6 * 3600
 _data_lock = threading.Lock()
@@ -888,6 +1019,24 @@ def story_doc() -> dict:
             log.warning(f"[radar] 스토리 데이터 로드 실패: {e}")
             _STORY = {"chapters": [], "marks": []}
     return _STORY
+
+
+_BTR_MODEL: Optional[dict] = None
+
+
+def btr_model_for(slug: str) -> Optional[dict]:
+    """12-14 피드백 #75 'BTR 예상 위치' — data/btr_model.json 의 그 맵 노선 모델(정류장·노선 4개·구간 주행 초·정차 범위·등장 구간·도로 곡선).
+    게임 로그 BTR 출발 신호로 대조 확인(시내 55판 중 50·삼림 10/10·등대 7/7 맞음).
+    앱이 레이드 시계로 지금 위치를 계산한다. 없는 맵은 None."""
+    global _BTR_MODEL
+    if _BTR_MODEL is None:
+        try:
+            base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            _BTR_MODEL = json.loads((base / "data" / "btr_model.json").read_text(encoding="utf-8")).get("maps") or {}
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[radar] BTR 모델 로드 실패: {e}")
+            _BTR_MODEL = {}
+    return _BTR_MODEL.get(slug)
 
 
 _STORY_LOC: Optional[dict] = None
@@ -1947,7 +2096,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     return {"slug": m.get("normalizedName"), "name": _loc(loc_maps, m.get("name"), m.get("normalizedName")),
             "rot": m.get("coordinateToCardinalRotation"), "bounds": bounds, "img": img,
             "extracts": extracts, "transits": transits, "hazards": hazards, "locks": locks,
-            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches, "btr": btr,
+            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches, "btr": btr, "btr_model": btr_model_for(slug),
             "bosses": boss_zones(m, loc_maps, loc_en), "cultists": boss_zones(m, loc_maps, loc_en, cult=True)}
 
 
@@ -3111,6 +3260,7 @@ class RadarService:
     def __init__(self) -> None:
         self._shots = _ShotWatcher()
         self._logs = _LogMaps()
+        self._clock = _RaidClock()  # 12-14 레이드 시계(output 로그)
         self._lock = threading.Lock()
         self._folder_override: Optional[Path] = None
         self._prune_keep: Optional[int] = None   # None=자동 정리 끔
@@ -3420,6 +3570,9 @@ class RadarService:
                 rs = _game_alive.apply(self._logs.raid_state(folders))  # 11-28 #67 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
                 if rs:
                     res["raid"] = rs
+                rc = raid_clock_for(self._clock.latest(Path(folders[-1]) if folders else None), rs, time.time())
+                if rc:
+                    res["raid_clock"] = rc  # 12-14 레이드 시계 — 가벼운 응답에도(앱이 1초마다 줄이며 그린다)
                 now = time.time()
                 nxt = loading_after(evs, shot["ts"] if shot else None, now)
                 if nxt:

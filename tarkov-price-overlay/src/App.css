@@ -2001,7 +2001,11 @@ html, body, #root {
 .radar-sw.btr { background: #d9a86c; }
 .radar-sw.switch { background: #4dd0e1; border-radius: 1px; transform: rotate(45deg) scale(0.85); } /* 12-12 스위치 층 */
 .radar-sw.bpdocs { background: #f48fb1; } /* 12-09 배틀 패스 문서 자리 */
+.radar-sw.btrguess { background: #ff7043; border-radius: 2px; } /* 12-14 BTR 예상 위치 */
 .radar-mapsvg .radar-btrname { fill: #f0cf9c; font-weight: 600; }
+/* 12-14 피드백 #75 BTR 예상 위치(주황) — 등장 전(wait)은 흐린 점선 */
+.radar-btrguess-mk { cursor: pointer; }
+.radar-mapsvg .radar-btrguess-lbl { fill: #ffab91; font-weight: 700; }
 .radar-sw.quest { background: #f0c040; }
 .radar-sw.hazard { background: #ff9f1c; }
 .radar-sw.spawn { background: #ff4d4d; }
@@ -2032,7 +2036,11 @@ html, body, #root {
 .radar-labelrow input { flex: 1 1 140px; min-width: 0; background: rgba(0, 0, 0, 0.35); color: inherit; border: 1px solid rgba(255, 224, 130, 0.45); border-radius: 5px; padding: 3px 6px; font-size: 12px; }
 .radar-labelrow button { background: rgba(255, 224, 130, 0.14); color: #ffe082; border: 1px solid rgba(255, 224, 130, 0.45); border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .radar-labelrow button:disabled { opacity: 0.35; cursor: default; }
-.radar-raidleft { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #ffe082; font-size: 12px; font-weight: 700; pointer-events: none; }
+/* 12-14 레이드 시계 — 큰 지도·나란히: 오른쪽 위 도구 줄 맨 앞 / 미니맵: 오른쪽 위 구석(늘 보임, 지도 끌기를 막지 않게 pointer-events 없음) */
+.radar-raidclock { display: inline-flex; align-items: center; font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.65); color: #ffe082; border: 1px solid var(--border-default); border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.radar-raidclock.low { color: #ff8a80; border-color: rgba(255, 138, 128, 0.6); }
+.radar-raidclock-mini { position: absolute; top: 4px; right: 4px; z-index: 2; pointer-events: none; }
+.radar-raidclock-mini .radar-raidclock { font-size: var(--card-fs-xxs); padding: 1px 5px; }
 .radar-lootrow { margin-top: 4px; }
 .radar-planpanel { margin-top: 6px; padding: 8px; border: 1px solid rgba(64, 224, 208, 0.35); border-radius: 8px; background: rgba(8, 26, 26, 0.6); font-size: 12px; }
 .radar-planrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
