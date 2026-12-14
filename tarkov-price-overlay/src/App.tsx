@@ -300,6 +300,11 @@ function openGuide(lang: string, path: string): void {
 }
 // 원격 공지(api.aquapado.com). 서버는 ko/en/ru 세 칸 — zh 칸이 없으면 영어로 폴백.
 type RemoteAnnouncement = { id: number; ko: string; en: string; ru: string; zh?: string };
+// 12-14 사용자 "이런 알람은 킬때마다 잠깐 뜨고 바로 사라지게 하는 10초 정도 … 팝업 느낌으로": 첫 글자가 🛠 인 공지(서버 점검·장애)는
+// 하루 한 번·카드 띠 대신 켤 때마다 위쪽 팝업으로 10초 보이고 사라진다. 서버(공지 칸)는 그대로 — 옛 앱은 지금처럼 띠로 보인다
+const SERVER_NOTICE_MS = 10_000;
+const isServerNotice = (a: { ko?: string; en?: string; ru?: string; zh?: string }): boolean =>
+  [a.ko, a.en, a.ru, a.zh].some((x) => typeof x === "string" && /^\s*🛠/u.test(x));
 function getRemoteAnnouncementText(lang: Lang, a: RemoteAnnouncement): string {
   switch (lang) {
     case "ko":
@@ -2256,6 +2261,7 @@ function App() {
   // Server-driven announcement to show on launch (null = nothing to show).
   const [remoteAnnounce, setRemoteAnnounce] =
     useState<RemoteAnnouncement | null>(null);
+  const [serverNotice, setServerNotice] = useState<RemoteAnnouncement | null>(null); // 12-14 🛠 공지 팝업(10초)
   // Anonymous stats are opt-out: enabled by default, with a one-time
   // informational notice (not a blocking consent gate).
   const [statsEnabled, setStatsEnabled] = useState<boolean>(loadStatsEnabled);
@@ -3673,6 +3679,12 @@ function App() {
             .catch(() => {});
         }
         if (!a.active || (!a.ko && !a.en && !a.ru && !a.zh)) return;
+        if (isServerNotice(a)) {
+          // 켤 때마다(하루 한 번 기록 안 씀) — 하루 요약 svn = 팝업이 뜬 실행 수
+          setServerNotice({ id: a.id, ko: a.ko ?? "", en: a.en ?? "", ru: a.ru ?? "", zh: a.zh ?? "" });
+          dailyAdd("svn");
+          return;
+        }
         const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD local
         let seen: { id?: number; date?: string } = {};
         try {
@@ -5202,6 +5214,33 @@ function App() {
   const announcementText = remoteAnnounce
     ? getRemoteAnnouncementText(region.lang, remoteAnnounce)
     : "";
+  const serverNoticeText = serverNotice ? getRemoteAnnouncementText(region.lang, serverNotice) : "";
+  useEffect(() => {
+    if (!serverNotice) return;
+    const tm = window.setTimeout(() => setServerNotice(null), SERVER_NOTICE_MS);
+    return () => window.clearTimeout(tm);
+  }, [serverNotice]);
+  // 12-14 사용자 '나란히 모드 말고 시세창처럼 작은화면일때도 확인해줘': 창이 카드보다 넓어(작은 모드 창 800·카드 313, 나란히 1920)
+  // 창 폭 그대로면 카드 밖 투명한 곳(게임 위)까지 덮었다 → 뜰 때 카드 자리를 재 왼쪽·위·폭을 카드에 맞춘다(최소 280).
+  // 카드 안에 넣지 않는 것은 카드가 자동 숨김(기본 7초)으로 사라져도 팝업은 10초를 채우게 하려고
+  const [noticeBox, setNoticeBox] = useState<{ left: number; top: number; width: number } | null>(null);
+  useEffect(() => {
+    if (!serverNotice) return;
+    const fit = () => {
+      const c = document.querySelector(".card")?.getBoundingClientRect();
+      if (!c || c.width < 50) return setNoticeBox(null);
+      const width = Math.min(window.innerWidth - 16, Math.max(280, Math.round(c.width)));
+      const left = Math.max(8, Math.min(Math.round(c.left), window.innerWidth - width - 8));
+      setNoticeBox({ left, top: Math.max(8, Math.round(c.top)), width });
+    };
+    fit();
+    const raf = window.requestAnimationFrame(fit); // 첫 그림 뒤 카드 폭이 정해지는 경우
+    window.addEventListener("resize", fit);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
+  }, [serverNotice]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(region));
@@ -7124,6 +7163,38 @@ function App() {
     >
       {/* 11-16 상인 재입고 알림 띠 — 창이 보일 때만 의미가 있다(숨겨져 있으면 윈도우 알림만). 클릭은 통과 */}
       {rstToast && <div className="rst-toast">{rstToast}</div>}
+      {/* 12-14 🛠 공지(서버 점검) 팝업 — 10초 뒤 저절로 닫힘(아래 줄이 줄어드는 막대). 우리 사이트 주소만 버튼으로 연다(공지 띠와 같은 규칙) */}
+      {serverNoticeText && (
+        <div
+          className="server-notice"
+          role="status"
+          key={serverNotice?.id}
+          style={noticeBox ? { left: noticeBox.left, top: noticeBox.top, width: noticeBox.width, right: "auto" } : undefined}
+        >
+          <span className="server-notice-text">
+            {serverNoticeText.split(/(https:\/\/tarkov\.aquapado\.com\/[^\s]*)/).map((part, i) =>
+              /^https:\/\/tarkov\.aquapado\.com\//.test(part) ? (
+                <button
+                  key={i}
+                  className="announce-link"
+                  data-href={part}
+                  onClick={() => {
+                    dailyAdd("svl"); // 하루 요약: 점검 팝업의 사이트 버튼 누름
+                    openUrl(part).catch((e) => log(`server notice: openUrl failed — ${String(e)}`));
+                  }}
+                >
+                  {t.announceOpenLink}
+                </button>
+              ) : (
+                <span key={i}>{part}</span>
+              )
+            )}
+          </span>
+          <button className="settings-btn" onClick={() => setServerNotice(null)} title={t.dismiss}>
+            <Icon name="x" />
+          </button>
+        </div>
+      )}
       {hoverTip && (
         <div
           className="hover-fullname"
