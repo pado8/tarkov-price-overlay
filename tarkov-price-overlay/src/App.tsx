@@ -4541,6 +4541,13 @@ function App() {
       } catch {}
     });
     const snapped = listen("mini-snapped", () => dailyAdd("msn")); // 미니맵 창이 모서리에 붙음(본 창 미니맵과 같은 키)
+    // 12-14 미니맵 창에서 맵을 고름 — 미니맵 창은 본 창 지도 자료를 받아 그리기만 하므로 본 창이 고른 맵으로 다시 읽어 보낸다(나란히 큰 지도도 같이 바뀜)
+    const pickMap = listen<string | null>("mini-pick-map", (e) => {
+      const id = e.payload;
+      if (id != null && (typeof id !== "string" || !/^[a-z0-9-]{1,40}$/.test(id))) return;
+      radarMapRef.current = id || null;
+      void loadRadarRef.current();
+    });
     // 11-20 미니맵 창(RadarMap 의 stat 등)이 센 하루 요약 — 본 창의 dailyAcc 에 더한다
     const dadd = listen<{ k: string; n?: number }>("daily-add", (e) => {
       const k = e.payload?.k;
@@ -4552,6 +4559,7 @@ function App() {
       close.then((f) => f());
       snapped.then((f) => f());
       dadd.then((f) => f());
+      pickMap.then((f) => f());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

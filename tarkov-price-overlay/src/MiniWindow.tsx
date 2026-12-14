@@ -129,7 +129,7 @@ export function MiniWindow() {
           lang={p.lang}
           showScav={p.showScav}
           onToggleScav={() => {}}
-          onPickMap={() => {}}
+          onPickMap={(id) => void emitTo("main", "mini-pick-map", id)} // 12-14 미니맵에서 맵 바꾸기 — 본 창이 다시 읽어 보낸다
           onClose={() => {}}
           story=""
           onPickStory={() => {}}
