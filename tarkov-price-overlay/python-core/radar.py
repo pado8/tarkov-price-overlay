@@ -652,7 +652,7 @@ _game_alive = _GameAlive()
 # ── 레이드 시계(12-14) ──────────────────────────────────────────────
 # 사용자 '미니맵과 나란히 모드 지도 오른쪽 위에 레이드 시계'. 게임 output 로그는 레이드가 시작될 때마다
 #   GameTimer utcNow:12/13/2026 16:09:23 start:… escape:12/13/2026 16:49:23 PastTime:00:00:00.001 … (startTime:…, sessionTime:00:40:00)
-# 를 남긴다(이 PC 로그 977판 전부 — 메모장/BTR-전수조사-261214.html). 남은 시간 = escape − utcNow 라서 PvP 스캐브처럼 진행 중인 판에
+# 를 남긴다(이 PC 로그 977판 전부). 남은 시간 = escape − utcNow 라서 PvP 스캐브처럼 진행 중인 판에
 # 들어가도(PastTime 17분 등) 맞다. 판 도중 서버가 끝을 당기면 'Escape dateTime update to:<새 끝> from:<옛 끝>' 이 뒤따른다.
 # 날짜는 이 PC 에선 늘 월/일/연이지만 다른 언어 설정 PC 는 모를 일이라 여러 모양을 시험하고, 못 읽으면 sessionTime − PastTime.
 # output 로그는 한 세션에 20MB 까지 커져 처음 한 번만 끝까지 읽고 그 뒤로는 새로 붙은 부분만 읽는다.
