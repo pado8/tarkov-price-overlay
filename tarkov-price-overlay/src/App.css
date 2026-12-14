@@ -1961,6 +1961,17 @@ html, body, #root {
   background: var(--gold-bright); color: #141414; border: 2px solid #141414; border-radius: 10px; padding: 10px 22px;
   font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75); }
 .auto-hk { display: inline-flex; align-items: center; gap: 6px; }
+/* 12-14 🛠 공지(서버 점검) 팝업 — 켤 때마다 위쪽에 10초. 여러 줄, 아래 막대가 10초 동안 줄어든다 */
+.server-notice { position: fixed; top: 8px; left: 8px; right: 8px; box-sizing: border-box; z-index: 9998; display: flex; align-items: flex-start; gap: 8px;
+  background: rgba(18, 18, 18, 0.97); color: var(--text-primary); border: 2px solid var(--gold-bright); border-radius: 10px; padding: 10px 10px 12px 14px;
+  font-size: 13px; font-weight: 600; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
+  overflow: hidden; animation: server-notice-in 0.25s ease-out; }
+.server-notice::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold-bright);
+  transform-origin: left; animation: server-notice-time 10s linear forwards; }
+.server-notice-text { flex: 1; min-width: 0; }
+.server-notice .settings-btn { flex: none; }
+@keyframes server-notice-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes server-notice-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .rst-traders { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
 .rst-chip { font: inherit; font-size: var(--card-fs-xs); padding: 2px 8px; border-radius: 999px; cursor: pointer; border: 1px dashed var(--border-default); background: transparent; color: var(--text-muted); }
 .rst-chip.on { border: 1px solid var(--gold-bright); background: rgba(212, 175, 55, 0.18); color: var(--text-primary); font-weight: 700; }
