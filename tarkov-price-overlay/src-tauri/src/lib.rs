@@ -2089,7 +2089,8 @@ fn schedule_sidecar_restart(app: tauri::AppHandle, next: u32, why: &str) {
         return;
     }
     // 11-09 통계: 재시작이 몇 번 일어나는지(하루 요약 sr) — 포기 전의 조용한 재시작은 웹뷰가 몰랐다
-    let _ = app.emit("sidecar-restart", next);
+    // 12-14 이유도 같이('다음 번호|이유') — 화면이 연속 조회 실패 기록(help engine_fail)에 마지막 종료 코드를 붙인다
+    let _ = app.emit("sidecar-restart", format!("{next}|{why}"));
     // Exponential backoff (2,4,8,16,32s ≈ 62s window): a fixed 2s delay
     // burned the whole budget in ~10s, which is SHORTER than a typical
     // on-access AV scan of a fresh unsigned PyInstaller exe — the exact
@@ -2275,7 +2276,9 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
             persist_safe_cpu(); // 다음 실행도 켤 때부터 안전 모드(30일)
             let tag = cpu_feature_tag();
             eprintln!("[sidecar] illegal instruction (0xC000001D) - {tag}, safe CPU mode was {was_safe}");
-            let _ = app.emit("sidecar-illins", tag.clone()); // 하루 요약 eil
+            // 하루 요약 eil + 12-14 실행당 1번 바로 기록(sidecar_fail illins:<태그>[_safe]) — 60초 넘게 살다 죽으면 포기(dead)로 안 가
+            // 기록이 안 남던 것(1.3.9 안전 모드로도 조회 24번 전부 실패한 PC). _safe = 안전 CPU 모드로 띄운 엔진도 같은 오류로 죽음
+            let _ = app.emit("sidecar-illins", format!("{tag}{}", if was_safe { "_safe" } else { "" }));
             why = format!("{why}|{tag}{}", if was_safe { "_safe" } else { "" });
         }
         if let Some(tag) = &last_err {

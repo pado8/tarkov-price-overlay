@@ -282,6 +282,9 @@ function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, 
   if (missing) return s.sidecarMissing;
   if (portBusy) return s.sidecarPortBusy;
   if (dead) return cpu === "old" ? s.sidecarCpuOld : cpu === "unstable" ? s.sidecarCpuUnstable : s.sidecarDead;
+  // 12-14 이번 실행에 엔진이 CPU 명령 오류로 죽었고 조회가 연달아 안 되면 — 포기(dead)까지 안 가도(60초 넘게 살다 조회 때 죽음) CPU 안내.
+  // '켜지는 중'보다 먼저 — 이미 한 번 떠서 죽은 뒤라 '켜지는 중'은 틀린 안내
+  if (cpu && fails >= 2) return cpu === "old" ? s.sidecarCpuOld : s.sidecarCpuUnstable;
   if (Date.now() - APP_STARTED_AT < SIDECAR_STARTING_MS) return s.connStarting;
   return fails >= 3 ? `${s.connError} ${s.connErrorAvHint}` : s.connError;
 }
@@ -3295,6 +3298,19 @@ function App() {
   const sidecarCpuRef = useRef(""); // 12-06 엔진이 CPU 명령 오류로 포기 — "old"·"unstable"(sidecarErrorText)
   const sidecarPortBusyRef = useRef(false); // 11-19 다른 프로그램이 포트 8765 를 잡아 엔진을 못 띄움
   const connFailRef = useRef(0); // 연결 실패 연속 횟수(조회 성공하면 0)
+  const illinsSentRef = useRef(false); // 12-14 이번 실행에 illins 를 이미 보냄
+  const connHelpSentRef = useRef(false); // 12-14 이번 실행에 연속 연결 실패 안내를 이미 셈
+  const lastRestartWhyRef = useRef(""); // 12-14 마지막 조용한 재시작의 종료 코드·꼬리표(c-1073741795|ILLINS_cpuok_safe 꼴)
+  // 12-14 조회 연결 실패(엔진이 안 받음) 한 번 — 연달아 3번째면 실행당 1번 help engine_fail:3:<cpu 안내 old|unstable|없으면 av> 로 셈
+  // (1.3.9 에서 조회 24번이 전부 fetch_error 인데 안내·기록이 없던 PC). 엔진이 첫 대답 전이면 세지 않는다(그땐 '켜지는 중')
+  const noteConnFail = () => {
+    connFailRef.current++;
+    if (connFailRef.current >= 3 && !connHelpSentRef.current && sidecarReadyReportedRef.current && !sidecarDeadRef.current) {
+      connHelpSentRef.current = true;
+      const why = lastRestartWhyRef.current;
+      reportEvent("help", `engine_fail:${connFailRef.current}:${sidecarCpuRef.current || "av"}${why ? ":" + why : ""}`.slice(0, 64));
+    }
+  };
   useEffect(() => {
     const un = listen<string>("sidecar-dead", (e) => {
       log("React: sidecar-dead received — restart budget exhausted");
@@ -3357,14 +3373,30 @@ function App() {
       sidecarPortBusyRef.current = false;
       resendEngineState();
     });
-    const unRestart = listen("sidecar-restart", () => {
+    const unRestart = listen<string>("sidecar-restart", (e) => {
+      // 12-14 '다음 번호|이유' — 종료 코드(c<번호>)와 셸이 붙인 꼬리표(ILLINS_…·오류 이름)만 짧게 남김(경로·문장 없음)
+      const [, ...rest] = String(e.payload ?? "").split("|");
+      const code = /code=(-?\d+)/.exec(rest[0] ?? "")?.[1];
+      const tail = (rest[1] ?? "").replace(/[^A-Za-z0-9_]+/g, "").slice(0, 30);
+      lastRestartWhyRef.current = [code != null ? `c${code}` : "", tail].filter(Boolean).join("|");
       dailyAdd("sr"); // 11-09 조용한 재시작 횟수(하루 요약 sr)
       resendEngineState();
     });
     const unEnginePort = listen("engine-port", () => resendEngineState()); // 11-23 다른 포트로 다시 뜸
     // 12-06 엔진이 CPU 명령 오류(0xC000001D)로 죽은 횟수(하루 요약 eil) — 셸이 그 뒤부터 안전 CPU 모드로 띄운다.
     // eil 이 있는데 sidecar_fail dead 가 없으면 안전 모드로 살아난 것
-    const unIllins = listen("sidecar-illins", () => dailyAdd("eil"));
+    // 12-14 실행당 1번 바로 sidecar_fail illins:<ILLINS_cpuok|ILLINS_no_…>[_safe] — 하루 요약을 안 보내는 PC 도 보이게.
+    // 안내(sidecarErrorText)도 포기 전부터 CPU 쪽으로 — 이 실행에서 오류가 났을 때만
+    const unIllins = listen<string>("sidecar-illins", (e) => {
+      dailyAdd("eil");
+      const tag = String(e.payload ?? "").replace(/[^A-Za-z0-9_]+/g, "").slice(0, 50);
+      if (tag.startsWith("ILLINS_no_")) sidecarCpuRef.current = "old";
+      else if (tag.startsWith("ILLINS_cpuok")) sidecarCpuRef.current = "unstable";
+      if (!illinsSentRef.current) {
+        illinsSentRef.current = true;
+        reportEvent("sidecar_fail", `illins:${tag || "unknown"}`.slice(0, 64));
+      }
+    });
     // 사이드카는 웹뷰가 듣기 전에 띄우므로 첫 실패 이벤트는 지나간다 → 뜰 때 한 번, 잠시 뒤 한 번 더 묻는다
     const ask = () => {
       invoke<boolean>("sidecar_missing_state")
@@ -6652,7 +6684,7 @@ function App() {
           // Human messages for the two known cases; raw error only for the
           // unexpected rest. "TypeError: Failed to fetch" terrified users —
           // it's just the sidecar (re)starting.
-          if (e instanceof TypeError) connFailRef.current++;
+          if (e instanceof TypeError) noteConnFail();
           setError(
             e instanceof Error && e.name === "AbortError"
               ? T[r.lang].timeout
@@ -6891,7 +6923,7 @@ function App() {
       // reads like a crash; it's just the sidecar restarting). AbortError here
       // is the 30s timer (a supersession-abort would have hit the stale-seq
       // return above), so use the 30s copy — not the 120s F2 message.
-      if (e instanceof TypeError) connFailRef.current++;
+      if (e instanceof TypeError) noteConnFail();
       setError(
         e instanceof Error && e.name === "AbortError"
           ? t.timeoutShort
