@@ -77,7 +77,7 @@ To improve the app, only anonymous usage stats are collected (app launches,
 F2 lookup counts, version, country, elevation (admin/non-admin), lookup-failure
 category, abnormal exit count, guide site link count, and a random install ID
 that counts each PC once and survives reinstalls). Searched item names, screen captures,
-personal info, and IP are never collected. From v1.4.0, a PC linked with the
+personal info, and IP are not collected. From v1.4.0, a PC linked with the
 guide site keeps sending the same stats even if they are turned off in Settings.
 (Open source — you can inspect the collection code yourself.)
 Map data (part of the anonymous usage stats from v1.4.0): a PC that sends
@@ -86,7 +86,7 @@ about once a day to improve the map. No images, dates, times or
 install ID — only a random anonymous ID.
 Data backup (optional): settings and progress are exchanged with this PC's app
 only when you back up or restore yourself on the guide site ('My overlay data
-backup'). The app never exports a backup on its own, and a restore applies only
+backup'). The app does not export a backup on its own, and a restore applies only
 after you accept it in the app's confirmation window.
 Data: tarkov.dev (game data & coordinates, map images SVG CC BY-NC-SA 4.0) · tile maps: The Lab & The Labyrinth © Tarkov.dev, Icebreaker © TarkovBOT.eu · some data: Escape from Tarkov Wiki (CC BY-NC-SA) · open-source notices: THIRD_PARTY_NOTICES.txt (this folder)
 
