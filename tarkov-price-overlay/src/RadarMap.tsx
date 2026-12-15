@@ -477,7 +477,7 @@ function RaidClock({ end, exact, max, t }: { end: number; exact: boolean; max: n
   if (left <= 0 || left > max) return null;
   const txt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
-    <span className={`radar-raidclock${left <= 300 ? " low" : ""}`} title={exact ? t.radarRaidClockHint : t.radarRaidLeftHint} data-tool="raid-clock">
+    <span className={`radar-raidclock${left <= 600 ? " low" : ""}`} title={exact ? t.radarRaidClockHint : t.radarRaidLeftHint} data-tool="raid-clock">{/* 12-15 사용자: 10분 아래로 빨강(전 5분) */}
       ⏱ {exact ? "" : "~"}{txt}
     </span>
   );
