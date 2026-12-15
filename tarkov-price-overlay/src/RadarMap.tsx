@@ -12,7 +12,8 @@ import type { RadarState, RadarTarget } from "./Radar";
 import type { Friend } from "./party";
 import { Icon } from "./Icon";
 import { stat } from "./statBus";
-import { btrGuesses, mmss, type BtrModel } from "./btrModel";
+import { btrGuesses, mmss, type BtrModel } from "./btrModel";
+import { startSpan } from "./mapSpan";
 import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
 // 11-22 지도 글자 크기 배율(%) — 피드백 #65-1 '4K 모니터에서 지도 글자가 너무 작다'. 이름표·지역명·파티원 이름에만 곱한다(점·아이콘은 그대로).
@@ -305,7 +306,8 @@ function loadSpan(mini: boolean): number {
   return mini ? SPAN_MINI_DEFAULT : SPAN_DEFAULT;
 }
 // 11-29 통계 세션 넘김(사용자): 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
-// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 그 화면의 마지막 배율(SPAN_MINI_KEY·SPAN_KEY)
+// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 큰 지도는 마지막 배율(SPAN_KEY),
+// 미니맵은 기본 120m(12-15 — 다른 맵의 30m 를 물려받아 주변이 안 보이던 것)
 const SPANS_KEY = "tarkov.radar.mapSpans";
 const spanKeyOf = (slug: string | null, mini: boolean) => (slug ? `${mini ? "m" : "b"}:${slug}` : "");
 function loadSpans(): Record<string, number> {
@@ -318,9 +320,8 @@ function loadSpans(): Record<string, number> {
 }
 /** 그 맵·화면(미니/큰)에 기억한 배율 — [배율, 맵별로 기억한 값인가] */
 function loadSpanFor(slug: string | null, mini: boolean): [number, boolean] {
-  const n = Number(loadSpans()[spanKeyOf(slug, mini)]);
-  if (slug && Number.isFinite(n) && n > 0) return [Math.max(SPAN_MIN, Math.min(SPAN_MAX, n)), true];
-  return [loadSpan(mini), false];
+  // 12-15 미니맵은 맵별 값이 없으면 마지막 배율이 아니라 기본 120m(mapSpan.ts) — 큰 지도는 전처럼 마지막 배율
+  return startSpan(loadSpans()[spanKeyOf(slug, mini)], !!slug, mini, mini ? SPAN_MINI_DEFAULT : loadSpan(false), SPAN_MIN, SPAN_MAX, SPAN_MINI_DEFAULT);
 }
 function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
   try {
