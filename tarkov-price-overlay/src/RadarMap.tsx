@@ -12,7 +12,7 @@ import type { RadarState, RadarTarget } from "./Radar";
 import type { Friend } from "./party";
 import { Icon } from "./Icon";
 import { stat } from "./statBus";
-import { btrGuesses, mmss, type BtrModel } from "./btrModel";
+import { btrGuesses, mmss, type BtrModel } from "./btrModel";
 import { startSpan } from "./mapSpan";
 import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
