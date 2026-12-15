@@ -497,7 +497,7 @@ function BtrGuessLayer({ m, end, total, toScreen, t, mini, onPick }: { m: BtrMod
     <g className="radar-btrguess">
       {btrGuesses(m, elapsed).map((g) => {
         const s = toScreen(g.x, g.z);
-        const rt = `(${t.radarBtrRoute} ${g.routes.join("·")})`;
+        const rt = g.routes.join("·"); // 12-15 사용자: '예상1' 식 — BTR 은 판마다 1대, 노선 1~4 중 무엇인지 몰라 후보 자리마다 번호(같은 자리 = 예상1·2·4)
         const base = g.state === "stop" ? t.radarBtrGuessStop.replace("{stop}", nm(g.at)) : g.state === "drive" ? t.radarBtrGuessDrive.replace("{from}", nm(g.from)).replace("{to}", nm(g.to)) : t.radarBtrGuessWait;
         const text = base.replace("{r}", rt).replace("{t}", mmss(g.next)) + t.radarBtrGuessErr.replace("{t}", mmss(g.err)) + (m.chance < 100 ? t.radarBtrGuessChance.replace("{p}", String(m.chance)) : "");
         const wait = g.state === "wait";
@@ -508,7 +508,7 @@ function BtrGuessLayer({ m, end, total, toScreen, t, mini, onPick }: { m: BtrMod
             <rect x={s.x - 11} y={s.y - 6} width={22} height={12} rx={3} fill={wait ? "rgba(255,112,67,0.45)" : "#ff7043"} stroke="#000" strokeWidth={0.9} strokeDasharray={wait ? "2 2" : undefined} />
             <text x={s.x} y={s.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight={800} fill="#fff">BTR</text>
             {/* 12-14 실화면: 오른쪽에 두면 BTR 정류장 이름표(같은 자리 오른쪽)와 겹쳤다 → 표식 바로 위 가운데 */}
-            {!mini && <text x={s.x} y={s.y - 9} textAnchor="middle" className="radar-maplabel radar-btrguess-lbl">{g.routes.join("·")}{wait ? ` ${mmss(g.next)}` : ""}</text>}
+            {!mini && <text x={s.x} y={s.y - 9} textAnchor="middle" className="radar-maplabel radar-btrguess-lbl">{t.radarBtrGuessTag}{g.routes.join("·")}{wait ? ` ${mmss(g.next)}` : ""}</text>}
           </g>
         );
       })}
