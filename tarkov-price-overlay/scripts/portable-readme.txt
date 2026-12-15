@@ -31,6 +31,9 @@ v1.4.0부터 가이드 사이트와 연동한 PC는 설정에서 통계를 꺼 �
 지도 자료(v1.4.0부터 익명 사용 통계에 포함): 통계를 보내는 PC는 스크린샷 파일
 이름의 맵·위치·방향 숫자만 하루 한 번쯤 보냅니다(지도 개선용). 사진·날짜·시각·설치 ID 는
 보내지 않고 무작위 익명 ID 로만 구분합니다.
+후원 확인(v1.4.1부터): 앱 버전마다 한 번(처음 켤 때·업데이트 뒤 첫 실행) 설치 ID·앱 버전·공식 빌드
+확인값·이 PC 를 구분하는 값의 해시(원래 값으로 되돌릴 수 없음)를 확인 서버(aquapado-license.aquapado.workers.dev)에
+보내 후원 승인 여부를 확인합니다. 후원 창을 연 PC·승인된 PC 는 그 뒤에도 주기적으로 다시 확인합니다.
 데이터 백업(선택): 가이드 사이트 '내 오버레이 데이터 백업'에서 직접 백업·복원할 때만 이 PC 의 앱과
 설정·진행도를 주고받습니다. 앱은 혼자서 백업을 내보내지 않고, 복원은 앱 확인 창에서 수락해야 적용됩니다.
 공식 빌드 확인값: 파티·지도 자료 보내기·백업·가이드 사이트 연동을 쓸 때 '공식 배포판에서 왔다'는 짧은 확인값
@@ -84,6 +87,11 @@ Map data (part of the anonymous usage stats from v1.4.0): a PC that sends
 stats also sends the map/position/facing numbers from screenshot file names
 about once a day to improve the map. No images, dates, times or
 install ID — only a random anonymous ID.
+Supporter check (from v1.4.1): once per app version (first launch and first launch
+after an update) the app sends its install ID, app version, official-build check
+value and a one-way hash of a value that tells this PC apart to the check server
+(aquapado-license.aquapado.workers.dev) to see whether a donation was approved.
+PCs that opened the donate window or were approved keep checking periodically.
 Data backup (optional): settings and progress are exchanged with this PC's app
 only when you back up or restore yourself on the guide site ('My overlay data
 backup'). The app does not export a backup on its own, and a restore applies only

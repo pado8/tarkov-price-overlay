@@ -1,5 +1,5 @@
 """최근 검색 재조회(이름 + item_id) 시험(11-08). 이름이 비슷한 다른 아이템이 잡히면 id 로 다시 찾아야 한다.
-실측(extras 세션): 열쇠를 영어 이름 + id 로 한국어 목록에서 조회하면 'Dorm room 220 key' → 204호처럼 다른 열쇠가 잡혔다.
+실측: 열쇠를 영어 이름 + id 로 한국어 목록에서 조회하면 'Dorm room 220 key' → 204호처럼 다른 열쇠가 잡혔다.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_lookup_by_id.py  (디스크 시세 목록 사본이 있어야 함)"""
 import tarkov_api as ta
 

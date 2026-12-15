@@ -1,8 +1,9 @@
 """12-10 후원 확인(donor_check) 시험 — 이 PC 안의 가짜 확인 서버(진짜 HTTP)로.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_donor_check.py
-① 후원 창을 안 연 새 설치 = 서버 요청 0 ② 후원 창 열기 = 코드 등록 1번 + 확인 1번(승인 전이면 noads 없음)
+① 후원 창을 안 연 새 설치 = 앱 버전마다 한 번만 확인(12-15, 명단 밖이면 그 뒤 요청 0) ② 후원 창 열기 = 코드 등록 1번 + 확인 1번(승인 전이면 noads 없음)
 ③ 승인 = 이용권 저장 → 사이트 출처 /health 에 noads + pass ④ 다른 출처·다른 설치 ID 엔 안 실음
-⑤ 승인 취소 = 이용권 지움 ⑥ 서버가 꺼지면 이용권 끝날 때까지 유지, 끝나면 없음 ⑦ 코드는 다시 등록 안 함."""
+⑤ 승인 취소 = 이용권 지움 ⑥ 서버가 꺼지면 이용권 끝날 때까지 유지, 끝나면 없음 ⑦ 코드는 다시 등록 안 함.
+⑨ 후원 창을 안 연 승인된 후원자 = 자동 확인으로 이용권 ⑩ 자동 확인이 연결 실패면 1시간 뒤에만 다시."""
 import json
 import os
 import sys
@@ -85,17 +86,22 @@ def wait(cond, sec=3.0):
     return cond()
 
 
-# ① 새 설치
+# ① 새 설치 — 12-15: 이 앱 버전에서 한 번은 묻는다(명단 밖이면 그 뒤 요청 0)
 D.start_background(lambda: ident)
+eq("① 새 설치 — 시작 뒤 자동 확인 1번(코드 등록 없음)", (wait(lambda: srv["check"] >= 1), srv["code"]), (True, 0))
 time.sleep(0.5)
-eq("① 후원 창을 안 연 새 설치 — 서버 요청 0", (srv["code"], srv["check"]), (0, 0))
+eq("① 명단 밖 — 더 묻지 않음", srv["check"], 1)
 eq("① 사이트에 실을 이용권 없음", D.site_pass(ID), "")
+eq("① 다시 켬(같은 버전) — 요청 0 · 깨울 때까지 잠", (D._step(lambda: ident), srv["check"]), (None, 1))
+ident_new = dict(ident, ver="1.4.1")
+eq("① 업데이트 뒤 첫 실행 — 한 번 더 묻고 잠", (D._step(lambda: ident_new), srv["check"], srv["last_q"]["ver"]), (None, 2, "1.4.1"))
+eq("① 같은 새 버전으로 다시 켬 — 요청 0", (D._step(lambda: ident_new), srv["check"]), (None, 2))
 
 # ② 후원 창 열기
 r = D.register(ident)
 eq("② 등록 응답", (r["ok"], r["registered"]), (True, True))
 eq("② 코드 등록 1번", srv["code"], 1)
-eq("② 깨어나 확인 1번", wait(lambda: srv["check"] >= 1), True)
+eq("② 깨어나 확인 1번", wait(lambda: srv["check"] >= 3), True)
 eq("② 보낸 값(설치 ID·기기 값·버전·표식)", srv["last_q"], {"id": ID, "dev": "ab" * 16, "ver": "1.3.9", "bp": "bp-test"})
 eq("② 승인 전 — 이용권 없음, 대기 중", (D.site_pass(ID), D.status(ident)["waiting"]), ("", True))
 eq("② 승인 전 다음 확인은 6시간 뒤", D._next_wait(D._cur(ID), time.time()), D.PENDING_SEC)
@@ -167,6 +173,32 @@ time.sleep(0.5)
 eq("⑧ 다시 켬 — 방금 확인했으면 서버 요청 0", srv["check"] - before, 0)
 D.register(ident)
 eq("⑧ 후원 창을 열면 바로 확인", wait(lambda: srv["check"] - before >= 1), True)
+
+# ⑨ 후원 창을 연 적 없는 승인된 후원자(상태 파일 없음) — 자동 확인으로 이용권, 코드 등록 없음
+ID3 = "00000000-0000-4000-8000-00000000000c"
+ident3 = {"iid": ID3, "ver": "1.4.1", "bp": "bp-test"}
+srv.update(approved=True, down=False)
+c0, k0 = srv["check"], srv["code"]
+w = D._step(lambda: ident3)
+eq("⑨ 자동 확인 1번 · 코드 등록 없음", (srv["check"] - c0, srv["code"] - k0), (1, 0))
+eq("⑨ 이용권 저장 → 사이트 pass", D.site_pass(ID3), "body.sig.full")
+eq("⑨ 그 뒤엔 승인 설치 길(하루 1번) · 창 '대기 중' 아님", (w, D.status(ident3)["waiting"]), (D.RECHECK_SEC, False))
+eq("⑨ 바로 다시 — 요청 0", (D._step(lambda: ident3) > D.RECHECK_SEC - 60, srv["check"] - c0), (True, 1))
+
+# ⑩ 자동 확인이 연결 실패 — 1시간 뒤에만 다시, 성공하면(명단 밖) 그 뒤 요청 0
+ID4 = "00000000-0000-4000-8000-00000000000d"
+ident4 = {"iid": ID4, "ver": "1.4.1", "bp": "bp-test"}
+srv.update(approved=False, down=True)
+w = D._step(lambda: ident4)
+eq("⑩ 실패 — 1시간 뒤", D.RETRY_SEC - 60 < w <= D.RETRY_SEC, True)
+eq("⑩ 실패 직후 다시 — 묻지 않고 남은 시간", D.RETRY_SEC - 60 < D._step(lambda: ident4) <= D.RETRY_SEC, True)
+srv["down"] = False
+st4 = D._cur(ID4)
+st4["tried_at"] = time.time() - D.RETRY_SEC - 1
+D._put(st4)
+c0 = srv["check"]
+eq("⑩ 1시간 지남 — 다시 묻고(명단 밖) 잠", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
+eq("⑩ 그 뒤 요청 0", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 
 print("전부 통과" if not fails else f"실패 {fails}")
 sys.stdout.flush()

@@ -93,7 +93,7 @@ async def lifespan(_app: FastAPI):
     guide_index.start_background_refresh()  # 11-04 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
     import donor_check
 
-    donor_check.start_background(_ident)  # 12-10 후원 확인 — 후원 창을 연 설치·승인 받은 설치만 서버에 묻는다(그 밖엔 요청 0)
+    donor_check.start_background(_ident)  # 12-10 후원 확인 — 후원 창을 연 설치·승인 받은 설치는 주기적으로, 그 밖엔 앱 버전마다 한 번(12-15)
     print("[startup] warmup complete")
     yield
 

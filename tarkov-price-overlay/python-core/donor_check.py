@@ -1,6 +1,8 @@
 """후원 확인(12-10) — 확인 서버가 후원을 승인한 PC 에서만 가이드 사이트(tarkov.aquapado.com) 광고를 끈다.
 
-- 서버에 묻는 설치 = 후원 창을 연 적 있는 설치(want_at) 또는 이미 승인 받은 설치뿐. 그 밖의 설치는 서버 요청 0(설치 ID 를 안 보냄).
+- 주기적으로 묻는 설치 = 후원 창을 연 적 있는 설치(want_at) 또는 이미 승인 받은 설치뿐.
+- 12-15(1.4.1) 그 밖의 설치도 앱 버전마다 한 번(처음 켤 때·업데이트 뒤 첫 실행)은 묻는다 — 후원 창을 안 연 기존 후원자도
+  광고가 꺼지게. 명단에 없으면 그 결과만 남기고 다음 버전까지 다시 안 묻는다(연결 실패만 1시간 뒤 다시).
 - 후원 창을 처음 열 때 POST /code {iid, ver, bp} 로 송금 메모용 확인 코드(화면 donorCode.ts 와 같은 값)를 서버에 한 번 등록한다.
   관리자는 송금 메모의 코드로 이 설치를 찾아 승인한다.
 - GET /check?id&dev&ver&bp → 승인이면 서버가 서명한 이용권(lic, 며칠짜리)을 받아 둔다. 승인 대기 중엔 6시간, 그 뒤엔 하루 1번 새로 받는다.
@@ -169,6 +171,7 @@ def refresh(idn: dict, now: float | None = None, timeout: float = 8.0) -> dict:
         return {}
     st = _cur(iid)
     st["tried_at"] = now
+    st["auto_ver"] = str(idn.get("ver") or "")  # 12-15 이 앱 버전에서 물어봤음(_auto_left)
     key = machine_key()
     q = {"id": iid, "dev": key or "", "ver": str(idn.get("ver") or ""), "bp": str(idn.get("bp") or "")}
     req = urllib.request.Request(_base() + "/check?" + urllib.parse.urlencode(q), headers={"User-Agent": "tarkov-price-overlay"})
@@ -223,8 +226,47 @@ def _next_wait(st: dict, now: float) -> float:
     return RECHECK_SEC
 
 
+def _auto_left(st: dict, ver: str, now: float) -> float | None:
+    """12-15(1.4.1) 묻는 설치가 아닐 때 — 이 앱 버전에서 아직 안 물었으면 0(지금), 연결 실패였으면 1시간 뒤까지 남은 초,
+    이미 물었으면 None(다음 버전·후원 창 열기 전까지 요청 0)."""
+    if st.get("auto_ver") != ver:
+        return 0.0
+    if st.get("error"):
+        last = st.get("tried_at")
+        return max(0.0, float(last) + RETRY_SEC - now) if isinstance(last, (int, float)) and last <= now else 0.0
+    return None
+
+
+def _step(get_ident: Callable[[], dict]) -> float | None:
+    """배경 확인 한 번 — 필요하면 서버에 묻고, 다음까지 기다릴 초(None = 깨울 때까지)를 돌려준다."""
+    idn = get_ident() or {}
+    iid = _ok_iid(idn)
+    if not iid:
+        return 30.0  # 앱이 아직 설치 ID 를 알리지 않음(/app/ident)
+    st = _cur(iid)
+    now = time.time()
+    if wanted(st):
+        last = st.get("tried_at")
+        # 12-10 앱을 켤 때마다 묻지 않게 — 마지막으로 물은 뒤 정해진 간격이 안 지났으면 남은 만큼만 기다린다(후원 창을 열면 바로)
+        left = (float(last) + _next_wait(st, now) - now) if isinstance(last, (int, float)) and last <= now else 0.0
+        if _force.is_set() or left <= 0:
+            _force.clear()
+            st = refresh(idn)
+            return _next_wait(st, time.time())
+        return left
+    ver = str(idn.get("ver") or "")
+    left = _auto_left(st, ver, now)
+    if left is None or left > 0:
+        return left
+    st = refresh(idn)  # 12-15 기존 후원자 자동 확인 — 승인이면 이용권이 생겨 그 뒤로는 wanted 길(하루 1번)
+    if wanted(st):
+        return _next_wait(st, time.time())
+    return _auto_left(st, ver, time.time())
+
+
 def start_background(get_ident: Callable[[], dict]) -> None:
-    """묻는 설치(후원 창을 열었거나 승인 받은 설치)만: 시작 뒤 한 번 + 주기적으로. 아니면 register() 가 깨울 때까지 요청 0."""
+    """묻는 설치(후원 창을 열었거나 승인 받은 설치): 시작 뒤 한 번 + 주기적으로.
+    그 밖의 설치: 앱 버전마다 한 번만(12-15) — 그 뒤엔 register() 가 깨울 때까지 요청 0."""
     global _started
     if _started:
         return
@@ -232,24 +274,7 @@ def start_background(get_ident: Callable[[], dict]) -> None:
 
     def run():
         while True:
-            idn = get_ident() or {}
-            iid = _ok_iid(idn)
-            wait: float | None = None
-            if not iid:
-                wait = 30.0  # 앱이 아직 설치 ID 를 알리지 않음(/app/ident)
-            else:
-                st = _cur(iid)
-                if wanted(st):
-                    now = time.time()
-                    last = st.get("tried_at")
-                    # 12-10 앱을 켤 때마다 묻지 않게 — 마지막으로 물은 뒤 정해진 간격이 안 지났으면 남은 만큼만 기다린다(후원 창을 열면 바로)
-                    left = (float(last) + _next_wait(st, now) - now) if isinstance(last, (int, float)) and last <= now else 0.0
-                    if _force.is_set() or left <= 0:
-                        _force.clear()
-                        st = refresh(idn)
-                        wait = _next_wait(st, time.time())
-                    else:
-                        wait = left
+            wait = _step(get_ident)
             _wake.wait(wait)
             _wake.clear()
 
