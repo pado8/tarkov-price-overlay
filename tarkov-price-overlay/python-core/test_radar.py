@@ -640,6 +640,12 @@ _now = time.time()
 eq("시계 보냄: 레이드 중·이번 레이드 줄", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), {"end": round(_now + 600)})
 eq("시계 안 보냄: 레이드 밖", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "out", "ts": _now - 5}, _now), None)
 eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), None)
+# 12-16 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
+_qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
+       "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}
+eq("퀘스트 열쇠: 진행 중 T1 만", r.quest_key_ids(_qt, {"T1"}), ["K1", "K2", "K3", "K4"])
+eq("퀘스트 열쇠: 진행 중 없으면 빈 목록", r.quest_key_ids(_qt, set()), [])
+eq("퀘스트 열쇠: 없는 퀘스트 id 는 무시", r.quest_key_ids(_qt, {"T2", "없음"}), ["K9"])
 # 12-16 BTR 출발 신호 — 경고 줄 시각 + 스택 줄 OnReadyToDeparture(이 PC 로그 모양 그대로)
 _W = "{ts}|1.3.5.1.49322|Warn|output|Can not play a disabled audio source\nAudio.ReverbSubsystem.ReverbSimpleSource:StartScheduledPlayback(Double, AudioClip, AudioClip)\nBetterSource:PlayScheduled(Double, AudioClip, AudioClip, Single, Boolean)\nAudio.Vehicles.BTR.BtrSoundController:OnReadyToDeparture(BtrReadyToDepartureEvent)\nEFT.GlobalEvents.BaseEvent:Invoke()\n"
 _log = (_W.format(ts="2026-12-16 02:01:25.005") + "2026-12-16 02:02:00.000|1|Info|output|다른 줄\n" + _W.format(ts="2026-12-16 02:04:09.421")

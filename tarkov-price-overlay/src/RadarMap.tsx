@@ -276,6 +276,15 @@ const trailMemo: { key: string; pts: [number, number][] } = { key: "", pts: [] }
 const PLAN_SEL_KEY = "tarkov.radar.planSel";
 export const MY_LABELS_KEY = "tarkov.radar.myLabels"; // 내가 지도에 단 이름표 {맵: [{p: [x, z], text}]}
 type MyLabel = { p: [number, number]; text: string };
+// 12-16 사용자 '진행중인 퀘스트에 열쇠가 필요하다면 고정시키고 퀘스트가 완료되면 꺼지게 · 수동으로 끌 수 있게':
+// 내 열쇠 = 손으로 고른 것(MY_KEYS_KEY) + 진행 중 퀘스트 열쇠(QUEST_KEYS_KEY, 엔진 quest_keys 마지막 값) − 손으로 끈 퀘스트 열쇠(MY_KEYS_OFF_KEY).
+// 퀘스트가 끝나 목록에서 빠지면 자동 표시도, 끈 기록도 같이 사라진다(다음에 다시 필요해지면 다시 자동).
+export const MY_KEYS_OFF_KEY = "tarkov.radar.myKeysOff";
+export const QUEST_KEYS_KEY = "tarkov.radar.questKeys";
+const strList = (key: string): string[] => {
+  const v = loadJson<unknown>(key, []);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+};
 export const MY_KEYS_KEY = "tarkov.radar.myKeys"; // 내가 가진 열쇠(아이템 id 목록) — 잠긴 문 층의 '내 열쇠만'·계획의 필요한 열쇠 표시
 const lockLootText = (l: Record<string, number> | undefined, t: Strings): string =>
   l ? LOOT_ORDER.filter((g) => l[g]).map((g) => `${lootName(g, t)} ${l[g]}`).join(", ") : ""; // 마지막으로 띄운 루팅 계획 id
@@ -645,17 +654,57 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     }
   });
   const [myKeysOnly, setMyKeysOnly] = useState(false);
-  const toggleMyKey = (id: string) =>
-    setMyKeys((o) => {
-      const n = o.includes(id) ? o.filter((x) => x !== id) : [...o, id];
-      try {
-        localStorage.setItem(MY_KEYS_KEY, JSON.stringify(n));
-      } catch {
-        /* 저장 실패는 무시 */
-      }
-      stat("mky");
-      return n;
+  const [questKeys, setQuestKeys] = useState<string[]>(() => strList(QUEST_KEYS_KEY));
+  const [myKeysOff, setMyKeysOff] = useState<string[]>(() => strList(MY_KEYS_OFF_KEY));
+  const saveList = (key: string, v: string[]) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(v));
+    } catch {
+      /* 저장 실패는 무시 */
+    }
+  };
+  // 엔진이 진행 중 퀘스트 열쇠를 보내면(레이드 중·로딩) 그 목록으로 바꾸고, 목록에서 빠진(퀘스트가 끝난) 열쇠의 '끔' 기록은 지운다
+  const qkKey = data.quest_keys ? data.quest_keys.join(",") : null;
+  useEffect(() => {
+    if (qkKey == null) return;
+    const next = qkKey ? qkKey.split(",") : [];
+    setQuestKeys((o) => (o.join(",") === qkKey ? o : (saveList(QUEST_KEYS_KEY, next), next)));
+    setMyKeysOff((o) => {
+      const kept = o.filter((k) => next.includes(k));
+      if (kept.length === o.length) return o;
+      saveList(MY_KEYS_OFF_KEY, kept);
+      return kept;
     });
+  }, [qkKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ownKeys = useMemo(() => new Set([...myKeys, ...questKeys.filter((k) => !myKeysOff.includes(k))]), [myKeys, questKeys, myKeysOff]);
+  const isAutoKey = (id: string) => questKeys.includes(id) && !myKeys.includes(id);
+  const toggleMyKey = (id: string) => {
+    const auto = questKeys.includes(id);
+    if (ownKeys.has(id)) {
+      // 끄기 — 손으로 고른 것은 목록에서 빼고, 퀘스트로 자동 표시된 것은 '끔'으로 기억(퀘스트가 끝나면 기록도 사라짐)
+      if (myKeys.includes(id)) {
+        const n = myKeys.filter((x) => x !== id);
+        saveList(MY_KEYS_KEY, n);
+        setMyKeys(n);
+      }
+      if (auto && !myKeysOff.includes(id)) {
+        const n = [...myKeysOff, id];
+        saveList(MY_KEYS_OFF_KEY, n);
+        setMyKeysOff(n);
+        stat("mko"); // 12-16 퀘스트로 자동 표시된 열쇠를 손으로 끔
+      }
+    } else if (auto && myKeysOff.includes(id)) {
+      // 끈 퀘스트 열쇠를 다시 켬 — 자동으로 되돌린다(퀘스트가 끝나면 저절로 해제)
+      const n = myKeysOff.filter((x) => x !== id);
+      saveList(MY_KEYS_OFF_KEY, n);
+      setMyKeysOff(n);
+    } else {
+      const n = [...myKeys, id];
+      saveList(MY_KEYS_KEY, n);
+      setMyKeys(n);
+    }
+    stat("mky");
+  };
   const [planId, setPlanIdState] = useState<string | null>(() => localStorage.getItem(PLAN_SEL_KEY) || null);
   const setPlanId = (id: string | null) => {
     if (id !== planId) setPlanDone(new Set()); // 11-17 다른 계획으로 바꾸면 '지남' 표시를 비운다 — 순번만 기억해 새 계획의 같은 순번이 지난 것으로 보였다
@@ -814,6 +863,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         setMyKeys(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
       } catch {}
     },
+    [MY_KEYS_OFF_KEY]: () => setMyKeysOff(strList(MY_KEYS_OFF_KEY)), // 12-16 다른 창(미니맵·나란히)과 맞춤
+    [QUEST_KEYS_KEY]: () => setQuestKeys(strList(QUEST_KEYS_KEY)),
     [ROT_KEY]: () => setRot(loadMapRot(slug, defRot)),
     "tarkov.radar.myExitsOnly": () => setMyExitsOnly(localStorage.getItem("tarkov.radar.myExitsOnly") !== "0"), // 12-06 점검: '내 탈출구만' 칩도 광신도 칩과 같은 꼴이었다
   });
@@ -1219,7 +1270,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const m = new Map<string, { name: string; own: boolean }>();
     for (const s of plan.stops)
       for (const lk of doc.locks)
-        if (lk.key && lk.kn && Math.abs(lk.p[1] - s.p[1]) <= 3 && Math.hypot(lk.p[0] - s.p[0], lk.p[2] - s.p[2]) <= 10) m.set(lk.key, { name: lk.kn, own: myKeys.includes(lk.key) });
+        if (lk.key && lk.kn && Math.abs(lk.p[1] - s.p[1]) <= 3 && Math.hypot(lk.p[0] - s.p[0], lk.p[2] - s.p[2]) <= 10) m.set(lk.key, { name: lk.kn, own: ownKeys.has(lk.key) });
     return [...m.values()];
   })();
   const mineOn = !!mine && myExitsOnly;
@@ -1738,7 +1789,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
               })}
             {layers.locks &&
               doc.locks.map((x, i) => {
-                const own = !!x.key && myKeys.includes(x.key);
+                const own = !!x.key && ownKeys.has(x.key);
                 if (myKeysOnly && !own) return null;
                 const s = toScreen(x.p[0], x.p[2]);
                 const lootTxt = LOCK_LOOT_ON ? lockLootText(x.loot, t) : "";
@@ -1965,7 +2016,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
         {(doc?.cultists?.length ?? 0) > 0 && chip(layers.cult, "cult", t.radarLayerCult, () => onToggleLayer("cult"))}
         {chip(layers.locks, "lock", t.radarLayerLocks, () => onToggleLayer("locks"))}
-        {layers.locks && myKeys.length > 0 && chip(myKeysOnly, "mykeys", t.radarMyKeysOnly.replace("{n}", String(myKeys.length)), () => setMyKeysOnly((o) => !o))}
+        {layers.locks && ownKeys.size > 0 && chip(myKeysOnly, "mykeys", t.radarMyKeysOnly.replace("{n}", String(ownKeys.size)), () => setMyKeysOnly((o) => !o))}
         {trailMemo.pts.length > 1 && chip(layers.trail, "trail", t.radarLayerTrail, () => onToggleLayer("trail"))}
         {((doc?.zones?.length ?? 0) > 0 || (slug && (myLabels[slug]?.length ?? 0) > 0)) && chip(layers.names, "names", t.radarLayerNames, () => onToggleLayer("names"))}
         {doc?.img && chip(showImg, "img", t.radarLayerImg, toggleImg)}
@@ -2071,7 +2122,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
-          {sel.keyId && <button type="button" className="radar-planadd" onClick={() => toggleMyKey(sel.keyId!)}>{myKeys.includes(sel.keyId) ? t.radarMyKeyOff : t.radarMyKeyOn}</button>}
+          {sel.keyId && isAutoKey(sel.keyId) && ownKeys.has(sel.keyId) && <span className="radar-note"> · {t.radarMyKeyAuto}</span>}
+          {sel.keyId && <button type="button" className="radar-planadd" onClick={() => toggleMyKey(sel.keyId!)}>{ownKeys.has(sel.keyId) ? t.radarMyKeyOff : t.radarMyKeyOn}</button>}
           {planOpen && <button type="button" className="radar-planadd" onClick={() => addStop(sel.p, sel.name.split(" · ").slice(0, 2).join(" · "))}>＋ {t.radarPlanAdd}</button>}
         </div>
       )}

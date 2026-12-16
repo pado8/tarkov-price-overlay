@@ -961,6 +961,25 @@ def _jdoc(jmode: str, suffix: str):
 _key_names_cache: dict[tuple, tuple[float, dict]] = {}
 
 
+def quest_key_ids(tasks: dict, active) -> list[str]:
+    """12-16 사용자 '진행중인 퀘스트에 열쇠가 필요하다면 고정시키고 퀘스트가 완료되면 꺼지게': 진행 중 퀘스트(active)의
+    목표 requiredKeys(대체 열쇠 포함)와 퀘스트 neededKeys 의 아이템 id 목록(맵 무관). 앱이 '내 열쇠'에 자동으로 더한다."""
+    def kid(k):
+        return k.get("id") if isinstance(k, dict) else k
+
+    ids: set[str] = set()
+    for tid in active or ():
+        t = (tasks or {}).get(tid)
+        if not t:
+            continue
+        for o in t.get("objectives") or []:
+            for grp in o.get("requiredKeys") or []:
+                ids.update(i for i in (kid(k) for k in grp or []) if isinstance(i, str) and i)
+        for nk in t.get("neededKeys") or []:
+            ids.update(i for i in (kid(k) for k in (nk or {}).get("keys") or []) if isinstance(i, str) and i)
+    return sorted(ids)
+
+
 def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
     """퀘스트 목표의 requiredKeys 에 나오는 아이템 id → 표시 이름(현재 언어 표, 없으면 영어 표, 그래도 없으면 짧은 이름).
     items 문서(5천 종)는 한 번만 훑고 결과(열쇠 100여 개)만 (모드, 언어)별로 6시간 캐시. 문서를 못 받으면 빈 dict(열쇠 표시만 빠진다)."""
@@ -3742,6 +3761,10 @@ class RadarService:
                     key_names = quest_key_names(jmode, lang, all_tasks(tasks_doc)) if active else {}
                 except Exception:
                     key_names = {}
+                try:
+                    res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 12-16 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
+                except Exception:  # noqa: BLE001
+                    pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
                                                active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang)
                 if story:
