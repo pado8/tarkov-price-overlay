@@ -2155,6 +2155,10 @@ function App() {
     if (ok) {
       failStreakRef.current = 0;
       sessionOkRef.current += 1;
+      if (adminShownRef.current && !adminOkSentRef.current) {
+        adminOkSentRef.current = true;
+        reportEvent("help", "admin:ok_user"); // 12-16 통계 세션: 관리자 안내를 보고도 그대로 둔 실행의 첫 성공(일반 권한으로도 되는 PC)
+      }
       helpActionsRef.current = 0;
       try {
         localStorage.setItem(EVER_OK_KEY, "1");
@@ -2259,6 +2263,8 @@ function App() {
   // 첫 실행에 늦게 보였다 → 게임이 앞에 있었는데 F2 가 한 번도 안 왔으면(키가 앱에 안 닿는 정황) 맨 앞으로
   const [adminFirst, setAdminFirst] = useState(false);
   const adminShownRef = useRef(false);
+  const adminOkSentRef = useRef(false); // 12-16 관리자 안내가 뜬 실행에서 다시 켜지 않고 첫 조회 성공(admin:ok_user, 실행당 1번)
+  const [startingFail, setStartingFail] = useState(false); // 12-16 엔진 첫 응답 전에 누른 F2 — 오류 대신 '준비 중' 안내
   const announceShownRef = useRef(false); // 11-20 하루 요약 ans: 공지 배너가 실제로 보임(anl·anx 의 분모)
   // Server-driven announcement to show on launch (null = nothing to show).
   const [remoteAnnounce, setRemoteAnnounce] =
@@ -6744,15 +6750,19 @@ function App() {
           // unexpected rest. "TypeError: Failed to fetch" terrified users —
           // it's just the sidecar (re)starting.
           if (e instanceof TypeError) noteConnFail();
-          setError(
+          const errText =
             e instanceof Error && e.name === "AbortError"
               ? T[r.lang].timeout
               : e instanceof TypeError
                 ? sidecarErrorText(T[r.lang], sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current, sidecarCpuRef.current)
-                : msg
-          );
+                : msg;
+          // 12-16 통계(7일 하루 요약 308명 중 88명이 엔진 첫 응답 전에 F2): 오류 모양·실패음·'서비스 상태 확인' 대신
+          // '준비 중' 안내 — 엔진이 대답하면 '준비됐어요, 다시 눌러 주세요'로 바뀐다(진단 응답 adminInfo 가 채워짐)
+          const starting = errText === T[r.lang].connStarting && !sidecarReadyReportedRef.current;
+          setStartingFail(starting);
+          setError(errText);
           setStatus("error");
-          if (loadSoundOn()) playDing(false);
+          if (loadSoundOn() && !starting) playDing(false);
           // Tag transport failures so they don't inflate the SUCCESS count:
           // before this, cp949-500s and connection errors were reported as
           // plain "lookup" and the dashboard's ok/fail split was wrong.
@@ -9463,7 +9473,12 @@ function App() {
           </div>
         )}
         {/* 11-17: 오류는 둘러보기 중에도 보인다 — 첫 실행(둘러보기가 떠 있는 때)에 엔진 파일 없음·차단이 나면 화면에 아무것도 안 떴다 */}
-        {!showSettings && !radarActive && status === "error" && (
+        {!showSettings && !radarActive && status === "error" && startingFail && (
+          <div className="starting-note" data-tool="engine-starting">
+            {adminInfo ? "✅" : "⏳"} {adminInfo ? t.connReadyNow : t.connStarting}
+          </div>
+        )}
+        {!showSettings && !radarActive && status === "error" && !startingFail && (
           <div className="error">
             <Icon name="warn" /> {error}{" "}
             {(error === t.sidecarMissing || error === t.sidecarDead || error === t.sidecarCpuOld || error === t.sidecarCpuUnstable || error.startsWith(t.connError)) && (

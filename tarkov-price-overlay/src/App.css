@@ -362,6 +362,11 @@ html, body, #root {
   color: var(--danger);
   font-size: var(--card-fs-sm);
 }
+/* 12-16 엔진이 켜지는 중에 누른 F2 — 오류가 아니라 기다리라는 안내(중립색) */
+.starting-note {
+  color: var(--text-secondary, #bbb);
+  font-size: var(--card-fs-sm);
+}
 /* 오류 옆 '서비스 상태 확인' 링크 (피드백 #49-①) */
 .error .status-link {
   background: none;
@@ -1141,6 +1146,9 @@ html, body, #root {
   flex: 1;
   line-height: 1.35;
 }
+/* 12-16 이유 한 줄을 넣어 글이 길어져 버튼 옆 좁은 칸에 10줄로 늘어짐 → 글은 위 한 줄 전체, 버튼은 아래 오른쪽 */
+.admin-banner { flex-wrap: wrap; justify-content: flex-end; }
+.admin-banner .admin-text { flex: 1 1 100%; }
 
 /* Anonymous-stats consent — first-launch banner asking user to opt in to
    sending DAU + F2-lookup pings. Column layout (text on top, two buttons
