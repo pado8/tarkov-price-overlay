@@ -47,15 +47,18 @@ export function pruneManualStarted(resolved?: Record<string, string[]> | null): 
   if (!resolved) return;
   const all = loadManualStarted();
   let changed = false;
+  let removed = 0;
   for (const [m, ids] of Object.entries(resolved)) {
     const cur = all[m] ?? [];
     const next = cur.filter((x) => !ids.includes(x));
     if (next.length !== cur.length) {
+      removed += cur.length - next.length;
       all[m] = next;
       changed = true;
     }
   }
   if (changed) save(all);
+  if (removed > 0) stat("qsa", removed); // 12-16 통계 세션: 로그 완료로 손 '진행 중'을 지운 개수(콘솔 이름표만 있고 안 세던 것)
 }
 
 /** 11-30 피드백 #66: 프레스티지·초기화(자동 감지)·와이프 리셋으로 그 모드 진행도를 새로 세면 손 '진행 중' 표시도 비운다 —

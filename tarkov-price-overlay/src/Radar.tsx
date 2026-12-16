@@ -227,6 +227,7 @@ const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 
 let sideAppliedFor: string | null = null;
 
 export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, onMiniClose }: Props) {
+  const openedAt = useRef(Date.now()); // 12-16 지도를 연 시각(10초 안에 닫으면 mcq)
   const [showParty, setShowParty] = useState(false);
   const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다(12-04)
   // 11-11 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸쳤다 — 실측 32px).
@@ -469,7 +470,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {data?.shot && (
         <span className={`radar-age${data.shot.age > STALE_SEC ? " stale" : ""}`}>{ago(data.shot.age, t)}</span>
       )}
-      <button className="settings-btn" onClick={onClose} title={t.radarClose}>
+      <button className="settings-btn" onClick={() => { if (Date.now() - openedAt.current < 10_000) stat("mcq"); onClose(); }} title={t.radarClose}>{/* 12-16 mcq = 연 뒤 10초 안에 닫음(불편 신호) */}
         <Icon name="back" />
       </button>
     </div>
@@ -977,8 +978,8 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
           <div className="party-row">
             <span className="party-note">{t.partyRoom}</span>
             <span className="party-code">{party.code}</span>
-            <button type="button" onClick={copy}>{copied ? t.partyCopied : t.partyCopy}</button>
-            <button type="button" onClick={() => party.leave()}>{t.partyLeave}</button>
+            <button type="button" onClick={() => { stat("pcc"); copy(); }}>{copied ? t.partyCopied : t.partyCopy}</button>
+            <button type="button" onClick={() => { stat("plv"); party.leave(); }}>{t.partyLeave}</button>
             {party.status === "connecting" && <span className="party-warn">{t.partyConnecting}</span>}
             {party.status === "error" && <span className="party-warn">{t.partyError}</span>}
             {party.status === "paused" && (

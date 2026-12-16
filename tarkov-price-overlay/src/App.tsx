@@ -713,6 +713,8 @@ function dailyRollover(): void {
   persistDaily();
 }
 /** 기능 사용 1회. key 는 짧게(hist·man·wide·pin·fb·don). */
+const sellAdvSeen = new WeakSet<object>(); // 12-16 판매 조언 노출을 조회 결과마다 한 번만 세려고
+
 function dailyAdd(key: string, n = 1): void {
   if (isOtherWindow()) {
     void emitTo("main", "daily-add", { k: key, n }).catch(() => {});
@@ -3586,6 +3588,12 @@ function App() {
             `q=${r.showQuests ? 1 : 0}`,
           ].join(";").slice(0, 64)
         );
+        // 12-16 통계 세션: 카드 표시 설정 11개를 한 글자씩(1 켬·0 끔) — 마지막 거래·무게·구매처·교환 얻기·교환 쓰임·제작 얻기·
+        // 제작 쓰임·은신처 필요·루팅 등급·판매 조언·탄약표 순. 위 줄이 64자를 채워 따로 보낸다
+        reportEvent(
+          "config",
+          `cd=${[r.showLastTrade, r.showWeight, r.showBuyFor, r.showBartersFor, r.showBartersUsing, r.showCraftsFor, r.showCraftsUsing, r.showHideoutNeeds, r.showLootTier, r.showSellAdvice, r.showAmmoMatrix].map((x) => (x ? 1 : 0)).join("")}`
+        );
       } catch {}
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4459,6 +4467,7 @@ function App() {
   const stepPeek = (ev: PeekEvent) => {
     const was = peekRef.current;
     const visible = (companionOnRef.current && !companionAutoHiddenRef.current) || (pipActiveRef.current && cardVisibleRef.current); // 레이드 끝에 숨긴 미니맵은 떠 있는 것이 아니다
+    if (ev === "press" && !visible) dailyAdd("mpn"); // 12-16 키는 눌렀는데 미니맵이 안 떠 있어 안 가림 — mpq 0 이 '안 씀'인지 '눌러도 안 됨'인지 가르려고
     const now = peekStep(was, ev, peekModeRef.current, visible, Date.now());
     if (now === was) return;
     peekRef.current = now;
@@ -5779,6 +5788,7 @@ function App() {
   // 레벨과 같은 값을 고치므로 두 화면이 항상 일치한다.
   const toggleHideoutNeedDone = (stationId: string, level: number, done: boolean) => {
     if (!stationId) return;
+    dailyAdd("hdt"); // 12-16 카드 은신처 줄 '완료' 토글
     updateHideoutLevel(stationId, done ? Math.max(0, level - 1) : level);
   };
   // 피드백 #49-②: 퀘스트를 카드에서 직접 '달성' 표시(로그 동기화와 별개, 서버별).
@@ -6438,6 +6448,7 @@ function App() {
   useEffect(() => {
     const unlistenShow = listen("tray-show", () => {
       log("React: tray-show event");
+      dailyAdd("wrt"); // 12-16 트레이로 창 보이기(창을 잃었을 때도 이 길)
       showCard();
       setShowDonate(false);
       // Window size is driven by the ResizeObserver on the card; just trigger
@@ -7645,6 +7656,7 @@ function App() {
               onClick={() => {
                 localStorage.setItem(ADMIN_BANNER_DISMISS_KEY, "true");
                 setAdminDismissed(true);
+                dailyAdd("abx"); // 12-16 관리자 배너 닫음
               }}
               title={t.adminDismiss}
             >
@@ -7676,7 +7688,7 @@ function App() {
                       key={i}
                       className="announce-link"
                       data-href={part}
-                      onClick={() => openUrl(part).catch((e) => log(`announce: openUrl failed — ${String(e)}`))}
+                      onClick={() => { dailyAdd("anl"); openUrl(part).catch((e) => log(`announce: openUrl failed — ${String(e)}`)); }}
                     >
                       {t.announceOpenLink}
                     </button>
@@ -7687,7 +7699,7 @@ function App() {
               </span>
               <button
                 className="settings-btn"
-                onClick={() => setRemoteAnnounce(null)}
+                onClick={() => { dailyAdd("anx"); setRemoteAnnounce(null); }}
                 title={t.dismiss}
               >
                 <Icon name="x" />
@@ -8301,6 +8313,7 @@ function App() {
                   // Snap the overlay to the primary monitor's top-left
                   // area. Works as a panic-button when a previously-saved
                   // position lands on a disconnected secondary display.
+                  dailyAdd("wrs"); // 12-16 창 위치 복구(불편 신호)
                   try {
                     const mon = await primaryMonitor();
                     if (!mon) return;
@@ -9597,7 +9610,7 @@ function App() {
                     onClick={() => {
                       updateRegion("gameMode", g);
                       setModeHintSwitched(g);
-                      dailyAdd(g === "pve" ? "ssv" : "ssp"); // 시즌 멈춤 안내와 같은 키(바꾼 모드)
+                      dailyAdd(g === "pve" ? "snv" : "snp"); // 12-16 시즌 목록 없음 안내(전엔 시즌 멈춤 안내 ssp·ssv 와 같은 키)
                     }}
                   >
                     {t.modeMismatchSwitch.replace("{mode}", g === "pve" ? t.gameModePve : t.gameModePvp)}
@@ -9837,6 +9850,12 @@ function App() {
                     hideoutMgmtLevel,
                   })
                 : null;
+              // 12-16 판매 조언 줄이 실제로 보이는지(조회 결과마다 한 번) — sav = 플리 실수령 줄 · sak = 보관 안내 줄
+              if (sellAdv && !sellAdvSeen.has(result)) {
+                sellAdvSeen.add(result);
+                if (sellAdv.fleaNet != null) dailyAdd("sav");
+                if (sellAdv.keep) dailyAdd("sak");
+              }
               const hasKappa = need.kappa;
               const hasQuestOrHideout = need.any;
               const lootTier =

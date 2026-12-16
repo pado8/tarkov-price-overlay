@@ -184,7 +184,9 @@ const CHIP_STAT: Record<string, string> = {
   lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // 12-09 bpo = 배틀 패스 문서 층을 켬
   switch: "mlw", // 12-12 스위치 층을 켬
   btrguess: "mlg", // 12-14 BTR 예상 층을 켬
+  cult: "mlc", // 12-16 컬티스트 층을 켬(전엔 합계 mly 에만 섞임)
 };
+const mapGestureSeen = { wheel: false, drag: false }; // 12-16 지도 휠 확대·끌기를 쓰는지(세션당 1번 mwz·mdr)
 const SWITCH_COLOR = "#4dd0e1"; // 12-12 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
@@ -989,6 +991,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       const cur = vRef.current;
       if (!cur) return;
       e.preventDefault();
+      if (!mapGestureSeen.wheel) {
+        mapGestureSeen.wheel = true;
+        stat("mwz");
+      }
       const { w, h } = boxRef.current;
       const rect = el.getBoundingClientRect();
       const mx = e.clientX - rect.left;
@@ -1027,6 +1033,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
     d.moved = true;
     movedRef.current = true;
+    if (!mapGestureSeen.drag) {
+      mapGestureSeen.drag = true;
+      stat("mdr");
+    }
     setDragging(true);
     const a = (eff * Math.PI) / 180;
     const sx = -dx / v.s;
