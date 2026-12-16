@@ -727,8 +727,37 @@ def parse_clock_lines(text: str, base: Optional[dict] = None) -> tuple[Optional[
     return clock, base
 
 
+# 12-16 BTR 출발 신호 — 사용자 'btr 예상과 달랐어'(시내 판 실측: 앱 예상 오차 ±2.5분 = 정류장 한 칸). output 로그에
+#   2026-12-16 01:40:29.492|…|Warn|output|Can not play a disabled audio source
+#   …  Audio.Vehicles.BTR.BtrSoundController:OnReadyToDeparture(BtrReadyToDepartureEvent)
+# 처럼 BTR 이 정류장을 떠나기 직전 시각이 남는다(소리가 꺼진 — 멀리 있는 — 때만 찍혀 판의 일부). 그 시각으로 앱이 노선 시간표를 맞춘다.
+BTR_DEP_MARK = b"OnReadyToDeparture"
+_TS_LINE_RE = re.compile(rb"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\|")
+BTR_DEP_KEEP = 300
+
+
+def btr_departures_in(chunk: bytes, tail_ts: Optional[float] = None) -> tuple[list[float], Optional[float]]:
+    """output 로그 조각 → (BTR 출발 신호 시각 목록, 조각의 마지막 시각 줄). 신호 줄은 시각이 없어 바로 앞 시각 줄(경고)의 시각을 쓴다.
+    조각 맨 앞에 신호가 있으면 앞 조각의 마지막 시각(tail_ts)."""
+    out: list[float] = []
+    i = chunk.find(BTR_DEP_MARK)
+    while i != -1:
+        last = None
+        for m in _TS_LINE_RE.finditer(chunk, max(0, i - 4096), i):
+            last = m
+        t = _clk_line_epoch(last.group(1).decode("ascii", "ignore")) if last else tail_ts
+        if t is not None and (not out or t - out[-1] > 2):
+            out.append(t)
+        i = chunk.find(BTR_DEP_MARK, i + len(BTR_DEP_MARK))
+    tail = tail_ts
+    j = chunk.rfind(b"\n20")
+    for m in _TS_LINE_RE.finditer(chunk, max(0, j)):
+        tail = _clk_line_epoch(m.group(1).decode("ascii", "ignore")) or tail
+    return out, tail
+
+
 class _RaidClock:
-    """가장 새 로그 폴더의 output 로그에서 마지막 레이드 시계. 파일마다 읽은 자리를 기억해 새로 붙은 부분만 읽는다."""
+    """가장 새 로그 폴더의 output 로그에서 마지막 레이드 시계(+ 12-16 BTR 출발 신호). 파일마다 읽은 자리를 기억해 새로 붙은 부분만 읽는다."""
 
     def __init__(self) -> None:
         self._files: dict[str, dict] = {}
@@ -739,11 +768,11 @@ class _RaidClock:
         best = None
         for lf in sorted(Path(folder).glob("*output_*.log")):
             key = str(lf)
-            st = self._files.get(key) or {"pos": 0, "clock": None, "base": None}
+            st = self._files.get(key) or {"pos": 0, "clock": None, "base": None, "deps": [], "tail": None}
             try:
                 size = lf.stat().st_size
                 if size < st["pos"]:  # 파일이 새로 쓰였다
-                    st = {"pos": 0, "clock": None, "base": None}
+                    st = {"pos": 0, "clock": None, "base": None, "deps": [], "tail": None}
                 if size > st["pos"]:
                     with open(lf, "rb") as fh:
                         fh.seek(st["pos"])
@@ -756,13 +785,16 @@ class _RaidClock:
                             c, st["base"] = parse_clock_lines(b"\n".join(keep).decode("utf-8", "ignore"), st["base"])
                             if c:
                                 st["clock"] = c
+                        deps, st["tail"] = btr_departures_in(chunk[:cut], st.get("tail"))
+                        if deps:
+                            st["deps"] = (st.get("deps") or [])[-BTR_DEP_KEEP:] + deps
                         st["pos"] += cut
             except OSError:
                 continue
             self._files[key] = st
             c = st["clock"]
             if c and (best is None or c["ts"] > best["ts"]):
-                best = c
+                best = dict(c, deps=[d for d in (st.get("deps") or []) if d >= c["ts"] - 5])  # 이 레이드 시계 뒤의 출발 신호만
         return best
 
 
@@ -777,6 +809,9 @@ def raid_clock_for(clock: Optional[dict], rs: Optional[dict], now: float) -> Opt
     out = {"end": round(clock["end"])}
     if clock.get("total"):
         out["total"] = round(clock["total"])
+    deps = [round(d, 1) for d in (clock.get("deps") or []) if d <= now + 5][-40:]
+    if deps:
+        out["btr_dep"] = deps  # 12-16 BTR 출발 신호(epoch 초) — 앱이 노선 시간표를 맞춘다(btrModel.ts)
     return out
 
 

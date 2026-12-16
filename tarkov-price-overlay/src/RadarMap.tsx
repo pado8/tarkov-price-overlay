@@ -12,7 +12,7 @@ import type { RadarState, RadarTarget } from "./Radar";
 import type { Friend } from "./party";
 import { Icon } from "./Icon";
 import { stat } from "./statBus";
-import { btrGuesses, mmss, type BtrModel } from "./btrModel";
+import { btrGuesses, btrRange, guessRoute, mmss, syncRoutes, type BtrModel, type BtrSync } from "./btrModel";
 import { startSpan } from "./mapSpan";
 import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
@@ -484,23 +484,57 @@ function RaidClock({ end, exact, max, t }: { end: number; exact: boolean; max: n
   );
 }
 
-/** 12-14 피드백 #75 BTR 예상 위치 — 노선마다(같은 자리는 묶음) 지금 있을 자리. 1초마다 이 층만 다시 그린다 */
-function BtrGuessLayer({ m, end, total, toScreen, t, mini, onPick }: { m: BtrModel; end: number; total: number; toScreen: (x: number, z: number) => { x: number; y: number }; t: Strings; mini: boolean; onPick: (name: string, x: number, z: number) => void }) {
+const btrSyncStat = { key: "" }; // 12-16 신호 맞춤 하루 요약(bsy) — 레이드마다 한 번
+
+/** 12-14 피드백 #75 BTR 예상 위치 — 노선마다(같은 자리는 묶음) 지금 있을 자리. 1초마다 이 층만 다시 그린다.
+ * 12-16: 게임 로그 출발 신호(deps, epoch 초)가 있으면 노선 시간표를 맞추고(안 맞는 노선은 뺌), 오차만큼 앞뒤 길을 흐리게 그린다 */
+function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: BtrModel; end: number; total: number; deps?: number[]; toScreen: (x: number, z: number) => { x: number; y: number }; t: Strings; mini: boolean; onPick: (name: string, x: number, z: number) => void }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const iv = window.setInterval(() => setNow(Date.now() / 1000), 1000);
     return () => window.clearInterval(iv);
   }, []);
+  const depKey = (deps ?? []).join(",");
+  const sync = useMemo(() => {
+    // 신호 = 출발 직전(warn 초 앞) → 출발 시각(레이드 시작 뒤 초)
+    const el = (deps ?? []).map((d) => total - (end - d) + m.warn).filter((e) => e > 0 && e <= total + 5);
+    return syncRoutes(m, el);
+  }, [m, end, total, depKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (sync && btrSyncStat.key !== String(end)) {
+      btrSyncStat.key = String(end);
+      stat("bsy"); // 하루 요약: BTR 예상을 출발 신호로 맞춘 판
+    }
+  }, [sync, end]);
   const elapsed = total - (end - now);
   if (elapsed < 0 || elapsed > total + 5) return null;
   const nm = (k?: string) => (k && m.stops[k]?.name) || t.radarBtrEdge;
+  const nSig = (deps ?? []).length;
+  // 범위 길 — 노선마다 오차(최대 4분)만큼 앞뒤로 있을 수 있는 자리
+  const ranges = m.routes.map((r, i) => {
+    if (sync && sync[i] === false) return null;
+    const sy = sync ? (sync[i] as BtrSync) : null;
+    const g = guessRoute(m, r, elapsed, sy);
+    if (!g || g.state === "wait" || g.err < 8) return null;
+    const pts = btrRange(m, r, elapsed, Math.min(240, g.err), sy).map(([x, z]) => toScreen(x, z));
+    return pts.length > 1 ? pts : null;
+  });
   return (
     <g className="radar-btrguess">
-      {btrGuesses(m, elapsed).map((g) => {
+      {ranges.map((pts, i) =>
+        pts ? (
+          <g key={`rg${i}`} className="radar-btrguess-range" pointerEvents="none">
+            <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#ff7043" strokeOpacity={0.45} strokeWidth={mini ? 2 : 3} strokeDasharray="5 4" strokeLinecap="round" />
+            <circle cx={pts[0].x} cy={pts[0].y} r={mini ? 2.5 : 3.5} fill="none" stroke="#ff7043" strokeOpacity={0.6} strokeWidth={1.2} />
+            <circle cx={pts[pts.length - 1].x} cy={pts[pts.length - 1].y} r={mini ? 2.5 : 3.5} fill="none" stroke="#ff7043" strokeOpacity={0.6} strokeWidth={1.2} />
+          </g>
+        ) : null,
+      )}
+      {btrGuesses(m, elapsed, 12, sync).map((g) => {
         const s = toScreen(g.x, g.z);
         const rt = g.routes.join("·"); // 12-15 사용자: '예상1' 식 — BTR 은 판마다 1대, 노선 1~4 중 무엇인지 몰라 후보 자리마다 번호(같은 자리 = 예상1·2·4)
         const base = g.state === "stop" ? t.radarBtrGuessStop.replace("{stop}", nm(g.at)) : g.state === "drive" ? t.radarBtrGuessDrive.replace("{from}", nm(g.from)).replace("{to}", nm(g.to)) : t.radarBtrGuessWait;
-        const text = base.replace("{r}", rt).replace("{t}", mmss(g.next)) + t.radarBtrGuessErr.replace("{t}", mmss(g.err)) + (m.chance < 100 ? t.radarBtrGuessChance.replace("{p}", String(m.chance)) : "");
+        const text = base.replace("{r}", rt).replace("{t}", mmss(g.next)) + t.radarBtrGuessErr.replace("{t}", mmss(g.err)) + (sync ? t.radarBtrGuessSynced.replace("{n}", String(nSig)) : "") + (m.chance < 100 ? t.radarBtrGuessChance.replace("{p}", String(m.chance)) : "");
         const wait = g.state === "wait";
         return (
           <g key={g.routes.join("-")} className={`radar-btrguess-mk ${g.state}`} data-routes={g.routes.join(",")} onClick={() => onPick(text, g.x, g.z)}>
@@ -1589,7 +1623,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 );
               })}
             {layers.btrGuess && doc.btr_model && clockEnd != null && (
-              <BtrGuessLayer m={doc.btr_model} end={clockEnd} total={data.raid_clock?.total ?? doc.btr_model.minutes * 60} toScreen={toScreen} t={t} mini={!!mini}
+              <BtrGuessLayer m={doc.btr_model} end={clockEnd} total={data.raid_clock?.total ?? doc.btr_model.minutes * 60} deps={data.raid_clock?.btr_dep} toScreen={toScreen} t={t} mini={!!mini}
                 onPick={(name, x, z) => { stat("bgk"); pick({ name, p: [x, 0, z] }); }} />
             )}
             {doc.extracts.map((x, i) => {

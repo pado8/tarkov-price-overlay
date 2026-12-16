@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/btrModel.ts", import.meta.url), "u
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { guessRoute, btrGuesses, knotFrac, onCurve, guessErr, mmss } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { guessRoute, btrGuesses, knotFrac, onCurve, guessErr, mmss, departOffsets, syncRoute, syncRoutes, btrRange } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const data = JSON.parse(await readFile(new URL("../python-core/data/btr_model.json", import.meta.url), "utf8"));
 const woods = data.maps.woods;
 const streets = data.maps["streets-of-tarkov"];
@@ -85,4 +85,62 @@ test("곡선·진행표 보간", () => {
   assert.equal(knotFrac([[0, 0], [10, 0.5], [20, 1]], 15), 0.75);
   assert.equal(knotFrac([[0, 0], [10, 1]], 99), 1);
   assert.equal(mmss(125), "2:05");
+});
+
+// 12-16 출발 신호로 맞추기·범위 — 사용자 'btr 예상과 달랐어'
+/** 노선 r 이 등장 S 초에 나왔을 때(정차 가운데 값) 출발 시각들 중 idx 번째들 */
+const depsOf = (m, r, S, idx) => idx.map((i) => S + departOffsets(m, r)[i][0]);
+
+test("출발 시각표: 늘어나기만 하고 정차 수가 1씩 는다", () => {
+  for (const m of [woods, streets, lh]) for (const r of m.routes) {
+    const o = departOffsets(m, r);
+    assert.ok(o.length >= 2);
+    o.forEach(([c, k], i) => { if (i) { assert.ok(c > o[i - 1][0]); assert.equal(k, o[i - 1][1] + 1); } });
+  }
+});
+
+test("신호가 없으면 맞추기 없음 · 예전과 같은 예상", () => {
+  assert.equal(syncRoutes(streets, []), null);
+  assert.deepEqual(btrGuesses(streets, 900, 12, null), btrGuesses(streets, 900));
+});
+
+test("신호 3개(등장 380초 노선 2) → 노선 2 가 남고 등장 시각·오차가 맞는다", () => {
+  const r = streets.routes[1];
+  const deps = depsOf(streets, r, 380, [1, 2, 3]);
+  const sy = syncRoute(streets, r, deps);
+  assert.ok(sy && Math.abs(sy.spawn - 380) <= 1, JSON.stringify(sy));
+  assert.equal(sy.hits, 3);
+  const all = syncRoutes(streets, deps);
+  assert.ok(all[1] && all[1].hits === 3);
+  // 신호 바로 뒤 오차는 맞추기 전보다 작다
+  const el = deps[2] + 5;
+  const before = guessRoute(streets, r, el).err;
+  const after = guessRoute(streets, r, el, all[1]).err;
+  assert.ok(after < before / 2, `${after} < ${before}/2`);
+});
+
+test("안 맞는 노선은 빠진다(가장 많이 맞는 노선만)", () => {
+  const r = streets.routes[1];
+  const all = syncRoutes(streets, depsOf(streets, r, 380, [0, 1, 2, 3, 4]));
+  const top = Math.max(...all.map((x) => (x ? x.hits : 0)));
+  assert.equal(top, 5);
+  all.forEach((x) => assert.ok(x === false || x.hits === top));
+  // 빠진 노선은 예상 표식에서도 빠진다
+  const shown = new Set(btrGuesses(streets, 1500, 12, all).flatMap((g) => g.routes));
+  all.forEach((x, i) => assert.equal(shown.has(i + 1), x !== false));
+});
+
+test("어떤 노선과도 안 맞는 신호는 무시(원래대로)", () => {
+  assert.equal(syncRoutes(streets, [5]), null); // 등장도 전인 5초
+});
+
+test("범위 길: 오차만큼 앞뒤 자리 · 오차 0 이면 한 점", () => {
+  const r = streets.routes[0];
+  const el = 1200;
+  const g = guessRoute(streets, r, el);
+  const pts = btrRange(streets, r, el, g.err);
+  assert.ok(pts.length > 2);
+  const one = btrRange(streets, r, el, 0);
+  assert.equal(one.length, 1);
+  assert.deepEqual(one[0], [g.x, g.z]);
 });
