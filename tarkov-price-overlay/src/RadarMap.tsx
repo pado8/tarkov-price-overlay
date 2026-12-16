@@ -187,6 +187,8 @@ const CHIP_STAT: Record<string, string> = {
   cult: "mlc", // 12-16 컬티스트 층을 켬(전엔 합계 mly 에만 섞임)
 };
 const mapGestureSeen = { wheel: false, drag: false }; // 12-16 지도 휠 확대·끌기를 쓰는지(세션당 1번 mwz·mdr)
+const FLOOR_HINT_KEY = "tarkov.floorKeyHint"; // 12-16 층 단축키 안내를 이 PC 에서 이미 띄움
+const floorHintMemo = { key: "", n: 0 }; // 이번 레이드에 층 칩을 바꾼 횟수
 const SWITCH_COLOR = "#4dd0e1"; // 12-12 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
@@ -813,9 +815,23 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   };
   // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(통계 세션)
   const pickFloorChip = (f: string) => {
-    if (f !== floor) stat("mfc");
+    if (f !== floor) {
+      stat("mfc");
+      // 12-16 통계(층 칩 53명·557회 vs 층 단축키 1명 — 단축키를 모름, 추정): 단축키가 없는 채 한 레이드에 3번 넘게 바꾸면 한 번 안내
+      const rk = `${slug ?? ""}|${data.raid_ts ?? ""}`;
+      if (floorHintMemo.key !== rk) floorHintMemo.key = rk, floorHintMemo.n = 0;
+      floorHintMemo.n++;
+      try {
+        if (floorHintMemo.n > 3 && !localStorage.getItem("tarkov.floorHotkey") && localStorage.getItem(FLOOR_HINT_KEY) !== "1") {
+          localStorage.setItem(FLOOR_HINT_KEY, "1");
+          setFloorHint(true);
+          stat("mfh");
+        }
+      } catch {}
+    }
     setFloor(f);
   };
+  const [floorHint, setFloorHint] = useState(false);
   const toggleImg = () => {
     setShowImg((v) => {
       try {
@@ -2104,14 +2120,21 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       )}
       {!mini && doc?.img && showImg && doc.img.layers.length > 0 && (
         <div className="radar-layers radar-floors">
-          <span className="radar-kind">{t.radarFloor}</span>
-          <button type="button" className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => pickFloorChip("auto")}>
+          <span className="radar-kind" title={t.radarFloorKeyHint}>{t.radarFloor}</span>
+          <button type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => pickFloorChip("auto")}>
             {t.radarFloorAuto}{floor === "auto" ? ` · ${floorName(floorAuto)}` : ""}
           </button>
           <button type="button" className={`radar-chip${floor === "base" ? " on" : ""}`} aria-pressed={floor === "base"} onClick={() => pickFloorChip("base")}>{t.radarFloorBase}</button>
           {doc.img.layers.map((l) => (
-            <button key={l.g} type="button" className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => pickFloorChip(l.g)}>{floorName(l.g)}</button>
+            <button key={l.g} type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => pickFloorChip(l.g)}>{floorName(l.g)}</button>
           ))}
+          {floorHint && (
+            <span className="radar-floorhint" data-tool="floor-key-hint">
+              {t.radarFloorKeyHint}{" "}
+              <button type="button" className="radar-planadd" onClick={() => { stat("mfo"); setFloorHint(false); window.dispatchEvent(new CustomEvent("tpo-open-settings", { detail: "map" })); }}>{t.radarFloorKeySet}</button>
+              <button type="button" className="radar-planadd" title={t.dismiss} onClick={() => { stat("mfx"); setFloorHint(false); }}>✕</button>
+            </span>
+          )}
         </div>
       )}
       {sel && !mini && (

@@ -362,6 +362,28 @@ html, body, #root {
   color: var(--danger);
   font-size: var(--card-fs-sm);
 }
+/* 12-16 자동 조회 안내 — F2 를 많이 누르는 사람에게 한 번 */
+.auto-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: var(--card-fs-xs);
+  color: var(--text-secondary, #bbb);
+  border: 1px dashed rgba(255, 213, 79, 0.45);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  margin: 6px 0;
+}
+.auto-hint > span {
+  flex: 1 1 100%;
+}
+.radar-floorhint {
+  flex-basis: 100%;
+  font-size: var(--card-fs-xs);
+  color: var(--text-secondary, #bbb);
+}
 /* 12-16 엔진이 켜지는 중에 누른 F2 — 오류가 아니라 기다리라는 안내(중립색) */
 .starting-note {
   color: var(--text-secondary, #bbb);

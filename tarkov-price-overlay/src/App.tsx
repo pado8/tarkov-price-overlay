@@ -1477,6 +1477,9 @@ const HISTORY_KEY = "tarkov.history";
 const SETTINGS_HEIGHT_KEY = "tarkov.settingsHeight";
 // 12-05 설정창 정리(1.3.9): 한 줄로 4.5장이던 설정을 탭 6개로. 마지막에 본 탭을 기억한다
 const SETTINGS_TAB_KEY = "tarkov.settingsTab";
+const AUTO_HINT_SHOWN_KEY = "tarkov.autoHint.shown"; // 12-16 자동 조회 안내를 이 PC 에서 이미 띄움
+const AUTO_HINT_F2_KEY = "tarkov.autoHint.f2"; // 12-16 오늘 누른 F2 수 {d: 날짜, n}
+const AUTO_HINT_F2_MIN = 50;
 const SETTINGS_TABS = ["general", "lookup", "map", "card", "quest", "etc"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 const SETTINGS_TAB_LABEL = { general: "setTabGeneral", lookup: "setTabLookup", map: "setTabMap", card: "setTabCard", quest: "setTabQuest", etc: "setTabEtc" } as const;
@@ -2208,6 +2211,22 @@ function App() {
   // height across sessions. The initial height is applied via ref on
   // mount (avoids fighting React state on every drag event).
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  // 12-16 지도 층 칩 옆 '⌨ 단축키 정하기' 등 — 앱 밖 컴포넌트가 설정의 탭을 열어 달라고 할 때(window 이벤트 tpo-open-settings)
+  useEffect(() => {
+    const on = (e: Event) => {
+      const k = (e as CustomEvent<string>).detail as SettingsTab;
+      if (!SETTINGS_TABS.includes(k)) return;
+      setSettingsTab(k);
+      try {
+        localStorage.setItem(SETTINGS_TAB_KEY, k);
+      } catch {}
+      setShowSettings(true);
+      showCard();
+    };
+    window.addEventListener("tpo-open-settings", on);
+    return () => window.removeEventListener("tpo-open-settings", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pickSettingsTab = (k: SettingsTab) => {
     // 12-05 하루 요약 sx1~sx6: 탭 누름(일반·조회·지도·카드·퀘스트·기타 순서 고정, 이미 열린 탭은 안 셈)
     if (k !== settingsTab) dailyAdd(`sx${SETTINGS_TABS.indexOf(k) + 1}`);
@@ -2992,6 +3011,23 @@ function App() {
       return false;
     }
   });
+  // 12-16 통계(자동 조회 켠 사람 7일 14% · 켠 사람 성공 80%·거슬림 0%, 존재를 모르는 쪽이 큼 — 추정): 자동 조회를 안 켠 채
+  // F2 를 하루 50번 넘게 누르면 한 번만 카드에 안내(aqs 보임 · aqo 켬 · aqx 닫음). 이 PC 에서 한 번 보이면 다시 안 띄움
+  const [autoHint, setAutoHint] = useState(false);
+  const noteF2ForAutoHint = () => {
+    try {
+      if (autoLookupRef.current || localStorage.getItem(AUTO_HINT_SHOWN_KEY) === "1") return;
+      const today = new Date().toDateString();
+      const c = JSON.parse(localStorage.getItem(AUTO_HINT_F2_KEY) || "{}") as { d?: string; n?: number };
+      const n = (c.d === today ? c.n ?? 0 : 0) + 1;
+      localStorage.setItem(AUTO_HINT_F2_KEY, JSON.stringify({ d: today, n }));
+      if (n > AUTO_HINT_F2_MIN) {
+        localStorage.setItem(AUTO_HINT_SHOWN_KEY, "1");
+        setAutoHint(true);
+        dailyAdd("aqs");
+      }
+    } catch {}
+  };
   const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
   const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
   const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
@@ -6510,6 +6546,7 @@ function App() {
         // 12-02 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
         if (auto) dailyAdd("als");
         else if (Date.now() - autoShownAtRef.current < 5000) dailyAdd("alf");
+        if (!auto) noteF2ForAutoHint();
         if (!auto) {
           // 자동 조회는 키를 누른 게 아니라 관리자 권한 판단의 근거가 못 된다(F2 가 막힌 PC 에서도 자동 조회는 돈다)
           f2Reached = true;
@@ -9473,6 +9510,17 @@ function App() {
           </div>
         )}
         {/* 11-17: 오류는 둘러보기 중에도 보인다 — 첫 실행(둘러보기가 떠 있는 때)에 엔진 파일 없음·차단이 나면 화면에 아무것도 안 떴다 */}
+        {!showSettings && !radarActive && autoHint && !autoLookup && (
+          <div className="auto-hint" data-tool="auto-hint">
+            <span>💡 {t.autoHintText}</span>
+            <button type="button" className="reset-btn" onClick={() => { setAutoLookup(true); setAutoHint(false); dailyAdd("aqo"); }}>
+              {t.autoHintOn}
+            </button>
+            <button type="button" className="settings-btn" title={t.dismiss} onClick={() => { setAutoHint(false); dailyAdd("aqx"); }}>
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
         {!showSettings && !radarActive && status === "error" && startingFail && (
           <div className="starting-note" data-tool="engine-starting">
             {adminInfo ? "✅" : "⏳"} {adminInfo ? t.connReadyNow : t.connStarting}
