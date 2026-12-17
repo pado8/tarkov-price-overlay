@@ -661,6 +661,10 @@ eq("Forklift Certified: 진짜 게임 id(로그 자동 반영)·공장 목표 12
 eq("Capacity Check: 앞 퀘스트 = Forklift Certified 포함", "669fa394e0c9f9fafa082897" in [q["task"] for q in _mtt["669fa3a1c26f13bd04030f37"]["taskRequirements"]], True)
 eq("할로윈(11-24 종료) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
 eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
+_fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "factory")}
+eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 공장이면 공장에서 위로(here)", (_fc["669fa394e0c9f9fafa082897"]["here"], _fc["669fa3a1c26f13bd04030f37"]["here"]), (True, True))
+_cc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "customs")}
+eq("직접 추가: 공장 퀘스트는 세관에서 위로 안 옴", _cc["669fa394e0c9f9fafa082897"]["here"], False)
 # 12-16 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
 _qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
        "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}

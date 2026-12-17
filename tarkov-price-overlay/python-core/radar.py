@@ -3874,6 +3874,17 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
         loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
         pts = build_targets(maps_doc, slug, loc_maps, tasks, loc_tasks, open_ids, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
         here = {p["task"] for p in pts if p.get("kind") == "quest" and p.get("task")}
+        # 12-18 위치 점이 없어도 목표의 맵(objectives[].maps)에 이 맵이 있으면 이 맵 퀘스트로 — 보충 퀘스트(공장 Forklift
+        # Certified 등, 좌표 없음)·처치 목표처럼 점이 안 찍히는 퀘스트가 목록 위로 오게(다른 세션 12-18 실엔진 확인)
+        mid = next((m.get("id") or k for k, m in maps_doc.items() if isinstance(m, dict) and m.get("normalizedName") == slug), None)
+        if mid:
+            for tid in open_ids:
+                for o in (tasks.get(tid) or {}).get("objectives") or []:
+                    oms = o.get("maps") or []
+                    # 맵이 5개 이상인 목표는 '아무 맵에서나'(퍼니셔·생존가의 길·데뷔 등, 12-18 세관 실측 맵 수 5~13) — 모든 맵에서 올라오면 안 됨
+                    if not o.get("optional") and len(oms) <= 4 and any((mm.get("id") if isinstance(mm, dict) else mm) == mid for mm in oms):
+                        here.add(tid)
+                        break
     out: list[dict] = []
     for tid in open_ids:
         # 로그로 이미 받은(진행 중) 퀘스트는 빼고, 직접 추가해 둔 것은 그대로 보인다(끄려면 여기서)
