@@ -936,7 +936,35 @@ def _mode_doc(game_mode: str) -> str:
 _jdoc_cache: dict[str, tuple[int, int, dict]] = {}
 
 
+_missing_loc_cache: dict[str, tuple[int, dict]] = {}
+
+
+def _with_missing_loc(doc, lang: str):
+    """퀘스트 번역 문서에 보충 퀘스트 문구를 더한 사본(없는 키만 — 받은 문서가 이긴다). 그 언어가 없으면 영어."""
+    import missing_tasks
+
+    add = missing_tasks.loc(lang)
+    if not add or not isinstance(doc, dict):
+        return doc
+    hit = _missing_loc_cache.get(lang)
+    if hit and hit[0] == id(doc):
+        return hit[1]
+    out = dict(doc)
+    for k, v in add.items():
+        out.setdefault(k, v)
+    _missing_loc_cache[lang] = (id(doc), out)
+    return out
+
+
 def _jdoc(jmode: str, suffix: str):
+    """모드별 json 문서 — 퀘스트 번역(tasks_<언어>)에는 12-16 보충 퀘스트 문구를 더한다(_jdoc_raw)."""
+    d = _jdoc_raw(jmode, suffix)
+    if suffix.startswith("tasks_"):
+        return _with_missing_loc(d, suffix[len("tasks_"):])
+    return d
+
+
+def _jdoc_raw(jmode: str, suffix: str):
     """모드별 json 문서(tasks·tasks_<lang>·items…). 11-27 시즌 2 대비: 시즌은 pvp-season 문서를 먼저 쓰고 빠진 것은 일반(regular)
     문서로 채운다 — 전엔 시즌도 일반 문서만 읽어, 시즌 전용 퀘스트가 생기면 지도·열쇠·이름에서 빠질 수 있었다(11-27 기준 시즌 462개는
     모두 일반 503개 안에 있음). 시즌 문서를 못 받으면 일반 문서 그대로(지금과 같음). 한 단계 아래 dict(tasks·items)도 합친다."""
@@ -1454,6 +1482,10 @@ def all_tasks(tasks_doc: dict) -> dict:
         for t in (ch or {}).get("tasks") or []:
             if isinstance(t, dict) and t.get("id") and t["id"] not in out:
                 out[t["id"]] = t
+    # 12-16 피드백 #78: 받은 문서에서 빠진 퀘스트(data/missing_tasks.json)를 채운다 — 받은 문서에 그 id 가 있으면 받은 것
+    import missing_tasks
+
+    out = missing_tasks.merge_tasks(out)
     for tid, fx in TASK_KEY_FIX.items():
         if isinstance(out.get(tid), dict):
             out[tid] = _fix_task_keys(out[tid], fx)

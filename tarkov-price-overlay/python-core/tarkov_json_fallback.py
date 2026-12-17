@@ -203,8 +203,11 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
     try:
         tasks_doc = _get_cached(f"{mode}/tasks")
         tasks = ((tasks_doc.get("data") or {}).get("tasks")) or {}
-        t_loc = _get_locale(f"{mode}/tasks_{lang}")
-        t_en = t_loc if lang == "en" else _get_locale(f"{mode}/tasks_en")
+        import missing_tasks  # 12-16 피드백 #78: tarkov.dev 문서에서 빠진 퀘스트 보충 — 카드의 '필요한 퀘스트'에도
+
+        tasks = missing_tasks.merge_tasks(tasks)
+        t_loc = {**missing_tasks.loc(lang), **(_get_locale(f"{mode}/tasks_{lang}") or {})}
+        t_en = t_loc if lang == "en" else {**missing_tasks.loc("en"), **(_get_locale(f"{mode}/tasks_en") or {})}
 
         def t_name(key):
             v = t_loc.get(key) or t_en.get(key) or key

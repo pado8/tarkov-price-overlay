@@ -446,9 +446,10 @@ eq("맵 안 저격 구역은 위험 구역으로도 안 남음", [h for h in sf[
 # 메인(스토리) 퀘스트 — tarkov.dev 가 'story' 를 공개하면 상인 퀘스트와 함께 읽는다(11-03)
 td = {"tasks": {"a": {"id": "a", "name": "trader"}}, "story": [{"id": "ch1", "tasks": [{"id": "s1", "name": "story1"}, {"id": "a", "name": "dup"}]}]}
 at = r.all_tasks(td)
-eq("스토리 퀘스트 합침", sorted(at), ["a", "s1"])
+_sup = set(__import__("missing_tasks").tasks())  # 12-17 빠진 퀘스트 보충(피드백 #78)은 빼고 비교
+eq("스토리 퀘스트 합침", sorted(k for k in at if k not in _sup), ["a", "s1"])
 eq("id 겹치면 상인 퀘스트 우선", at["a"]["name"], "trader")
-eq("story 없으면 그대로", sorted(r.all_tasks({"tasks": {"a": {}}})), ["a"])
+eq("story 없으면 그대로", sorted(k for k in r.all_tasks({"tasks": {"a": {}}}) if k not in _sup), ["a"])
 
 # 스토리 챕터 목표(11-03) — 고른 챕터만, 맵 변형(ground-zero-21 등)은 대표 맵으로, 구역은 중심 하나, 이름은 번역표
 _orig_story = r._STORY
@@ -640,6 +641,18 @@ _now = time.time()
 eq("시계 보냄: 레이드 중·이번 레이드 줄", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), {"end": round(_now + 600)})
 eq("시계 안 보냄: 레이드 밖", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "out", "ts": _now - 5}, _now), None)
 eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), None)
+# 12-17 피드백 #78 — tarkov.dev 문서에서 빠진 메카닉 퀘스트 17개 보충(받은 문서에 있으면 받은 것)
+import missing_tasks as _mt
+_mtt = _mt.tasks()
+eq("보충: 17개", len(_mtt), 17)
+eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
+_got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
+_mg = _mt.merge_tasks(_got)
+eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
+eq("보충: 없는 것만 더함", len(_mg), 1 + 17)
+eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
+eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
+eq("보충 문구: 러시아어는 영어로", _mt.loc("ru").get("625d700cc48e6c62a440fab5 name"), "Getting Acquainted")
 # 12-16 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
 _qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
        "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}
