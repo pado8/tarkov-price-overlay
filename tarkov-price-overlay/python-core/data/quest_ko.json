@@ -854,5 +854,9 @@
   "wiki-boreas-1f52l8y": "세관(Customs)에서 스키어의 보고서 태우기",
   "wiki-boreas-7w3mam": "밀수업자 구역에서 아무 표적 10명 사살하기",
   "wiki-boreas-5zmovy": "과학자에게 대피 준비가 끝났다고 알리기"
+ },
+ "_game_screen_note": "12-18 game_screen = 게임 화면 표기(공식 값이 있어도 덮음). 5c0bc914…(Silent Caliber): 사용자가 게임에서 '총성없는 격발'로 봄(퀘스트 진행 세션 제보) — tarkov.dev 일반·PvE 한국어 표(12-17)는 '소음기 사용법'. 띄어쓰기는 공략 사이트 한국어 '총성 없는 격발'을 따름(게임 화면 띄어쓰기는 확인 못 함).",
+ "game_screen": {
+  "5c0bc91486f7746ab41857a2 name": "총성 없는 격발"
  }
 }

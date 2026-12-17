@@ -207,6 +207,10 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
 
         tasks = missing_tasks.merge_tasks(tasks)
         t_loc = {**missing_tasks.loc(lang), **(_get_locale(f"{mode}/tasks_{lang}") or {})}
+        if lang == "ko":  # 12-18 지도·직접 추가 목록과 같은 한국어 보정(영어로 남은 이름 + 게임 화면 표기) — 카드만 빠져 있었음
+            import quest_ko
+
+            t_loc = quest_ko.overlay(t_loc)
         t_en = t_loc if lang == "en" else {**missing_tasks.loc("en"), **(_get_locale(f"{mode}/tasks_en") or {})}
 
         def t_name(key):
