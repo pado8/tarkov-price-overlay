@@ -2835,6 +2835,48 @@ def _game_build() -> int | None:
         return None
 
 
+# 12-18 사용자 "놓친걸 반드시 찾고 … 추천대로 진행해": tarkov.dev 에도, 보충 자료에도 없는 퀘스트가 로그에 나오면
+# 그 게임 id·상인·상태를 앱이 익명 통계(quest_unknown)로 한 번씩 보낸다 → 새 퀘스트의 진짜 id 를 모아 공략 자료의
+# 이름·상인·순서와 짝지어 보충 자료의 임시 id 를 바꿔 끼운다(그래야 로그 자동 반영). 이름·닉네임·위치는 없다.
+# 반복 과제(일일·주간 — tarkov.dev 가 안 싣고 같은 id 가 수십 번 완료됨)는 오래전에 만든 id 라 '최근 생성 id'만 낸다:
+# 게임 id 앞 8자리 = 만든 시각(MongoDB ObjectId). 이 PC 로그 실측(12-18): 반복 과제 id 는 2021~2022년, 새 퀘스트는 2026년.
+_QUEST_UNKNOWN_MAX_AGE = 400 * 86400
+_QUEST_UNKNOWN_MAX = 30
+
+
+def quest_unknown_rows(entries: dict, known: set, now: float) -> list[dict]:
+    """모드별 기록 → 자료에 없는 최근 퀘스트 [{id, tr, st, ts}] (모드 합침·같은 id 는 가장 늦은 기록)."""
+    best: dict[str, dict] = {}
+    for by_q in (entries or {}).values():
+        for qid, e in (by_q or {}).items():
+            if not _QUEST_ID_RE.match(qid) or qid in known or qid.startswith("ffffffff"):
+                continue
+            try:
+                made = int(qid[:8], 16)
+            except ValueError:
+                continue
+            if now - made > _QUEST_UNKNOWN_MAX_AGE or made > now + 86400:
+                continue
+            ts = int(e.get("ts") or 0)
+            if qid not in best or ts >= best[qid]["ts"]:
+                best[qid] = {"id": qid, "tr": e.get("tr") or "", "st": str(e.get("status") or "")[:1], "ts": ts}
+    return sorted(best.values(), key=lambda r: r["ts"])[-_QUEST_UNKNOWN_MAX:]
+
+
+@app.get("/quests/unknown", dependencies=[Depends(_require_app_origin)])
+def quests_unknown() -> dict:
+    import radar
+    known: set = set()
+    for gm in ("regular", "pve"):
+        try:
+            known |= set(radar.all_tasks(radar._doc(f"{gm}/tasks") or {}))
+        except Exception:  # noqa: BLE001
+            pass
+    if not known:  # 퀘스트 문서를 못 받았으면 전부 '없음'으로 보일 테니 아무것도 안 낸다
+        return {"rows": []}
+    return {"rows": quest_unknown_rows(get_tracker().all_entries(), known, time.time())}
+
+
 @app.post("/quests/path", dependencies=[Depends(_reject_foreign_origin)])
 def quests_set_path(req: QuestPathRequest) -> dict:
     """Override the auto-detected EFT install path. Pass an empty string

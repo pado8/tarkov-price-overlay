@@ -444,7 +444,10 @@ type StatsEvent =
   // 12-10 설정에서 익명 통계를 끈 수·다시 켠 수(사용자 지시 "끄는 수를 이제부터라도 집계"). detail 없음.
   // stats_off 는 끄는 순간 대기열 없이 그 1건만 바로 보내고, 그 뒤로는 아무것도 안 보낸다(sendStatsOffNow)
   | "stats_off"
-  | "stats_on";
+  | "stats_on"
+  // 12-18 자료(tarkov.dev·보충)에 없는 최근 퀘스트가 로그에 나오면 그 게임 id·상인 id·상태(s/c/f)를 한 번씩.
+  // detail = <퀘스트 id>:<상인 id 또는 빈칸>:<s|c|f> (최대 51자). 새 퀘스트의 진짜 id 를 모아 보충 자료의 임시 id 를 바꾸려고.
+  | "quest_unknown";
 // Telemetry is BATCHED to spare the stats DB's serverless compute budget.
 // Every event used to be its own POST → its own INSERT → its own wake of the
 // (autosuspending) Postgres compute, so a busy raid kept the DB awake all
@@ -5946,6 +5949,30 @@ function App() {
     }
   };
 
+  const reportUnknownQuests = async () => {
+    try {
+      const res = await fetch(`${PYTHON_API}/quests/unknown`);
+      if (!res.ok) return;
+      const rows: { id: string; tr: string; st: string }[] = (await res.json())?.rows ?? [];
+      const KEY = "tarkov.stats.questUnknownSent";
+      let sent: string[] = [];
+      try { sent = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { sent = []; }
+      if (!Array.isArray(sent)) sent = [];
+      let n = 0;
+      for (const r of rows) {
+        if (!/^[0-9a-f]{24}$/.test(r.id) || !/^[scf]$/.test(r.st) || !/^([0-9a-f]{24})?$/.test(r.tr)) continue;
+        const k = `${r.id}:${r.st}`;
+        if (sent.includes(k)) continue;
+        reportEvent("quest_unknown", `${r.id}:${r.tr}:${r.st}`);
+        sent.push(k);
+        if (++n >= 10) break; // 한 번에 10건까지(처음 켠 사람도 몇 번 실행하면 다 나감)
+      }
+      if (n) localStorage.setItem(KEY, JSON.stringify(sent.slice(-300)));
+    } catch {
+      /* 통계는 조용히 실패 */
+    }
+  };
+
   // Quest tracker helpers — talk to the localhost FastAPI server.
   const fetchQuestStatus = async (): Promise<boolean> => {
     try {
@@ -5971,6 +5998,8 @@ function App() {
         // config 상세는 서버가 64자에서 자르므로(넘으면 통째로 버림) 거기 붙이지 않는다. 이름표 원문은 엔진 /quests/status unknown_mode_words.
         const umf = Number(data.unknown_mode_folders) || 0;
         if (umf > 0) dailySample("umf", umf);
+        // 12-18 자료에 없는 퀘스트(실행당 1번, 엔진이 로그를 읽을 시간 3분 뒤) — (id, 상태) 조합마다 평생 한 번만
+        if (data.enabled) window.setTimeout(() => void reportUnknownQuests(), 3 * 60_000);
       }
       // Keep the user-set path field in sync with the server's view.
       setQuestPathInput(data.install_path ?? "");

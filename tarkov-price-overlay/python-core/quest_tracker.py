@@ -520,6 +520,9 @@ def _iter_json_blocks(text: str):
                     start = -1
 
 
+_HEX24_RE = re.compile(r"^[0-9a-f]{24}$")
+
+
 def _parse_quest_event(block: str) -> Optional[dict]:
     """Return {quest_id, status, timestamp} for a single JSON block if it
     represents a quest event, else None."""
@@ -544,7 +547,13 @@ def _parse_quest_event(block: str) -> Optional[dict]:
         MSG_FAILED: "failed",
         MSG_COMPLETED: "completed",
     }[msg_type]
-    return {"quest_id": quest_id, "status": status, "ts": msg.get("dt", 0)}
+    out = {"quest_id": quest_id, "status": status, "ts": msg.get("dt", 0)}
+    # 12-18 알림의 uid = 퀘스트를 준 상인 id(로그 실측: 메카닉 5a7c2eca…·펜스 579dc571…). tarkov.dev 에 없는 새 퀘스트를
+    # 상인별로 짝지으려고 기록에 같이 남긴다(/quests/unknown). 24자리 16진수일 때만.
+    uid = msg.get("uid")
+    if isinstance(uid, str) and _HEX24_RE.match(uid):
+        out["trader"] = uid
+    return out
 
 
 def _normalize_request_mode(mode: Optional[str]) -> GameMode:
@@ -632,6 +641,8 @@ class QuestTracker:
                             "status": val.get("status", "started"),
                             "ts": int(val.get("ts", 0)),
                         }
+                        if isinstance(val.get("tr"), str) and _HEX24_RE.match(val["tr"]):
+                            normalized[mode][qid]["tr"] = val["tr"]
                     elif isinstance(val, str):
                         normalized[mode][qid] = {"status": val, "ts": 0}
         else:
@@ -800,6 +811,11 @@ class QuestTracker:
             if not entry:
                 return None
             return entry.get("status") if isinstance(entry, dict) else entry
+
+    def all_entries(self) -> dict[str, dict[str, dict]]:
+        """12-18 모드별 {퀘스트 id: {status, ts, tr?}} 복사본 — /quests/unknown(자료에 없는 퀘스트) 용."""
+        with self._lock:
+            return {m: {q: dict(e) for q, e in self._status[m].items() if isinstance(e, dict)} for m in MODES}
 
     def all_status(self, game_mode: Optional[str] = None) -> dict[str, str]:
         mode = _normalize_request_mode(game_mode)
@@ -1119,6 +1135,9 @@ class QuestTracker:
                                 "status": new_status,
                                 "ts": new_ts,
                             }
+                            tr = event.get("trader") or (prev.get("tr") if isinstance(prev, dict) else None)
+                            if tr:
+                                self._status[mode][qid]["tr"] = tr
                             new_events += 1
         if self._apply_detected_restart():
             return new_events  # 기록을 비우고 읽은 위치를 되돌렸다 — 다음 폴링이 기준선부터 다시 읽는다
