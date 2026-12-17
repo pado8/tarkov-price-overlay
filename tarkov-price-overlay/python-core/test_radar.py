@@ -644,12 +644,12 @@ eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900
 # 12-17 피드백 #78 — tarkov.dev 문서에서 빠진 메카닉 퀘스트 17개 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
-eq("보충: 27개(빠진 메카닉 17 + 새 빛을 향하여 10)", len(_mtt), 27)
+eq("보충: 48개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19)", len(_mtt), 48)
 eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
 _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
-eq("보충: 없는 것만 더함", len(_mg), 1 + 27)
+eq("보충: 없는 것만 더함", len(_mg), 1 + 48)
 eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
 eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
 eq("보충 문구: 러시아어는 영어로", _mt.loc("ru").get("625d700cc48e6c62a440fab5 name"), "Getting Acquainted")
@@ -657,6 +657,10 @@ eq("새 빛을 향하여: 임시 id 는 24자리 16진수(엔진 id 검사 통�
 eq("새 빛을 향하여: 한국어 이름", _mt.loc("ko").get("ffffffff000000000000042a name"), "빛을 향하여 - 첫 인사")
 eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("ffffffff0000000000000414 name")), True)
 eq("새 빛을 향하여: 앞 퀘스트 연결", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "ffffffff0000000000000429")
+eq("Forklift Certified: 진짜 게임 id(로그 자동 반영)·공장 목표 12개", (_mt.loc("en").get("669fa394e0c9f9fafa082897 name"), len(_mtt["669fa394e0c9f9fafa082897"]["objectives"])), ("Forklift Certified", 12))
+eq("Capacity Check: 앞 퀘스트 = Forklift Certified 포함", "669fa394e0c9f9fafa082897" in [q["task"] for q in _mtt["669fa3a1c26f13bd04030f37"]["taskRequirements"]], True)
+eq("할로윈(11-24 종료) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
+eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
 # 12-16 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
 _qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
        "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}
