@@ -934,8 +934,11 @@ def _monitor_center_box(
         for m in sct.monitors[1:]:
             mx, my, mw, mh = m["left"], m["top"], m["width"], m["height"]
             if mx <= cursor_x < mx + mw and my <= cursor_y < my + mh:
-                w = min(width, mw)
-                h = min(height, mh)
+                # 12-18 주말 점검: 크기는 1440p 실측값 — 그보다 큰 화면(4K 등 UI 가 커짐)에선 비율만큼 키운다(줄이지는 않음).
+                # 4K 에서 긴 이름 띠가 720px 를 넘어 상자 가장자리에 닿으면 띠 판정(tooltip_detect)이 실패하고 이름이 잘렸다(추정)
+                sc = max(1.0, mh / 1440)
+                w = min(int(width * sc), mw)
+                h = min(int(height * sc), mh)
                 x = mx + mw // 2 - w // 2
                 y = my + mh // 2 - h // 2
                 return x, y, w, h

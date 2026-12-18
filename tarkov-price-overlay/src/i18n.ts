@@ -2814,7 +2814,7 @@ export const T = {
     subQuestSync: "读取游戏日志，自动标记进行中和已完成的任务",
     subFaction: "隐藏只有另一阵营才有的任务",
     subGuideOpen: "把你的任务进度和藏身处等级同步到网站指南",
-    gameLanguageHint: "EFT 客户端使用的语言。与界面语言相互独立——如果游戏语言和界面语言不同，请在这里选择",
+    gameLanguageHint: "EFT 客户端使用的语言。与界面语言相互独立——如果游戏语言和界面语言不同，请在这里选择。暂不支持识别中文游戏画面：请把游戏语言设为英文、俄文或韩文",
     offsetX: "X 偏移",
     offsetY: "Y 偏移",
     width: "宽度",
