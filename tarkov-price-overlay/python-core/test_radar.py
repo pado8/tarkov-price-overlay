@@ -285,6 +285,15 @@ eq("고침 기록: 위험 구역 종류를 바꾸면 이름도 그 종류로·�
 eq("고침 기록: 손대지 않은 층은 그대로", _u1["transits"], [{"name": "환승", "p": [5.4, 1.0, -5.6], "outline": [], "k": "tr:5,-6"}])
 r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "z1", "kind": "zone", "p": [0, 0], "outline": [[-10, -10], [10, -10], [10, 10], [-10, 10]]}]}}}}
 eq("고침 기록: 빨간 박스(zone)는 이름 없이 영역만", [(x["type"], x["name"], len(x["outline"])) for x in r.apply_map_user(_ud(), "m", "ko")["hazards"] if x["type"] == "zone"], [("zone", "", 4)])
+# 12-19 주말 점검 10차: 사용자가 한국어로 적은 새 위험 구역 이름('로그')은 한국어 화면에서만 — en·ru·zh 는 같은 종류 게임 이름의 종류 부분만.
+# 새 탈출구의 한국어 이름은 대신 쓸 이름이 없어 그대로
+def _ud_rogue():
+    d = _ud(); d["hazards"].append({"name": "Rogue · Chalet 100%", "type": "rogue", "p": [1.0, 0.0, 1.0], "outline": []}); return d
+r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "g1", "kind": "rogue", "label": "로그", "p": [5, 5]}]},
+                              "extracts": {"add": [{"id": "n1", "kind": "scav", "label": "새 탈출구", "p": [1, 2]}]}}}}
+eq("고침 기록: 한국어로 적은 새 위험 구역 이름은 한국어 화면에서만", [[x["name"] for x in r.apply_map_user(_ud_rogue(), "m", l)["hazards"] if str(x.get("k", "")).startswith("add:")] for l in ("ko", "en")],
+   [["로그"], ["Rogue"]])
+eq("고침 기록: 새 탈출구 한국어 이름은 영어 화면에서도 그대로", [x["name"] for x in r.apply_map_user(_ud(), "m", "en")["extracts"] if x["k"].startswith("add:")], ["새 탈출구"])
 r._MAP_USER = {}
 # 11-30 맵 밖 저격 구역(hazard_border.json) — 표에서 border 인 sniper 구역은 'border'(위험 구역), 키는 원래 종류(sniper) 그대로,
 # 사용자가 옮긴 것은 저격수로 돌아옴, 맵 밖 구역 옆 저격수 스폰은 지우지 않음

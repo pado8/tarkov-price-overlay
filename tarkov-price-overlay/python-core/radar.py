@@ -2685,7 +2685,13 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                 kind = str(a.get("kind") or "")
                 p = [round(float(a["p"][0]), 1), round(float(a.get("y") or 0), 1), round(float(a["p"][1]), 1)]
                 ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
-                name = str(a.get("label") or "")[:60] or (_hazard_kind_name(kind or "minefield", lang, out) if layer == "hazards" else kind or layer)
+                name = str(a.get("label") or "")[:60]
+                # 12-19 주말 점검 10차: 사용자가 한국어로 적은 이름('로그')이 en·ru·zh 지도에도 그대로 떴다 — patch 이름처럼 한국어 화면에서만
+                if name and layer == "hazards" and lang != "ko" and _HANGUL.search(name):
+                    # 같은 종류 다른 구역 이름('Rogue · Chalet 100%')의 자리·확률은 이 자리 것이 아니다 → 종류 이름만(한국어 '로그'와 같은 결).
+                    # 탈출구는 대신 쓸 이름이 없어 사용자 이름 그대로
+                    name = _hazard_kind_name(kind or "minefield", lang, out).split(" · ")[0]
+                name = name or (_hazard_kind_name(kind or "minefield", lang, out) if layer == "hazards" else kind or layer)
                 it = {"name": name, "p": p, "outline": ol, "k": "add:" + str(a.get("id") or len(out))}
                 if layer == "extracts":
                     it.update({"en": name, "faction": kind if kind in ("pmc", "scav", "shared") else "shared", "switch": False})
