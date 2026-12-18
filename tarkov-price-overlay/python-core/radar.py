@@ -857,6 +857,22 @@ _data: dict[str, tuple[float, object]] = {}
 # 받은 문서를 상태 폴더 mapdata/ 에 gzip 으로 두고, 다음 실행부터는 7일 안의 디스크 사본을 바로 쓴다.
 # 6시간(_DATA_TTL)이 지난 사본이면 그대로 쓰면서 뒤에서 새로 받는다(같은 문서는 한 번에 하나만).
 _DOC_DISK_MAX_AGE = 7 * 24 * 3600
+# 12-19 주말 점검 app-079(사용자 '판단 항목 추천대로'): 지도 문서 받기가 레이더 잠금(RadarState._lock)을 쥔 채 최대 150초 걸려
+# 1초 가벼운 폴링까지 막혔다 · 실패하면 다음 호출이 바로 또 받으러 갔다 · 7일 넘은 사본은 오프라인이어도 안 썼다.
+# → 잠금 안(state)에서는 네트워크를 기다리지 않고 뒤에서 받게 한 뒤 바로 돌아온다(_tl.defer) — 그때 만든 결과는 캐시하지 않는다(_tl.missed)
+# · 받기 실패는 60초 기억 · 7일 넘은 디스크 사본은 받기가 실패하면 대신 쓴다.
+_DOC_FAIL_TTL = 60
+_doc_fail: dict[str, float] = {}
+_tl = threading.local()
+
+
+def _note_missed() -> None:
+    _tl.missed = True
+
+
+def _missed_since(mark: bool) -> bool:
+    """mark = 시작 때 _tl.missed 값. 그 뒤로 뒤로 미룬 문서가 있었으면 True(그 결과는 캐시하지 말 것)."""
+    return bool(getattr(_tl, "missed", False)) and not mark
 _doc_refreshing: set[str] = set()
 
 
@@ -894,10 +910,15 @@ def _doc_refresh_bg(path: str) -> None:
     def run():
         try:
             doc = _doc_fetch(path)
-            if doc is not None:
-                with _data_lock:
+            with _data_lock:
+                if doc is not None:
                     _data[path] = (time.time(), doc)
+                    _doc_fail.pop(path, None)
+                else:
+                    _doc_fail[path] = time.time()
         except Exception as e:  # noqa: BLE001 — 실패하면 디스크 사본을 계속 쓴다
+            with _data_lock:
+                _doc_fail[path] = time.time()
             log.warning("mapdata refresh failed (%s): %r", path, e)
         finally:
             with _data_lock:
@@ -918,23 +939,47 @@ def _doc(path: str):
         age = now - f.stat().st_mtime if f.exists() else None
     except Exception:  # noqa: BLE001
         f, age = None, None
-    if f is not None and age is not None and age < _DOC_DISK_MAX_AGE:
+    stale = None  # 7일 넘은 사본 — 받기가 실패할 때만 쓴다(12-19 app-079)
+    if f is not None and age is not None:
         try:
             import gzip
 
             doc = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
-            with _data_lock:
-                _data[path] = (now, doc)
-            if age >= _DATA_TTL:
-                _doc_refresh_bg(path)
-            return doc
+            if age < _DOC_DISK_MAX_AGE:
+                with _data_lock:
+                    _data[path] = (now, doc)
+                if age >= _DATA_TTL:
+                    _doc_refresh_bg(path)
+                return doc
+            stale = doc
         except Exception as e:  # noqa: BLE001 — 깨진 사본이면 네트워크로
             log.warning("mapdata load failed (%s): %r", path, e)
-    doc = _doc_fetch(path)
-    if doc is not None:  # 11-17 빈 응답은 기억하지 않는다 — 6시간 동안 '자료 없음'으로 굳어 지도가 비었다(앱을 다시 켜야 풀림)
+    with _data_lock:
+        failed_at = _doc_fail.get(path, 0.0)
+    if now - failed_at < _DOC_FAIL_TTL or getattr(_tl, "defer", False):
+        # 방금 실패했으면 60초 동안 다시 받으러 가지 않는다 · 레이더 잠금 안이면 뒤에서 받고 지금은 없는 대로(다음 폴링에 채워짐)
+        if now - failed_at >= _DOC_FAIL_TTL:
+            _doc_refresh_bg(path)
+        _note_missed()
+        if stale is None and now - failed_at < _DOC_FAIL_TTL and not getattr(_tl, "defer", False):
+            raise RuntimeError(f"mapdata fetch failed recently: {path}")
+        return stale
+    try:
+        doc = _doc_fetch(path)
+    except Exception:
         with _data_lock:
+            _doc_fail[path] = now
+        if stale is not None:
+            log.warning("mapdata fetch failed (%s) — using copy older than 7 days", path)
+            return stale
+        raise
+    with _data_lock:
+        if doc is not None:  # 11-17 빈 응답은 기억하지 않는다 — 6시간 동안 '자료 없음'으로 굳어 지도가 비었다(앱을 다시 켜야 풀림)
             _data[path] = (now, doc)
-    return doc
+            _doc_fail.pop(path, None)
+        else:
+            _doc_fail[path] = now
+    return doc if doc is not None else stale
 
 
 def _loc(table: dict, key, fallback=None):
@@ -1058,6 +1103,7 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             for grp in o.get("requiredKeys") or []:
                 ids.update(i for i in grp if isinstance(i, str))
     out: dict = {}
+    missed0 = bool(getattr(_tl, "missed", False))
     if ids:
         try:
             items = (_jdoc(jmode, "items") or {}).get("items") or {}
@@ -1071,6 +1117,8 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             nm = _loc(loc, it.get("name")) or _loc(loc_en, it.get("name")) or _loc(loc, it.get("shortName")) or _loc(loc_en, it.get("shortName"))
             if nm:
                 out[i] = nm
+    if _missed_since(missed0):  # 12-19 app-079: 문서를 뒤로 미뤘으면 캐시하지 않음
+        return out
     with _data_lock:
         _key_names_cache[key] = (time.time(), out)
     return out
@@ -3292,6 +3340,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         hit = _map_cache.get(key)
         if hit and time.time() - hit[0] < _DATA_TTL:
             return hit[1]
+    missed0 = bool(getattr(_tl, "missed", False))
     maps = (_doc("regular/maps") or {}).get("maps") or {}
     m = next((x for x in maps.values() if x.get("normalizedName") == slug), None)
     if not m:
@@ -3344,6 +3393,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
         apply_hazard_paint(doc, hz_ref or slug)  # 12-05 붓으로 덧칠·지운 곳을 그 위에 얹는다(data/hazard_paint.json)
     fallback_names(doc, lang)
+    if _missed_since(missed0):  # 12-19 app-079: 뒤로 미룬 문서가 있으면 이번 결과는 캐시하지 않는다(6시간 동안 빈 채로 굳지 않게)
+        return doc
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
     return doc
@@ -3764,6 +3815,14 @@ class RadarService:
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
         """lang = 앱 UI 언어(이름·문구), game_lang = 게임 클라이언트 언어(탈출구 목록 사진 OCR 에 — 11-09, 없으면 lang)."""
+        _tl.defer = True  # 12-19 app-079: 잠금 안에서는 지도 문서를 기다리지 않는다(_doc 이 뒤에서 받음)
+        try:
+            return self._state_locked(lang, game_mode, map_override, full, story, game_lang, o_at)
+        finally:
+            _tl.defer = False
+
+    def _state_locked(self, lang: str, game_mode: str, map_override: Optional[str], full: bool, story: Optional[str],
+                      game_lang: Optional[str], o_at: Optional[float]) -> dict:
         with self._lock:
             folder = self._folder_override or screenshots_dir()
             res: dict = {"folder": str(folder) if folder else None,

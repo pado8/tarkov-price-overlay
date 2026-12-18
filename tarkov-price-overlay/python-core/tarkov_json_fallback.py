@@ -25,6 +25,7 @@ Shape reference (verified against live data 2026-07):
 - `{mode}/traders_{lang}` -> {data: {"<key>": "<localized trader name>"}}
 """
 
+import json
 import re
 import threading
 import time
@@ -62,11 +63,27 @@ _MIRROR_BASE = "https://github.com/pado8/tarkov-price-overlay-releases/releases/
 _mirror_used = False  # 진단용: 이번 프로세스에서 미러를 한 번이라도 썼는지
 
 
+def _get_json(url: str, timeout: float, total: float):
+    """12-19 주말 점검 app-079: requests 의 timeout 은 '바이트 사이 간격'이라 조금씩 흘리는 서버면 끝나지 않는다(실측: timeout=2 에
+    8초) → 받는 동안 전체 시간(total)을 넘으면 끊는다."""
+    t0 = time.monotonic()
+    with requests.get(url, headers=_HEADERS, timeout=timeout, stream=True) as r:
+        r.raise_for_status()
+        buf = bytearray()
+        # 도착한 만큼만 읽는다(read1) — urllib3 2.x 의 iter_content 는 크기를 채우거나(크기 지정) 끝까지(None) 기다려 상한 검사가 늦었다
+        while True:
+            chunk = r.raw.read1(65536, decode_content=True)
+            if not chunk:
+                break
+            buf += chunk
+            if time.monotonic() - t0 > total:
+                raise TimeoutError(f"download took over {total}s: {url}")
+    return json.loads(bytes(buf))
+
+
 def _get(path: str) -> dict:
     try:
-        r = requests.get(f"{_JSON_BASE}/{path}", headers=_HEADERS, timeout=60)
-        r.raise_for_status()
-        return r.json()
+        return _get_json(f"{_JSON_BASE}/{path}", 60, 120)
     except Exception as e:  # noqa: BLE001
         # 404(없는 로케일 등)는 미러에도 없을 가능성이 커 그대로 올린다 — 호출자가 영어로 대체한다.
         status = getattr(getattr(e, "response", None), "status_code", None)
@@ -74,10 +91,9 @@ def _get(path: str) -> dict:
             raise
         global _mirror_used
         print(f"[fallback] json.tarkov.dev {path} failed: {e!r} - trying mirror")
-        r2 = requests.get(f"{_MIRROR_BASE}/{path.replace('/', '__')}.json", headers=_HEADERS, timeout=90)
-        r2.raise_for_status()
+        doc = _get_json(f"{_MIRROR_BASE}/{path.replace('/', '__')}.json", 90, 150)
         _mirror_used = True
-        return r2.json()
+        return doc
 
 
 def _get_cached(path: str) -> dict:

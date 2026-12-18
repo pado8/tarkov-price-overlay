@@ -595,6 +595,7 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify(bp ? { events, bp } : { events }),
       keepalive: true,
+      signal: AbortSignal.timeout(30_000), // 12-19 app-079: 멈춘 요청이 그 실행 내내 통계를 막지 않게(실패 = 큐에 남아 다음 칸에)
     });
     return r.ok;
   } catch {
@@ -945,6 +946,7 @@ const submitFeedback = async (
 ): Promise<void> => {
   const res = await fetch(FEEDBACK_ENDPOINT, {
     method: "POST",
+    signal: AbortSignal.timeout(60_000), // 12-19 app-079: 사진이 붙어도 1분이면 끝 — 멈추면 '보내는 중'에서 안 풀리던 것
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       install_id: ensureInstallId(),
@@ -3760,10 +3762,14 @@ function App() {
   // local day, and again whenever the content (id = updated_at) changes —
   // even same day. Marking it seen the moment we decide to show it means a
   // same-day relaunch won't repeat it. Silent on any failure.
+  // 12-19 주말 점검 app-079: 받기 실패면 그 실행에서 원격 스위치(min_version·통계 칸·파티 끄기)가 안 먹었다 → 20초 제한 + 5분 뒤 한 번 더
+  // (하루 요약 anf = 첫 실패, anr = 다시 받기 성공)
   useEffect(() => {
-    fetch(ANNOUNCEMENT_ENDPOINT)
+    let retryTimer = 0;
+    const load = (attempt: number) => fetch(ANNOUNCEMENT_ENDPOINT, { signal: AbortSignal.timeout(20_000) })
       .then((r) => r.json())
       .then((a) => {
+        if (attempt) dailyAdd("anr");
         if (!a) return;
         // 11-03 최소 버전 레버: 공지가 꺼져 있어도 min_version 은 내려온다.
         if (typeof a.min_version === "string" && /^\d+(\.\d+)*$/.test(a.min_version)
@@ -3815,7 +3821,13 @@ function App() {
         // 여기서 쓰면 관리자 권한·업데이트 배너에 밀려 못 본 공지도 본 것으로 남아 그날 다시 안 뜸
         setRemoteAnnounce({ id: a.id, ko: a.ko ?? "", en: a.en ?? "", ru: a.ru ?? "", zh: a.zh ?? "" });
       })
-      .catch(() => dailyAdd("anf")); // 11-20 하루 요약: 공지 받기 실패
+      .catch(() => {
+        if (attempt) return;
+        dailyAdd("anf"); // 11-20 하루 요약: 공지 받기 실패
+        retryTimer = window.setTimeout(() => void load(1), 5 * 60_000);
+      });
+    void load(0);
+    return () => window.clearTimeout(retryTimer);
   }, []);
 
   // 11-20 데이터 백업(1.3.6): 백업 대상(src/backup.ts 허용 목록)이 바뀌면 5초 안에 엔진에 스냅샷을 올리고(로컬, 외부 요청 0),
