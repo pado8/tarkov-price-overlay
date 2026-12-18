@@ -1578,7 +1578,11 @@ async fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
     // PowerShell 이 끝날 때까지(UAC 답까지) 기다려 실패(취소)면 끄지 않고 오류를 돌려준다(화면은 관리자 안내 띠 그대로).
     // async 명령이라 기다리는 동안 창은 멈추지 않는다.
     let ps = powershell_exe();
-    let cmd = format!("Start-Process -FilePath '{exe_str}' -Verb RunAs -ErrorAction Stop");
+    // --wait-pid: 새(관리자) 앱이 이 앱이 꺼질 때까지 기다렸다 잠금을 잡게(pre_single_instance_guard)
+    let cmd = format!(
+        "Start-Process -FilePath '{exe_str}' -ArgumentList '--wait-pid','{}' -Verb RunAs -ErrorAction Stop",
+        std::process::id()
+    );
     let status = tauri::async_runtime::spawn_blocking(move || {
         std::process::Command::new(ps)
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &cmd])
@@ -2373,7 +2377,59 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// 12-18 주말 점검(app-027): 단일 실행 플러그인보다 먼저 도는 두 가지.
+/// ① `--wait-pid <pid>`: 관리자로 다시 켤 때(relaunch_as_admin) 옛 앱이 꺼질 때까지 최대 15초 기다린다 — 옛 앱은 UAC 답을
+///    받은 뒤에야 끄므로, 안 기다리면 새 앱이 옛 잠금을 보고 '이미 실행 중'으로 스스로 꺼져 둘 다 사라질 수 있다.
+/// ② 관리자 앱이 이미 떠 있는데 일반 권한으로 또 켜면, 관리자 쪽 잠금(뮤텍스)을 열 권한이 없어 CreateMutexW 가
+///    ERROR_ALREADY_EXISTS 대신 ERROR_ACCESS_DENIED 를 받는다 — 플러그인은 앞의 것만 보므로 두 번째 앱이 그대로 떴다
+///    (트레이 아이콘 두 개·엔진 포트 충돌). 같은 이름 잠금을 전체 권한으로 열어 보고 '거부'면 안내 창을 띄우고 끝낸다.
+#[cfg(windows)]
+fn pre_single_instance_guard() {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
+    use windows_sys::Win32::System::Threading::{OpenMutexW, OpenProcess, WaitForSingleObject};
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pid) = args
+        .iter()
+        .position(|a| a == "--wait-pid")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse::<u32>().ok())
+    {
+        unsafe {
+            let h = OpenProcess(0x0010_0000 /* SYNCHRONIZE */, 0, pid);
+            if !h.is_null() {
+                WaitForSingleObject(h, 15_000);
+                CloseHandle(h);
+            }
+        }
+        println!("[single-instance] waited for previous instance {pid}");
+    }
+    let name: Vec<u16> = "com.tarkov.overlay-sim".encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let h = OpenMutexW(0x001F_0001 /* MUTEX_ALL_ACCESS */, 0, name.as_ptr());
+        if !h.is_null() {
+            CloseHandle(h);
+            return;
+        }
+        if GetLastError() != ERROR_ACCESS_DENIED {
+            return;
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: *mut core::ffi::c_void, text: *const u16, caption: *const u16, utype: u32) -> i32;
+        }
+        let text: Vec<u16> = "Tarkov Price Overlay 가 이미 관리자 권한으로 실행 중이에요 — 트레이 아이콘을 확인하세요.\nAlready running as administrator — check the tray icon."
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let caption: Vec<u16> = "Tarkov Price Overlay".encode_utf16().chain(Some(0)).collect();
+        MessageBoxW(core::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x40 /* MB_ICONINFORMATION */);
+    }
+    std::process::exit(0);
+}
+
 pub fn run() {
+    #[cfg(windows)]
+    pre_single_instance_guard();
     let app = tauri::Builder::default()
         // MUST be the first plugin: on a second launch this fires in the
         // ALREADY-RUNNING instance (the new process then exits itself), so we
