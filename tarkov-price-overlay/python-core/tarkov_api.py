@@ -488,20 +488,33 @@ _CANON_TABLE = str.maketrans(
         "|": "l",
         "5": "s",
         "8": "b",
-        "6": "g",
         "2": "z",
     }
 )
 
 
+# 12-18 주말 점검: G 는 대소문자로 갈린다 — 진단 기록 그림 대조: 대문자 'SJG' = SJ6 · 'M85GAI' = M856A1, 소문자 'SJg' = SJ9 ·
+# '9x1g' = 9x19 · 'gxigmm' = 9x18. 전엔 소문자로 바꾼 뒤 6 → g 로만 접어 'SJg'(SJ9)가 SJ6 에 붙었다 → 소문자로 바꾸기 전에 접는다.
+_CANON_CASE = str.maketrans({"G": "6", "g": "9"})
+
+
 def _canon(s: str) -> str:
-    return "".join(s.lower().translate(_CANON_TABLE).split())
+    return "".join(s.translate(_CANON_CASE).lower().translate(_CANON_TABLE).split())
 
 
 def _canon_for(s: str, lang: str) -> str:
     """정규화 키 — ru 는 키릴·라틴 닮은꼴(А/A·С/C·Р/P…)도 접는다. 12-18 주말 점검: ru+en OCR 이 대문자 키릴을 라틴으로
     자주 읽어(ocr.py 주석) 'ПPC гc'(라틴 P·c)가 퍼지로 'ПС гс'(다른 탄)에 붙었다. 양쪽을 같은 식으로 접고 겹치면 모호(None)."""
     return _canon(s.translate(_CYR_LOOKALIKE) if lang == "ru" else s)
+
+
+_OCR_TIE_PUNCT = re.compile(r"[.,]")
+
+
+def _ocr_tie_key(s: str) -> str:
+    """동점 가르기용 키(12-18 주말 점검) — 정규화(_canon)에 더해 OCR 이 0 을 'D' 로 읽는 것('3Dmm'·'2D pcs'·'6L2D')과
+    마침표·쉼표 빠짐까지 접는다. 진짜 d 도 o 가 되므로 색인(정확 일치)에는 쓰지 않고, 퍼지가 동점일 때만 비교에 쓴다."""
+    return _canon(_OCR_TIE_PUNCT.sub("", s)).replace("d", "o")
 
 
 _TOKKEY_PUNCT = re.compile(r"[()\[\],]")
@@ -1780,8 +1793,18 @@ def _cache_lookup(
         # 맞은 글자 수가 같아도 1등이 더 짧으면(빠진 글자를 덜 가정) 1등 — 'HK G36 … E' 대 'E2'. 길이까지 같으면 모호('RB-MP1' → 21·13)
         rival = [i for i in range(1, len(mcount)) if mcount[0] - mcount[i] < 1 and len(matches[i]) <= len(matches[0])]
         if rival:
-            print(f"[cache] fuzzy ambiguous: {item_name!r} -> {matches[:2]!r}")
-            matches = []
+            # 동점이면 OCR 헷갈림(0↔D·O, 6↔G, 1↔I·l, 5↔S …)과 마침표·쉼표를 접고 다시 센다 — 한 후보가 한 글자 이상 앞서면 그것.
+            # 진단 기록 재생(실제 게임 화면 OCR): '6L2D' → 6L20(예전엔 6L23 을 골랐음)·'3Dmm' → 30mm(34mm)·'VI' → V1(V2)·'M85GAI' → M856A1
+            qk = _ocr_tie_key(item_name)
+            pool = difflib.get_close_matches(item_name, names, n=6, cutoff=cutoff)
+            # 위와 같은 기준: 맞은 글자 수가 많고, 같으면 짧은 쪽('V1' 대 'V1) 기본'). 수도 길이도 같은 후보가 또 있으면 모호
+            fc = sorted(((-sum(b.size for b in difflib.SequenceMatcher(None, qk, _ocr_tie_key(m)).get_matching_blocks()), len(m), m) for m in pool))
+            if len(fc) >= 2 and fc[1][:2] != fc[0][:2]:
+                print(f"[cache] fuzzy tie broken by OCR fold: {item_name!r} -> {fc[0][2]!r}")
+                matches = [fc[0][2]]
+            else:
+                print(f"[cache] fuzzy ambiguous: {item_name!r} -> {matches[:2]!r}")
+                matches = []
         elif sms[0].ratio() < 0.9 and len(item_name.strip()) >= 6 and _prefix_candidates(item_name, cache, lang, game_mode):
             matches = []  # 앞부분 일치가 처리
     if matches:

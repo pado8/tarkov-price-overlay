@@ -35,6 +35,11 @@ EN = [
     item("g36e2", "HK G36 5.56x45 assault rifle E2", "G36E2"),
     item("ukey", "Unknown key", "Key"),
     item("bolts", "Bolts", "Bolts"),
+    # 12-18 동점 가르기(진단 기록 재생에서 본 실제 OCR)
+    item("m20", "30-round AK-74 5.45x39 6L20 magazine", "6L20"),
+    item("m23", "30-round AK-74 5.45x39 6L23 magazine", "6L23"),
+    item("sj9", "SJ9 TGLabs combat stimulant injector", "SJ9"),
+    item("sj6", "SJ6 TGLabs combat stimulant injector", "SJ6"),
 ]
 RU = [
     item("prs", "5.45x39мм ПРС гс", "ПРС"),
@@ -60,6 +65,9 @@ check("맞은 글자 수가 같으면 짧은 쪽 'HK G36 5.5x45 assault rifle E'
 check("미확인 툴팁 'Unknown item' → 못 찾음 (예전: Unknown key)", hit("Unknown item") is None)
 check("정확 일치 'Unknown key' 는 그대로", hit("Unknown key") == "ukey")
 check("퍼지 구제 'Bolte' → Bolts 그대로", hit("Bolte") == "bolts")
+check("동점이면 OCR 헷갈림을 접어 가름 '30-round AK-74 5.45x39 6L2D magazine' → 6L20 (전: 6L23 또는 모호)", hit("30-round AK-74 5.45x39 6L2D magazine") == "m20")
+check("소문자 g 는 9 'SJg TGLabs combat stimulant injector' → SJ9 (전: SJ6)", hit("SJg TGLabs combat stimulant injector") == "sj9")
+check("대문자 G 는 6 'SJG TGLabs combat stimulant injector' → SJ6", hit("SJG TGLabs combat stimulant injector") == "sj6")
 check("ru 닮은꼴 라틴 '5.45x39мм ПPC гc' → ПРС (예전: ПС)", hit("5.45x39мм ПPC гc", "ru") == "prs")
 check("ru 정확 일치 '5.45x39мм ПС гс' 그대로", hit("5.45x39мм ПС гс", "ru") == "ps")
 
