@@ -666,7 +666,18 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   });
   const [myKeysOnly, setMyKeysOnly] = useState(false);
   const [questKeys, setQuestKeys] = useState<string[]>(() => strList(QUEST_KEYS_KEY));
-  const [myKeysOff, setMyKeysOff] = useState<string[]>(() => strList(MY_KEYS_OFF_KEY));
+  // 12-18 주말 점검: '끔' 기록을 게임 모드별로(항목 'pve:<id>' — 접두어 없는 옛 항목은 지금 모드로 본다). 전엔 PVP 에서 끈 열쇠가
+  // PVE 한 판 뒤(그 모드 목록에 없어 지워짐) PVP 로 돌아오면 다시 자동으로 켜졌다. 저장 키는 그대로라 창 동기화·백업은 같다
+  const qMode = data.quest_mode ?? data.setting_mode ?? "regular";
+  const [offAll, setOffAll] = useState<string[]>(() => strList(MY_KEYS_OFF_KEY));
+  const offModeOf = (e: string) => (e.includes(":") ? e.slice(0, e.indexOf(":")) : qMode);
+  const offIdOf = (e: string) => (e.includes(":") ? e.slice(e.indexOf(":") + 1) : e);
+  const myKeysOff = useMemo(() => offAll.filter((e) => offModeOf(e) === qMode).map(offIdOf), [offAll, qMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setMyKeysOff = (ids: string[]) => {
+    const n = [...offAll.filter((e) => offModeOf(e) !== qMode), ...ids.map((id) => `${qMode}:${id}`)];
+    saveList(MY_KEYS_OFF_KEY, n);
+    setOffAll(n);
+  };
   const saveList = (key: string, v: string[]) => {
     try {
       localStorage.setItem(key, JSON.stringify(v));
@@ -680,8 +691,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (qkKey == null) return;
     const next = qkKey ? qkKey.split(",") : [];
     setQuestKeys((o) => (o.join(",") === qkKey ? o : (saveList(QUEST_KEYS_KEY, next), next)));
-    setMyKeysOff((o) => {
-      const kept = o.filter((k) => next.includes(k));
+    setOffAll((o) => {
+      // 지금 모드의 '끔' 기록 중 목록에서 빠진(퀘스트가 끝난) 것만 지운다 — 다른 모드 기록은 그대로
+      const kept = o.filter((e) => offModeOf(e) !== qMode || next.includes(offIdOf(e)));
       if (kept.length === o.length) return o;
       saveList(MY_KEYS_OFF_KEY, kept);
       return kept;
@@ -699,16 +711,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         setMyKeys(n);
       }
       if (auto && !myKeysOff.includes(id)) {
-        const n = [...myKeysOff, id];
-        saveList(MY_KEYS_OFF_KEY, n);
-        setMyKeysOff(n);
+        setMyKeysOff([...myKeysOff, id]);
         stat("mko"); // 12-16 퀘스트로 자동 표시된 열쇠를 손으로 끔
       }
     } else if (auto && myKeysOff.includes(id)) {
       // 끈 퀘스트 열쇠를 다시 켬 — 자동으로 되돌린다(퀘스트가 끝나면 저절로 해제)
-      const n = myKeysOff.filter((x) => x !== id);
-      saveList(MY_KEYS_OFF_KEY, n);
-      setMyKeysOff(n);
+      setMyKeysOff(myKeysOff.filter((x) => x !== id));
     } else {
       const n = [...myKeys, id];
       saveList(MY_KEYS_KEY, n);
@@ -891,7 +899,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         setMyKeys(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
       } catch {}
     },
-    [MY_KEYS_OFF_KEY]: () => setMyKeysOff(strList(MY_KEYS_OFF_KEY)), // 12-16 다른 창(미니맵·나란히)과 맞춤
+    [MY_KEYS_OFF_KEY]: () => setOffAll(strList(MY_KEYS_OFF_KEY)), // 12-16 다른 창(미니맵·나란히)과 맞춤
     [QUEST_KEYS_KEY]: () => setQuestKeys(strList(QUEST_KEYS_KEY)),
     [ROT_KEY]: () => setRot(loadMapRot(slug, defRot)),
     "tarkov.radar.myExitsOnly": () => setMyExitsOnly(localStorage.getItem("tarkov.radar.myExitsOnly") !== "0"), // 12-06 점검: '내 탈출구만' 칩도 광신도 칩과 같은 꼴이었다
