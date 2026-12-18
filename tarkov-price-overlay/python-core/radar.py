@@ -398,7 +398,9 @@ def match_exfils(lines: list[str], names: list[str]) -> set[str]:
     import difflib
 
     def norm(s: str) -> str:
-        return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+        # 12-18 주말 점검(지도 세션 map-013): 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
+        # 똑같이 닮아 목록 앞의 Gate 2 가 골라졌다 → 탈출구 이름에 없는 '@' 는 0 으로
+        return re.sub(r"[^a-z0-9]+", " ", (s or "").replace("@", "0").lower()).strip()
 
     keys = {norm(n): n for n in names if n and len(norm(n)) >= 4}
     bare: dict[str, list[str]] = {}
@@ -442,7 +444,10 @@ def match_exfils(lines: list[str], names: list[str]) -> set[str]:
         hit = [n for k, n in keys.items() if k in l]
         if not hit:
             tail = re.sub(r"^[0-9 ]+", "", l)
-            m = difflib.get_close_matches(tail, list(keys), n=1, cutoff=0.8)
+            m = difflib.get_close_matches(tail, list(keys), n=2, cutoff=0.8)
+            # 1등과 같은 점수의 다른 후보가 있으면 고르지 않는다('gate' → Gate 0·2·3 이 모두 0.8)
+            if len(m) == 2 and difflib.SequenceMatcher(None, tail, m[0]).ratio() == difflib.SequenceMatcher(None, tail, m[1]).ratio():
+                m = []
             hit = [keys[m[0]]] if m else []
         if not hit and i < len(singles):
             # 실측(16:24 시내): 줄 번호가 두 줄 가운데라 OCR 이 '게임종료03 rarking' 으로 묶어 'rarking Cardinal Apartment Complex'

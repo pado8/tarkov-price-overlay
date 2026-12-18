@@ -520,6 +520,10 @@ eq("목록 사진 → 다섯 개", sorted(r.match_exfils(ocr_lines, names)), sor
 eq("탈출구 안 '머무르십시오' 띠 → 하나(앱은 2개 미만이면 목록으로 안 봄)", sorted(r.match_exfils(["4270 422442", "0.23.37", "AT", "7183203 Sewer Manhole"], names)), ["Sewer Manhole"])
 eq("오독 한 글자는 비슷한 이름으로", sorted(r.match_exfils(["Ventllation Shaft"], names)), ["Ventilation Shaft"])
 eq("상관없는 글자는 안 맞춤", sorted(r.match_exfils(["0.12.00", "AT"], names)), [])
+# 12-18 주말 점검(지도 세션 map-013): 영어 공장 'Gate 0' 이 'Gate @' 로 읽혀 Gate 2 가 골라졌다(실제 O 목록 4장)
+_fac = ["Gate 2", "Gate 0", "Gate 3", "Cellars", "Med Tent Gate", "Courtyard Gate"]
+eq("'Gate @' → Gate 0 (전: Gate 2)", sorted(r.match_exfils(["42*/:03 Gate @"], _fac)), ["Gate 0"])
+eq("번호 없는 'Gate' 는 Gate 0·2·3 이 같은 점수라 안 고름", sorted(r.match_exfils(["Gate"], _fac)), [])
 evs = [(100.0, "p1", "woods"), (5000.0, "p2", "customs"), (9000.0, "p3", "woods")]
 eq("레이드 로딩 사건(시각=레이드 열쇠)", r.map_event_at(evs, 5600.0), (5000.0, "p2", "customs"))
 eq("map_at 은 그대로", r.map_at(evs, 9100.0), ("woods", "p3"))
