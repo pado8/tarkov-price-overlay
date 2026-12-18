@@ -1807,6 +1807,12 @@ def _cache_lookup(
                 matches = []
         elif sms[0].ratio() < 0.9 and len(item_name.strip()) >= 6 and _prefix_candidates(item_name, cache, lang, game_mode):
             matches = []  # 앞부분 일치가 처리
+    q1 = item_name.strip()
+    if matches and " " not in q1 and len(q1) - len(matches[0]) >= 3 and difflib.SequenceMatcher(None, q1, matches[0]).ratio() < 0.75:
+        # 12-18 주말 점검: 한 단어 화면 글자가 더 짧은 짧은 이름에 붙음('Microsoft' → Micron 총열덮개 0.67 — 진단 기록 7번).
+        # OCR 오독은 글자를 바꾸지 세 글자씩 보태지 않는다
+        print(f"[cache] fuzzy too long for {matches[0]!r}: {item_name!r}")
+        matches = []
     if matches:
         hit = matches[0]
         # cache.get (not cache[hit]): the names list and the price cache can

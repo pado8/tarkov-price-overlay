@@ -43,6 +43,7 @@ EN = [
     item("orb1", "RB-ORB1 key", "ORB1"),
     item("orb3", "RB-ORB3 key", "ORB3"),
     item("gp25", "GP-25 attachment for the Kalashnikov system", "GP-25"),
+    item("micron", "MDR Micron M-LOK handguard (FDE)", "Micron"),
 ]
 RU = [
     item("prs", "5.45x39мм ПРС гс", "ПРС"),
@@ -71,6 +72,8 @@ check("퍼지 구제 'Bolte' → Bolts 그대로", hit("Bolte") == "bolts")
 check("동점이면 OCR 헷갈림을 접어 가름 '30-round AK-74 5.45x39 6L2D magazine' → 6L20 (전: 6L23 또는 모호)", hit("30-round AK-74 5.45x39 6L2D magazine") == "m20")
 check("앞부분 일치 후보가 같은 길이의 다른 아이템이면 안 고름 'RB-ORB' (전: ORB1·ORB3 중 하나)", hit("RB-ORB") is None)
 check("앞부분 일치 하나면 그대로 'GP-25 attachment' → GP-25", hit("GP-25 attachment") == "gp25")
+check("한 단어 화면 글자가 더 짧은 이름에 안 붙음 'Microsoft' (전: Micron 총열덮개)", hit("Microsoft") is None)
+check("한 단어 오독은 그대로 'Micr0n' → Micron", hit("Micr0n") == "micron")
 check("소문자 g 는 9 'SJg TGLabs combat stimulant injector' → SJ9 (전: SJ6)", hit("SJg TGLabs combat stimulant injector") == "sj9")
 check("대문자 G 는 6 'SJG TGLabs combat stimulant injector' → SJ6", hit("SJG TGLabs combat stimulant injector") == "sj6")
 check("ru 닮은꼴 라틴 '5.45x39мм ПPC гc' → ПРС (예전: ПС)", hit("5.45x39мм ПPC гc", "ru") == "prs")
