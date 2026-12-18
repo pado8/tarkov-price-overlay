@@ -1476,6 +1476,37 @@ const MINI_AUTO_HIDE_KEY = "tarkov.radar.miniAutoHide";
 const PEEK_KEY_KEY = "tarkov.radar.peekKey"; // 12-04 미니맵 잠깐 가리기 키(빈 값 = 없음, 기본)
 const PEEK_MODE_KEY = "tarkov.radar.peekMode"; // hold(기본) · toggle
 const WIDE_PREV_POS_KEY = "tarkov.wideMode.prevPos";
+// 12-18 주말 점검(6차 ③): 나란히·미니맵을 끌 때 돌아갈 자리를 검사 없이 썼다 — 그 사이 모니터를 빼면 카드가 화면 밖에 남았다.
+// 켤 때 카드 복원(아래 'position recover')과 같은 기준: 왼쪽 위 점이 어느 모니터 안(32px 여유)이면 그대로, 아니면 주 모니터 (+40,+40).
+// 모니터 목록을 못 읽으면 저장값을 믿는다(사용자 자리를 지우는 것보다 낫다).
+async function onScreenOrPrimary(x: number, y: number): Promise<{ x: number; y: number }> {
+  try {
+    const M = 32;
+    const mons = await availableMonitors();
+    if (!mons.length || mons.some((m) => x >= m.position.x - M && x < m.position.x + m.size.width - M && y >= m.position.y - M && y < m.position.y + m.size.height - M)) return { x, y };
+    const p = await primaryMonitor();
+    return p ? { x: p.position.x + 40, y: p.position.y + 40 } : { x, y };
+  } catch {
+    return { x, y };
+  }
+}
+// 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다(12-18 6차 ③)
+async function showMiniOnScreen(label: string): Promise<void> {
+  try {
+    const mw = await TauriWindow.getByLabel(label);
+    if (mw) {
+      const p = await mw.outerPosition();
+      const back = await onScreenOrPrimary(p.x, p.y);
+      if (back.x !== p.x || back.y !== p.y) {
+        const pm = await primaryMonitor();
+        const sz = await mw.outerSize();
+        const t = pm ? { x: pm.position.x + pm.size.width - sz.width - Math.round(16 * pm.scaleFactor), y: pm.position.y + Math.round(pm.size.height * 0.12) } : back;
+        await mw.setPosition(new PhysicalPosition(t.x, t.y));
+      }
+    }
+  } catch {}
+  await invoke("show_overlay_passive", { label });
+}
 // 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체(11-04 피드백 #54)
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
 const HOTKEY_KEY = "tarkov.hotkey";
@@ -4506,7 +4537,8 @@ function App() {
           // 12-13 피드백 #77 '미니맵만 띄우다 F2 하면 시세 카드가 잘림': 높이 한계(recompute)를 원래 자리로 옮기기 전에 재면
           // 미니맵이 있던 자리(화면 아래쪽이면 남은 공간이 작음) 기준으로 한계가 잡혀 카드가 잘렸다. 옮긴 뒤의 이동 이벤트는
           // pipMoveArmedAt 로 무시되니 다시 재지도 않았다 → 먼저 원래 자리로 옮기고 그 자리 기준으로 잰다.
-          await win.setPosition(new PhysicalPosition(p.x, p.y));
+          const back = await onScreenOrPrimary(p.x, p.y); // 미니맵을 켠 사이 그 모니터를 뺐으면 주 모니터로
+          await win.setPosition(new PhysicalPosition(back.x, back.y));
           applyRef.current?.(); // 원래 자리 기준 높이 한계 → 폭 800·내용 높이로
           log("pip: off");
         }
@@ -4597,7 +4629,7 @@ function App() {
     if (!companionOnRef.current) return;
     log(`mini window: auto-show (${why})`);
     dailyAdd("mcs"); // 하루 요약: 다음 레이드에 그 미니맵 창을 다시 띄움
-    invoke("show_overlay_passive", { label: MINI_LABEL }).then(sendMini).catch(() => {});
+    showMiniOnScreen(MINI_LABEL).then(sendMini).catch(() => {});
   };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -4644,7 +4676,7 @@ function App() {
         if (!mw || dead || companionAutoHiddenRef.current) return;
         const [mainVis, miniVis] = await Promise.all([getCurrentWindow().isVisible(), mw.isVisible()]);
         if (dead || !mainVis || miniVis || companionAutoHiddenRef.current) return;
-        await invoke("show_overlay_passive", { label: MINI_LABEL });
+        await showMiniOnScreen(MINI_LABEL);
         stepPeekRef.current("reset");
         sendMini();
         log("mini window: shown again (main visible)");
@@ -4778,7 +4810,10 @@ function App() {
           applyRef.current?.(); // 내용 크기로 되돌린다
           if (raw) {
             const { x, y } = JSON.parse(raw);
-            if (Number.isFinite(x) && Number.isFinite(y)) await win.setPosition(new PhysicalPosition(x, y));
+            if (Number.isFinite(x) && Number.isFinite(y)) {
+              const back = await onScreenOrPrimary(x, y); // 나란히로 켠 사이(또는 지난 실행 뒤) 그 모니터를 뺐으면 주 모니터로
+              await win.setPosition(new PhysicalPosition(back.x, back.y));
+            }
           }
           log("wide: off");
           await settle();
@@ -6947,7 +6982,7 @@ function App() {
         log("mini hotkey: off (side-by-side minimap option off)");
       } else if (companionOn) {
         companionAutoHiddenRef.current = false; // 옵션은 켜져 있는데 레이드 끝 등으로 숨어 있던 것 — 다시 띄움
-        await invoke("show_overlay_passive", { label: MINI_LABEL });
+        await showMiniOnScreen(MINI_LABEL);
         sendMini();
         dailyAdd("mhs");
         log("mini hotkey: on (side-by-side minimap shown again)");
