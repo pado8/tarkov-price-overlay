@@ -391,11 +391,16 @@ def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
     return _join_rows(res)
 
 
-def match_exfils(lines: list[str], names: list[str]) -> set[str]:
+def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = None) -> set[str]:
     """OCR 줄 → 맞는 탈출구 영어 이름들. 줄 앞의 번호('게임종료01' → 숫자 찌꺼기)는 무시하고 이름이 들어 있으면 맞춤,
     아니면 비슷한 이름(0.8 이상). 11-08: 끝 괄호를 뺀 이름도 열쇠로 — 원문 'Klimov Street (Flare)' 가 한국어 게임 화면엔
-    'Klimov Street (조명탄 탈출구)'. 괄호를 빼면 다른 탈출구와 같아지는 이름은 빼지 않는다."""
+    'Klimov Street (조명탄 탈출구)'. 괄호를 빼면 다른 탈출구와 같아지는 이름은 빼지 않는다.
+    alias = {게임 화면 이름: 영어 이름}(exfil_aliases) — 12-18 map-043: 한국어판 화면은 ko 자료 문자열('Warehouse 17')이라 영어판
+    이름('Gate Near Medblock')으로만 맞추면 비슷한 다른 탈출구('Warehouse 4')로 잘못 맞았다. 맞춘 결과는 영어 이름으로 돌려준다."""
     import difflib
+
+    alias = {a: e for a, e in (alias or {}).items() if a and e}
+    names = list(names) + [a for a in alias if a not in names]
 
     def norm(s: str) -> str:
         # 12-18 주말 점검(지도 세션 map-013): 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
@@ -455,7 +460,7 @@ def match_exfils(lines: list[str], names: list[str]) -> set[str]:
             lw = l.split()
             hit = [n for k, n in keys.items() if words_in(k, lw)] or jumbled(lw)
         out.update(hit)
-    return out
+    return {alias.get(n, n) for n in out}
 
 
 def exfil_names(slug: str) -> list[str]:
@@ -468,6 +473,26 @@ def exfil_names(slug: str) -> list[str]:
             return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
                     + [ex["name"] for md in ("regular", "pve") for ex in extract_current.extra_extracts(slug, md)])
     return []
+
+
+def exfil_aliases(slug: str, lang: str) -> dict:
+    """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 12-18 map-043: 한국어판 O 목록은 ko 자료 문자열
+    ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
+    if not lang or lang == "en":
+        return {}
+    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
+    loc = _doc(f"regular/maps_{lang}") or {}
+    loc_en = _doc("regular/maps_en") or {}
+    out: dict = {}
+    for m in maps_doc.values():
+        if m.get("normalizedName") != slug:
+            continue
+        for ex in m.get("extracts") or []:
+            en = _loc(loc_en, ex.get("name"), ex.get("name"))
+            shown = _loc(loc, ex.get("name"), None)
+            if shown and en and shown != en:
+                out.setdefault(shown, en)
+    return out
 
 
 # ── 스크린샷 폴더 ─────────────────────────────────────────────────
@@ -926,10 +951,12 @@ def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> s
     """탈출구 표시 이름. 한국어 로케일이 번역 없이 옛 영어 이름을 그대로 둔 경우('Warehouse 17'·'Scav checkpoint')가 있어,
     한글이 없는 문자열이면 영어 로케일(현재 이름)을 쓴다. 한글 번역('Klimov Street (조명탄 탈출구)')은 그대로.
     12-02 사용자: 게임 한국어판이 탈출구 이름을 영어로 보여 줘서 일부러 영어(게임 표기) — 12-01 에 넣은 한국어 보충 표는 걷어냄.
-    lang 은 받기만 한다(다른 호출부가 넘김)."""
+    12-18 주말 점검(지도 세션 map-043): 게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록
+    사진에 'Scav checkpoint'·'Railroad To Tarkov'(영어판은 Reserve Checkpoint·Railroad to Tarkov), 해안선 "Smuggler's Path (Co-op)"
+    사진 글자 33장. 그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로). ru·zh 는 사용자 결정 전이라 예전대로(map-044)."""
     ko = _loc(loc_maps, key, None)
     en = _loc(loc_en, key, None) if loc_en else None
-    if ko and (_HANGUL.search(ko) or not en):
+    if ko and (_HANGUL.search(ko) or not en or lang == "ko"):
         return ko
     return en or ko or (key or "")
 
@@ -3452,7 +3479,7 @@ class RadarService:
                 try:
                     if not hinted_ and not exfil_banner(path_):
                         continue
-                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_))
+                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_), exfil_aliases(slug_, lang_))
                     log.info(f"[radar] 탈출구 목록 사진 {path_.name}{' (O 키 뒤)' if hinted_ else ''}: {slug_} 맞춤 {sorted(got)}")
                     if len(got) < 2:
                         continue  # 탈출구 안 '머무르십시오' 띠(하나만 보임) 등 — 목록으로 안 봄
