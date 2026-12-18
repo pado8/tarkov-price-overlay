@@ -953,10 +953,12 @@ def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> s
     12-02 사용자: 게임 한국어판이 탈출구 이름을 영어로 보여 줘서 일부러 영어(게임 표기) — 12-01 에 넣은 한국어 보충 표는 걷어냄.
     12-18 주말 점검(지도 세션 map-043): 게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록
     사진에 'Scav checkpoint'·'Railroad To Tarkov'(영어판은 Reserve Checkpoint·Railroad to Tarkov), 해안선 "Smuggler's Path (Co-op)"
-    사진 글자 33장. 그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로). ru·zh 는 사용자 결정 전이라 예전대로(map-044)."""
+    사진 글자 33장. 그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로).
+    12-19 사용자 '판단 항목 추천대로'(map-044·app-091): ru·zh 화면도 게임 자료의 그 언어 문자열 그대로(사이트 ru·zh 맵 쪽과 같게,
+    러시아어가 게임 원어) — 'Старая заправка'·'老加油站'. 그 밖의 언어·자료가 비면 예전대로 영어판."""
     ko = _loc(loc_maps, key, None)
     en = _loc(loc_en, key, None) if loc_en else None
-    if ko and (_HANGUL.search(ko) or not en or lang == "ko"):
+    if ko and (_HANGUL.search(ko) or not en or lang in ("ko", "ru", "zh")):
         return ko
     return en or ko or (key or "")
 
@@ -1567,13 +1569,15 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
         if wkey and wkey in seen_ex:
             # 11-27 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 PMC 줄에만 있는 조명탄 조건이 빠졌다
             prev = seen_ex[wkey]
+            had_cond = bool(prev.get("cond"))
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
             prev["switch"] = "lever" in prev["cond"]
             prev["paid"] = "paid" in prev["cond"]
-            # 12-18 map-043 재확인: 두 줄의 한국어 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station')
-            # 합친 공용 하나엔 영어판 이름 — 어느 진영 화면인지 모르니 한쪽 표기를 고르지 않는다(사이트와 같음)
-            if prev.get("name") != _disp_name(loc_maps, loc_en, ex.get("name"), lang):
-                prev["name"] = prev.get("en") or prev.get("name")
+            # 12-18 map-043 재확인: 두 줄 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station') 사이트와 같은 줄의 이름.
+            # 12-19 map-044(ru·zh 도 그 언어 표기): 영어판으로 돌리면 zh '老加油站'·ru 'Дорога на Таможню' 가 영어가 돼 사이트와 달랐다 →
+            # 사이트 current_extracts(guide_static.py)와 같이 첫 줄을 쓰되, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — 한국어 결과는 같음
+            if not had_cond and tags:
+                prev["name"] = _disp_name(loc_maps, loc_en, ex.get("name"), lang)
             continue
         fac = wfac or ex.get("faction") or "shared"
         n0 = len(out)
@@ -2164,6 +2168,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     extracts = []
     slug = m.get("normalizedName") or ""
     seen_ex: dict[str, dict] = {}
+    seen_cond: dict[str, bool] = {}
     for e in m.get("extracts") or []:
         if not ok(e.get("position")):
             continue
@@ -2171,10 +2176,11 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if not keep:
             continue  # 개편 때 없어진 탈출구
         if wkey and wkey in seen_ex:
-            # PMC/스캐브 중복 — 12-18 map-043 재확인: 두 줄의 한국어 이름이 다르면 합친 하나엔 영어판 이름(map_features 와 같음)
+            # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음, 12-19 map-044)
             prev = seen_ex[wkey]
-            if prev["name"] != _disp_name(loc_maps, loc_en, e.get("name"), lang):
-                prev["name"] = prev["en"]
+            if not seen_cond.get(wkey) and extract_conditions.conditions(slug, e)[0]:
+                prev["name"] = _disp_name(loc_maps, loc_en, e.get("name"), lang)
+                seen_cond[wkey] = True
             continue
         ex_item = {"name": _disp_name(loc_maps, loc_en, e.get("name"), lang), "en": _loc(loc_en or {}, e.get("name"), e.get("name")),
                    "p": note(pt(e["position"])),
@@ -2188,6 +2194,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         extracts.append(ex_item)
         if wkey:
             seen_ex[wkey] = ex_item
+            seen_cond[wkey] = bool(extract_conditions.conditions(slug, e)[0])
     transits = []
     for t in m.get("transits") or []:
         if not ok(t.get("position")):

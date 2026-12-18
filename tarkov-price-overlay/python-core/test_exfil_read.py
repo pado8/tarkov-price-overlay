@@ -89,16 +89,31 @@ eq("영어 화면 이름은 별칭이 있어도 그대로", radar.match_exfils([
 loc_ko, loc_en = {"k1": "Scav checkpoint", "k2": "Klimov Street (조명탄 탈출구)"}, {"k1": "Reserve Checkpoint", "k2": "Klimov Street (Flare)"}
 eq("한국어 화면 표시 = ko 자료 문자열(한글 없어도)", [radar._disp_name(loc_ko, loc_en, "k1", "ko"), radar._disp_name(loc_ko, loc_en, "k2", "ko")],
    ["Scav checkpoint", "Klimov Street (조명탄 탈출구)"])
-eq("ru·zh 는 예전대로(한글 없는 문자열이면 영어판) — 사용자 결정 전", radar._disp_name({"k1": "Scav checkpoint"}, loc_en, "k1", "ru"), "Reserve Checkpoint")
+eq("ru·zh 화면 = 그 언어 자료 문자열(12-19 map-044)", [radar._disp_name({"k1": "Старая заправка"}, loc_en, "k1", "ru"), radar._disp_name({"k1": "老加油站"}, loc_en, "k1", "zh")],
+   ["Старая заправка", "老加油站"])
+eq("자료가 비면 영어판", radar._disp_name({}, loc_en, "k1", "ru"), "Reserve Checkpoint")
+eq("다른 언어(예: de)는 예전대로 영어판", radar._disp_name({"k1": "Scav checkpoint"}, loc_en, "k1", "de"), "Reserve Checkpoint")
 
 # 12-18 map-043 재확인: 세관 옛 주유소는 스캐브 줄(ko 'Old Gas Station Gate')·PMC 줄(ko 'Old Gas Station')이 하나로 합쳐진다 —
 # 두 한국어 이름이 다르면 합친 공용 하나엔 영어판 이름(사이트와 같음). 스캐브 줄이 먼저여도 'Gate' 가 남지 않게
+# 12-19 map-044: 이름은 사이트(guide_static.current_extracts)와 같은 줄 — 첫 줄, 첫 줄에 조건이 없고 뒷줄에 있으면 뒷줄
+# (세관 PMC 주유소 줄에만 조명탄 조건, extract_conditions.py) → ko 'Old Gas Station' · zh '老加油站' · ru 첫 줄 그대로
 gas_m = {"normalizedName": "customs", "extracts": [
-    {"name": "k_scav", "faction": "scav", "position": {"x": 1, "y": 0, "z": 1}},
-    {"name": "k_pmc", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}
-gas_ko, gas_en = {"k_scav": "Old Gas Station Gate", "k_pmc": "Old Gas Station"}, {"k_scav": "Old Gas Station", "k_pmc": "Old Gas Station"}
-gas = [x["name"] for x in radar.compact_map_features(gas_m, gas_ko, gas_en, "ko").get("extracts") or []]
-eq("두 줄 한국어 이름이 다르면 합친 하나는 영어판 이름", gas, ["Old Gas Station"])
+    {"name": "ex_customs_scav_gasstation", "faction": "scav", "position": {"x": 1, "y": 0, "z": 1}},
+    {"name": "ex_customs_pmc_gasstation", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}
+gas_en = {"ex_customs_scav_gasstation": "Old Gas Station", "ex_customs_pmc_gasstation": "Old Gas Station"}
+def _gas(loc, lang, m=gas_m):
+    return [x["name"] for x in radar.compact_map_features(m, loc, gas_en, lang).get("extracts") or []]
+eq("두 줄 이름이 다르면 조건 있는 PMC 줄 이름(ko)", _gas({"ex_customs_scav_gasstation": "Old Gas Station Gate", "ex_customs_pmc_gasstation": "Old Gas Station"}, "ko"), ["Old Gas Station"])
+eq("zh 도 같은 줄 = '老加油站'(영어로 돌리지 않음)", _gas({"ex_customs_scav_gasstation": "老加油站铁路门", "ex_customs_pmc_gasstation": "老加油站"}, "zh"), ["老加油站"])
+eq("PMC 줄이 먼저여도 같은 이름", _gas({"ex_customs_scav_gasstation": "老加油站铁路门", "ex_customs_pmc_gasstation": "老加油站"}, "zh",
+   {"normalizedName": "customs", "extracts": list(reversed(gas_m["extracts"]))}), ["老加油站"])
+road_m = {"normalizedName": "shoreline", "extracts": [
+    {"name": "Scav Road to Customs", "faction": "scav", "position": {"x": 1, "y": 0, "z": 1}},
+    {"name": "Road to Customs", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}
+eq("둘 다 조건 없으면 첫 줄(ru 'Дорога на Таможню', 사이트와 같음)",
+   [x["name"] for x in radar.compact_map_features(road_m, {"Scav Road to Customs": "Дорога на Таможню", "Road to Customs": "Дорога На Таможню"},
+    {"Scav Road to Customs": "Road to Customs", "Road to Customs": "Road to Customs"}, "ru").get("extracts") or []], ["Дорога на Таможню"])
 
 print("\n" + ("전부 통과" if not fails else f"실패 {fails}"))
 raise SystemExit(1 if fails else 0)
