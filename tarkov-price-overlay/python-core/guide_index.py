@@ -52,10 +52,19 @@ def load_from_dict(doc: dict) -> int:
     return len(items) + len(keys) + len(usage)
 
 
+def _fetched_at(disk: dict) -> float:
+    """캐시의 받은 시각 — 글자·목록이면 0(곧 다시 받음). 전엔 float() 예외로 갱신 스레드가 죽어 그 실행 내내 기능이 비었다(12-18)."""
+    try:
+        return float(disk.get("_fetched_at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _read_disk() -> dict | None:
     try:
         p = _cache_path()
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        return d if isinstance(d, dict) else None  # 12-18 6차 ②: 최상위가 dict 가 아니면 갱신 스레드가 죽었다
     except Exception:  # noqa: BLE001 — 캐시가 깨졌으면 없는 셈
         return None
 
@@ -63,7 +72,7 @@ def _read_disk() -> dict | None:
 def refresh(force: bool = False) -> bool:
     """디스크 캐시가 하루 안이면 그걸 쓰고, 아니면 받아 온다. 실패해도 기존 값 유지."""
     disk = _read_disk()
-    if disk and not force and (time.time() - float(disk.get("_fetched_at") or 0)) < TTL_SEC:
+    if disk and not force and (time.time() - _fetched_at(disk)) < TTL_SEC:
         return load_from_dict(disk) > 0
     try:
         r = requests.get(URL, headers=_HEADERS, timeout=10)

@@ -47,15 +47,31 @@ def _state_path() -> Path:
 
 
 def load_state() -> dict:
+    # 12-18 주말 점검 6차 ②: 파일이 0바이트·잘림이면 anon_id() 가 '파일이 있으니 저장 안 함'이라 부를 때마다 새 ID 를 내
+    # 공식 빌드 표식(bp)이 비고, 최상위가 dict 가 아니면 /mapshare/* 가 계속 500 이었다 → 깨졌으면 기본값으로 바로 고쳐 쓴다.
+    bad = False
     try:
-        s = json.loads(_state_path().read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+        s = json.loads(_state_path().read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
         s = {}
-    if not s.get("anon_id"):
+    except Exception:  # noqa: BLE001
+        s, bad = {}, True
+    if not isinstance(s, dict):
+        s, bad = {}, True
+    if not isinstance(s.get("anon_id"), str) or not s.get("anon_id"):
         s["anon_id"] = str(uuid.uuid4())
-    s.setdefault("sent", [])
-    s.setdefault("last_send", 0)
+        if _state_path().exists():  # 파일은 있는데 ID 가 없으면 지금 저장해야 다음 호출과 같은 ID
+            bad = True
+    if not isinstance(s.get("sent"), list):
+        s["sent"] = []
+    if not isinstance(s.get("last_send"), (int, float)):
+        s["last_send"] = 0
     s.setdefault("last_result", None)
+    if bad:
+        try:
+            save_state(s)
+        except OSError:
+            pass
     return s
 
 
@@ -76,6 +92,12 @@ def save_state(s: dict) -> None:
     os.replace(tmp, p)
 
 
+def _cache_hit_ok(hit, size: int, width: int) -> bool:
+    """로그 파일 캐시 한 칸이 [같은 크기, [[...width 칸 이상], ...]] 모양일 때만 쓴다(깨졌으면 다시 읽음, 12-18)."""
+    return (isinstance(hit, list) and len(hit) == 2 and hit[0] == size and isinstance(hit[1], list)
+            and all(isinstance(e, list) and len(e) >= width for e in hit[1]))
+
+
 def _hash(line: str) -> str:
     return hashlib.sha1(line.encode("utf-8")).hexdigest()[:16]
 
@@ -91,6 +113,8 @@ def _events() -> list[tuple[float, str, str]]:
         cache = json.loads(cpath.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         cache = {}
+    if not isinstance(cache, dict):  # 12-18 6차 ②: 최상위가 목록이면 .get 예외로 보내기 전체가 실패했다
+        cache = {}
     fresh: dict = {}
     out: list[tuple[float, str, str]] = []
     for d in folders:
@@ -100,7 +124,7 @@ def _events() -> list[tuple[float, str, str]]:
             except OSError:
                 continue
             hit = cache.get(str(lf))
-            if hit and hit[0] == size:
+            if _cache_hit_ok(hit, size, 3):
                 evs = hit[1]
             else:
                 try:
@@ -127,6 +151,8 @@ def _marks() -> list[tuple[float, str]]:
         cache = json.loads(cpath.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         cache = {}
+    if not isinstance(cache, dict):  # 12-18 6차 ②: 최상위가 목록이면 .get 예외로 보내기 전체가 실패했다
+        cache = {}
     fresh: dict = {}
     out: list[tuple[float, str]] = []
     for d in folders:
@@ -136,7 +162,7 @@ def _marks() -> list[tuple[float, str]]:
             except OSError:
                 continue
             hit = cache.get(str(lf))
-            if hit and hit[0] == size:
+            if _cache_hit_ok(hit, size, 2):
                 mk = hit[1]
             else:
                 try:

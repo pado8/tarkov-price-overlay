@@ -102,6 +102,14 @@ def _state_dir() -> Path:
     return d
 
 
+def _int0(v) -> int:
+    """깨진 ts(글자·None·목록)는 0 — 퀘스트 상태 파일 읽기가 예외로 엔진 시작을 막지 않게(12-18)."""
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _state_file() -> Path:
     return _state_dir() / "quest_state.json"
 
@@ -617,10 +625,36 @@ class QuestTracker:
     # ---------- state persistence ----------
 
     def _load_state(self) -> None:
+        # 12-18 주말 점검 6차 ②: 잘못된 UTF-8(한글 게임 경로 저장 중 꺼짐)·최상위가 dict 가 아님·ts 가 글자면 여기서 예외가
+        # 났고, lifespan 의 get_tracker() 가 그대로 올려 엔진이 시작 못 함(uvicorn 종료 3) → 앱 재시작 5번 뒤 포기, 파일을
+        # 지울 때까지 조회 불가였다. 이제 어떤 내용이든 '빈 상태로 시작'하고 깨진 파일은 옆에 남긴다(다음 저장이 덮기 전에).
+        path = _state_file()
         try:
-            data = json.loads(_state_file().read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            data = json.loads(path.read_text(encoding="utf-8-sig"))  # 메모장 저장의 BOM 도 받음
+        except FileNotFoundError:
             return
+        except Exception as e:  # noqa: BLE001 — 깨진 파일은 무엇이든 시작을 막으면 안 된다
+            self._keep_corrupt(path, e)
+            return
+        if not isinstance(data, dict):
+            self._keep_corrupt(path, TypeError(f"top-level {type(data).__name__}"))
+            return
+        try:
+            self._load_state_data(data)
+        except Exception as e:  # noqa: BLE001
+            self._keep_corrupt(path, e)
+            with self._lock:
+                self._status = {m: {} for m in MODES}
+
+    @staticmethod
+    def _keep_corrupt(path: Path, e: BaseException) -> None:
+        print(f"[quest] WARN: state file unreadable ({type(e).__name__}) — starting empty, kept a copy")
+        try:
+            os.replace(path, path.with_name(f"quest_state.corrupt-{int(time.time())}.json"))
+        except OSError:
+            pass
+
+    def _load_state_data(self, data: dict) -> None:
         # Two on-disk shapes are accepted:
         #   New:  {"status_by_mode": {"pvp": {...}, "pve": {...}}, ...}
         #   Old:  {"status": {qid: "completed" | {status, ts}}, ...}
@@ -638,8 +672,8 @@ class QuestTracker:
                 for qid, val in raw.items():
                     if isinstance(val, dict):
                         normalized[mode][qid] = {
-                            "status": val.get("status", "started"),
-                            "ts": int(val.get("ts", 0)),
+                            "status": val.get("status") if isinstance(val.get("status"), str) else "started",
+                            "ts": _int0(val.get("ts")),
                         }
                         if isinstance(val.get("tr"), str) and _HEX24_RE.match(val["tr"]):
                             normalized[mode][qid]["tr"] = val["tr"]
@@ -647,11 +681,13 @@ class QuestTracker:
                         normalized[mode][qid] = {"status": val, "ts": 0}
         else:
             legacy = data.get("status", {})
+            if not isinstance(legacy, dict):
+                legacy = {}
             for qid, val in legacy.items():
                 if isinstance(val, dict):
                     entry = {
-                        "status": val.get("status", "started"),
-                        "ts": int(val.get("ts", 0)),
+                        "status": val.get("status") if isinstance(val.get("status"), str) else "started",
+                        "ts": _int0(val.get("ts")),
                     }
                 elif isinstance(val, str):
                     entry = {"status": val, "ts": 0}
@@ -694,7 +730,7 @@ class QuestTracker:
             self._ignore_before = ignore_before
             self._prestige = prestige
             self._reset_detected = reset_det
-            self._install_path = data.get("install_path") or None
+            self._install_path = data.get("install_path") if isinstance(data.get("install_path"), str) and data.get("install_path") else None
             self._enabled = bool(data.get("enabled", True))
         print(
             f"[quest] loaded state: pvp={len(self._status['pvp'])}, "
@@ -714,9 +750,14 @@ class QuestTracker:
                 "enabled": self._enabled,
             }
         try:
-            _state_file().write_text(
-                json.dumps(payload, ensure_ascii=False), encoding="utf-8"
-            )
+            # 12-18 6차 ②: 같은 폴더 임시 파일 → os.replace(쓰다 꺼져도 반쯤 잘린 파일이 남지 않게)
+            path = _state_file()
+            tmp = path.with_name(path.name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps(payload, ensure_ascii=False))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
         except OSError as e:
             print(f"[quest] WARN: failed to save state - {e}")
 

@@ -82,6 +82,26 @@ const ANNOUNCE_SEEN_KEY = "tarkov.announceSeen";
 const HIDEOUT_LEVELS_KEY = "tarkov.hideoutLevels";
 // 카드에서 직접 '달성' 표시한 퀘스트 id — 서버(모드)별 (피드백 #49-②).
 const MANUAL_QUEST_DONE_KEY = "tarkov.manualQuestDone";
+// 12-18 주말 점검 6차 ②: 저장값이 "null"·목록·글자면 렌더 중 Object.keys(null)·manualQuestDone[mode] 에서 화면이 죽을 수 있었다
+// (백업 복원도 이 두 키를 검사 없이 씀) → 모양이 맞는 칸만 남긴다.
+function readNumMap(raw: string | null): Record<string, number> {
+  try {
+    const v = JSON.parse(raw ?? "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === "number" && Number.isFinite(n))) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+function readListMap(raw: string | null): Record<string, string[]> {
+  try {
+    const v = JSON.parse(raw ?? "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter(([, a]) => Array.isArray(a)).map(([k, a]) => [k, (a as unknown[]).filter((x): x is string => typeof x === "string")]));
+  } catch {
+    return {};
+  }
+}
 // 이미 안내한 프레스티지 시각(모드별) — 같은 프레스티지로 두 번 묻지 않도록.
 const PRESTIGE_SEEN_KEY = "tarkov.prestigeSeen";
 // 11-27 이미 처리한 퀘스트 초기화(와이프·새 시즌) 감지 시각(모드별) — 엔진 reset_by_mode
@@ -2435,13 +2455,7 @@ function App() {
     }
   });
   const [hideoutLevels, setHideoutLevels] = useState<Record<string, number>>(
-    () => {
-      try {
-        return JSON.parse(localStorage.getItem(HIDEOUT_LEVELS_KEY) ?? "{}");
-      } catch {
-        return {};
-      }
-    }
+    () => readNumMap(localStorage.getItem(HIDEOUT_LEVELS_KEY))
   );
   // 11-05 은신처 관리 스킬 레벨(0~51) — 정보 센터 3단계의 플리 수수료 할인(-30%)을 레벨당 1%씩 키운다
   const [hideoutMgmtLevel, setHideoutMgmtLevel] = useState<number>(() => {
@@ -2462,13 +2476,7 @@ function App() {
     }
   };
   const [manualQuestDone, setManualQuestDone] = useState<Record<string, string[]>>(
-    () => {
-      try {
-        return JSON.parse(localStorage.getItem(MANUAL_QUEST_DONE_KEY) ?? "{}");
-      } catch {
-        return {};
-      }
-    }
+    () => readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY))
   );
   const [hideoutStations, setHideoutStations] = useState<HideoutStation[]>([]);
   // Ammo matrix data is fetched once per language on mount/lang-change.
@@ -3856,10 +3864,7 @@ function App() {
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
         }
-        let manualNow: Record<string, string[]> = {};
-        try {
-          manualNow = JSON.parse(localStorage.getItem(MANUAL_QUEST_DONE_KEY) ?? "{}") || {};
-        } catch {}
+        const manualNow = readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY));
         const plan = planProgress(pending.progress, own, manualNow);
         const nSet = restorableCount(pending.data);
         // 11-22 설치 번호 이어받기: 백업에 형식이 맞는 번호가 있고 이 PC 번호와 다를 때만
