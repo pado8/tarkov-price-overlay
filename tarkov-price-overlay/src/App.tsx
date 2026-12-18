@@ -275,6 +275,16 @@ function readPendingUpdate(): string | null {
     return null;
   }
 }
+// 12-18 주말 점검: 다음 실행 설치를 이 버전으로 한 번 시도했는지 — 설치 프로그램이 백신·스마트 앱 컨트롤에 막혀도
+// 플러그인은 앱을 끝내 버려(updater.rs ShellExecuteW 반환값 안 봄) 켤 때마다 '꺼짐'이 반복됐다. 한 번 시도했으면 배너로만 둔다.
+function pendingUpdateTried(v: string): boolean {
+  try {
+    const j = JSON.parse(localStorage.getItem(UPDATE_PENDING_KEY) || "null");
+    return !!j && j.v === v && j.tried === true;
+  } catch {
+    return false;
+  }
+}
 const SIDECAR_STARTING_MS = 45_000;
 // 12-06 cpu = 엔진이 CPU 명령 오류(0xC000001D)로 포기했을 때 그 종류(old = 필요한 CPU 기능 없음, unstable = 기능은 있는데 죽음)
 function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, fails: number, blocked = false, portBusy = false, cpu = ""): string {
@@ -3744,10 +3754,8 @@ function App() {
           seen = JSON.parse(localStorage.getItem(ANNOUNCE_SEEN_KEY) || "{}");
         } catch {}
         if (seen.id === a.id && seen.date === today) return; // already shown today
-        localStorage.setItem(
-          ANNOUNCE_SEEN_KEY,
-          JSON.stringify({ id: a.id, date: today })
-        );
+        // 12-18 주말 점검: '오늘 봄' 기록은 배너가 실제로 공지를 보여 줄 때 쓴다(아래 banner === "announce") —
+        // 여기서 쓰면 관리자 권한·업데이트 배너에 밀려 못 본 공지도 본 것으로 남아 그날 다시 안 뜸
         setRemoteAnnounce({ id: a.id, ko: a.ko ?? "", en: a.en ?? "", ru: a.ru ?? "", zh: a.zh ?? "" });
       })
       .catch(() => dailyAdd("anf")); // 11-20 하루 요약: 공지 받기 실패
@@ -5520,6 +5528,7 @@ function App() {
           // 지난번에 받아 두고 설치 못 한 그 버전 + 켠 직후 + 게임이 꺼져 있음 → 지금 설치(모르면 게임 중으로 보고 미룬다)
           const nextLaunch =
             readPendingUpdate() === update.version &&
+            !pendingUpdateTried(update.version) &&
             Date.now() - APP_STARTED_AT < NEXT_LAUNCH_WINDOW_MS &&
             !(await invoke<boolean>("game_running").catch(() => true));
           if (nextLaunch) {
@@ -5573,7 +5582,9 @@ function App() {
       log(`update: ${update.version} ${fresh ? "downloaded" : "already on disk"} — installs on tray quit, Apply now, or next launch`);
       reportEvent("update_apply", fresh ? "downloaded" : "downloaded_reuse");
       try {
-        localStorage.setItem(UPDATE_PENDING_KEY, JSON.stringify({ v: update.version, at: Date.now(), from: APP_VERSION }));
+        // 12-18 같은 버전을 이미 한 번 다음 실행 설치로 시도했으면 그 표시(tried)를 지우지 않는다 — 지우면 켤 때마다 다시 시도
+        const tried = pendingUpdateTried(update.version);
+        localStorage.setItem(UPDATE_PENDING_KEY, JSON.stringify({ v: update.version, at: Date.now(), from: APP_VERSION, ...(tried ? { tried: true } : {}) }));
       } catch {}
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -5592,9 +5603,15 @@ function App() {
     if (saved !== update.version) return runInstall(false, true);
     reportEvent("update_apply", "install_next_launch");
     setUpdatePhase("ready");
+    let quitPrepared = false;
     try {
       await invoke("update_download", { version: update.version }); // 디스크 파일 검증만(같으면 받지 않음)
+      try {
+        const j = JSON.parse(localStorage.getItem(UPDATE_PENDING_KEY) || "null") || {};
+        localStorage.setItem(UPDATE_PENDING_KEY, JSON.stringify({ ...j, v: update.version, tried: true }));
+      } catch {}
       await invoke("prepare_quit").catch(() => {});
+      quitPrepared = true;
       await invoke("update_install_saved");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -5605,7 +5622,8 @@ function App() {
       try {
         localStorage.removeItem(UPDATE_PENDING_KEY);
       } catch {}
-      await relaunch().catch(() => {}); // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유)
+      // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유). 12-18: 확인 단계에서 실패했으면 엔진이 살아 있어 다시 켤 필요 없음
+      if (quitPrepared) await relaunch().catch(() => {});
     }
   };
 
@@ -6144,6 +6162,12 @@ function App() {
       .map(([, k]) => k as string);
     let pendingMod: string | null = null; // 12-06 가리기 칸: Ctrl·Alt 단독 후보(뗄 때 정함, 그 사이 다른 키가 오면 조합)
     const onKey = (e: KeyboardEvent) => {
+      // 12-18 주말 점검: 녹화 중 입력칸(퀘스트 경로·피드백 등)에 친 글자를 단축키로 잡지 않는다 — 녹화만 끝냄
+      const tg = e.target as HTMLElement | null;
+      if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) {
+        setRecordingTarget(null);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (e.code === "Escape") {
@@ -6249,6 +6273,14 @@ function App() {
       registerFloorHotkeys(floorHotkey);
     };
   }, [recordingTarget]);
+  // 12-18 주말 점검: 녹화 중 설정을 닫거나(⚙·✕ 숨기기 둘 다 showSettings=false) 탭을 바꾸면 녹화를 끝낸다 —
+  // 안 그러면 unregister_all_hotkeys 상태가 남아 F2·토글·층 단축키가 앱을 다시 켤 때까지 먹통
+  useEffect(() => {
+    if (!showSettings) setRecordingTarget(null);
+  }, [showSettings]);
+  useEffect(() => {
+    setRecordingTarget(null);
+  }, [settingsTab]);
 
   useEffect(() => {
     const win = getCurrentWindow();
@@ -7512,6 +7544,13 @@ function App() {
           if (banner === "announce" && !announceShownRef.current) {
             announceShownRef.current = true;
             dailyAdd("ans");
+            try {
+              if (remoteAnnounce)
+                localStorage.setItem(
+                  ANNOUNCE_SEEN_KEY,
+                  JSON.stringify({ id: remoteAnnounce.id, date: new Date().toLocaleDateString("en-CA") })
+                );
+            } catch {}
           }
           if (banner === "admin" && !adminShownRef.current) {
             adminShownRef.current = true;
@@ -7846,7 +7885,8 @@ function App() {
                 onClick={() => {
                   if (!showFeedback) dailyAdd("fb");
                   setShowFeedback((s) => !s);
-                  setFeedbackStatus("idle");
+                  // 12-18 보내는 중에 패널을 닫았다 열면 보내기 버튼이 다시 켜져 같은 글이 두 번 가던 것 — 보내는 중이면 그대로
+                  setFeedbackStatus((s) => (s === "sending" ? s : "idle"));
                   setShowDonate(false);
                 }}
               >
@@ -7977,7 +8017,10 @@ function App() {
                       }
                       setFeedbackStatus("sending");
                       try {
-                        await submitFeedback(feedbackDiag ? msg + "\n\n" + (await buildDiag(3990 - msg.length)) : msg, feedbackImage);
+                        // 12-18 주말 점검: 서버 상한 4000자(feedback.ts MAX_MESSAGE_LEN) — buildDiag 는 최소 200자를 붙이므로
+                        // 남은 자리가 200 미만이면 진단을 빼고 본문만(안 그러면 긴 글은 항상 message_too_long 으로 실패)
+                        const diagRoom = 3990 - msg.length;
+                        await submitFeedback(feedbackDiag && diagRoom >= 200 ? msg + "\n\n" + (await buildDiag(diagRoom)) : msg, feedbackImage);
                         // 11-10 통계: 보낸 피드백 중 진단 정보·스크린샷을 붙인 비율(fbs 보냄 · fbd 진단 · fbi 사진)
                         dailyAdd("fbs");
                         if (feedbackDiag) dailyAdd("fbd");
