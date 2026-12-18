@@ -1780,13 +1780,38 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
     rows = (boss_user_doc().get("maps") or {}).get(m.get("normalizedName") or "")
     if not isinstance(rows, list):
         return None
+    # 12-18 주말 점검(map-026): 저장된 확률은 찍을 때 본 한 모드 값이라 PvE·PvP 가 같게 나왔다(세관 PvE 르샬라 0.75 → 0.2 등).
+    # 구역(zone)이 지금 모드 문서의 그 보스 spawnLocations 에 있으면 boss_zones 와 같은 식(spawnChance × 구역 chance)으로 다시 계산,
+    # 없으면 저장값 그대로. 모양·이름·층은 사용자 것 그대로(파일은 안 고침).
+    live: dict = {}
+    for b in m.get("bosses") or []:
+        mob = b.get("mob")
+        if not mob:
+            continue
+        try:
+            sc = float(b.get("spawnChance") or 0)
+            for sl in b.get("spawnLocations") or []:
+                for k in {sl.get("spawnKey"), sl.get("name")} - {None, ""}:
+                    live[(mob, k)] = round(sc * float(sl.get("chance") or 1), 2)
+        except (TypeError, ValueError):
+            continue
+    # 같은 보스·같은 구역을 여러 모양으로 찍었으면(인터체인지 Center 두 곳) 구역 확률을 그 수로 나눠 두 번 세지 않는다
+    dup: dict = {}
+    for z in rows:
+        if isinstance(z, dict) and (z.get("kind") == "cult") == cult:
+            for b in z.get("mobs") or []:
+                if isinstance(b, dict) and b.get("mob"):
+                    k = (b["mob"], z.get("zone") or "")
+                    dup[k] = dup.get(k, 0) + 1
     out = []
     for z in rows:
         if not isinstance(z, dict) or (z.get("kind") == "cult") != cult:
             continue
         try:
             pts = [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in z.get("pts") or []]
-            bosses = [{"name": boss_name(m, b["mob"], loc_maps, loc_en), "chance": round(float(b.get("chance") or 0), 2)}
+            bosses = [{"name": boss_name(m, b["mob"], loc_maps, loc_en),
+                       "chance": (round(live[(b["mob"], z.get("zone") or "")] / dup.get((b["mob"], z.get("zone") or ""), 1), 2)
+                                  if (b["mob"], z.get("zone") or "") in live else round(float(b.get("chance") or 0), 2))}
                       for b in z.get("mobs") or [] if b.get("mob")]
             at = [round(float(z["at"][0]), 1), round(float(z["at"][1]), 1)] if z.get("at") else None
         except (TypeError, ValueError, IndexError, KeyError):
