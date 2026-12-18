@@ -59,6 +59,16 @@ SHARED: dict[str, dict[str, str]] = {
     "ground-zero": {"Tartowers Sales Office": HIDDEN},
 }
 
+# tarkov.dev 문서에 없지만 게임에 있는 탈출구(12-18~). 좌표는 게임 좌표(x, y, z) · modes = 확인한 모드만(없으면 양쪽).
+# 근처 목록·전체 지도·O 목록 읽기가 extract_current.extra_extracts 로 이 줄을 얹는다. {맵: [{name, faction, p, modes, evidence}]}
+ADDED: dict[str, list[dict]] = {
+    "lighthouse": [
+        {"name": "Road to Military Base V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pve"],
+         "evidence": "사용자 게임 확인(12-18 지도 세션 map-015): PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · "
+                     "게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"},
+    ],
+}
+
 
 def build() -> dict:
     maps = (R._doc("regular/maps") or {})["maps"]
@@ -95,9 +105,14 @@ def build() -> dict:
         base = VARIANT_BASE.get(slug, slug)
         rm = {EC.norm(x) for x in REMOVED.get(base, {})}
         out[slug] = [{"name": names[slug][k], "faction": faction(slug, k)} for k in sorted(names[slug]) if k not in rm]
+    for slug, rows in ADDED.items():  # 손으로 더한 줄(근거는 evidence.added 에)
+        have = {EC.norm(r["name"]) for r in out.get(slug, [])}
+        out.setdefault(slug, []).extend({k: r[k] for k in ("name", "faction", "p", "modes") if k in r}
+                                        for r in rows if EC.norm(r["name"]) not in have)
     return {"checked": time.strftime("%Y-%m-%d"),
             "source": "tarkov.dev 탈출구 목록 + 우리 규칙(두 진영 줄→모두·변형 맵→본 맵·빈 진영→모두) + 근거 적은 예외(scripts/extracts_ours.py)",
-            "evidence": {"removed": REMOVED, "shared": SHARED}, "maps": out}
+            "evidence": {"removed": REMOVED, "shared": SHARED,
+                         "added": {s: {r["name"]: r["evidence"] for r in rows} for s, rows in ADDED.items()}}, "maps": out}
 
 
 def diff_vs_wiki(new: dict) -> list[str]:

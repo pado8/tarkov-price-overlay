@@ -464,7 +464,9 @@ def exfil_names(slug: str) -> list[str]:
     loc_en = _doc("regular/maps_en") or {}
     for m in maps_doc.values():
         if m.get("normalizedName") == slug:
-            return [_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
+            # 12-18 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
+            return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
+                    + [ex["name"] for md in ("regular", "pve") for ex in extract_current.extra_extracts(slug, md)])
     return []
 
 
@@ -1499,9 +1501,10 @@ def all_tasks(tasks_doc: dict) -> dict:
 
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
-                  key_names: Optional[dict] = None, lang: str = "") -> list[dict]:
+                  key_names: Optional[dict] = None, lang: str = "", mode: str = "regular") -> list[dict]:
     """맵의 탈출구·트랜짓·진행 중 퀘스트 목표 → 내 위치 기준 거리·상대 각도·높이 차.
-    lang = 받기만 한다(12-02 탈출구 이름은 게임 표기 그대로 — _disp_name)."""
+    lang = 받기만 한다(12-02 탈출구 이름은 게임 표기 그대로 — _disp_name).
+    mode = 손으로 더한 탈출구(extract_current.extra_extracts)를 그 모드에서만 얹는 데 쓴다(12-18)."""
     maps = maps_doc or {}
     by_slug = {m.get("normalizedName"): (mid, m) for mid, m in maps.items()}
     if map_slug not in by_slug:
@@ -1547,6 +1550,10 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             en=_loc(loc_en or {}, ex.get("name"), ex.get("name")), faction=fac, switch="lever" in tags, paid="paid" in tags, cond=sorted(tags))
         if wkey and len(out) > n0:  # 좌표가 없어 안 들어간 줄은 기억하지 않는다(다음 줄이 대신 들어가게)
             seen_ex[wkey] = out[-1]
+    # 12-18 tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거와 좌표를 적어 더한 줄 — 등대 V-Ex 는 PvE 에서만)
+    for ex in extract_current.extra_extracts(map_slug, mode):
+        if extract_current.norm(ex["name"]) not in seen_ex:
+            add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
@@ -3175,6 +3182,13 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
     doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
+    # 12-18 tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
+    have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
+    for ex in extract_current.extra_extracts(slug, mode):
+        if extract_current.norm(ex["name"]) not in have:
+            p_ = ex["position"]
+            doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
+                                                   "faction": ex["faction"], "switch": False, "outline": []})
     if pve:
         m_pve = next((x for x in ((_doc("pve/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
         if m_pve and m_pve.get("bosses"):
@@ -3812,7 +3826,8 @@ class RadarService:
                 except Exception:  # noqa: BLE001
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
-                                               active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang)
+                                               active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang,
+                                               mode=jmode)
                 if story:
                     auto = story_auto_quests(game_mode) if story == "auto" else None
                     try:

@@ -55,6 +55,18 @@ def test_shared_exceptions_and_pair_rule():
     assert ec.lookup("customs", "Crossroads")[1] == "shared"
 
 
+def test_extra_extracts_mode():
+    """12-18 표에 손으로 더한 탈출구(등대 V-Ex, PvE 에서만 확인) — PvE 에서만 나오고 PvP·시즌에선 안 나온다."""
+    pve = [e["name"] for e in ec.extra_extracts("lighthouse", "pve")]
+    assert "Road to Military Base V-Ex" in pve, pve
+    assert ec.extra_extracts("lighthouse", "pve")[0]["position"]["z"] == -809.5
+    assert not [e for e in ec.extra_extracts("lighthouse", "regular") if "Military" in e["name"]]
+    assert not [e for e in ec.extra_extracts("lighthouse", "pvp-season") if "Military" in e["name"]]
+    assert ec.extra_extracts("customs", "pve") == []
+    ok, fac, _k = ec.lookup("lighthouse", "Road to Military Base V-Ex")
+    assert ok and fac == "pmc"
+
+
 if __name__ == "__main__":  # 스크립트로 돌려도 실제로 시험하게(11-10: 함수만 있어 아무것도 안 돌던 것)
     n = 0
     for name, fn in list(globals().items()):

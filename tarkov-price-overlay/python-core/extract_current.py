@@ -48,6 +48,32 @@ def removed() -> dict:
     return _removed or {}
 
 
+_extra: Optional[dict] = None
+
+
+def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
+    """12-18 tarkov.dev 문서에 없지만 게임에 있는 탈출구(표에 좌표 p 와 함께 손으로 더한 줄, scripts/extracts_ours.py ADDED) —
+    tarkov.dev 탈출구와 같은 모양({name, faction, position})으로. modes 가 있으면 그 모드에서만(PvE 에서만 확인한 등대 V-Ex 등).
+    mode = 'regular'·'pve'·'pvp-season'(시즌은 PvP 로 본다)."""
+    global _extra
+    if _extra is None:
+        try:
+            raw = json.loads(_data_path().read_text(encoding="utf-8"))
+            _extra = {slug: [r for r in rows if isinstance(r.get("p"), list) and len(r["p"]) == 3]
+                      for slug, rows in (raw.get("maps") or {}).items()}
+        except Exception:  # noqa: BLE001
+            _extra = {}
+    pm = "pve" if (mode or "").lower() == "pve" else "regular"
+    out = []
+    for r in _extra.get(map_slug or "", []):
+        modes = r.get("modes")
+        if modes and pm not in modes:
+            continue
+        x, y, z = r["p"]
+        out.append({"name": r["name"], "faction": r.get("faction") or "shared", "position": {"x": x, "y": y, "z": z}, "extra": True})
+    return out
+
+
 def norm(s: Optional[str]) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("co-op", "coop"))
 
