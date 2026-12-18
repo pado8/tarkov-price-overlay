@@ -260,10 +260,16 @@ const UPDATE_PENDING_KEY = "tarkov.update.pendingInstall"; // {"v":"1.3.2","at":
 // update_apply=installed_from:<옛 버전> 을 보낸다(업데이트가 실제로 깔렸는지).
 function updateErrorKind(msg: string): string {
   const m = msg.toLowerCase();
-  if (m.includes("sig")) return "sig";
+  if (m.includes("sig") || m.includes("invalid symbol")) return "sig";
   if (m.includes("timed out") || m.includes("timeout")) return "timeout";
   const http = /status:?\s*(\d{3})/.exec(m);
   if (http) return `http_${http[1]}`;
+  // 12-18 6차 ④: 아래가 전부 net 으로 뭉쳐 '네트워크 문제'로 잘못 읽혔다(기존 값 sig·timeout·http_N·net 은 그대로)
+  if (m.includes("valid release json")) return "no_release"; // latest.json 4xx·5xx·못 받음
+  // "error decoding response body" 는 받는 중 멈춤(read_timeout)도 같은 문구라 net 으로 둔다(12-18 가짜 서버 실측)
+  if (m.includes("missing field") || m.includes("version number") || m.includes("expected value")) return "json";
+  if (m.startsWith("version_changed")) return "vchanged";
+  if (m.includes("os error 112") || m.includes("disk")) return "disk";
   return "net";
 }
 const NEXT_LAUNCH_WINDOW_MS = 3 * 60 * 1000; // 켠 뒤 이 안에 확인이 끝났을 때만(오래 켜 둔 앱이 갑자기 재시작하지 않게)
@@ -5572,7 +5578,9 @@ function App() {
     // round-trip, since we just cleared updateError but not the phase.
     if (updatePhaseRef.current === "error") setUpdatePhase("idle");
     try {
-      const update = await checkForAppUpdate();
+      // 12-18 6차 ④: 시간 제한이 없어 연결만 잡고 응답을 안 주는 서버(프록시·백신)면 그 실행 동안 확인·설치가 전부 멈췄다.
+      // latest.json 은 작으니 요청 전체 30초. (설치 파일 받기의 제한은 Rust update_cache.rs — 연결 15초·무응답 60초)
+      const update = await checkForAppUpdate({ timeout: 30000 });
       setUpdateCheckedAt(Date.now());
       if (update) {
         if (updatePhaseRef.current === "downloaded" && pendingUpdateRef.current?.version === update.version) return; // 이미 받아 둔 그 버전
@@ -9225,6 +9233,8 @@ function App() {
               >
                 {updateChecking
                   ? t.updateChecking
+                  : updateError && !updateInfo
+                    ? <>⚠ {t.updateCheckFailed}</> // 12-18 6차 ④: 확인이 실패해도 '최신'으로 보이던 것(앞선 성공의 updateCheckedAt 이 남아서)
                   : updateCheckedAt && !updateInfo
                     ? <><Icon name="check" /> {t.updateUpToDate}</>
                     : t.updateCheckNow}

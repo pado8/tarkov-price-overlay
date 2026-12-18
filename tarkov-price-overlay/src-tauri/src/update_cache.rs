@@ -6,6 +6,7 @@
 //! 플러그인의 `install` 은 서명을 검증하지 않으므로(검증은 `download` 안에서만) 이 검증을 빼면 안 된다.
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use base64::Engine;
 use serde::Serialize;
@@ -86,8 +87,13 @@ struct Progress {
 /// 돌려주는 값: true = 새로 받음, false = 디스크 파일을 다시 검증해 씀. 진행률은 'update-progress' 이벤트.
 #[tauri::command]
 pub async fn update_download(app: AppHandle, version: String) -> Result<bool, String> {
+    // 12-18 주말 점검 6차 ④: 플러그인 기본은 시간 제한 없음(reqwest timeout·read_timeout None) — 연결만 잡고 응답을 안 주는
+    // 서버(프록시·백신)면 확인·받기가 끝나지 않아 그 실행 동안 업데이트가 전부 멈췄다. 전체 시간 제한은 느린 회선의 291MB 받기를
+    // 끊으니 '연결 15초 · 아무것도 안 오는 60초'만. configure_client 는 받은 Update 에도 그대로 넘어가 설치 파일 받기까지 적용된다.
     let upd = app
-        .updater()
+        .updater_builder()
+        .configure_client(|c| c.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)))
+        .build()
         .map_err(|e| e.to_string())?
         .check()
         .await
