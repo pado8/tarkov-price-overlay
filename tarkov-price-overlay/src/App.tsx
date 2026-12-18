@@ -3393,7 +3393,19 @@ function App() {
       else if (tag?.startsWith("ILLINS_cpuok")) sidecarCpuRef.current = "unstable";
       // 11-20 서버는 64자를 넘는 detail 을 통째로 버린다 → 'dead:' + 앞부분 + '|태그' 를 64자 안에. 꼬리 태그를 살리고 앞부분을 줄인다
       const tagPart = tag ? "|" + tag.replace(/[^A-Za-z0-9_]+/g, "").slice(0, 40) : "";
-      const why = head.toLowerCase().replace(/[^a-z0-9_:=\-]+/g, "_").slice(0, Math.max(8, 64 - 5 - tagPart.length)) + tagPart;
+      // 12-18 주말 점검(통계 값 전수): 자유 문장을 다듬던 것을 정해진 값으로 — 영문 경로·사용자 이름('spawn failed: C:\\Users\\John…')은
+      // 정규식 다듬기로는 안 지워진다. 지금 셸이 보내는 문구(lib.rs schedule_sidecar_restart 호출 네 곳)만 알아보고 나머지는 other.
+      // 'unexpected_exit_code=N'·'event_channel_closed_without_terminated' 는 예전과 같은 글자(통계 집계 유지)
+      const h = head.trim().toLowerCase();
+      const osErr = /\(os error (\d{1,6})\)/.exec(h)?.[1];
+      const exitCode = /^unexpected exit code=(-?\d{1,11})/.exec(h)?.[1];
+      const kind = exitCode !== undefined ? `unexpected_exit_code=${exitCode}`
+        : h.startsWith("unexpected exit") ? "unexpected_exit"
+        : h.startsWith("event channel closed") ? "event_channel_closed_without_terminated"
+        : h.startsWith("spawn failed") ? `spawn_failed${osErr ? ":os" + osErr : ""}`
+        : h.startsWith("sidecar() failed") ? `sidecar_failed${osErr ? ":os" + osErr : ""}`
+        : h ? "other" : "";
+      const why = kind.slice(0, Math.max(8, 64 - 5 - tagPart.length)) + tagPart;
       reportEvent("sidecar_fail", `dead:${why || "unknown"}`.slice(0, 64));
     });
     const onMissing = async () => {
