@@ -70,6 +70,9 @@ svc2 = R.RadarService.__new__(R.RadarService)
 svc2._lock = threading.Lock()
 eq("⑦ 내 목록: 로그 진행 중 + 손 표시(끝남·실패·좌표 없음 뺌)", svc2.my_map_quests("regular"), {"m": "regular", "s": ["c1", "nf"]})
 eq("⑦ manual_live: 완료·실패 뺌", sorted(R.manual_live("regular", _st)), ["nf"])
+# 12-18 주말 점검: 시즌(pvp-season)이면 엔진이 m 을 그대로 보내 앱·파티 Worker(regular·pve 만 받음)가 목록을 버렸다 → regular 로
+eq("⑧ 시즌 모드의 내 목록 모드 = regular(파티로 보낼 수 있는 값)", svc2.my_map_quests("pvp-season")["m"], "regular")
+eq("⑧ PVE 는 pve 그대로", svc2.my_map_quests("pve")["m"], "pve")
 
 print("실패", fails) if fails else print("전부 통과")
 raise SystemExit(1 if fails else 0)

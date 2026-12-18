@@ -311,7 +311,13 @@ const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
 export function loadJson<T>(key: string, fallback: T): T {
   try {
     const v = localStorage.getItem(key);
-    return v ? { ...fallback, ...JSON.parse(v) } : fallback;
+    if (!v) return fallback;
+    const p: unknown = JSON.parse(v);
+    // 12-18 주말 점검: 배열은 펼쳐 합치지 않는다 — { ...[], ...["a"] } 가 {0:"a"} 객체가 되어 strList(퀘스트 열쇠·'끔' 기록)가
+    // 늘 빈 목록을 읽었다(다시 켤 때·창 동기화 때 끈 열쇠가 다시 켜지고 레이드 밖 자동 열쇠가 사라짐, 938e2821d 부터)
+    if (Array.isArray(fallback)) return (Array.isArray(p) ? p : fallback) as T;
+    if (p && typeof p === "object" && !Array.isArray(p) && fallback && typeof fallback === "object") return { ...fallback, ...(p as object) } as T;
+    return fallback;
   } catch {
     return fallback;
   }

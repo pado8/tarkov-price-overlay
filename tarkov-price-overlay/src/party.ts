@@ -314,7 +314,10 @@ export function useParty({ onCount, onHello }: Opts = {}) {
             name: safeName(m.name),
             color: safeColor(m.color),
             online: true,
-            ...(m.last ? { map: m.last.map, x: m.last.x, z: m.last.z, yaw: m.last.yaw, at: m.last.at } : {}),
+            // 12-18 주말 점검: 마지막 위치도 'pos' 와 같은 검사(숫자·유한·맵 이름 글자) — 전엔 그대로 받아 NaN·글자가 지도에 들어갈 수 있었다
+            ...(m.last && [m.last.x, m.last.z, m.last.yaw, m.last.at].every((v: unknown) => typeof v === "number" && Number.isFinite(v)) && typeof m.last.map === "string"
+              ? { map: m.last.map, x: m.last.x, z: m.last.z, yaw: m.last.yaw, at: m.last.at }
+              : {}),
           })),
         );
         cbRef.current.onHello?.();

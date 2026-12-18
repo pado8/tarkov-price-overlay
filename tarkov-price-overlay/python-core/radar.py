@@ -3582,6 +3582,9 @@ class RadarService:
         """내 진행 중 퀘스트 중 지도 목표가 있는 것만(파티에 보낼 목록 — 맵 추천에 쓸 수 없는 퀘스트는 안 보낸다). {m, s}."""
         game_mode = self._quest_mode(game_mode)  # 11-23 지도와 같은 모드
         jmode = _mode_doc(game_mode)
+        # 12-18 주말 점검: 파티 Worker·앱(partyQuests.cleanList)은 모드를 regular·pve 만 받는다 — 시즌(pvp-season)을 그대로 보내면
+        # 목록이 버려져 '같이 할 맵'이 시즌에선 늘 빈 칸이었다. 시즌은 PvP 라 regular 로 보낸다(시즌·일반은 같은 파티로 못 들어간다고 봄 — 추정)
+        pm = "pve" if jmode == "pve" else "regular"
         try:
             import quest_tracker as qt
             st = qt.get_tracker().all_status(game_mode)
@@ -3589,9 +3592,9 @@ class RadarService:
             maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
             tasks = all_tasks(_jdoc(jmode, "tasks") or {})
         except Exception:  # noqa: BLE001
-            return {"m": jmode, "s": []}
+            return {"m": pm, "s": []}
         ids = [tid for tid in active if tid in tasks and task_points(maps_doc, tasks[tid])]
-        return {"m": jmode, "s": ids[:PARTY_Q_MAX]}
+        return {"m": pm, "s": ids[:PARTY_Q_MAX]}
 
     def party_quests(self, members: list, lang: str = "ko", game_mode: str = "regular", top: int = 3) -> dict:
         """members = [{mid, s: [퀘스트 id]}](같은 모드 파티원만 — 앱이 거른다) + 나 → 맵 추천 상위 top 개.
