@@ -93,6 +93,7 @@ async def lifespan(_app: FastAPI):
     guide_index.start_background_refresh()  # 11-04 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
     import donor_check
 
+    threading.Thread(target=_clean_updater_temp, daemon=True, name="updater-temp-clean").start()
     donor_check.start_background(_ident)  # 12-10 후원 확인 — 후원 창을 연 설치·승인 받은 설치는 주기적으로, 그 밖엔 앱 버전마다 한 번(12-15)
     print("[startup] warmup complete")
     yield
@@ -943,6 +944,35 @@ def _monitor_center_box(
                 y = my + mh // 2 - h // 2
                 return x, y, w, h
     return None
+
+
+def _clean_updater_temp(min_age_s: float = 3600.0) -> int:
+    """12-18 주말 점검: 자동 업데이트가 받은 설치 파일 폴더를 지운다. 업데이터(tauri-plugin-updater 2.10.1 updater.rs:892-945)가
+    %TEMP%\\<앱 이름>-<버전>-updater-XXXX\\ 를 keep() 으로 만들고 설치 파일을 넣은 뒤 process::exit 로 끝나 지울 기회가 없다
+    → 업데이트마다 한 폴더씩 쌓였다. 이름이 정확히 우리 앱 접두사인 것만, 1시간 지난 것만(진행 중인 설치는 건드리지 않음).
+    지운 폴더 수를 돌려준다 · 실패는 무시(잠긴 파일 등)."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    n = 0
+    try:
+        base = Path(tempfile.gettempdir())
+        now = time.time()
+        for pat in ("Tarkov Price Overlay-*-updater-*", "tarkov-price-overlay-*-updater-*"):
+            for d in base.glob(pat):
+                try:
+                    if d.is_dir() and now - d.stat().st_mtime >= min_age_s:
+                        shutil.rmtree(d, ignore_errors=True)
+                        if not d.exists():
+                            n += 1
+                except OSError:
+                    pass
+        if n:
+            print(f"[startup] removed {n} old updater temp folder(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"[startup] updater temp clean failed: {e!r}")
+    return n
 
 
 # ── 진단용 캡처 저장(개발 PC 전용, 11-03) ─────────────────────────────────
