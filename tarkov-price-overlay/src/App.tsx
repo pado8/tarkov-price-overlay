@@ -1518,6 +1518,21 @@ async function onScreenOrPrimary(x: number, y: number): Promise<{ x: number; y: 
     return { x, y };
   }
 }
+// 12-19 주말 점검 app-072(사용자 '판단 항목 추천대로'): 왼쪽 위 점만 보고 '화면 안'이라 해서, 해상도를 낮추면 미니맵 오른쪽·아래가
+// 잘린 채 남았다(경계값 시험: 오른쪽 140px·아래 80px). 창 전체가 한 모니터 작업 영역 안에 들도록 위치만 옮긴다(크기 그대로).
+async function clampRectOnScreen(x: number, y: number, w: number, h: number): Promise<{ x: number; y: number }> {
+  try {
+    const mons = await availableMonitors();
+    const areas = mons.map((m) => {
+      const wa = m.workArea ?? { position: m.position, size: m.size };
+      return { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
+    });
+    const f = fitWideRect({ x, y, w, h }, areas, w, h);
+    return f ? { x: f.x, y: f.y } : { x, y };
+  } catch {
+    return { x, y };
+  }
+}
 // 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다(12-18 6차 ③)
 async function showMiniOnScreen(label: string): Promise<void> {
   try {
@@ -1525,11 +1540,14 @@ async function showMiniOnScreen(label: string): Promise<void> {
     if (mw) {
       const p = await mw.outerPosition();
       const back = await onScreenOrPrimary(p.x, p.y);
+      const sz = await mw.outerSize();
       if (back.x !== p.x || back.y !== p.y) {
         const pm = await primaryMonitor();
-        const sz = await mw.outerSize();
         const t = pm ? { x: pm.position.x + pm.size.width - sz.width - Math.round(16 * pm.scaleFactor), y: pm.position.y + Math.round(pm.size.height * 0.12) } : back;
         await mw.setPosition(new PhysicalPosition(t.x, t.y));
+      } else {
+        const c = await clampRectOnScreen(p.x, p.y, sz.width, sz.height); // 12-19 app-072 일부만 잘린 자리
+        if (c.x !== p.x || c.y !== p.y) await mw.setPosition(new PhysicalPosition(c.x, c.y));
       }
     }
   } catch {}
@@ -4539,7 +4557,9 @@ function App() {
             try {
               const r = JSON.parse(localStorage.getItem(RADAR_PIP_POS_KEY) || "null");
               const mons = await availableMonitors();
-              if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) target = r;
+              if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) {
+                target = await clampRectOnScreen(r.x, r.y, wpx, wpx); // 12-19 app-072 오른쪽·아래가 잘리지 않게
+              }
             } catch {}
             if (!target) {
               const mon = await currentMonitor();
@@ -5789,27 +5809,22 @@ function App() {
     setUpdatePhase("downloading");
     setUpdateProgress(0);
     setUpdateError(null);
-    let downloaded = 0;
-    let total = 0;
+    // 12-19 주말 점검 app-074(사용자 '판단 항목 추천대로'): 배너 '설치'·포터블 전환도 자동 받기·다음 실행 설치와 같은 Rust 경로로 —
+    // 플러그인 downloadAndInstall 은 무응답 시간 제한을 JS 에서 걸 수 없었고, 서명 trusted comment 의 버전 대조(update_cache.rs)도
+    // 이 길만 빠졌다. 받기(update_download: 연결 15초·무응답 60초·서명·버전 대조) → 엔진 끄기 → 설치(update_install_saved: 다시 검증).
+    const unProgress = listen<{ d: number; t: number | null }>("update-progress", (e) => {
+      const { d, t: total } = e.payload;
+      if (total && total > 0) setUpdateProgress(Math.min(100, Math.round((d / total) * 100)));
+    });
+    let quitPrepared = false;
     try {
-      await update.downloadAndInstall((event) => {
-        // Plugin emits three event kinds: Started (total size known),
-        // Progress (chunk bytes), Finished (download+verify done; NSIS
-        // about to spawn). We translate to a 0–100 percent so the
-        // banner can render a progress bar without remembering bytes.
-        if (event.event === "Started") {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          downloaded += event.data.chunkLength;
-          if (total > 0) {
-            setUpdateProgress(Math.min(100, Math.round((downloaded / total) * 100)));
-          }
-        } else if (event.event === "Finished") {
-          setUpdateProgress(100);
-        }
-      });
+      await invoke<boolean>("update_download", { version: update.version });
+      setUpdateProgress(100);
       setUpdatePhase("ready");
-      log(`update: installed ${update.version}, relaunching`);
+      await invoke("prepare_quit").catch(() => {});
+      quitPrepared = true;
+      log(`update: installing ${update.version}, relaunching`);
+      await invoke("update_install_saved");
       await relaunch();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -5823,6 +5838,10 @@ function App() {
           localStorage.removeItem(UPDATE_PENDING_KEY);
         } catch {}
       }
+      // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유)
+      if (quitPrepared) await relaunch().catch(() => {});
+    } finally {
+      unProgress.then((f) => f()).catch(() => {});
     }
   };
 
