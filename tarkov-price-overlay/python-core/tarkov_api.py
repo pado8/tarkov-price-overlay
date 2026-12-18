@@ -1532,6 +1532,10 @@ _active_lock = threading.Lock()
 _active_used: dict[tuple[str, str], float] = {}
 _active_announced: tuple[str, str] | None = None
 _refreshing_now: set[tuple[str, str]] = set()
+# 12-18 주말 점검 6차 ①: 실패해도 F2 마다(mark_active)·1분 틱마다 곧바로 다시 받았다(오프라인 F2 10번 = 30요청).
+# 실패하면 30초부터 두 배씩 최대 10분 쉰다(REFRESH_RETRY_BACKOFF_SEC 은 정의만 있고 안 쓰이던 값). 성공하면 초기화.
+REFRESH_RETRY_MAX_SEC = 600
+_refresh_fail: dict[tuple[str, str], tuple[int, float]] = {}
 
 
 def market_age(lang: str, game_mode: str) -> float | None:
@@ -1562,14 +1566,21 @@ def _refresh_guarded(lang: str, game_mode: str) -> None:
     with _active_lock:
         if key in _refreshing_now:
             return
+        n_fail, at = _refresh_fail.get(key, (0, 0.0))
+        if n_fail and time.time() - at < min(REFRESH_RETRY_BACKOFF_SEC * 2 ** (n_fail - 1), REFRESH_RETRY_MAX_SEC):
+            return
         _refreshing_now.add(key)
     try:
         _refresh_one(lang, game_mode)
+        with _active_lock:
+            _refresh_fail.pop(key, None)
         # 새 구경(패치 추가 탄)이 탄약표에 들어오게 — 예전처럼 갱신 뒤마다 탄약 캐시를 비운다
         with _ammo_cache_lock:
             _ammo_cache.clear()
     except Exception as e:  # noqa: BLE001
         print(f"[cache] refresh ({lang},{game_mode}) failed: {e!r}")
+        with _active_lock:
+            _refresh_fail[key] = (min(_refresh_fail.get(key, (0, 0.0))[0] + 1, 10), time.time())
     finally:
         with _active_lock:
             _refreshing_now.discard(key)

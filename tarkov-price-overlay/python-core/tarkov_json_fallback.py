@@ -445,6 +445,10 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         en_loc = _get_locale(f"{mode}/items_en")
     else:
         en_loc = item_loc
+    # 12-18 주말 점검 6차 ①: items 는 받았는데 번역(언어·영어 둘 다)이 실패하면 이름이 번역 키('5447a9cd… Name')로 깔린
+    # 카탈로그가 설치되고 디스크 스냅샷의 좋은 사본까지 덮었다(다시 켜도 최대 7일). 실패로 올려 기존 카탈로그·스냅샷을 지킨다.
+    if not item_loc and not en_loc:
+        raise RuntimeError(f"item locale unavailable for {mode}/{lang}")
 
     def loc(key):
         if key is None:

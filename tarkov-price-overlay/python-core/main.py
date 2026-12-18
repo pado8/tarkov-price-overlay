@@ -92,6 +92,7 @@ async def lifespan(_app: FastAPI):
         get_tracker().start()
     except Exception as e:  # noqa: BLE001 — 12-18 6차 ②: 퀘스트 감시가 실패해도 조회 엔진은 떠야 한다(전엔 lifespan 실패 = 엔진 종료)
         print(f"[startup] WARN: quest watcher failed to start ({type(e).__name__}: {e}) — lookups still work")
+    faction.warm()  # 12-18: 진영 표를 뒤에서 미리(조회 경로는 이제 받지 않음)
     gunsmith.start_background_refresh()  # 건스미스 부품 표(가이드 사이트 JSON) — 실패해도 조회엔 영향 없음
     guide_index.start_background_refresh()  # 11-04 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
     import donor_check
