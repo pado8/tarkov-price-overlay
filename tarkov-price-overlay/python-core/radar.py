@@ -2199,8 +2199,13 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     for t in m.get("transits") or []:
         if not ok(t.get("position")):
             continue
-        transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
-                         "outline": outline(t.get("outline"))})
+        tr_item = {"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
+                   "outline": outline(t.get("outline"))}
+        # 12-19 주말 점검 map-017: 게임 자료에 조건 키가 있는 환승(해안선 '터미널로'·'미궁?으로', 공장·시내 '연구소로', 등대 '쇄빙선으로')은
+        # 늘 열린 게 아니다 — 조건 문구는 4개 언어 자료 모두에 없어 뜻을 모르므로 '조건 있음' 표시만(문구를 짓지 않는다)
+        if t.get("conditions"):
+            tr_item["cond"] = 1
+        transits.append(tr_item)
     hazards = []
     _bslug = EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))
     _bmaps = hazard_border_doc().get("maps") or {}
@@ -2227,6 +2232,10 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
                 # 사용자가 옮긴 것(세관 남쪽 구역 하나)은 저격수 자리로 쓴 것이라 남긴다.
                 continue
         hazards.append(item)
+    # 12-19 주말 점검 map-022(사용자 '판단 항목 추천대로'): 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 것 — 손 자료
+    for hh in HAND_HAZARDS.get(m.get("normalizedName") or "", ()):
+        hazards.append({"name": _hazard_kind_name(hh["type"], lang, hazards), "type": hh["type"], "p": note(list(hh["p"])),
+                        "outline": [list(q) for q in hh["outline"]]})
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
     # 저격 스캐브 자리(zoneName 에 'Snipe' — 해안선 요양원 북쪽 ZoneBunkeSniper 등, categories 에 sniper 가 빠진 경우가 많다)가
     # 지도에 아예 안 나왔다(11-03 사용자 지적: 해안선 마스터키 퀘스트 쪽 저격수 표시 없음). 같은 '저격수' 표시로 합친다.
@@ -2541,6 +2550,15 @@ _MOVED_HZ: dict = {}
 # 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 서로 다르게 그려졌다.
 # 여기 적은 맵은 위험 구역을 기준 맵의 자료·규칙으로 만든다(저격수 스폰·로그 포함 — 두 맵에서 같다).
 HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
+# 12-19 주말 점검 map-022: 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 그라운드 제로 3개 — 반지름 4m 팔각형 손 자료.
+# (-45,32) 는 일반 GZ 자료의 작은 지뢰 2개가 HAZARDS_SAME_AS 로 빠진 자리 · (60,171) 은 1.7m 구역이 합치기 뒤 점 하나로 줄던 자리 ·
+# (92,-40) 은 자료에 없음. 두 맵 위험 구역은 같아야 하므로(12-04 사용자) 두 맵에 똑같이. 측정·전후 그림 = 지도 세션(map-work).
+_GZ_MINES = (
+    {"type": "minefield", "p": (60.4, 23.6, 170.8), "outline": ((64.4, 170.8), (63.2, 173.6), (60.4, 174.8), (57.6, 173.6), (56.4, 170.8), (57.6, 168.0), (60.4, 166.8), (63.2, 168.0))},
+    {"type": "minefield", "p": (-45.4, 33.4, 32.0), "outline": ((-41.4, 32.0), (-42.6, 34.8), (-45.4, 36.0), (-48.2, 34.8), (-49.4, 32.0), (-48.2, 29.2), (-45.4, 28.0), (-42.6, 29.2))},
+    {"type": "minefield", "p": (91.9, 22.9, -39.5), "outline": ((95.9, -39.5), (94.7, -36.7), (91.9, -35.5), (89.1, -36.7), (87.9, -39.5), (89.1, -42.3), (91.9, -43.5), (94.7, -42.3))},
+)
+HAND_HAZARDS = {"ground-zero": _GZ_MINES, "ground-zero-21": _GZ_MINES}
 # 12-05 사용자: '공장도 광신도가 리스폰되는데 야간만이다, 맵은 똑같으니 왼쪽 위 타길라 아래에 광신도(야간에만 리스폰)를 넣자'.
 # 여기 적은 맵은 자기 자료에 광신도가 없으면 밤 맵의 광신도를 note="night" 로 가져온다(프런트가 '야간에만 리스폰'을 덧붙임).
 CULTISTS_FROM_NIGHT = {"factory": "night-factory"}
