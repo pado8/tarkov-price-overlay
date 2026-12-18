@@ -1,5 +1,5 @@
 """12-19 주말 점검 map-022·map-017 시험.
-- map-022: 그라운드 제로 개별 지뢰 3곳(손 자료 HAND_HAZARDS)이 두 맵(GZ·GZ 21+)에 똑같이 들어가고 이름은 같은 맵 지뢰 이름을 따른다.
+- map-022: 그라운드 제로 개별 지뢰 2곳(손 자료 HAND_HAZARDS — 테라그룹 (-45,32) 는 12-05 사용자 결정으로 뺌)이 두 맵(GZ·GZ 21+)에 똑같이 들어가고 이름은 같은 맵 지뢰 이름을 따른다.
 - map-017: 게임 자료에 조건 키가 있는 환승만 cond=1(조건 문구는 짓지 않는다).
 실행: .venv/Scripts/python.exe -X utf8 test_map_hand.py"""
 import radar
@@ -24,10 +24,10 @@ def mine_map(slug):
 for slug in ("ground-zero", "ground-zero-21"):
     hz = radar.compact_map_features(mine_map(slug), {"MINE_KEY": "지뢰"}, {"MINE_KEY": "Landmine"}, "ko")["hazards"]
     mf = [h for h in hz if h["type"] == "minefield"]
-    eq(f"{slug}: 자료 지뢰 1 + 손 자료 3", len(mf), 4)
-    eq(f"{slug}: 손 자료 자리", sorted(tuple(h["p"]) for h in mf[1:]), sorted([(60.4, 23.6, 170.8), (-45.4, 33.4, 32.0), (91.9, 22.9, -39.5)]))
+    eq(f"{slug}: 자료 지뢰 1 + 손 자료 2", len(mf), 3)
+    eq(f"{slug}: 손 자료 자리", sorted(tuple(h["p"]) for h in mf[1:]), sorted([(60.4, 23.6, 170.8), (91.9, 22.9, -39.5)]))
     eq(f"{slug}: 이름은 같은 맵 지뢰 이름", {h["name"] for h in mf}, {"지뢰"})
-    eq(f"{slug}: 팔각형 윤곽", [len(h["outline"]) for h in mf[1:]], [8, 8, 8])
+    eq(f"{slug}: 팔각형 윤곽", [len(h["outline"]) for h in mf[1:]], [8, 8])
 eq("다른 맵엔 손 자료 없음", len(radar.compact_map_features(mine_map("woods"), {}, {}, "ko")["hazards"]), 1)
 
 tr_map = {"normalizedName": "shoreline", "transits": [
