@@ -1916,6 +1916,7 @@ PLACE_NAME_FALLBACK: dict = {"ko": {
     # 시내(보스 구역, BTR 정류장)
     "Car Dealership": "자동차 대리점", "Rodina Cinema": "로디나 영화관", "Tram": "트램", "Pinewood Hotel": "파인우드 호텔",
     "Old Scav Checkpoint": "옛 스캐브 검문소", "Collapsed Crane": "무너진 크레인", "City Center": "도심",
+    "Klimov Shopping Mall": "클리모프 쇼핑몰", "Ministry of the Interior Academy": "내무부 아카데미",  # 12-18 지도 세션 map-039: ko 화면에서 이 둘만 영어
     # 공장·연구소·쇄빙선
     "Any scav spawn": "아무 스캐브 스폰 자리", "First Floor": "1층", "Second Floor": "2층", "Basement": "지하",
     "Parking Gate": "주차장 출입구", "Hangar Gate": "격납고 출입구", "Armory": "무기고", "GreenOffice": "초록 사무실",

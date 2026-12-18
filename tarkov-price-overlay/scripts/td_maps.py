@@ -20,6 +20,11 @@ SKIP_TILES = {
     "icebreaker": "transform 세로 배율 3.5 가 그림과 안 맞음 — 선체가 스폰 범위의 46% 길이로 그려져 스폰 56개 중 15개·헬기 탈출구가 그림 밖(가로 2.0 은 맞음)",
 }
 
+# 12-18 주말 점검(지도 세션 map-040): 세관 2층 첫 상자 높이 하한 2.7 이 1층 바닥(2.5~3.0)을 갈라 1층 점 약 370개가 '2층'으로
+# 판정됐다(걸은 좌표 높이 분포: 2.6~3.0 에 589점 · 3.2~3.6 은 21점 빈 칸 · 4.2~4.4 에 385점). 원본 값이 그대로일 때만 덮는다 —
+# 원본이 바뀌었으면 덮지 않고 알린다(다시 확인할 것).
+HEIGHT_FIX = {("customs", "2nd Floor", 0): ([2.7, 6.5], [3.4, 6.5])}
+
 
 def main() -> int:
     r = requests.get(SRC, timeout=60)
@@ -53,6 +58,12 @@ def main() -> int:
                     rects = [[b[0][0], b[0][1], b[1][0], b[1][1]] for b in (e.get("bounds") or []) if isinstance(b, list) and len(b) >= 2]
                     ext.append({"h": [h[0], h[1]], "b": rects})
                 g = l.get("svgLayer") if svg else f"L{i}"  # 타일 층 id = 순번(사이드카 ?layer= 로 받는 값이라 안전한 글자만)
+                for (fs, fn, fi), (old, new) in HEIGHT_FIX.items():
+                    if fs == slug and fn == l.get("name") and fi < len(ext):
+                        if ext[fi]["h"] == old:
+                            ext[fi]["h"] = list(new)
+                        else:
+                            print(f"[td_maps] 경고: {slug} {fn} #{fi} 높이가 원본에서 바뀜 {ext[fi]['h']} (덮어쓰기 {old}→{new} 안 함 — 다시 확인)")
                 layers.append({"name": l.get("name"), "g": g, "ext": ext, **({"tiles": l["tilePath"]} if not svg else {})})
             out["maps"][slug] = {"svg": svg, "rot": x.get("coordinateRotation") or 0, "bounds": x["bounds"],
                                  "transform": x["transform"], "svgBounds": x.get("svgBounds"), "base": x.get("svgLayer"), "layers": layers}
