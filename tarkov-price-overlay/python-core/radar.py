@@ -1784,24 +1784,47 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
     # 구역(zone)이 지금 모드 문서의 그 보스 spawnLocations 에 있으면 boss_zones 와 같은 식(spawnChance × 구역 chance)으로 다시 계산,
     # 없으면 저장값 그대로. 모양·이름·층은 사용자 것 그대로(파일은 안 고침).
     live: dict = {}
+    locs: dict = {}  # 보스 → 이 모드의 스폰 장소 키 목록(빈 목록 = 돌아다니는 보스)
     for b in m.get("bosses") or []:
         mob = b.get("mob")
         if not mob:
             continue
         try:
             sc = float(b.get("spawnChance") or 0)
+            locs[mob] = []
+            live[(mob, "")] = round(sc, 2)  # 장소 없는 보스(파르티잔)용
             for sl in b.get("spawnLocations") or []:
-                for k in {sl.get("spawnKey"), sl.get("name")} - {None, ""}:
+                ks = [k for k in (sl.get("spawnKey"), sl.get("name")) if k]
+                if ks:
+                    locs[mob].append(ks[0])
+                for k in ks:
                     live[(mob, k)] = round(sc * float(sl.get("chance") or 1), 2)
         except (TypeError, ValueError):
             continue
+    ok_rows = [z for z in rows if isinstance(z, dict) and (z.get("kind") == "cult") == cult]
+    # 사용자 파일의 'Goons'(묶음 이름) = tarkov.dev bossKnight(지도 세션 대조 12-18)
+    alias = {"Goons": "bossKnight"}
+    named = {alias.get(b.get("mob"), b.get("mob")) for z in ok_rows if z.get("zone") for b in z.get("mobs") or [] if isinstance(b, dict)}
+
+    def eff(mob: str, zone: str):
+        """다시 계산할 (보스, 구역) 키 — 없으면 None(저장값). zone 이 빈 줄은 그 보스를 이름 있는 구역으로 찍은 줄이 없을 때만:
+        스폰 장소 0곳(돌아다님) → spawnChance, 1곳 → 그 장소 값."""
+        mk = alias.get(mob, mob)
+        if zone:
+            return (mk, zone) if (mk, zone) in live else None
+        if mk in named or mk not in locs:
+            return None
+        if not locs[mk]:
+            return (mk, "")
+        return (mk, locs[mk][0]) if len(locs[mk]) == 1 else None
+
     # 같은 보스·같은 구역을 여러 모양으로 찍었으면(인터체인지 Center 두 곳) 구역 확률을 그 수로 나눠 두 번 세지 않는다
     dup: dict = {}
-    for z in rows:
-        if isinstance(z, dict) and (z.get("kind") == "cult") == cult:
-            for b in z.get("mobs") or []:
-                if isinstance(b, dict) and b.get("mob"):
-                    k = (b["mob"], z.get("zone") or "")
+    for z in ok_rows:
+        for b in z.get("mobs") or []:
+            if isinstance(b, dict) and b.get("mob"):
+                k = eff(b["mob"], z.get("zone") or "")
+                if k:
                     dup[k] = dup.get(k, 0) + 1
     out = []
     for z in rows:
@@ -1810,8 +1833,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         try:
             pts = [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in z.get("pts") or []]
             bosses = [{"name": boss_name(m, b["mob"], loc_maps, loc_en),
-                       "chance": (round(live[(b["mob"], z.get("zone") or "")] / dup.get((b["mob"], z.get("zone") or ""), 1), 2)
-                                  if (b["mob"], z.get("zone") or "") in live else round(float(b.get("chance") or 0), 2))}
+                       "chance": (round(live[k] / dup.get(k, 1), 2) if (k := eff(b["mob"], z.get("zone") or "")) else round(float(b.get("chance") or 0), 2))}
                       for b in z.get("mobs") or [] if b.get("mob")]
             at = [round(float(z["at"][0]), 1), round(float(z["at"][1]), 1)] if z.get("at") else None
         except (TypeError, ValueError, IndexError, KeyError):
