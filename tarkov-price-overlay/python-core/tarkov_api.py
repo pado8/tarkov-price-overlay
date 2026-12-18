@@ -782,6 +782,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
     #   - giveItem / findItem: paired objectives (find then hand in) — use max
     #     so we don't double-count.
     #   - plantItem: each is a separate drop point — sum.
+    #   - mark: 표시할 때마다 마커(MS2000·신호 방해기)가 하나 없어진다 — plantItem 처럼 더한다(12-18 9차).
     #   - Any matching objective with foundInRaid=True flips the task's FiR.
     item_id = item.get("id")
     used_in_tasks = []
@@ -789,7 +790,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
         if not t.get("name"):
             continue
         max_carry = 0  # findItem / giveItem (paired)
-        sum_plant = 0  # plantItem (separate)
+        sum_plant = 0  # plantItem · mark (separate)
         fir = False
         # 11-05: 이 아이템이 걸린 목표들의 택일 후보 수 중 가장 작은 값(1 = 이 아이템을 콕 집은 목표).
         # 「Key Partner」「Building Foundations」처럼 '아무 아이템이나 N개 판매'(후보 3,300여 개)는
@@ -807,7 +808,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
             otype = obj.get("type") or ""
             if obj.get("foundInRaid"):
                 fir = True
-            if otype == "plantItem":
+            if otype in ("plantItem", "mark"):
                 sum_plant += cnt
             else:  # giveItem, findItem, fallback
                 if cnt > max_carry:

@@ -228,6 +228,10 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
             referenced: set[str] = set()
             for o in task.get("objectives") or []:
                 ids = o.get("items")
+                # 12-18 9차 인게임 대조: 표시(mark) 목표 76개는 쓸 마커(MS2000·신호 방해기)를 markerItem 에만 둔다
+                # (items 에도 있는 건 Ease the Move 3개뿐) — 그래서 MS2000 카드에 퀘스트가 하나만 떴다. 표시하면 마커가 없어진다.
+                if (not isinstance(ids, list) or not ids) and isinstance(o.get("markerItem"), str):
+                    ids = [o["markerItem"]]
                 if not isinstance(ids, list) or not ids:
                     continue
                 objs.append({
