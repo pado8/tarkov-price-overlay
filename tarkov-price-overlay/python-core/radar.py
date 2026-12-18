@@ -2800,12 +2800,21 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
     zones = [h for h in hz if h.get("type") == "zone" and len(h.get("outline") or []) >= 3]
     pa_all = ((((map_user_doc().get("maps") or {}).get(slug) or {}).get("hazards") or {}).get("patch") or {})
     out = [h for h in hz if not (h.get("type") in HZ_MERGE_TYPES and len(h.get("outline") or []) >= 3)]
+    hand_ol = {tuple(map(tuple, hh["outline"])) for hh in HAND_HAZARDS.get(slug, ())}
     for t in HZ_MERGE_TYPES:
         items = [h for h in hz if h.get("type") == t and len(h.get("outline") or []) >= 3]
         if not items:
             continue
         allp = np.array([q for h in items for q in h["outline"]] + [q for z in zones for q in z["outline"]], float)
-        x0, z0 = allp.min(0) - 10
+        # 12-19 지도 세션 map-053: 격자 시작점은 손 자료(HAND_HAZARDS)를 뺀 점으로 정하고(1.4.1 과 같은 격자), 손 자료가 그 밖이면
+        # 정수 칸만큼만 넓힌다 — 전엔 손 지뢰가 최솟값을 바꿔 격자가 소수점만큼 밀려 기존 합친 윤곽이 2.8 m·이름표가 4.8 m 움직였다
+        # (그라운드 제로 엠파이어 지뢰). 시작점을 칸 배수로 고정하는 길은 모든 맵 구역이 한 번에 움직이고(이름표 최대 145 m) 시내 합친
+        # 구역 키가 바뀌어(사용자 고침 키) 버렸다.
+        base = [q for h in items if tuple(map(tuple, h["outline"])) not in hand_ol for q in h["outline"]] + [q for z in zones for q in z["outline"]]
+        x0, z0 = (np.array(base, float).min(0) if base else allp.min(0)) - 10
+        lo_x, lo_z = allp.min(0) - 10
+        x0 -= np.ceil(max(0.0, x0 - lo_x) / R) * R
+        z0 -= np.ceil(max(0.0, z0 - lo_z) / R) * R
         x1, z1 = allp.max(0) + 10
         W, H = int((x1 - x0) / R) + 2, int((z1 - z0) / R) + 2
         to_px = lambda ol: np.array([[(q[0] - x0) / R, (q[1] - z0) / R] for q in ol], np.int32)

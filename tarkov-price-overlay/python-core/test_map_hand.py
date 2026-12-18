@@ -38,5 +38,21 @@ tr = radar.compact_map_features(tr_map, {"D1": "터미널로 이동", "D2": "등
 eq("조건 키가 있는 환승만 cond=1", [t.get("cond") for t in tr], [1, None, None])
 eq("이름은 그대로(문구를 짓지 않음)", tr[0]["name"], "터미널로 이동")
 
+# 12-19 map-053: 손 지뢰를 더해도 기존 합친 지뢰 윤곽·이름표가 그대로(격자 시작점이 손 자료에 끌려 소수점만큼 밀리지 않게)
+def _sq(cx, cz, r=3.0):
+    return [[cx - r, cz - r], [cx + r, cz - r], [cx + r, cz + r], [cx - r, cz + r]]
+def _merged(with_hand):
+    hz = [{"name": "지뢰", "type": "minefield", "p": [200.37, 20.0, 130.71], "outline": _sq(200.37, 130.71), "k": "minefield:200,130"},
+          {"name": "지뢰", "type": "minefield", "p": [204.93, 20.0, 133.29], "outline": _sq(204.93, 133.29), "k": "minefield:204,133"}]
+    if with_hand:
+        hh = radar.HAND_HAZARDS["ground-zero"][0]
+        hz.append({"name": "지뢰", "type": "minefield", "p": list(hh["p"]), "outline": [list(q) for q in hh["outline"]]})
+    doc = radar.merge_hazards({"hazards": hz}, "ground-zero", "ko")
+    return [h for h in doc["hazards"] if str(h.get("k", "")).startswith("mz:")]
+a, b = _merged(False), _merged(True)
+eq("합친 구역 하나씩", (len(a), len(b)), (1, 1))
+eq("손 지뢰가 있어도 합친 윤곽 같음", b[0]["outline"], a[0]["outline"])
+eq("손 지뢰가 있어도 이름표 자리 같음", b[0]["p"], a[0]["p"])
+
 print("\n" + ("전부 통과" if not fails else f"실패 {fails}"))
 raise SystemExit(1 if fails else 0)
