@@ -8354,6 +8354,15 @@ function App() {
                   : <>{isMouseHotkey(hotkey) && <Icon name="mouse" />} {formatHotkeyLabel(hotkey, t)}</>}
               </button>
             </div>
+            {(() => {
+              // 12-18 주말 점검: 글자·숫자·Tab·Space·Enter 하나만 쓴 전역 단축키는 게임 입력을 빼앗는다 — 막지는 않고(일부러 쓰는 사람도 있음) 경고만
+              const bare = [hotkey, toggleHotkey, autoHotkey, miniHotkey].filter(
+                (k): k is string => !!k && !k.includes("+") && /^([A-Z0-9]|Tab|Space|Enter)$/.test(k)
+              );
+              return bare.length > 0 && recordingTarget === null ? (
+                <div className="settings-sub hotkey-bare-warn">{t.hotkeyBareWarn.replace("{k}", [...new Set(bare)].join(", "))}</div>
+              ) : null;
+            })()}
             <div className="settings-row" title={t.autoLookupHint}>
               <label>{t.autoLookup}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <input type="checkbox" checked={autoLookup} onChange={(e) => setAutoLookup(e.target.checked)} />
