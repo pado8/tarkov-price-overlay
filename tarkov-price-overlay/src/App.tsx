@@ -27,7 +27,7 @@ import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
-import { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
+import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
 import { MINI_LABEL, type MiniPayload } from "./MiniWindow";
@@ -4911,10 +4911,43 @@ function App() {
     };
     const unMoved = win.onMoved(save);
     const unResized = win.onResized(save);
+    // 12-19 주말 점검 app-071(사용자 '판단 항목 추천대로'): 나란히 보기 중 윈도우 배율을 바꾸면(125%→100%) 창이 논리 크기를 지키려
+    // 물리 크기가 줄고, 그 크기가 위 save 로 저장돼 모니터보다 작은 창이 남았다(모서리 두 번 클릭으로만 복구). 배율 바뀜 직후 저장을
+    // 막고 — 꽉 채워 쓰던 창(저장값 없음 포함)이면 다시 채우고, 사용자가 정한 크기면 그 물리 크기로 되돌린다.
+    let scaleTimer = 0;
+    const unScale = win.onScaleChanged(() => {
+      wideSaveArmedAtRef.current = Date.now() + 1500;
+      window.clearTimeout(scaleTimer);
+      scaleTimer = window.setTimeout(async () => {
+        if (!wideModeRef.current) return;
+        try {
+          const raw = JSON.parse(localStorage.getItem(WIDE_RECT_KEY) || "null");
+          const mons = await availableMonitors();
+          const areas = mons.flatMap((m) => {
+            const wa = m.workArea ?? { position: m.position, size: m.size };
+            return [{ x: m.position.x, y: m.position.y, w: m.size.width, h: m.size.height }, { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height }];
+          });
+          if (rectFillsMonitor(raw, areas)) {
+            log("wide: scale changed → refill monitor");
+            await resetWideRect();
+            return;
+          }
+          const c = await savedWideRect();
+          if (c) {
+            wideSaveArmedAtRef.current = Date.now() + 1500;
+            await win.setPosition(new PhysicalPosition(c.x, c.y));
+            await win.setSize(new PhysicalSize(c.w, c.h));
+            log(`wide: scale changed → keep saved ${c.w}x${c.h}`);
+          }
+        } catch {}
+      }, 300);
+    });
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(scaleTimer);
       unMoved.then((f) => f()).catch(() => {});
       unResized.then((f) => f()).catch(() => {});
+      unScale.then((f) => f()).catch(() => {});
     };
   }, [wideMode]);
   const onWideResizeDown = (e: React.PointerEvent) => {

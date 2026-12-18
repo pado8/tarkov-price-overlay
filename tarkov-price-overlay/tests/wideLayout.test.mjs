@@ -8,7 +8,7 @@ const source = await readFile(new URL("../src/wideLayout.ts", import.meta.url), 
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, WIDE_MAP_SIDE_KEY } = await import(
+const { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, WIDE_MAP_SIDE_KEY } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -94,4 +94,15 @@ test("fitWideRect: 가운데가 모니터 밖이면 가장 많이 겹치는 모�
   assert.deepEqual(fitWideRect({ x: 2300, y: -200, w: 420, h: 300 }, MONS), { x: 2140, y: 0, w: 420, h: 300 });
   assert.equal(fitWideRect({ x: 9000, y: 9000, w: 400, h: 300 }, MONS), null);
   assert.equal(fitWideRect({ x: 0, y: 0, w: 400, h: 300 }, []), null);
+});
+
+test("rectFillsMonitor(12-19 app-071): 저장값 없음 = 모니터 전체(기본)라 채움", () => {
+  assert.equal(rectFillsMonitor(null, []), true);
+});
+test("rectFillsMonitor: 모니터 전체·작업 영역과 같으면(테두리 몫 4px 안) 채움, 줄어든 크기·다른 크기는 아님", () => {
+  const mons = [{ x: 0, y: 0, w: 2560, h: 1440 }, { x: 0, y: 0, w: 2560, h: 1380 }, { x: 2560, y: 0, w: 1920, h: 1080 }];
+  assert.equal(rectFillsMonitor({ x: 0, y: 0, w: 2560, h: 1380 }, mons), true); // 작업 영역
+  assert.equal(rectFillsMonitor({ x: 2560, y: 0, w: 1922, h: 1080 }, mons), true); // 옆 모니터 전체(반올림 몫)
+  assert.equal(rectFillsMonitor({ x: 0, y: 0, w: 2048, h: 1104 }, mons), false); // 125%→100% 로 줄어든 크기
+  assert.equal(rectFillsMonitor({ x: 100, y: 50, w: 1600, h: 900 }, mons), false); // 사용자가 정한 크기
 });
