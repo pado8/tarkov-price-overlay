@@ -112,7 +112,12 @@ app = FastAPI(title="Tarkov Price Overlay Core", lifespan=lifespan, docs_url=Non
 # app from http://tauri.localhost; `npm run dev` serves from localhost:1420.
 # 12-05 security review: was any localhost port — narrowed to the vite dev port (tauri.conf.json devUrl) so another
 # local web server's page cannot read engine responses. `tauri dev` runs the bundled engine too, so keep 1420 here.
-_ALLOWED_ORIGIN_RE = r"^(https?://tauri\.localhost|http://localhost:1420|tauri://localhost)$"
+# 12-18 주말 점검: 1420 은 개발 실행에서만 — 출시판(PyInstaller 엔진 + 릴리즈 앱)에서도 받으면 이 PC 의 1420 포트에 뜬 다른
+# 웹 서버(다른 Tauri·Vite 프로젝트의 기본 포트) 페이지가 앱과 같은 권한(/lookup 화면 OCR 읽기·/quests/reset …)을 얻는다.
+# `tauri dev`(Rust 디버그 빌드)는 엔진에 TPO_APP_DEV=1 을 넘긴다(lib.rs spawn_sidecar).
+_APP_DEV = (not getattr(sys, "frozen", False)) or os.environ.get("TPO_APP_DEV") == "1"
+_ALLOWED_ORIGIN_RE = (r"^(https?://tauri\.localhost|http://localhost:1420|tauri://localhost)$" if _APP_DEV
+                      else r"^(https?://tauri\.localhost|tauri://localhost)$")
 _allowed_origin = re.compile(_ALLOWED_ORIGIN_RE)
 
 app.add_middleware(

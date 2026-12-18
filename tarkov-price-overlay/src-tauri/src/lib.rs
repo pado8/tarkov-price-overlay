@@ -2214,6 +2214,9 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
     let cmd = match app.shell().sidecar("tarkov-server") {
         Ok(c) => {
             let mut c = c.env("TPO_ENGINE_PORT", port.to_string());
+            if cfg!(debug_assertions) {
+                c = c.env("TPO_APP_DEV", "1"); // 12-18: 엔진이 개발 출처(localhost:1420)를 받는 것은 `tauri dev` 때만
+            }
             if !SIDECAR_SAFE_CPU.load(Ordering::SeqCst) && safe_cpu_persisted() {
                 SIDECAR_SAFE_CPU.store(true, Ordering::SeqCst); // 지난 실행(30일 안)에 이 오류가 났던 PC — 켤 때부터
             }
