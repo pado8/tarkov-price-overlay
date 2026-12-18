@@ -248,6 +248,14 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                 # (items 에도 있는 건 Ease the Move 3개뿐) — 그래서 MS2000 카드에 퀘스트가 하나만 떴다. 표시하면 마커가 없어진다.
                 if (not isinstance(ids, list) or not ids) and isinstance(o.get("markerItem"), str):
                     ids = [o["markerItem"]]
+                # 12-19 주말 점검 app-088(사용자 '판단 항목 추천대로'): 건스미스 조립 무기(buildWeapon 의 item — 조립해 넘기므로 없어짐)와
+                # 쏘는 신호탄(useItem 의 useAny — 쏘면 없어짐)도 카드 '필요한 퀘스트'에. 둘 다 찾기·건네기처럼 퀘스트마다 가장 큰 수로
+                # 센다(_build_cache_entry 의 그 밖 분기) — The Price of Independence 처럼 쏠 자리가 둘인 퀘스트가 둘 다 필요한지
+                # 택일인지 자료로 알 수 없어 더하지 않는다. 열쇠(requiredKeys)·사용 무기(usingWeapon)는 가지고만 있으면 돼 그대로 뺀다.
+                if (not isinstance(ids, list) or not ids) and o.get("type") == "buildWeapon" and isinstance(o.get("item"), str):
+                    ids = [o["item"]]
+                if (not isinstance(ids, list) or not ids) and o.get("type") == "useItem" and isinstance(o.get("useAny"), list):
+                    ids = [s for s in o["useAny"] if isinstance(s, str)]
                 if not isinstance(ids, list) or not ids:
                     continue
                 objs.append({
