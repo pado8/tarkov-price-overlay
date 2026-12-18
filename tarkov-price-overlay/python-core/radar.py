@@ -1546,7 +1546,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
         dest_name = _loc(loc_maps, (maps.get(dest_id) or {}).get("name"), None)
-        add("transit", _loc(loc_maps, tr.get("description"), dest_name or "트랜짓"), tr.get("position"), dest=dest_name)
+        add("transit", _loc(loc_maps, tr.get("description"), dest_name or "Transit"), tr.get("position"), dest=dest_name)
 
     for tid in active:
         t = tasks.get(tid)
@@ -3488,7 +3488,7 @@ class RadarService:
         """빈 문자열이면 자동 탐색으로 되돌린다. 없는 폴더면 ValueError."""
         p = Path(path.strip().strip('"')).expanduser() if path and path.strip() else None
         if p is not None and not p.is_dir():
-            raise ValueError(f"폴더가 없습니다: {p}")
+            raise ValueError(str(p))  # 12-18 주말 점검: 문장은 화면(radarFolderInvalid, 4개 언어)이 붙인다 — 한국어 고정 문구가 다른 언어 화면에 섞이던 것
         with self._lock:
             self._folder_override = p
             self._shots = _ShotWatcher()  # 폴더가 바뀌었으니 '마지막 샷' 캐시를 버린다
