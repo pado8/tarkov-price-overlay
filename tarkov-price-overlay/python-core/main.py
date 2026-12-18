@@ -180,8 +180,11 @@ class _ProgressCORS:
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers") or []}
         origin = headers.get("origin", "")
         allowed = bool(_SITE_ORIGIN_RE.match(origin))
-        if path == "/health" and not allowed:
-            return await self.app(scope, receive, send)  # 사이트가 아닌 출처는 원래 처리(CORSMiddleware) 그대로
+        if not allowed and (path == "/health" or _allowed_origin.match(origin)):
+            # 사이트가 아닌 출처는 원래 처리(CORSMiddleware) 그대로. 12-18 주말 점검: 앱 웹뷰 출처(tauri.localhost)도 —
+            # 전엔 앱이 보내는 JSON POST(/progress/story 지도 '다시 보이기', /progress/promo 백업 복원)의 프리플라이트가
+            # 여기서 403 으로 막혀 조용히 실패했다
+            return await self.app(scope, receive, send)
         cors = [
             (b"access-control-allow-origin", origin.encode()),
             (b"access-control-allow-methods", b"GET, POST, OPTIONS"),

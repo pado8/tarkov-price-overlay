@@ -2,7 +2,7 @@
 // 게임 메모리는 읽지 않는다: 각자 게임에서 스크린샷을 찍을 때(radar.py 가 파일명 좌표를 읽은 순간) 그 위치만 방으로 보낸다.
 // 웹소켓은 WebView 에서 바로 연다(사이드카·Rust 변경 없음). 프로토콜은 ops/party-worker/README.md.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { partyIdentQuery } from "./buildIdent";
+import { partyIdentQuery, partyIdentReady, partyIdentShouldWait } from "./buildIdent";
 import { cleanList, nextMessage, Q_MIN_MS, type QuestList } from "./partyQuests";
 
 export const PARTY_URL = "wss://aquapado-party.aquapado.workers.dev"; // localStorage tarkov.party.url 로 바꿀 수 있다(로컬 시험용)
@@ -208,6 +208,14 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     }
     setPauseWhy(null);
     setStatus("connecting");
+    // 12-18 주말 점검: 공식 빌드 표식이 아직 비어 있으면(앱 켠 직후 자동 재참가) 표식 없이 들어가지 않고 잠깐(최대 6초) 기다린다 —
+    // 서버는 표식 없는 입장을 옛 앱으로 보고 '가득 참'을 보내 방 코드가 지워졌다
+    if (partyIdentShouldWait()) {
+      void partyIdentReady(6000).then(() => {
+        if (codeRef.current === c && !wsRef.current) connect(c);
+      });
+      return;
+    }
     const base = (get(K.url) || PARTY_URL).replace(/\/$/, "");
     const nm = (nameRef.current || "").trim() || defaultPartyName();
     connectedNameRef.current = nm;

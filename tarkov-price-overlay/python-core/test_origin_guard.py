@@ -63,6 +63,13 @@ JSON_H = {"content-type": "application/json"}
 eq("④ 앱 웹뷰 출처의 /catalog/active → 200", call("POST", "/catalog/active", {**LOCAL, **JSON_H, "origin": "http://tauri.localhost"}, ACTIVE), 200)
 eq("④ 출처 없는 호출(우리 도구) → 200", call("POST", "/catalog/active", {**LOCAL, **JSON_H}, ACTIVE), 200)
 
+# 12-18 주말 점검: 앱이 보내는 JSON POST 의 프리플라이트(사이트 연동 경로)가 403 으로 막혀 '다시 보이기'·프로모 복원이 조용히 실패하던 것
+APP_PRE = {**LOCAL, "origin": "http://tauri.localhost", "access-control-request-method": "POST", "access-control-request-headers": "content-type"}
+eq("④ 앱 웹뷰 출처의 /progress/story 프리플라이트 → 200", call("OPTIONS", "/progress/story", APP_PRE), 200)
+eq("④ 앱 웹뷰 출처의 /progress/promo 프리플라이트 → 200", call("OPTIONS", "/progress/promo", APP_PRE), 200)
+eq("③ 남의 출처의 /progress/story 프리플라이트 → 403", call("OPTIONS", "/progress/story", {**APP_PRE, "origin": "https://evil.example"}), 403)
+eq("④ 가이드 사이트 출처의 /progress 프리플라이트 → 204", call("OPTIONS", "/progress/story", {**APP_PRE, "origin": "https://tarkov.aquapado.com"}), 204)
+
 for p in ("/docs", "/redoc", "/openapi.json"):
     eq(f"⑤ {p} 없음", call("GET", p, LOCAL), 404)
 

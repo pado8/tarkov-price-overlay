@@ -22,7 +22,27 @@ export async function buildProofFor(id: string): Promise<string> {
 
 // 파티 방 입장 주소에 붙일 값(&iid=&ver=&bp=). 웹소켓은 동기로 만들므로 App 이 미리 채워 둔다(시작 때·30분마다).
 let partyIdent = "";
+// 12-18 주말 점검: 앱을 다시 켤 때 파티 자동 재참가가 표식이 채워지기 전에 들어가 서버가 '옛 앱'으로 보고 '가득 참'을 보내
+// 방 코드가 지워지던 것 — 첫 표식이 채워질 때 풀리는 약속을 두고 party.ts 가 잠깐 기다린다.
+let identResolve: (() => void) | null = null;
+const identReady = new Promise<void>((r) => (identResolve = r));
+let lastGood = { iid: "", bp: "" };
 export function setPartyIdent(iid: string, ver: string, bp: string): void {
+  // 표식 계산이 잠깐 실패해 빈 값이 오면 같은 설치의 마지막 좋은 값을 유지(빈 bp 로 덮으면 다음 재접속이 403)
+  if (!bp && lastGood.iid === iid && lastGood.bp) bp = lastGood.bp;
+  if (bp) lastGood = { iid, bp };
   partyIdent = `&iid=${encodeURIComponent(iid)}&ver=${encodeURIComponent(ver)}&bp=${encodeURIComponent(bp)}`;
+  identResolve?.();
+  identResolve = null;
 }
 export const partyIdentQuery = (): string => partyIdent;
+let identWaited = false;
+/** 표식을 아직 한 번도 기다리지 않았고 비어 있으면 true — 기다림은 실행당 한 번뿐(키 없는 빌드는 끝내 빈 값이라 무한 대기 방지) */
+export const partyIdentShouldWait = (): boolean => !partyIdent && !identWaited;
+/** 표식이 채워질 때까지(최대 ms) 기다린다 — 이미 채워졌으면 바로 */
+export function partyIdentReady(ms: number): Promise<void> {
+  if (partyIdent) return Promise.resolve();
+  return Promise.race([identReady, new Promise<void>((r) => window.setTimeout(r, ms))]).then(() => {
+    identWaited = true;
+  });
+}

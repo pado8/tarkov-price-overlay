@@ -2174,8 +2174,9 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if i in ex_of:
             row["ex"] = ex_of[i]
         switches.append(row)
-    # 11-28 BTR 정류장(삼림·시내) — 이름은 게임 로케일(한국어 클라이언트도 영어 원문)
-    btr = [{"name": _loc(loc_maps, b.get("name")) or _loc(loc_en or {}, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
+    # 11-28 BTR 정류장(삼림·시내) — 이름은 영어 원문(한국어 클라이언트도 영어). 12-18 주말 점검: 전엔 로케일을 먼저 써서 ru 화면에
+    # 'Кинотеатр «Родина»' 처럼 나와 BTR 예상 이름표(btr_model, 영어)와 같은 정류장이 두 언어로 보였다
+    btr = [{"name": _loc(loc_en or {}, b.get("name")) or _loc(loc_maps, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
     # 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0) — 좌표 변환값은 data/td_maps.json(scripts/td_maps.py). bounds 는 좌표만의 경계(그림 경계는 img.bounds, '전체' 보기가 합친다)
     img = map_image_meta(slug)
     bounds = {"minx": min(xs), "maxx": max(xs), "minz": min(zs), "maxz": max(zs)} if xs else None
@@ -3759,10 +3760,12 @@ class RadarService:
                 pose = shot or {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}
                 active: set[str] = set()
                 st: dict = {}
+                tracker_ok = False
                 try:
                     import quest_tracker as qt
                     st = qt.get_tracker().all_status(game_mode)  # 'regular'·'pve'·'pvp-season' 그대로 받는다
                     active = {qid for qid, s in st.items() if s == "started"}
+                    tracker_ok = True
                 except Exception:
                     pass
                 # 11-23 손으로 '진행 중' 표시한 퀘스트(manual_quests.py)를 더한다. 로그에 완료·실패가 온 것은 빼고 앱에 알려 지우게 한다
@@ -3794,7 +3797,10 @@ class RadarService:
                 except Exception:
                     key_names = {}
                 try:
-                    res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 12-16 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
+                    # 12-18 주말 점검: 추적기가 실패했거나 퀘스트 자료를 못 읽은 응답은 싣지 않는다 — 빈 목록을 보내면 화면이
+                    # '진행 중 퀘스트 없음'으로 받아 자동 열쇠와 손으로 끈 기록을 지웠다(싣지 않으면 화면은 지난 목록 유지)
+                    if tracker_ok and all_tasks(tasks_doc):
+                        res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 12-16 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
                 except Exception:  # noqa: BLE001
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,

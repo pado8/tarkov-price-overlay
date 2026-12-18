@@ -201,7 +201,13 @@ export function friendAgo(ms: number, t: Strings): string {
 }
 
 const cache = new Map<string, MapDoc>();
-const floorMemo: Record<string, string> = {}; // 맵별 층 선택(세션 동안)
+// 맵별 층 선택(그 레이드 동안). 12-18 주말 점검: 앱이 켜져 있는 내내 남아 다음 레이드에도 손으로 고른 층이 굳던 것 —
+// 안내('다음 레이드엔 다시 자동이에요')대로 고른 레이드(raid_ts)가 바뀌면 '자동'
+const floorMemo: Record<string, { f: string; raid: number | null }> = {};
+const floorFor = (slug: string | null | undefined, raid: number | null | undefined): string => {
+  const m = slug ? floorMemo[slug] : undefined;
+  return m && m.raid === (raid ?? null) ? m.f : "auto";
+};
 
 // 11-08 레이드 로딩 화면에서 맵을 알면(로그) 지도 문서를 캐시에 넣고 배경 그림을 받아 디코드해 둔다 — 첫 스크린샷·지도 열기 때
 // 바로 그리게. 그림은 사이드카가 Cache-Control 1일로 주므로 <image href> 가 같은 주소를 다시 받지 않는다.
@@ -363,6 +369,9 @@ function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: 
     }
     let dead = false;
     setErr(false);
+    // 12-18 주말 점검: 다른 맵 문서가 남아 있으면 비운다 — 받는 동안·실패했을 때 옛 맵 그림·탈출구 위에 새 맵 좌표로 내 위치가 찍혔다
+    // (오류 문구는 !doc 일 때만 보여 실패도 몰랐다). 같은 맵의 다른 언어 문서는 받는 동안 그대로 둔다
+    setDoc((d) => (d && d.slug === slug ? d : null));
     fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mk || "regular"}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: MapDoc) => {
@@ -808,11 +817,14 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     } catch {}
   }, [exitsKey]);
   // "auto" | "base" | 층 그룹 id. 조회(F2) 뒤 지도를 다시 열면 패널이 새로 만들어지므로 맵별 선택을 모듈 메모리에 둔다(앱 켜 있는 동안)
-  const [floor, setFloorState] = useState<string>(() => (slug && floorMemo[slug]) || "auto");
+  const [floor, setFloorState] = useState<string>(() => floorFor(slug, data.raid_ts));
   const setFloor = (f: string) => {
     setFloorState(f);
-    if (slug) floorMemo[slug] = f;
+    if (slug) floorMemo[slug] = { f, raid: data.raid_ts ?? null };
   };
+  useEffect(() => {
+    setFloorState(floorFor(slug, data.raid_ts)); // 새 레이드 — 손으로 고른 층은 풀고 자동
+  }, [data.raid_ts]); // eslint-disable-line react-hooks/exhaustive-deps
   // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(통계 세션)
   const pickFloorChip = (f: string) => {
     if (f !== floor) {
@@ -899,7 +911,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     setRot(loadMapRot(slug, defRot));
     setView(null);
     setSel(null);
-    setFloorState((slug && floorMemo[slug]) || "auto");
+    setFloorState(floorFor(slug, data.raid_ts));
     const [sp, saved] = loadSpanFor(slug, !!mini);
     setSpan(sp);
     if (saved) stat("mzr"); // 하루 요약: 그 맵에 기억한 배율로 지도를 시작
@@ -922,7 +934,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 남은 레이드 시간(초). 12-14: 게임 output 로그의 레이드 타이머 끝 시각(data.raid_clock — 스캐브 중간 투입도 맞다)이 있으면 그것,
   // 없으면 예전 어림(PMC 는 처음부터 들어가므로 '맵 로딩 시각 + 맵 레이드 길이', 스캐브는 null → 계획 패널에서 직접 입력)
   const clockExact = data.raid_clock?.end != null;
-  const clockEnd = clockExact ? data.raid_clock!.end : data.raid_side === "pmc" && data.raid_ts && doc?.raid_min ? data.raid_ts + doc.raid_min * 60 : null;
+  // 12-18 주말 점검: 어림은 레이드가 끝난(out) 뒤엔 쓰지 않는다 — 탈출 뒤 은신처에서도 '⏱ ~19:xx'·BTR 예상 표식이 계속 돌던 것
+  const clockEnd = clockExact
+    ? data.raid_clock!.end
+    : data.raid_side === "pmc" && data.raid_ts && doc?.raid_min && data.raid?.state !== "out"
+      ? data.raid_ts + doc.raid_min * 60
+      : null;
   const clockMax = clockExact ? CLOCK_MAX_SEC : (doc?.raid_min ?? 0) * 60;
   const raidLeftSec = clockEnd != null ? Math.round(clockEnd - Date.now() / 1000) : null;
   const raidLeft = raidLeftSec != null && raidLeftSec > 0 && raidLeftSec <= clockMax ? raidLeftSec : null;

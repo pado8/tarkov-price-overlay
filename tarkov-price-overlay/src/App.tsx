@@ -4916,6 +4916,10 @@ function App() {
         const rcEnd = d.raid_clock?.end ?? null;
         const curData = radarDataRef.current;
         if (curData && (curData.raid_clock?.end ?? null) !== rcEnd) setRadarData((p) => (p ? { ...p, raid_clock: d.raid_clock } : p));
+        // 12-18 주말 점검: 레이드 상태(레이드 중/끝)도 바뀌면 합친다 — 전엔 레이드가 끝나도 화면 data.raid 가 마지막 스크린샷 때 값이라
+        // PMC 어림 시계(로딩 시각 + 맵 레이드 길이)와 BTR 예상 위치가 은신처에서도 계속 돌았다
+        const rsState = d.raid?.state ?? null;
+        if (curData && (curData.raid?.state ?? null) !== rsState && d.raid) setRadarData((p) => (p ? { ...p, raid: d.raid } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if (wideModeRef.current && !radarDataRef.current && !radarLoading) void loadRadar();
         // 11-08 사용자 '맵 로딩할 때 어떤 맵인지 알아서 미리': 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
@@ -9593,12 +9597,13 @@ function App() {
             </button>
           </div>
         )}
-        {!showSettings && !radarActive && status === "error" && startingFail && (
+        {/* 12-18 주말 점검: 그 뒤에 난 다른 오류(엔진 차단·단축키 등록 실패 등)가 error 를 바꾸면 '준비 중' 대신 실제 오류를 보인다 */}
+        {!showSettings && !radarActive && status === "error" && startingFail && error === t.connStarting && (
           <div className="starting-note" data-tool="engine-starting">
             {adminInfo ? "✅" : "⏳"} {adminInfo ? t.connReadyNow : t.connStarting}
           </div>
         )}
-        {!showSettings && !radarActive && status === "error" && !startingFail && (
+        {!showSettings && !radarActive && status === "error" && !(startingFail && error === t.connStarting) && (
           <div className="error">
             <Icon name="warn" /> {error}{" "}
             {(error === t.sidecarMissing || error === t.sidecarDead || error === t.sidecarCpuOld || error === t.sidecarCpuUnstable || error.startsWith(t.connError)) && (
