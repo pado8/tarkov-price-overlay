@@ -659,6 +659,8 @@ eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("ffff
 eq("새 빛을 향하여: 앞 퀘스트 연결", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "ffffffff0000000000000429")
 eq("Forklift Certified: 진짜 게임 id(로그 자동 반영)·공장 목표 12개", (_mt.loc("en").get("669fa394e0c9f9fafa082897 name"), len(_mtt["669fa394e0c9f9fafa082897"]["objectives"])), ("Forklift Certified", 12))
 eq("Capacity Check: 앞 퀘스트 = Forklift Certified 포함", "669fa394e0c9f9fafa082897" in [q["task"] for q in _mtt["669fa3a1c26f13bd04030f37"]["taskRequirements"]], True)
+eq("Capacity Check: 설치 목표 3개 = 공구 세트(카드 '퀘스트에 필요')", [o.get("items") for o in _mtt["669fa3a1c26f13bd04030f37"]["objectives"] if o["type"] == "plantItem"], [["590c2e1186f77425357b6124"]] * 3)
+eq("직접 추가: 물건 목표(giveItem·plantItem·findItem)에 items 빈 것 없음", [(k, o["id"]) for k, t in _mtt.items() for o in t["objectives"] if o["type"] in ("giveItem", "plantItem", "findItem") and not o.get("items")], [])
 eq("할로윈(11-24 종료) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
 eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
 _fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "factory")}
