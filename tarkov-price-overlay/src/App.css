@@ -1595,7 +1595,12 @@ html, body, #root {
   max-width: 60%;
 }
 .hotkey-rec-btn {
-  width: 90px;
+  /* 12-18 주말 점검: 90px 고정이면 ru 'Нажмите клавишу…'·충돌 안내가 넘쳤다 — 최소 90px, 길면 60% 에서 말줄임 */
+  width: auto;
+  min-width: 90px;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: "Consolas", monospace;
   margin-left: 0;
 }
@@ -1994,7 +1999,9 @@ html, body, #root {
 /* 11-16 상인 재입고 알림 띠 — 11-19 실기: 작고 나란히 보기에서 잘 안 보였다 → 더 크게·맨 위·금색 바탕으로(15초) */
 .rst-toast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; max-width: calc(100vw - 24px);
   background: var(--gold-bright); color: #141414; border: 2px solid #141414; border-radius: 10px; padding: 10px 22px;
-  font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75); }
+  font-size: 18px; font-weight: 800; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
+  /* 12-18 주말 점검: 한 줄 고정이면 복원 항목·알람이 여럿일 때 모든 언어에서 잘렸다 — 두 줄까지(left:50% 라 width 를 정해야 반쪽 폭에서 꺾이지 않음) */
+  width: max-content; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .auto-hk { display: inline-flex; align-items: center; gap: 6px; }
 /* 12-14 🛠 공지(서버 점검) 팝업 — 켤 때마다 위쪽에 10초. 여러 줄, 아래 막대가 10초 동안 줄어든다 */
 .server-notice { position: fixed; top: 8px; left: 8px; right: 8px; box-sizing: border-box; z-index: 9998; display: flex; align-items: flex-start; gap: 8px;

@@ -62,10 +62,20 @@ const ROT_KEY = "tarkov.radar.mapRot.v2"; // {[slug]: 0|90|180|270} — v2: 기�
 export const LAYER_KEY = "tarkov.radar.mapLayers";
 const IMG_KEY = "tarkov.radar.mapImg"; // "0" = 지도 그림 끔
 const HOLD_KEY = "tarkov.radar.mapHold"; // "1" = 화면 잠금(새 스크린샷이 와도 보던 화면 유지)
-// tarkov.dev 층 이름 → 한국어(한국어 UI 일 때만)
-const FLOOR_KO: Record<string, string> = {
-  "2nd Floor": "2층", "3rd Floor": "3층", "4th Floor": "4층", "5th Floor": "5층", "Second Level": "2층",
-  Underground: "지하", Tunnels: "터널", Bunkers: "벙커", Garage: "주차장", Technical: "기술층",
+// tarkov.dev 층 이름(영어) → 화면 언어. 12-18 주말 점검: ru·zh 화면에서도 영어로 나오던 것 — 없는 이름은 원문
+const FLOOR_NAMES: Partial<Record<string, Record<string, string>>> = {
+  ko: {
+    "2nd Floor": "2층", "3rd Floor": "3층", "4th Floor": "4층", "5th Floor": "5층", "Second Level": "2층",
+    Underground: "지하", Tunnels: "터널", Bunkers: "벙커", Garage: "주차장", Technical: "기술층",
+  },
+  ru: {
+    "2nd Floor": "2-й этаж", "3rd Floor": "3-й этаж", "4th Floor": "4-й этаж", "5th Floor": "5-й этаж", "Second Level": "2-й уровень",
+    Underground: "Подземный", Tunnels: "Тоннели", Bunkers: "Бункеры", Garage: "Гараж", Technical: "Технический",
+  },
+  zh: {
+    "2nd Floor": "2层", "3rd Floor": "3层", "4th Floor": "4层", "5th Floor": "5层", "Second Level": "2层",
+    Underground: "地下", Tunnels: "隧道", Bunkers: "地堡", Garage: "车库", Technical: "技术层",
+  },
 };
 
 /** 내 높이·위치로 층 고르기 — extents 의 높이 범위 안이고(구역이 있으면 그 사각형 안) 처음 맞는 층. 없으면 null(지상) */
@@ -1330,7 +1340,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (!g) return t.radarFloorBase;
     const l = doc?.img?.layers.find((x) => x.g === g);
     const n = l?.name ?? g;
-    return lang === "ko" ? FLOOR_KO[n] ?? n : n;
+    return FLOOR_NAMES[lang]?.[n] ?? n;
   };
   // 층: 자동이면 내 높이·위치로, 아니면 고른 층. 그림은 사이드카가 그 층만 켠 SVG 변형으로 준다(?layer=). 이름표 자리 판정(왼쪽 위 층 이름 칸)에도 쓰여 여기서 정한다
   const floorAuto = doc?.img && me ? autoFloor(doc.img.layers, me.x, me.y, me.z) : null;

@@ -10044,7 +10044,7 @@ function App() {
                 <div className="prices">
                   {noticeBelow && !noticeBelowClosed && (
                     <div className="notice-below" role="status">
-                      <span>{noticeBelow[region.lang] ?? noticeBelow.ko ?? noticeBelow.en ?? Object.values(noticeBelow)[0]}</span>
+                      <span>{noticeBelow[region.lang] ?? noticeBelow.en ?? noticeBelow.ko ?? Object.values(noticeBelow)[0]}</span>
                       <button
                         type="button"
                         className="notice-below-x"
