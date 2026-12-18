@@ -44,6 +44,9 @@ EN = [
     item("orb3", "RB-ORB3 key", "ORB3"),
     item("gp25", "GP-25 attachment for the Kalashnikov system", "GP-25"),
     item("micron", "MDR Micron M-LOK handguard (FDE)", "Micron"),
+    # 12-18 숫자 덩어리 동점 가르기(1.4.0 대 dev 진단 기록 재생 — 진단 그림 = 게임 화면 'Dorm room 203 key')
+    item("d203", "Dorm room 203 key", "203"),
+    item("d204", "Dorm room 204 key", "204"),
 ]
 RU = [
     item("prs", "5.45x39мм ПРС гс", "ПРС"),
@@ -59,6 +62,11 @@ KO = [
     item("zhf", "AK Magpul Zhukov-U 총열덮개 (FDE)", "Zhukov-U"),
     item("mos1", "Mosin 7.62x54R 볼트액션 소총 (저격)", "Mosin"),
     item("mos2", "Mosin 7.62x54R 볼트액션 소총 (보병)", "Mosin"),
+    # 12-18 숫자 덩어리 동점 가르기(진단 그림 = 게임 화면 '10발, SVD 7.62x54R 탄창')
+    item("sr30", "30발, SR-2M 9x21 탄창", "SR-2M"),
+    item("sr20", "20발, SR-2M 9x21 탄창", "SR-2M"),
+    item("svd10", "10발, SVD 7.62x54R 탄창", "SVD"),
+    item("svd20", "20발, SVD 7.62x54R 탄창", "SVD"),
 ]
 CUR = {"en": EN, "ru": RU, "ko": KO}
 ta._json_fetch_catalog = lambda lang, mode: (CUR[lang], {}, [])
@@ -90,6 +98,9 @@ check("자모 동점: 'Zhukov-U 총열최개 (불렉)' → (블랙)", hit("AK Ma
 check("구분 글자가 잘리면 그대로 모호: Mosin '불트액선 소촌'", hit("Mosin 7.62x54R 불트액선 소촌", "ko") is None)
 check("소문자 g 는 9 'SJg TGLabs combat stimulant injector' → SJ9 (전: SJ6)", hit("SJg TGLabs combat stimulant injector") == "sj9")
 check("대문자 G 는 6 'SJG TGLabs combat stimulant injector' → SJ6", hit("SJG TGLabs combat stimulant injector") == "sj6")
+check("숫자 덩어리: '1/2 30발 SR-ZM 9x21 탄창' → 30발 (전: 30·20 동점 못 찾음)", hit("1/2 30발 SR-ZM 9x21 탄창", "ko") == "sr30")
+check("숫자 덩어리: '12323 10발 SVD 762x54R 탄창' → 10발 (1.4.0: 20발)", hit("'12323 10발 SVD 762x54R 탄창", "ko") == "svd10")
+check("숫자 덩어리: 'Dorm room 203 W1D4 San key' → 203 (1.4.0: 204)", hit("Dorm room 203 W1D4 San key") == "d203")
 check("ru 닮은꼴 라틴 '5.45x39мм ПPC гc' → ПРС (예전: ПС)", hit("5.45x39мм ПPC гc", "ru") == "prs")
 check("ru 정확 일치 '5.45x39мм ПС гс' 그대로", hit("5.45x39мм ПС гс", "ru") == "ps")
 

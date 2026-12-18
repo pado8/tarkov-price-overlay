@@ -509,6 +509,7 @@ def _canon_for(s: str, lang: str) -> str:
 
 
 _OCR_TIE_PUNCT = re.compile(r"[.,]")
+_DIGIT_RUN = re.compile(r"\d+")
 
 
 def _ocr_tie_key(s: str) -> str:
@@ -1816,18 +1817,23 @@ def _cache_lookup(
             # 위와 같은 기준: 맞은 글자 수가 많고, 같으면 짧은 쪽('V1' 대 'V1) 기본'), 그래도 같으면 한글 자모 단위로 맞은 수
             # ('불택' → 블랙·레토). 셋 다 같은 후보가 또 있으면 모호
             qj = _jamo(qk)
+            # 넷째(12-18 주말 점검 — 1.4.0 대 dev 진단 기록 재생): 읽은 글자에 통째로 있는 숫자 덩어리 수. '1/2 30발 SR-ZM 9x21 탄창'은
+            # 30발·20발이, '…room 221 38 key'는 221·218 이 앞 셋이 같아 못 찾음이 됐다 — '30'·'221'이 그대로 있는 쪽. 숫자 한 자리가
+            # 빠진 글자('room 21 key')는 어느 후보의 덩어리와도 안 맞아 그대로 모호
+            qn = set(_DIGIT_RUN.findall(item_name))
             fc = sorted(
                 (
                     -sum(b.size for b in difflib.SequenceMatcher(None, qk, _ocr_tie_key(m)).get_matching_blocks()),
                     len(m),
                     -sum(b.size for b in difflib.SequenceMatcher(None, qj, _jamo(_ocr_tie_key(m))).get_matching_blocks()),
+                    -len(qn & set(_DIGIT_RUN.findall(m))),
                     m,
                 )
                 for m in pool
             )
-            if len(fc) >= 2 and fc[1][:3] != fc[0][:3]:
-                print(f"[cache] fuzzy tie broken by OCR fold: {item_name!r} -> {fc[0][3]!r}")
-                matches = [fc[0][3]]
+            if len(fc) >= 2 and fc[1][:4] != fc[0][:4]:
+                print(f"[cache] fuzzy tie broken by OCR fold: {item_name!r} -> {fc[0][4]!r}")
+                matches = [fc[0][4]]
             else:
                 print(f"[cache] fuzzy ambiguous: {item_name!r} -> {matches[:2]!r}")
                 matches = []
