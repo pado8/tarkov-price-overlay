@@ -50,11 +50,22 @@ RU = [
     item("ps", "5.45x39мм ПС гс", "ПС"),
     item("bt", "5.45x39мм БТ гс", "БТ"),
 ]
-CUR = {"en": EN, "ru": RU}
+# 12-18 한글 자모 동점 가르기(진단 그림 2장 = 게임 화면 '(블랙)')
+KO = [
+    item("altb", "Altyn 헬멧피 (블랙)", "Altyn"),
+    item("altr", "Altyn 헬멧피 (레토)", "Altyn"),
+    item("zhb", "AK Magpul Zhukov-U 총열덮개 (블랙)", "Zhukov-U"),
+    item("zhp", "AK Magpul Zhukov-U 총열덮개 (플럼)", "Zhukov-U"),
+    item("zhf", "AK Magpul Zhukov-U 총열덮개 (FDE)", "Zhukov-U"),
+    item("mos1", "Mosin 7.62x54R 볼트액션 소총 (저격)", "Mosin"),
+    item("mos2", "Mosin 7.62x54R 볼트액션 소총 (보병)", "Mosin"),
+]
+CUR = {"en": EN, "ru": RU, "ko": KO}
 ta._json_fetch_catalog = lambda lang, mode: (CUR[lang], {}, [])
 ta._graphql_fetch_items = lambda lang, mode: CUR[lang]
 ta._refresh_one("en", "regular")
 ta._refresh_one("ru", "regular")
+ta._refresh_one("ko", "regular")
 
 
 def hit(text: str, lang: str = "en") -> str | None:
@@ -74,6 +85,9 @@ check("앞부분 일치 후보가 같은 길이의 다른 아이템이면 안 �
 check("앞부분 일치 하나면 그대로 'GP-25 attachment' → GP-25", hit("GP-25 attachment") == "gp25")
 check("한 단어 화면 글자가 더 짧은 이름에 안 붙음 'Microsoft' (전: Micron 총열덮개)", hit("Microsoft") is None)
 check("한 단어 오독은 그대로 'Micr0n' → Micron", hit("Micr0n") == "micron")
+check("자모 동점: 'Altyn 헬넷피 (불택)' → (블랙)", hit("Altyn 헬넷피 (불택)", "ko") == "altb")
+check("자모 동점: 'Zhukov-U 총열최개 (불렉)' → (블랙)", hit("AK Magpul ZhukoV-U 총열최개 (불렉)", "ko") == "zhb")
+check("구분 글자가 잘리면 그대로 모호: Mosin '불트액선 소촌'", hit("Mosin 7.62x54R 불트액선 소촌", "ko") is None)
 check("소문자 g 는 9 'SJg TGLabs combat stimulant injector' → SJ9 (전: SJ6)", hit("SJg TGLabs combat stimulant injector") == "sj9")
 check("대문자 G 는 6 'SJG TGLabs combat stimulant injector' → SJ6", hit("SJG TGLabs combat stimulant injector") == "sj6")
 check("ru 닮은꼴 라틴 '5.45x39мм ПPC гc' → ПРС (예전: ПС)", hit("5.45x39мм ПPC гc", "ru") == "prs")

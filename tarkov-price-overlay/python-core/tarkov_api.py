@@ -517,6 +517,22 @@ def _ocr_tie_key(s: str) -> str:
     return _canon(_OCR_TIE_PUNCT.sub("", s)).replace("d", "o")
 
 
+def _jamo(s: str) -> str:
+    """한글 음절을 초성·중성·종성 자모로 푼다(12-18 주말 점검). 동점 가르기의 마지막 기준 — OCR 이 '블랙'을 '불택'으로 읽으면
+    글자 단위로는 '블랙'·'레토' 둘 다 0자 일치라 동점이지만, 자모로는 ㅂ·ㄹ·ㅐ·ㄱ 이 맞아 '블랙'이 가까운 것이 드러난다."""
+    out = []
+    for ch in s:
+        o = ord(ch) - 0xAC00
+        if 0 <= o < 11172:
+            out.append(chr(0x1100 + o // 588))
+            out.append(chr(0x1161 + (o % 588) // 28))
+            if o % 28:
+                out.append(chr(0x11A7 + o % 28))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 _TOKKEY_PUNCT = re.compile(r"[()\[\],]")
 
 
@@ -1797,11 +1813,21 @@ def _cache_lookup(
             # 진단 기록 재생(실제 게임 화면 OCR): '6L2D' → 6L20(예전엔 6L23 을 골랐음)·'3Dmm' → 30mm(34mm)·'VI' → V1(V2)·'M85GAI' → M856A1
             qk = _ocr_tie_key(item_name)
             pool = difflib.get_close_matches(item_name, names, n=6, cutoff=cutoff)
-            # 위와 같은 기준: 맞은 글자 수가 많고, 같으면 짧은 쪽('V1' 대 'V1) 기본'). 수도 길이도 같은 후보가 또 있으면 모호
-            fc = sorted(((-sum(b.size for b in difflib.SequenceMatcher(None, qk, _ocr_tie_key(m)).get_matching_blocks()), len(m), m) for m in pool))
-            if len(fc) >= 2 and fc[1][:2] != fc[0][:2]:
-                print(f"[cache] fuzzy tie broken by OCR fold: {item_name!r} -> {fc[0][2]!r}")
-                matches = [fc[0][2]]
+            # 위와 같은 기준: 맞은 글자 수가 많고, 같으면 짧은 쪽('V1' 대 'V1) 기본'), 그래도 같으면 한글 자모 단위로 맞은 수
+            # ('불택' → 블랙·레토). 셋 다 같은 후보가 또 있으면 모호
+            qj = _jamo(qk)
+            fc = sorted(
+                (
+                    -sum(b.size for b in difflib.SequenceMatcher(None, qk, _ocr_tie_key(m)).get_matching_blocks()),
+                    len(m),
+                    -sum(b.size for b in difflib.SequenceMatcher(None, qj, _jamo(_ocr_tie_key(m))).get_matching_blocks()),
+                    m,
+                )
+                for m in pool
+            )
+            if len(fc) >= 2 and fc[1][:3] != fc[0][:3]:
+                print(f"[cache] fuzzy tie broken by OCR fold: {item_name!r} -> {fc[0][3]!r}")
+                matches = [fc[0][3]]
             else:
                 print(f"[cache] fuzzy ambiguous: {item_name!r} -> {matches[:2]!r}")
                 matches = []
