@@ -1846,6 +1846,13 @@ def _cache_lookup(
         prefix_candidates = _prefix_candidates(item_name, cache, lang, game_mode)
         if prefix_candidates:
             hit = min(prefix_candidates, key=len)
+            # 12-18 주말 점검: 가장 짧은 길이의 후보가 서로 다른 아이템이면 고르지 않는다 — 전엔 목록 순서로 하나를 골라
+            # 'equipment' → 잠긴 장비 상자(Rare/Epic/BP 0 중 하나)·'RB-ORB' → ORB1/ORB3 중 하나가 확신 있게 떴다(진단 기록 재생)
+            tie = {(cache.get(n) or {}).get("id") or n for n in prefix_candidates if len(n) == len(hit)}
+            if len(tie) > 1:
+                print(f"[cache] prefix ambiguous: {item_name!r} -> {sorted(n for n in prefix_candidates if len(n) == len(hit))[:3]!r}")
+                prefix_candidates = []
+        if prefix_candidates:
             # cache.get for the same generation-skew reason as the fuzzy path
             # above (here a concurrent refresh could also drop the key between
             # the comprehension and the read). Miss → fall through to cold-path.
