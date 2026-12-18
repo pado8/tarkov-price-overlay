@@ -498,6 +498,12 @@ def _canon(s: str) -> str:
     return "".join(s.lower().translate(_CANON_TABLE).split())
 
 
+def _canon_for(s: str, lang: str) -> str:
+    """정규화 키 — ru 는 키릴·라틴 닮은꼴(А/A·С/C·Р/P…)도 접는다. 12-18 주말 점검: ru+en OCR 이 대문자 키릴을 라틴으로
+    자주 읽어(ocr.py 주석) 'ПPC гc'(라틴 P·c)가 퍼지로 'ПС гс'(다른 탄)에 붙었다. 양쪽을 같은 식으로 접고 겹치면 모호(None)."""
+    return _canon(s.translate(_CYR_LOOKALIKE) if lang == "ru" else s)
+
+
 _TOKKEY_PUNCT = re.compile(r"[()\[\],]")
 
 
@@ -1463,7 +1469,7 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
     # Built once per refresh so the hot path pays a single dict lookup.
     canon_map: dict[str, dict | None] = {}
     for n, entry in by_name.items():
-        key = _canon(n)
+        key = _canon_for(n, lang)
         if not key:
             continue
         prev = canon_map.get(key)
@@ -1687,6 +1693,18 @@ def _token_sort_match(item_name: str, names: list[str]) -> str | None:
     return idx[cands[0]]
 
 
+_UNEXAMINED_RE = re.compile(r"알 수 없는 아이템|\bunknown item\b|неизвестный предмет", re.IGNORECASE)
+
+
+def _prefix_candidates(item_name: str, cache: dict, lang: str, game_mode: str) -> list[str]:
+    """입력이 정확한 앞부분인 목록 이름들(입력 6자+, 이름 길이의 30%+ 를 덮을 때)."""
+    prefix_lower = item_name.strip().lower()
+    if len(prefix_lower) < 6:
+        return []
+    half_keys = _half_keys_cache.get((lang, game_mode)) or ()
+    return [n for n in cache if n not in half_keys and n.lower().startswith(prefix_lower) and len(prefix_lower) >= 0.3 * len(n)]
+
+
 def _cache_lookup(
     item_name: str, lang: str, game_mode: str, matched_from: str | None
 ) -> dict | None:
@@ -1716,9 +1734,14 @@ def _cache_lookup(
     # 11~17% 가 무언가에 매칭 → 이 조건으로 약 1%. 정확 일치(AP·PS·SAS·MP9·CAT)는 위에서 이미 끝나 그대로다.
     # 잃는 것 = 3자 이하 짧은 이름의 1글자 오독 구제(실험상 재현율 약 2%p 감소, 'MP8'·'PP9' 처럼 지금도 오답인 경우가 대부분).
     n_chars = len(item_name.strip())
+    # 12-18 주말 점검: 아직 검사 안 한 아이템의 툴팁 이름은 추정 일치(정규화·퍼지)를 하지 않는다 — en 'Unknown item' 이 퍼지로
+    # 'Unknown key'(다른 아이템)에 붙어 화면의 '검사하면 이름이 보여요' 안내(lookupOutcome.isUnexaminedText)도 안 떴다.
+    # ko 는 진단 기록으로 확인한 문구, en·ru 는 추정(틀려도 손해 없음 — 원래 오답이던 경우만 끊는다)
+    if _UNEXAMINED_RE.search(item_name):
+        return None
     canon_map = _canon_cache.get((lang, game_mode)) if n_chars >= 3 else None
     if canon_map:
-        entry = canon_map.get(_canon(item_name))
+        entry = canon_map.get(_canon_for(item_name, lang))
         if entry is not None:
             print(f"[cache] canon: {item_name!r} -> {entry['name']!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "f"}  # 정규화
@@ -1745,7 +1768,22 @@ def _cache_lookup(
     # 거짓 양성은 전부 5~7자 조각이 0.6 기준을 턱걸이로 넘은 것. 글자 수가 적을수록 한두 글자 차이가
     # 비율을 크게 흔들므로 길이별 기준을 둔다. 'Bolte'→'Bolts'(0.80), 4자 1글자 오독(0.75)은 그대로 통과.
     cutoff = 0.75 if n_chars <= 5 else 0.7 if n_chars <= 8 else 0.6
-    matches = difflib.get_close_matches(item_name, names, n=1, cutoff=cutoff) if n_chars >= 4 else []
+    matches = difflib.get_close_matches(item_name, names, n=3, cutoff=cutoff) if n_chars >= 4 else []
+    # 12-18 주말 점검: 애매하면 고르지 않는다(못 찾음이 엉뚱한 시세보다 낫다). 전엔 n=1 이라 동점·근소 차이도 문자열 순서로
+    # 하나를 확신 있게 골랐다 — 숫자 한 자리를 뺀 시험에서 en 102·ko 89·ru 96개가 다른 아이템('Dorm room 1 key' →
+    # Dorm room 315 key, '2/70 Poleva-3' → 20/70 …)에 붙었다. ① 1등이 2등보다 맞은 글자 수(difflib 의 M)가 하나 이상
+    # 많지 않으면 모호(점수 차 기준은 긴 이름에서 한 글자 차이를 못 가려 맞는 답까지 버렸다) ② 입력이 다른 이름의 정확한
+    # 앞부분(잘린 긴 이름)이고 퍼지 점수가 0.9 미만이면 앞부분 일치(아래)에 맡긴다('Military COFDM' → Military cable 이던 것).
+    if matches:
+        sms = [difflib.SequenceMatcher(None, item_name, m) for m in matches]
+        mcount = [sum(b.size for b in sm.get_matching_blocks()) for sm in sms]
+        # 맞은 글자 수가 같아도 1등이 더 짧으면(빠진 글자를 덜 가정) 1등 — 'HK G36 … E' 대 'E2'. 길이까지 같으면 모호('RB-MP1' → 21·13)
+        rival = [i for i in range(1, len(mcount)) if mcount[0] - mcount[i] < 1 and len(matches[i]) <= len(matches[0])]
+        if rival:
+            print(f"[cache] fuzzy ambiguous: {item_name!r} -> {matches[:2]!r}")
+            matches = []
+        elif sms[0].ratio() < 0.9 and len(item_name.strip()) >= 6 and _prefix_candidates(item_name, cache, lang, game_mode):
+            matches = []  # 앞부분 일치가 처리
     if matches:
         hit = matches[0]
         # cache.get (not cache[hit]): the names list and the price cache can
@@ -1782,13 +1820,7 @@ def _cache_lookup(
     # shortest one (most specific to the captured fragment).
     item_stripped = item_name.strip()
     if len(item_stripped) >= 6:
-        prefix_lower = item_stripped.lower()
-        half_keys = _half_keys_cache.get((lang, game_mode)) or ()
-        prefix_candidates = [
-            n for n in cache
-            if n not in half_keys and n.lower().startswith(prefix_lower)
-            and len(prefix_lower) >= 0.3 * len(n)
-        ]
+        prefix_candidates = _prefix_candidates(item_name, cache, lang, game_mode)
         if prefix_candidates:
             hit = min(prefix_candidates, key=len)
             # cache.get for the same generation-skew reason as the fuzzy path

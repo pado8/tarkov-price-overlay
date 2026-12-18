@@ -79,5 +79,5 @@ export function nomatchCategory(raw?: string | null): string {
  *  영어 'Unknown item' 은 추정(틀려도 일반 안내가 뜰 뿐). */
 export function isUnexaminedText(raw?: string | null): boolean {
   const t = raw || "";
-  return t.includes("알 수 없는 아이템") || /\bunknown item\b/i.test(t);
+  return t.includes("알 수 없는 아이템") || /\bunknown item\b/i.test(t) || /неизвестный предмет/i.test(t); // 12-18 ru 추가(추정)
 }
