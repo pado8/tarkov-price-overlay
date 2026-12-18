@@ -746,7 +746,7 @@ def _build_response(
             )
             for n in price.get("needed_for_hideout", [])
         ],
-        gunsmith=[GunsmithRef(**g) for g in (gunsmith.for_item(price.get("id"), lang) or (gunsmith.for_weapon(price.get("short_name"), lang) if price.get("caliber") else []))],
+        gunsmith=[GunsmithRef(**g) for g in (gunsmith.for_item(price.get("id"), lang) or (gunsmith.for_weapon(price.get("short_name"), lang, price.get("id")) if price.get("caliber") else []))],
         price_age_sec=_catalog_age(lang, game_mode)[0],
         price_source=_catalog_age(lang, game_mode)[1],
         market_age_sec=(lambda a: None if a is None else int(a))(_market_age(lang, game_mode)),
@@ -1870,10 +1870,16 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
                 scan_text, scan_price = "", {"name": None}
             if scan_price.get("name") is not None:
                 return _tw(_build_response(scan_text, scan_price, game_mode, attempt="scan", lang=req.lang))
-        text, price = _capture_and_lookup(
-            ax, ay, aw, ah, lang, game_mode, label, req.corrections,
-            rescue_pool=rescue_pool, mag=ocr_mag, nospace_only=(label == "center"),
-        )
+        try:
+            text, price = _capture_and_lookup(
+                ax, ay, aw, ah, lang, game_mode, label, req.corrections,
+                rescue_pool=rescue_pool, mag=ocr_mag, nospace_only=(label == "center"),
+            )
+        except Exception as e:  # noqa: BLE001
+            # 12-18 주말 점검: 한 상자의 캡처·OCR 예외(보안 화면·mss 실패 등)가 조회 전체를 500 으로 끝내 카드에 'HTTP 500' 원문이
+            # 떴다 → 그 상자만 건너뛰고 다음 상자. 전부 실패하면 '못 찾음'으로 끝난다
+            print(f"[lookup] {label} capture/ocr failed: {e!r}")
+            continue
         # 11-23 가운데 상자가 못 맞춘 글자(인벤토리 칸 이름일 수 있음)는 '읽은 글자'로 치지 않는다 — 치면 넓은 상자 재시도(not best_text)가
         # 막히고 실패가 '오독'으로 잡혔다(빈 화면 조사 11-23)
         if (label != "center" or price.get("name") is not None) and len(text.strip()) > len(best_text):

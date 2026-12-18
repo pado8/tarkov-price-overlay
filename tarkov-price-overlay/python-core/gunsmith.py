@@ -113,14 +113,40 @@ def for_item(item_id: str | None, lang: str = "ko") -> list[dict]:
     return out
 
 
-def for_weapon(short_name: str | None, lang: str = "ko") -> list[dict]:
+_gun_short_en: dict[str, str] = {}  # 무기 아이템 id → 영어 short name(표의 w 와 같은 말) — 처음 부를 때 지도 자료로 한 번
+
+
+def _short_en_for(item_id: str | None) -> str | None:
+    """12-18 주말 점검: 표의 무기 이름(w)은 영어 short name 이라 ru 조회(러시아어 short name)에선 29개 중 13개가 안 맞았다
+    (AKM·AKS-74U·AS VAL·PKP …) → 아이템 id 로 영어 short name 을 찾는다. 자료가 없으면 None(예전처럼 이름 비교)."""
+    if not item_id:
+        return None
+    if not _gun_short_en:
+        try:
+            import radar
+
+            items = (radar._jdoc("regular", "items") or {}).get("items") or {}
+            en = radar._jdoc("regular", "items_en") or {}
+            for i, v in items.items():
+                if "gun" in (v.get("types") or []):
+                    k = v.get("shortName")
+                    s = en.get(k) if isinstance(k, str) else None
+                    if isinstance(s, str) and s:
+                        _gun_short_en[i] = s
+        except Exception:  # noqa: BLE001 — 지도 자료를 못 읽으면 이름 비교로
+            return None
+    return _gun_short_en.get(item_id)
+
+
+def for_weapon(short_name: str | None, lang: str = "ko", item_id: str | None = None) -> list[dict]:
     """12-05 사용자 '건스미스에 해당하는 무기를 조회할 때 건스미스 무기라고도': 표에는 부품만 있고 무기 자체는 없다 →
     부품 줄의 무기 이름(w, 아이템 short name)이 조회한 무기의 short name 과 같으면 그 퀘스트들을 kind="weapon" 으로.
     부르는 쪽이 무기(구경이 있는 아이템)일 때만 부른다 — 'AKM 머즐 브레이크'처럼 short name 이 같은 부품이 있어서."""
-    if not short_name:
+    names = {n for n in (short_name, _short_en_for(item_id)) if n}
+    if not names:
         return []
     with _lock:
-        rows = [r for v in (_items or {}).values() for r in v if r.get("w") == short_name]
+        rows = [r for v in (_items or {}).values() for r in v if r.get("w") in names]
     out, seen = [], set()
     for r in rows:
         name = (r.get("k") if lang == "ko" else None) or r.get("q") or ""
