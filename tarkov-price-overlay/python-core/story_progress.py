@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
 import logging
 import re
 import time
@@ -76,7 +77,7 @@ class StoryProgress:
         if not self._cache_path or not self._cache_path.exists():
             return
         try:
-            data = json.loads(self._cache_path.read_text(encoding="utf-8"))
+            data = json.loads(self._cache_path.read_text(encoding="utf-8-sig"))
             # 묶는 방식이 바뀐 판의 캐시는 버리고 다시 읽는다(크기가 같은 옛 폴더도 새 방식으로)
             self._folders = (data.get("folders") or {}) if data.get("v") == _CACHE_V else {}
         except Exception as e:  # noqa: BLE001
@@ -88,7 +89,7 @@ class StoryProgress:
             return
         try:
             self._cache_path.parent.mkdir(parents=True, exist_ok=True)
-            self._cache_path.write_text(json.dumps({"v": _CACHE_V, "folders": self._folders}, ensure_ascii=False), encoding="utf-8")
+            atomic_write_text(self._cache_path, json.dumps({"v": _CACHE_V, "folders": self._folders}, ensure_ascii=False))
         except Exception as e:  # noqa: BLE001
             log.warning(f"[story] 캐시 저장 실패: {e}")
 

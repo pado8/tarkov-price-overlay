@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
 import os
 import threading
 import time
@@ -110,7 +111,7 @@ def _events() -> list[tuple[float, str, str]]:
     folders = qt._list_log_folders(inst) if inst else []
     cpath = _state_dir() / "map_share_events.json"
     try:
-        cache = json.loads(cpath.read_text(encoding="utf-8"))
+        cache = json.loads(cpath.read_text(encoding="utf-8-sig"))
     except Exception:  # noqa: BLE001
         cache = {}
     if not isinstance(cache, dict):  # 12-18 6차 ②: 최상위가 목록이면 .get 예외로 보내기 전체가 실패했다
@@ -134,7 +135,7 @@ def _events() -> list[tuple[float, str, str]]:
             fresh[str(lf)] = [size, evs]
             out.extend((e[0], e[1], e[2]) for e in evs)
     try:
-        cpath.write_text(json.dumps(fresh), encoding="utf-8")
+        atomic_write_text(cpath, json.dumps(fresh))
     except OSError:
         pass
     return sorted(out)
@@ -148,7 +149,7 @@ def _marks() -> list[tuple[float, str]]:
     folders = qt._list_log_folders(inst) if inst else []
     cpath = _state_dir() / "map_share_marks.json"
     try:
-        cache = json.loads(cpath.read_text(encoding="utf-8"))
+        cache = json.loads(cpath.read_text(encoding="utf-8-sig"))
     except Exception:  # noqa: BLE001
         cache = {}
     if not isinstance(cache, dict):  # 12-18 6차 ②: 최상위가 목록이면 .get 예외로 보내기 전체가 실패했다
@@ -172,7 +173,7 @@ def _marks() -> list[tuple[float, str]]:
             fresh[str(lf)] = [size, mk]
             out.extend((m[0], m[1]) for m in mk)
     try:
-        cpath.write_text(json.dumps(fresh), encoding="utf-8")
+        atomic_write_text(cpath, json.dumps(fresh))
     except OSError:
         pass
     return sorted(out)

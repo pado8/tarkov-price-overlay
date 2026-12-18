@@ -13,6 +13,7 @@ JSON 형식(scripts/build_guide.py 가 만든다): {"updated": "2026-11-04", "it
 from __future__ import annotations
 
 import json
+from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
 import os
 import threading
 import time
@@ -82,7 +83,7 @@ def refresh(force: bool = False) -> bool:
             try:
                 p = _cache_path()
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(json.dumps({**doc, "_fetched_at": time.time()}, ensure_ascii=False), encoding="utf-8")
+                atomic_write_text(p, json.dumps({**doc, "_fetched_at": time.time()}, ensure_ascii=False))
             except Exception:  # noqa: BLE001
                 pass
             return True

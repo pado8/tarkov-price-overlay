@@ -27,6 +27,7 @@ import map_labels
 import extract_current
 import quest_ko
 import json
+from fileio import atomic_write_bytes, atomic_write_text  # 12-19 app-077 원자적 쓰기
 import sys
 
 log = logging.getLogger("radar")
@@ -2528,7 +2529,7 @@ def map_image_file(slug: str) -> Optional[Path]:
         r.raise_for_status()
         if b"<svg" not in r.content[:4000]:
             raise ValueError("not svg")
-        f.write_bytes(r.content)
+        atomic_write_bytes(f, r.content)
         return f
     except Exception:  # noqa: BLE001 — 옛 캐시라도 있으면 그걸로
         return f if f.exists() and f.stat().st_size > 1000 else None
@@ -3600,7 +3601,7 @@ class RadarService:
     def _load_settings(self) -> None:
         try:
             import json
-            d = json.loads(_settings_path().read_text(encoding="utf-8"))
+            d = json.loads(_settings_path().read_text(encoding="utf-8-sig"))
             f = d.get("folder")
             if f and Path(f).is_dir():
                 self._folder_override = Path(f)
@@ -3616,10 +3617,9 @@ class RadarService:
     def _save_settings(self) -> None:
         try:
             import json
-            _settings_path().write_text(
+            atomic_write_text(_settings_path(),
                 json.dumps({"folder": str(self._folder_override) if self._folder_override else None,
-                            "prune_keep": self._prune_keep}, ensure_ascii=False),
-                encoding="utf-8")
+                            "prune_keep": self._prune_keep}, ensure_ascii=False))
         except Exception as e:
             log.warning(f"[radar] 설정 저장 실패: {e}")
 
