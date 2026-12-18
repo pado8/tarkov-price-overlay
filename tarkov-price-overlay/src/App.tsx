@@ -10740,10 +10740,12 @@ ${t.fleaFeeHint}`}
                       // Item-count total only sums quests the player still
                       // needs (not completed ones), so the header reflects
                       // what the player actually has to grind out.
+                      // 12-18 주말 점검: 실패한 퀘스트와 '아무거나'(alternatives > WEAK_ALTERNATIVES — 예: 105종 중 아무거나 250개 판매)
+                      // 목표는 뺀다 — 판매 조언(sellAdvice)과 같은 기준. 전엔 AVS 카드에 +250 같은 합계가 붙었다
                       const remainingCount = visibleQuests.reduce(
                         (acc, q) =>
                           acc +
-                          (q.task_status === "completed" ? 0 : q.count ?? 0),
+                          (q.task_status === "completed" || q.task_status === "failed" || (q.alternatives ?? 1) > WEAK_ALTERNATIVES ? 0 : q.count ?? 0),
                         0
                       );
                       const completedShown = visibleQuests.filter(
@@ -10846,7 +10848,10 @@ ${t.fleaFeeHint}`}
                                       </span>
                                     )}
                                     {q.count != null && (
-                                      <span className="quest-count-num">
+                                      <span
+                                        className={`quest-count-num${(q.alternatives ?? 1) > WEAK_ALTERNATIVES ? " any" : ""}`}
+                                        title={(q.alternatives ?? 1) > WEAK_ALTERNATIVES ? t.questAnyOf.replace("{n}", String(q.alternatives)) : undefined}
+                                      >
                                         ×{q.count}
                                       </span>
                                     )}

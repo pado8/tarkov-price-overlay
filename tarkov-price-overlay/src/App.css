@@ -698,6 +698,11 @@ html, body, #root {
   align-items: center;
   flex-shrink: 0;
 }
+/* 12-18 '아무거나' 목표(여러 종 중 아무거나) — 합계에서 빠짐을 흐리게 */
+.quest-count-num.any {
+  opacity: 0.55;
+  text-decoration: underline dotted;
+}
 .quest-count-num {
   color: var(--success-dim);
   font-family: "Consolas", monospace;
