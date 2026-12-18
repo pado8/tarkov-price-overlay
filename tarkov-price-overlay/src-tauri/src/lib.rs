@@ -784,8 +784,8 @@ fn apply_keyboard_hotkey(
         "mini" => cfg.mini.take(),
         _ => return Err(format!("unknown slot: {slot}")),
     };
-    if let Some(old) = old {
-        let _ = gs.unregister(old);
+    if let Some(o) = &old {
+        let _ = gs.unregister(o.clone());
     }
     // 엿듣기 슬롯도 비운다 — 등록 방식이 바뀌어도 옛 바인딩이 같이 울리지 않게
     {
@@ -822,8 +822,23 @@ fn apply_keyboard_hotkey(
         println!("[hotkey] {slot} passthrough unsupported for {accelerator} — falling back to RegisterHotKey");
     }
     let parsed = parse_accel(accelerator)?;
-    gs.register(parsed.clone())
-        .map_err(|e| format!("register {slot}({accelerator}) failed: {e}"))?;
+    if let Err(e) = gs.register(parsed.clone()) {
+        // 12-18 주말 점검: 새 키가 실패하면 옛 키를 되돌린다 — 전엔 옛 키를 이미 풀어 둔 채 끝나 그 칸이 빈 자리가 됐다
+        // (다른 프로그램이 새 키를 잡고 있을 때 토글·자동·미니 단축키가 통째로 사라짐)
+        if let Some(o) = old {
+            if gs.register(o.clone()).is_ok() {
+                match slot {
+                    "lookup" => cfg.lookup = Some(o),
+                    "toggle" => cfg.toggle = Some(o),
+                    "auto" => cfg.auto = Some(o),
+                    "mini" => cfg.mini = Some(o),
+                    _ => {}
+                }
+                println!("[hotkey] {slot} {accelerator} failed — restored the previous key");
+            }
+        }
+        return Err(format!("register {slot}({accelerator}) failed: {e}"));
+    }
     match slot {
         "lookup" => cfg.lookup = Some(parsed),
         "toggle" => cfg.toggle = Some(parsed),
@@ -1555,24 +1570,30 @@ fn exit_app(app: tauri::AppHandle) {
 /// elevated copy via the "runas" verb (UAC prompt) then quits this instance so
 /// the elevated one takes over the single-instance lock + the sidecar's port.
 #[tauri::command]
-fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
+async fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Escape single quotes for the PowerShell single-quoted string literal.
     let exe_str = exe.to_string_lossy().replace('\'', "''");
-    std::process::Command::new(powershell_exe())
-        .args([
-            "-NoProfile",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            &format!("Start-Process -FilePath '{exe_str}' -Verb RunAs"),
-        ])
-        .spawn()
-        .map_err(|e| format!("elevated relaunch failed: {e}"))?;
+    // 12-18 주말 점검: UAC 창에서 '아니요'를 누르면 아무것도 안 켜지는데 이 앱은 이미 꺼져 앱이 사라졌다 →
+    // PowerShell 이 끝날 때까지(UAC 답까지) 기다려 실패(취소)면 끄지 않고 오류를 돌려준다(화면은 관리자 안내 띠 그대로).
+    // async 명령이라 기다리는 동안 창은 멈추지 않는다.
+    let ps = powershell_exe();
+    let cmd = format!("Start-Process -FilePath '{exe_str}' -Verb RunAs -ErrorAction Stop");
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new(ps)
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &cmd])
+            .status()
+    })
+    .await
+    .map_err(|e| format!("elevated relaunch failed: {e}"))?
+    .map_err(|e| format!("elevated relaunch failed: {e}"))?;
+    if !status.success() {
+        println!("[admin] elevated relaunch cancelled or failed ({status}) — keeping this instance");
+        return Err("elevated relaunch cancelled".into());
+    }
     // Quit this (non-elevated) instance so the elevated copy can grab the
     // single-instance lock and re-bind the Python sidecar port. Same teardown
-    // as tray Exit. If the user cancels the UAC prompt nothing relaunches —
-    // they can reopen from the Start Menu (acceptable for a rare cancel).
+    // as tray Exit.
     if let Some(state) = app.try_state::<IsQuitting>() {
         state.0.store(true, Ordering::SeqCst);
     }
@@ -1586,6 +1607,26 @@ fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
         }
     }
     app.exit(0);
+    Ok(())
+}
+
+/// 12-18 주말 점검: 트레이 메뉴 항목(표시·설정·창 위치 복구·종료) — 화면 언어를 받으면 글자를 바꾼다(set_tray_lang).
+/// 전엔 '표시 / Show' 처럼 한국어·영어 고정이라 ru·zh 화면에선 섞여 보였다. 화면이 언어를 알리기 전엔 그 고정 문구 그대로.
+struct TrayItems(std::sync::Mutex<Vec<MenuItem<tauri::Wry>>>);
+
+#[tauri::command]
+fn set_tray_lang(app: tauri::AppHandle, lang: String) -> Result<(), String> {
+    let texts: [&str; 4] = match lang.as_str() {
+        "ko" => ["표시", "설정", "창 위치 복구", "종료"],
+        "ru" => ["Показать", "Настройки", "Вернуть окно на место", "Выход"],
+        "zh" => ["显示", "设置", "恢复窗口位置", "退出"],
+        _ => ["Show", "Settings", "Recover position", "Exit"],
+    };
+    if let Some(state) = app.try_state::<TrayItems>() {
+        for (item, text) in state.0.lock().unwrap().iter().zip(texts) {
+            item.set_text(text).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(())
 }
 
@@ -2491,6 +2532,7 @@ pub fn run() {
             build_proof::build_proof,
             exit_app,
             relaunch_as_admin,
+            set_tray_lang,
             show_overlay_passive,
             set_maximizable_keep_visible,
             unmaximize_keep_visible
@@ -2533,6 +2575,12 @@ pub fn run() {
                 app,
                 &[&show_item, &settings_item, &recover_item, &exit_item],
             )?;
+            app.manage(TrayItems(std::sync::Mutex::new(vec![
+                show_item.clone(),
+                settings_item.clone(),
+                recover_item.clone(),
+                exit_item.clone(),
+            ])));
 
             let _tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())

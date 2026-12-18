@@ -3901,6 +3901,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region.lang]);
 
+  // 12-18 주말 점검: 트레이 메뉴(표시·설정·창 위치 복구·종료)도 화면 언어로 — 전엔 '표시 / Show' 고정이라 ru·zh 에서 섞여 보였다
+  useEffect(() => {
+    invoke("set_tray_lang", { lang: region.lang }).catch(() => {});
+  }, [region.lang]);
+
   // Live capture-region preview: while the user is editing offsets, two
   // small transparent windows (red = primary, yellow = ground) show on the
   // screen so it's visually obvious where each capture box will land.
@@ -5314,14 +5319,15 @@ function App() {
 
   // 11-09 통계 hotkey_fail(14일 4명): 다른 프로그램이 같은 키를 쥐고 있으면 등록이 조용히 실패해 F2 를 눌러도 아무 일이 없었다
   // (기록·통계에만 남음). 카드에 알려 설정에서 다른 키로 바꾸게 한다.
-  const notifyHotkeyFail = (key: string) => {
+  const notifyHotkeyFail = (key: string, which: "lookup" | "toggle" = "lookup") => {
     void (async () => {
       try {
         if (!(await getCurrentWindow().isVisible())) await invoke("show_overlay_passive");
       } catch {}
       showCard();
       setShowSettings(false);
-      setError(T[loadRegion().lang].hotkeyRegisterFailed.replace("{key}", key));
+      const tt = T[loadRegion().lang];
+      setError((which === "toggle" ? tt.toggleHotkeyRegisterFailed : tt.hotkeyRegisterFailed).replace("{key}", key));
       setStatus("error");
     })();
   };
@@ -5384,9 +5390,11 @@ function App() {
       invoke("register_toggle_mouse", { button: "" }).catch(() => {});
       invoke("register_toggle_hotkey", { accelerator: toggleHotkey })
         .then(() => log(`React: toggle hotkey = ${toggleHotkey}`))
-        .catch((e) =>
-          log(`React: toggle hotkey FAILED (${toggleHotkey}): ${e}`)
-        );
+        .catch((e) => {
+          log(`React: toggle hotkey FAILED (${toggleHotkey}): ${e}`);
+          // 12-18 주말 점검: 전엔 기록에만 남아 조용했다 — 조회 단축키처럼 카드에 알린다(Rust 가 옛 키를 되돌려 둠)
+          notifyHotkeyFail(toggleHotkey, "toggle");
+        });
     }
   }, [toggleHotkey]);
 
