@@ -91,5 +91,14 @@ eq("한국어 화면 표시 = ko 자료 문자열(한글 없어도)", [radar._di
    ["Scav checkpoint", "Klimov Street (조명탄 탈출구)"])
 eq("ru·zh 는 예전대로(한글 없는 문자열이면 영어판) — 사용자 결정 전", radar._disp_name({"k1": "Scav checkpoint"}, loc_en, "k1", "ru"), "Reserve Checkpoint")
 
+# 12-18 map-043 재확인: 세관 옛 주유소는 스캐브 줄(ko 'Old Gas Station Gate')·PMC 줄(ko 'Old Gas Station')이 하나로 합쳐진다 —
+# 두 한국어 이름이 다르면 합친 공용 하나엔 영어판 이름(사이트와 같음). 스캐브 줄이 먼저여도 'Gate' 가 남지 않게
+gas_m = {"normalizedName": "customs", "extracts": [
+    {"name": "k_scav", "faction": "scav", "position": {"x": 1, "y": 0, "z": 1}},
+    {"name": "k_pmc", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}
+gas_ko, gas_en = {"k_scav": "Old Gas Station Gate", "k_pmc": "Old Gas Station"}, {"k_scav": "Old Gas Station", "k_pmc": "Old Gas Station"}
+gas = [x["name"] for x in radar.compact_map_features(gas_m, gas_ko, gas_en, "ko").get("extracts") or []]
+eq("두 줄 한국어 이름이 다르면 합친 하나는 영어판 이름", gas, ["Old Gas Station"])
+
 print("\n" + ("전부 통과" if not fails else f"실패 {fails}"))
 raise SystemExit(1 if fails else 0)

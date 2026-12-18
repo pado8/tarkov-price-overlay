@@ -1570,6 +1570,10 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
             prev["switch"] = "lever" in prev["cond"]
             prev["paid"] = "paid" in prev["cond"]
+            # 12-18 map-043 재확인: 두 줄의 한국어 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station')
+            # 합친 공용 하나엔 영어판 이름 — 어느 진영 화면인지 모르니 한쪽 표기를 고르지 않는다(사이트와 같음)
+            if prev.get("name") != _disp_name(loc_maps, loc_en, ex.get("name"), lang):
+                prev["name"] = prev.get("en") or prev.get("name")
             continue
         fac = wfac or ex.get("faction") or "shared"
         n0 = len(out)
@@ -2159,15 +2163,19 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     sw_pos = {w.get("id"): note(pt(w["position"])) for w in m.get("switches") or [] if ok(w.get("position")) and w.get("id")}
     extracts = []
     slug = m.get("normalizedName") or ""
-    seen_ex: set[str] = set()
+    seen_ex: dict[str, dict] = {}
     for e in m.get("extracts") or []:
         if not ok(e.get("position")):
             continue
         keep, wfac, wkey = extract_current.lookup(slug, _loc(loc_en, e.get("name"), None)) if loc_en else (True, None, "")
-        if not keep or (wkey and wkey in seen_ex):
-            continue  # 개편 때 없어진 탈출구 · PMC/스캐브 중복
-        if wkey:
-            seen_ex.add(wkey)
+        if not keep:
+            continue  # 개편 때 없어진 탈출구
+        if wkey and wkey in seen_ex:
+            # PMC/스캐브 중복 — 12-18 map-043 재확인: 두 줄의 한국어 이름이 다르면 합친 하나엔 영어판 이름(map_features 와 같음)
+            prev = seen_ex[wkey]
+            if prev["name"] != _disp_name(loc_maps, loc_en, e.get("name"), lang):
+                prev["name"] = prev["en"]
+            continue
         ex_item = {"name": _disp_name(loc_maps, loc_en, e.get("name"), lang), "en": _loc(loc_en or {}, e.get("name"), e.get("name")),
                    "p": note(pt(e["position"])),
                    "faction": wfac or e.get("faction") or "shared",
@@ -2178,6 +2186,8 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if steps:
             ex_item["sw"] = steps
         extracts.append(ex_item)
+        if wkey:
+            seen_ex[wkey] = ex_item
     transits = []
     for t in m.get("transits") or []:
         if not ok(t.get("position")):
