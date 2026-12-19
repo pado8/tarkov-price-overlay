@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/captureHelp.ts", import.meta.url),
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { captureScale, scaleGeo, defaultScaleOf, refitBox, refitStreak, nextScanStreak, scanFitBox, resetGeo } = await import(
+const { captureScale, scaleGeo, defaultScaleOf, partScaleOf, refitBox, refitStreak, nextScanStreak, scanFitBox, resetGeo } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -30,7 +30,27 @@ test("a box the user adjusted by hand is never treated as default", () => {
   assert.equal(defaultScaleOf({ ...d, width: d.width + 60 }, BASE), null);
   assert.equal(defaultScaleOf({ ...d, groundHeight: d.groundHeight + 8 }, BASE), null);
   assert.equal(defaultScaleOf({ ...BASE, width: 240, height: 56 }, BASE), null); // 직접 줄인 상자
-  assert.equal(refitBox({ ...d, offsetX: d.offsetX + 5 }, BASE, 3840, 2160), null);
+  // 12-19 손댄 위 상자는 그대로, 손대지 않은 아래 상자만 4K 기본값으로
+  const moved = refitBox({ ...d, offsetX: d.offsetX + 5 }, BASE, 3840, 2160);
+  const k4 = newDefault(3840, 2160);
+  assert.deepEqual(moved, { ...d, offsetX: d.offsetX + 5, groundOffsetX: k4.groundOffsetX, groundOffsetY: k4.groundOffsetY, groundWidth: k4.groundWidth, groundHeight: k4.groundHeight });
+  // 두 상자 모두 손댔으면 아무것도 안 바꾼다
+  assert.equal(refitBox({ ...d, offsetX: d.offsetX + 5, groundWidth: d.groundWidth + 30 }, BASE, 3840, 2160), null);
+});
+
+test("12-19 a box whose two parts were left at different default scales (old reset button) is refitted part by part", () => {
+  const q = newDefault(2560, 1440);
+  // 1.3.4 이하 '초기화'(위 상자) → 위 상자만 300×70, 아래 상자는 1.333 그대로 — 1440p 게임에서 위 상자가 영영 70 이던 설치
+  const mixed = { ...q, offsetX: 10, offsetY: -75, width: 300, height: 70 };
+  assert.equal(defaultScaleOf(mixed, BASE), null); // 예전 판정은 '직접 조정'으로 봤다
+  assert.equal(partScaleOf(mixed, BASE, "primary"), 1);
+  assert.ok(Math.abs(partScaleOf(mixed, BASE, "ground") - 4 / 3) < 0.01);
+  assert.deepEqual(refitBox(mixed, BASE, 2560, 1440), q);
+  // 2560×1080 울트라와이드: 옛 가로 기준 위 상자(400×93) + 아래 상자는 초기화로 1080p 기본값 → 위 상자만 300×70 으로
+  const uw = { ...oldDefault(2560), groundOffsetX: -80, groundOffsetY: 30, groundWidth: 160, groundHeight: 30 };
+  assert.deepEqual(refitBox(uw, BASE, 2560, 1080), BASE);
+  // 섞였지만 지금 모니터에는 이미 둘 다 맞음 → 그대로
+  assert.equal(refitBox({ ...q, groundOffsetX: q.groundOffsetX + 1 }, BASE, 2560, 1440), null);
 });
 
 test("ultrawide installs from before the height-based fix are refitted", () => {

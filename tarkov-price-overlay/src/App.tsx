@@ -26,7 +26,7 @@ import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareCon
 import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
-import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
+import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
 import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
@@ -6914,7 +6914,8 @@ function App() {
             const hit = s && s.dx != null && s.dy != null && s.w != null && s.h != null ? { dx: s.dx, dy: s.dy, w: s.w, h: s.h } : null;
             const streak = nextScanStreak(scanStreakRef.current, `${data.mon[0]}x${data.mon[1]}`, hit);
             scanStreakRef.current = streak;
-            const untouched = defaultScaleOf(r, DEFAULT_REGION) != null || loadScanFit() === scanFitText(r);
+            // 12-19 옮기는 것은 위 상자뿐이라 위 상자만 본다 — 아래 상자 배율이 다른(옛 '초기화') 기본 상자를 '직접 바꾼 상자'로 세던 것
+            const untouched = partScaleOf(r, DEFAULT_REGION, "primary") != null || loadScanFit() === scanFitText(r);
             // 11-19 사용자 결정: 직접 바꾼 상자도 툴팁을 칸 밖에서 5번 연속 찾으면 옮긴다(기본 상자는 3번). '되돌리기'로 돌아간 상자는 그대로 둔다
             const kept = loadScanFitOff() === scanFitText(r);
             const box = streak && !kept ? scanFitBox(r, streak.hits, untouched ? SCAN_STREAK_N : SCAN_STREAK_USER) : null;
