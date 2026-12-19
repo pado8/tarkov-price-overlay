@@ -1205,6 +1205,24 @@ def btr_model_for(slug: str) -> Optional[dict]:
     return _BTR_MODEL.get(slug)
 
 
+def _btr_model_loc(model: Optional[dict], m: dict, loc_maps: dict, loc_en: Optional[dict]) -> Optional[dict]:
+    """BTR 예상 이름표(노선 모델 정류장 이름, 영어)를 지도 정류장과 같은 언어로(12-19 주말 점검 6차). 모델 이름 = 영어 자료 값이라
+    영어 이름으로 tarkov.dev btrStops 키를 찾아 그 언어 값으로 바꾼다. 짝이 없는 정류장(등대 — 게임 자료에 키 없음)·맵 밖 지점(name None)은 그대로.
+    캐시된 모델은 바꾸지 않고 사본을 돌려준다."""
+    if not model or not m.get("btrStops"):
+        return model
+    by_en = {}
+    for b in m.get("btrStops") or []:
+        en, here = _loc(loc_en or {}, b.get("name")), _loc(loc_maps, b.get("name"))
+        if en and here:
+            by_en[en] = here
+    if not by_en:
+        return model
+    stops = {pid: (dict(st, name=by_en.get(st.get("name"), st.get("name"))) if isinstance(st, dict) and st.get("name") else st)
+             for pid, st in (model.get("stops") or {}).items()}
+    return dict(model, stops=stops)
+
+
 _STORY_LOC: Optional[dict] = None
 
 
@@ -2335,16 +2353,19 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if i in ex_of:
             row["ex"] = ex_of[i]
         switches.append(row)
-    # 11-28 BTR 정류장(삼림·시내) — 이름은 영어 원문(한국어 클라이언트도 영어). 12-18 주말 점검: 전엔 로케일을 먼저 써서 ru 화면에
-    # 'Кинотеатр «Родина»' 처럼 나와 BTR 예상 이름표(btr_model, 영어)와 같은 정류장이 두 언어로 보였다
-    btr = [{"name": _loc(loc_en or {}, b.get("name")) or _loc(loc_maps, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
+    # 11-28 BTR 정류장(삼림·시내). 12-18 주말 점검: 로케일을 먼저 써서 ru 화면에 'Кинотеатр «Родина»' 처럼 나와 BTR 예상 이름표(btr_model, 영어)와
+    # 같은 정류장이 두 언어로 보였다 → 그땐 영어 먼저로 바꿨다. 12-19 주말 점검 6차(지도 세션): 게임 자료(BTR 조종수 대화
+    # Trading/Dialog/PlayerTaxi/…/pN/Name)는 ru·zh 가 그 언어('КПП USEC'·'USEC检查站', 게임 내장 ru 번역과 14/14 같음)라 ru·zh 게임 화면과
+    # 어긋났다. 이름은 그 언어 자료 그대로로 되돌리고, 예상 이름표도 같은 번역으로 바꿔(_btr_model_loc) 두 이름표가 한 언어로 맞게 한다.
+    # 한국어 자료는 정류장이 영어 그대로라(12-09 사용자 "한국어여도 btr 정류장은 영어") 한국어 화면은 계속 영어.
+    btr = [{"name": _loc(loc_maps, b.get("name")) or _loc(loc_en or {}, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
     # 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0) — 좌표 변환값은 data/td_maps.json(scripts/td_maps.py). bounds 는 좌표만의 경계(그림 경계는 img.bounds, '전체' 보기가 합친다)
     img = map_image_meta(slug)
     bounds = {"minx": min(xs), "maxx": max(xs), "minz": min(zs), "maxz": max(zs)} if xs else None
     return {"slug": m.get("normalizedName"), "name": _loc(loc_maps, m.get("name"), m.get("normalizedName")),
             "rot": m.get("coordinateToCardinalRotation"), "bounds": bounds, "img": img,
             "extracts": extracts, "transits": transits, "hazards": hazards, "locks": locks,
-            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches, "btr": btr, "btr_model": btr_model_for(slug),
+            "containers": containers, "loot": loot, "spawn_groups": spawn_groups(m), "raid_min": m.get("raidDuration"), "spawns": spawns, "weapons": weapons, "switches": switches, "btr": btr, "btr_model": _btr_model_loc(btr_model_for(slug), m, loc_maps, loc_en),
             "bosses": boss_zones(m, loc_maps, loc_en), "cultists": boss_zones(m, loc_maps, loc_en, cult=True)}
 
 
