@@ -495,6 +495,43 @@ def _mode_at(segs: list[tuple[int, SessionMode]], ts: int) -> SessionMode:
     return mode
 
 
+def _consumable_end(chunk: bytes, finished: bool = False) -> int:
+    """12-19 알림 로그 조각에서 이번에 소비해도 되는 바이트 수.
+    블록 밖(깊이 0)의 줄 끝이나 바깥 블록이 닫힌 '}' 까지만 넘기고, 덜 쓰인 블록은 그 '{' 앞에 남긴다.
+    - 예전(마지막 '}' 까지)엔 ① '}' 없는 꼬리 줄(Ping·WebSocket 취소 등)을 2.5초마다 옛 로그 수백 개에서 다시 열었고(쉴 때 엔진 CPU 의
+      64%, 다른 세션 py-spy) ② 퀘스트 알림은 "message": {…} 가 겹친 블록이라 반쯤 쓰인 때 읽으면 안쪽 '}' 까지 넘겨 그 알림을 놓쳤다.
+    - 바이트로 센다('{' '}' '"' '\\' '\\n' 은 UTF-8 여러 바이트 글자 안에 나오지 않는다). 글자 따옴표는 블록 안에서만 본다.
+    - finished(12시간 지난 세션 — 더 자라지 않음)면 닫히지 않은 블록까지 전부 넘긴다."""
+    if finished:
+        return len(chunk)
+    depth = 0
+    in_str = False
+    esc = False
+    end = 0
+    for i, b in enumerate(chunk):
+        if depth:
+            if in_str:
+                if esc:
+                    esc = False
+                elif b == 0x5C:  # \
+                    esc = True
+                elif b == 0x22:  # "
+                    in_str = False
+            elif b == 0x22:
+                in_str = True
+            elif b == 0x7B:  # {
+                depth += 1
+            elif b == 0x7D:  # }
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+        elif b == 0x7B:
+            depth = 1
+        elif b == 0x0A:
+            end = i + 1
+    return end
+
+
 # A push-notifications log is a sequence of JSON objects pretty-printed with
 # braces on their own lines. We track brace depth to find complete blocks.
 def _iter_json_blocks(text: str):
@@ -607,6 +644,9 @@ class QuestTracker:
         self._backend_offsets: dict[str, int] = {}
         # 끝난 세션(12시간 경과)이고 backend 로그를 끝까지 읽은 폴더 — 폴링마다 다시 안 본다.
         self._backend_done: set[str] = set()
+        # 12-19 끝난 세션(12시간 경과)이고 알림 로그를 끝까지 읽은 폴더 — 폴링마다 glob·stat 을 다시 안 한다.
+        # 읽은 위치(_file_offsets)를 비우는 곳에서 같이 비운다(처음부터 다시 읽어야 하므로).
+        self._push_done: set[str] = set()
         # 모드별 마지막으로 감지한 프레스티지 시각(epoch). 0 = 없음.
         self._prestige: dict[GameMode, int] = {m: 0 for m in MODES}
         # 11-27 모드별 마지막으로 감지한 초기화(와이프·새 시즌) 시각(epoch). 0 = 없음. '완료 → 다시 시작'이 몰려 오면 감지.
@@ -873,6 +913,7 @@ class QuestTracker:
             self._install_path = normalized or None
             # Clearing the path means we should rescan everything fresh next tick.
             self._file_offsets.clear()
+            self._push_done.clear()
             self._folder_mode.clear()
         self._save_state()
         # Trigger an immediate scan with the new path.
@@ -920,6 +961,7 @@ class QuestTracker:
             # across modes, so single-mode resets re-read the other mode's
             # files too — idempotent (same ts wins), just a little I/O.
             self._file_offsets.clear()
+            self._push_done.clear()
             self._folder_mode.clear()
             # 프레스티지도 다시 찾게 한다 — 일반 리셋(되돌리기) 뒤에도 실제 프레스티지
             # 이전 기록은 진행도가 아니므로 그 시각부터 다시 센다. 와이프 리셋은
@@ -1004,6 +1046,7 @@ class QuestTracker:
                 # 이어지는 이벤트 패스가 모든 알림 로그를 처음부터 다시 읽어
                 # 프레스티지 이후 이벤트만 채운다(다른 모드는 같은 값으로 재기록).
                 self._file_offsets.clear()
+                self._push_done.clear()
             print(
                 f"[quest] prestige detected ({mode}) at "
                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ts))} "
@@ -1045,6 +1088,7 @@ class QuestTracker:
                 self._ignore_before[mode] = ts
                 self._reset_detected[mode] = ts
                 self._file_offsets.clear()
+                self._push_done.clear()
             print(
                 f"[quest] reset detected ({mode}) at "
                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ts))} "
@@ -1100,6 +1144,9 @@ class QuestTracker:
         # 프레스티지를 먼저 반영해야 이어지는 이벤트 패스가 새 기준선으로 읽는다.
         self._apply_detected_prestige(folders)
         for folder in folders:
+            fkey = str(folder)
+            if fkey in self._push_done:
+                continue
             segs = self._segments_for(folder)
             if segs is None:
                 continue
@@ -1107,11 +1154,14 @@ class QuestTracker:
                 # 미인식 라벨만 있는 폴더 — 어느 버킷인지 단정하면 영구 진행도가
                 # 오염되므로 스킵하고 get_status 카운터로 노출만 한다.
                 continue
+            finished = _folder_age_sec(folder) > _FINISHED_FOLDER_SEC
+            all_read = True
             for log_file in _push_notification_files(folder):
                 key = str(log_file)
                 try:
                     size = log_file.stat().st_size
                 except OSError:
+                    all_read = False
                     continue
                 offset = self._file_offsets.get(key, 0)
                 # File rotated/truncated → restart from 0.
@@ -1124,19 +1174,22 @@ class QuestTracker:
                         f.seek(offset)
                         chunk = f.read()
                 except OSError:
+                    all_read = False
                     continue
+                # Don't half-parse a record that's still being written — 12-19 _consumable_end(블록 밖 줄 끝·바깥 블록 끝까지,
+                # 바이트 기준). 예전엔 마지막 '}' 까지를 글자→다시 인코딩한 길이로 셌다(깨진 바이트가 있으면 위치가 어긋남).
+                # 블록 해석은 {…} 만 보므로 앞 머리 줄은 필요 없다(_iter_json_blocks).
+                end = _consumable_end(chunk, finished)
+                if end <= 0:
+                    # No complete object or line in this chunk — wait for more.
+                    all_read = False
+                    continue
+                self._file_offsets[key] = offset + end
+                if offset + end < size:
+                    all_read = False
                 # Decode tolerantly — game logs are UTF-8 but we don't want a
                 # stray byte to wipe out our progress.
-                text = chunk.decode("utf-8", errors="replace")
-                # Find the last complete `}` so we don't half-parse a record
-                # that's still being written.
-                last_brace = text.rfind("}")
-                if last_brace < 0:
-                    # No complete object in this chunk — wait for more.
-                    continue
-                consumable = text[: last_brace + 1]
-                consumed_bytes = len(consumable.encode("utf-8"))
-                self._file_offsets[key] = offset + consumed_bytes
+                consumable = chunk[:end].decode("utf-8", errors="replace")
                 for block in _iter_json_blocks(consumable):
                     event = _parse_quest_event(block)
                     if not event:
@@ -1180,6 +1233,8 @@ class QuestTracker:
                             if tr:
                                 self._status[mode][qid]["tr"] = tr
                             new_events += 1
+            if finished and all_read:
+                self._push_done.add(fkey)
         if self._apply_detected_restart():
             return new_events  # 기록을 비우고 읽은 위치를 되돌렸다 — 다음 폴링이 기준선부터 다시 읽는다
         if new_events:

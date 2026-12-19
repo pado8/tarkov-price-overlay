@@ -88,12 +88,26 @@ export function MiniWindow() {
   }, []);
 
   // 클릭 투과 — 커서가 이 창 위일 때만 마우스를 받는다(0.1초마다 커서·창 자리 비교, 값이 바뀔 때 + 0.5초마다 다시 맞춤)
+  // 12-19 미니맵 창은 미리 만들어 숨겨 두므로 미니맵을 안 켜도 초당 약 32번 invoke 했다(쉴 때 웹뷰+앱 CPU 약 1.9%p, 다른 세션 실측).
+  // → 1초마다 보이는지만 보고, 보일 때만 0.1초 감시. 숨을 때 클릭 투과를 켜 두어 다시 보일 때 첫 확인(최대 1초) 전에도 게임 클릭을 막지 않는다.
   useEffect(() => {
     const win = getCurrentWindow();
     let last: boolean | null = null;
     let since = 0;
+    let shown = false;
+    let tick = 0;
     const iv = window.setInterval(async () => {
       try {
+        if (tick++ % 10 === 0) {
+          const v = await win.isVisible();
+          if (!v && shown) {
+            last = true;
+            since = 0;
+            await invoke("set_click_through", { ignore: true, label: MINI_LABEL });
+          }
+          shown = v;
+        }
+        if (!shown) return;
         const [c, pos, size] = await Promise.all([invoke<{ x: number; y: number }>("get_cursor_position"), win.outerPosition(), win.outerSize()]);
         const ignore = peekRef.current || !(c.x >= pos.x && c.x < pos.x + size.width && c.y >= pos.y && c.y < pos.y + size.height);
         since++;
