@@ -623,6 +623,8 @@ export const T = {
     captureHelpManual: "📖 계속 못 읽을 때",
     captureHelpOpen: "캡처 영역 맞추기",
     captureHelpScaled: "해상도에 맞춰 조정했어요 — 아이템에 마우스를 올리고 다시 F2를 눌러 보세요.",
+    boxSmallHint: "캡처 영역이 이 모니터 기본 크기보다 훨씬 작아 툴팁이 잘릴 수 있어요.",
+    boxSmallReset: "캡처 영역 초기화",
     tipHelpTitle: "툴팁이 뜬 뒤에 눌러 주세요",
     tipHelpBody:
       "평소엔 잘 읽히는데 빈 화면이 연달아 나오고 있어요. 아이템 위에 마우스를 올리고 이름 툴팁이 화면에 보인 뒤에 F2를 눌러 주세요 — 빈 칸·인벤토리 밖·툴팁이 뜨기 전에 누르면 못 찾는 게 정상이에요. 툴팁이 떠 있는데도 안 읽힐 때만 '캡처 영역 맞추기'를 써 주세요.",
@@ -1404,6 +1406,8 @@ export const T = {
     captureHelpManual: "📖 Still not reading?",
     captureHelpOpen: "Adjust capture region",
     captureHelpScaled: "Adjusted to your resolution — hover an item and press F2 again.",
+    boxSmallHint: "Your capture region is much smaller than this monitor's default, so tooltips may get cut off.",
+    boxSmallReset: "Reset capture region",
     tipHelpTitle: "Press after the tooltip appears",
     tipHelpBody:
       "Reading usually works for you, but several captures in a row came back blank. Hover an item and press F2 once its name tooltip is on screen — pressing on an empty slot, outside the inventory or before the tooltip shows is expected to find nothing. Use Adjust capture region only if it still fails with the tooltip visible.",
@@ -2184,6 +2188,8 @@ export const T = {
     captureHelpManual: "📖 Если не распознаёт",
     captureHelpOpen: "Настроить область захвата",
     captureHelpScaled: "Подобрано под ваше разрешение — наведите на предмет и снова нажмите F2.",
+    boxSmallHint: "Область захвата намного меньше стандартной для этого монитора — подсказка может обрезаться.",
+    boxSmallReset: "Сбросить область захвата",
     tipHelpTitle: "Нажимайте, когда появится подсказка",
     tipHelpBody:
       "Обычно распознавание у вас работает, но несколько захватов подряд оказались пустыми. Наведите курсор на предмет и нажмите F2, когда на экране появится подсказка с названием — нажатие на пустой ячейке, вне инвентаря или до появления подсказки ничего не найдёт, это нормально. Настраивайте область захвата, только если при видимой подсказке всё равно не читается.",
@@ -2957,6 +2963,8 @@ export const T = {
     captureHelpManual: "📖 一直识别不了？",
     captureHelpOpen: "调整捕获区域",
     captureHelpScaled: "已按你的分辨率调整——请把鼠标悬停在物品上，再按一次 F2。",
+    boxSmallHint: "捕获区域比此显示器的默认大小小很多，物品提示可能被截断。",
+    boxSmallReset: "重置捕获区域",
     tipHelpTitle: "请等提示框出现后再按",
     tipHelpBody: "平时能正常识别，但最近连续几次都是空白。把鼠标悬停在物品上，等名称提示框出现在屏幕上后再按 F2——在空格子、库存外或提示框出现前按下，读不到是正常的。只有提示框已经显示却仍然读取失败时，才需要“调整捕获区域”。",
     updateApplyNow: "立即应用",

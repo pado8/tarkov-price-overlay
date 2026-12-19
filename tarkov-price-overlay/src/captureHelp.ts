@@ -96,6 +96,26 @@ export function refitBox(geo: BoxGeo, base: BoxGeo, monW: number, monH: number):
   return changed ? out : null;
 }
 
+// ── 12-19 직접 줄인 상자에 '초기화' 권하기(주말 점검 app-107) ───────────────────────
+// 통계(11-19~12-16 원본): 어긋난 조회 실패가 직접 조정한 상자 한두 설치에 몰림 — 1080p 54건 중 41건이 위 상자 높이 20(기본 70 의 0.29배)인 한 설치.
+// 직접 키운 상자(245·523)는 실패 1.6%·0% 로 멀쩡 → 작게 줄인 상자만. 손댄 상자는 자동으로 안 바꾼다(11-17 결정) — 한 줄로 권하기만.
+
+/** 사용자가 손댄 위 상자가 이 게임 모니터 기본 높이의 0.6배보다 작으면 true. 손대지 않은 기본 상자는 refitBox 몫이라 false. */
+export function boxTooSmall(geo: BoxGeo, base: BoxGeo, monW: number, monH: number): boolean {
+  if (!(monW > 0 && monH > 0 && geo.height > 0)) return false;
+  if (partScaleOf(geo, base, "primary") != null) return false;
+  return geo.height < base.height * captureScale(monW, monH) * 0.6;
+}
+
+export type SmallBoxDay = { d: string; n: number; shown: boolean };
+/** 작은 상자로 실패한 조회마다 부른다(today = 그날 날짜). 같은 날 3번 넘으면(4번째) 그날 한 번만 [다음 상태, true]. */
+export function nextSmallBoxDay(prev: SmallBoxDay | null, today: string): [SmallBoxDay, boolean] {
+  const cur = prev && prev.d === today ? prev : { d: today, n: 0, shown: false };
+  const n = cur.n + 1;
+  const show = n > 3 && !cur.shown;
+  return [{ d: today, n, shown: cur.shown || show }, show];
+}
+
 // ── 11-19 '초기화' 버튼 ───────────────────────────────────────────────────────
 // 예전엔 초기화가 1920x1080 기본값(300x70)을 그대로 넣고 다른 쪽 상자는 그대로 둬서, 1440p 이상에선 상자가 작아지고 두 상자의 배율이
 // 달라져 '직접 조정한 상자'로 분류됐다 → 그 뒤 자동 맞춤이 영영 막혔다. 이제 게임 모니터 배율의 기본값으로 되돌리고, 다른 쪽 상자도

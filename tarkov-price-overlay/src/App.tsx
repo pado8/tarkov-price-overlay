@@ -26,7 +26,7 @@ import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareCon
 import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
-import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
+import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, boxTooSmall, nextSmallBoxDay, type SmallBoxDay, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
 import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
@@ -1426,6 +1426,7 @@ function saveScanFit(b: PrimaryBox): void {
 }
 // 11-19 '되돌리기'로 돌아간 상자 — 이 상자 그대로면 다시 자동으로 옮기지 않는다(사용자가 고른 것)
 const SCAN_FIT_OFF_KEY = "tarkov.capture.scanFitOff";
+const BOX_SMALL_KEY = "tarkov.capture.smallBoxDay"; // 12-19 직접 줄인 상자로 실패한 날짜·횟수·안내 띄움(app-107)
 function loadScanFitOff(): string | null {
   try { return localStorage.getItem(SCAN_FIT_OFF_KEY); } catch { return null; }
 }
@@ -2027,6 +2028,7 @@ function App() {
       un.then((f) => f()).catch(() => {});
     };
   }, []);
+  const [boxSmallHint, setBoxSmallHint] = useState(false); // 12-19 직접 줄인 상자에 '초기화' 권하는 한 줄
   const [scanMoved, setScanMoved] = useState<PrimaryBox | null>(null); // 11-19 자동으로 옮기기 전 상자 — 카드의 '되돌리기'
   // 11-08 가격 알람(기본 꺼짐) — 켜져 있고 지금 모드 알람이 있으면 5분마다 사이드카의 메모리 시세로 판정, 넘는 순간 윈도우 알림 한 번
   // (사이드카 /prices 는 이미 받아 둔 시세 목록만 본다 — 네트워크 호출 없음)
@@ -6885,6 +6887,23 @@ function App() {
             }
             dailySample("mh", data.mon[1]);
             dailySample("bxh", r.height);
+            // 12-19 app-107: 직접 줄인 위 상자(이 모니터 기본 높이의 0.6배 미만)로 같은 날 3번 넘게 못 읽으면 그날 한 번 '초기화' 권하기
+            if (fail && boxTooSmall(r, DEFAULT_REGION, data.mon[0], data.mon[1])) {
+              let prevDay: SmallBoxDay | null = null;
+              try {
+                prevDay = JSON.parse(localStorage.getItem(BOX_SMALL_KEY) || "null");
+              } catch {}
+              const now = new Date();
+              const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+              const [nextDay, show] = nextSmallBoxDay(prevDay, today);
+              try {
+                localStorage.setItem(BOX_SMALL_KEY, JSON.stringify(nextDay));
+              } catch {}
+              if (show) {
+                setBoxSmallHint(true);
+                reportEvent("help", "boxreset:shown");
+              }
+            }
           }
           // 11-19 공유 키(스크린샷 키와 같은 키) 사용자도 상자를 다시 맞춘다 — 예전엔 위 통계와 같은 조건에 묶여 빠져 있었다.
           // 다시 맞출지는 상자와 게임 모니터 크기만 보므로 인벤토리 밖 누름이어도 판단이 같다.
@@ -9991,6 +10010,23 @@ function App() {
                     <Icon name="x" />
                   </button>
                 </div>
+              </div>
+            )}
+            {/* 12-19 app-107 직접 줄인 상자로 계속 못 읽음 → 초기화 권하기(자동으로 바꾸지는 않음) */}
+            {!result.item_name && boxSmallHint && (
+              <div className="hint box-small">
+                {t.boxSmallHint}{" "}
+                <button
+                  className="link-btn"
+                  onClick={() => {
+                    reportEvent("help", "boxreset:done");
+                    void resetCaptureBox("primary");
+                    setBoxSmallHint(false);
+                  }}
+                >
+                  {t.boxSmallReset}
+                </button>{" "}
+                <button className="link-btn" onClick={() => setBoxSmallHint(false)}>{t.dismiss}</button>
               </div>
             )}
             {/* 11-19 캡처 영역을 툴팁 자리로 자동으로 옮겼으면 한 줄 + 되돌리기 */}

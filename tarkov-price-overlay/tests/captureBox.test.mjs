@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/captureHelp.ts", import.meta.url),
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { captureScale, scaleGeo, defaultScaleOf, partScaleOf, refitBox, refitStreak, nextScanStreak, scanFitBox, resetGeo } = await import(
+const { captureScale, scaleGeo, defaultScaleOf, partScaleOf, boxTooSmall, nextSmallBoxDay, refitBox, refitStreak, nextScanStreak, scanFitBox, resetGeo } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -154,4 +154,23 @@ test("reset keeps the other box when the user adjusted it, and moves it along wh
   assert.equal(resetGeo(custom, BASE, 2, "primary").groundWidth, 333);
   assert.deepEqual(resetGeo(old, BASE, 2, "primary"), scaleGeo(BASE, 2));
   assert.deepEqual(resetGeo(old, BASE, 2, "ground"), scaleGeo(BASE, 2));
+});
+
+test("12-19 app-107 only a hand-shrunk primary box well below this monitor's default asks for a reset", () => {
+  const box20 = { ...BASE, height: 20 }; // 통계 7f5c7f7f: 1080p 에 위 상자 높이 20
+  assert.equal(boxTooSmall(box20, BASE, 1920, 1080), true);
+  assert.equal(boxTooSmall({ ...BASE, width: 250, height: 50 }, BASE, 2560, 1440), true); // 50 < 93×0.6
+  assert.equal(boxTooSmall({ ...BASE, width: 250, height: 60 }, BASE, 1920, 1080), false); // 60 ≥ 42
+  assert.equal(boxTooSmall({ ...BASE, height: 245 }, BASE, 1920, 1080), false); // 키운 상자는 멀쩡(실패 1.6%)
+  assert.equal(boxTooSmall(BASE, BASE, 3840, 2160), false); // 손대지 않은 기본 상자는 refitBox 몫
+  assert.equal(boxTooSmall(box20, BASE, 0, 0), false);
+});
+
+test("12-19 app-107 the reset hint shows once, on the 4th failure of the day, and counts again the next day", () => {
+  let s = null, show, shows = [];
+  for (let i = 0; i < 8; i++) { [s, show] = nextSmallBoxDay(s, "2026-12-19"); shows.push(show); }
+  assert.deepEqual(shows, [false, false, false, true, false, false, false, false]);
+  assert.deepEqual(s, { d: "2026-12-19", n: 8, shown: true });
+  [s, show] = nextSmallBoxDay(s, "2026-12-20");
+  assert.deepEqual([s, show], [{ d: "2026-12-20", n: 1, shown: false }, false]);
 });
