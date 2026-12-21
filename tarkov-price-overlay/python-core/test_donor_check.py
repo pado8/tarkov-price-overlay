@@ -61,6 +61,9 @@ class H(BaseHTTPRequestHandler):
         srv["check"] += 1
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         srv["last_q"] = q
+        srv.setdefault("qs", []).append(q)
+        if srv["approved"] and not q.get("dev"):  # 진짜 서버처럼 — 명단 판정이 먼저, 명단 안인데 기기 값이 없으면 no_device
+            return self._send(200, {"active": False, "until": None, "reason": "no_device"})
         if srv["approved"]:
             srv["lic_exp"] = int(time.time() * 1000) + 7 * 86400 * 1000
             return self._send(200, {"active": True, "until": None, "lic": "body.sig.full", "lic_exp": srv["lic_exp"], "mk": "x" * 32})
@@ -76,6 +79,7 @@ tmp = Path(tempfile.mkdtemp(prefix="tpo-donor-"))
 import donor_check as D  # noqa: E402
 
 D._state_path = lambda: tmp / "donor_check.json"
+D._T0 = 0.0  # 12-21 sec-010: 엔진을 켠 지 2분 지난 것으로(처음 묶기 증명 lp 기다림은 ⑪ 에서 따로)
 ident = {"iid": ID, "ver": "1.3.9", "bp": "bp-test"}
 
 
@@ -89,6 +93,7 @@ def wait(cond, sec=3.0):
 # ① 새 설치 — 12-15: 이 앱 버전에서 한 번은 묻는다(명단 밖이면 그 뒤 요청 0)
 D.start_background(lambda: ident)
 eq("① 새 설치 — 시작 뒤 자동 확인 1번(코드 등록 없음)", (wait(lambda: srv["check"] >= 1), srv["code"]), (True, 0))
+eq("① 12-21 sec-028 명단 밖 자동 확인 — 기기 값 안 보냄", "dev" in srv["last_q"], False)
 time.sleep(0.5)
 eq("① 명단 밖 — 더 묻지 않음", srv["check"], 1)
 eq("① 사이트에 실을 이용권 없음", D.site_pass(ID), "")
@@ -131,6 +136,13 @@ with main._app_ident_lock:
     main._app_ident.update(ident)
 h = main.health(Req("https://tarkov.aquapado.com"))
 eq("③ 사이트 출처 /health — noads + pass", ("noads" in h["features"], h.get("pass")), (True, "body.sig.full"))
+# 12-21 sec-010: 처음 묶기 증명(lp)은 엔진이 받아 두어도 사이트 출처 /health 에 실리지 않는다(bp 만)
+with main._app_ident_lock:
+    main._app_ident["lp"] = "lp-secret-test"
+h_lp = main.health(Req("https://tarkov.aquapado.com"))
+eq("③ /health 에 lp 없음(값으로도)", ("lp" in h_lp, "lp-secret-test" in json.dumps(h_lp)), (False, False))
+with main._app_ident_lock:
+    main._app_ident.pop("lp", None)
 # ④ 다른 출처·다른 설치
 h2 = main.health(Req())
 eq("④ 출처 없음 — noads·pass 없음", ("noads" in h2["features"], "pass" in h2), (False, False))
@@ -180,10 +192,11 @@ ident3 = {"iid": ID3, "ver": "1.4.1", "bp": "bp-test"}
 srv.update(approved=True, down=False)
 c0, k0 = srv["check"], srv["code"]
 w = D._step(lambda: ident3)
-eq("⑨ 자동 확인 1번 · 코드 등록 없음", (srv["check"] - c0, srv["code"] - k0), (1, 0))
+eq("⑨ 자동 확인 — 기기 값 없이 1번(no_device) + 붙여서 1번 · 코드 등록 없음", (srv["check"] - c0, srv["code"] - k0), (2, 0))
+eq("⑨ 첫 요청엔 기기 값 없음 · 두 번째엔 있음", ("dev" in srv["qs"][-2], srv["qs"][-1].get("dev")), (False, "ab" * 16))
 eq("⑨ 이용권 저장 → 사이트 pass", D.site_pass(ID3), "body.sig.full")
 eq("⑨ 그 뒤엔 승인 설치 길(하루 1번) · 창 '대기 중' 아님", (w, D.status(ident3)["waiting"]), (D.RECHECK_SEC, False))
-eq("⑨ 바로 다시 — 요청 0", (D._step(lambda: ident3) > D.RECHECK_SEC - 60, srv["check"] - c0), (True, 1))
+eq("⑨ 바로 다시 — 요청 0", (D._step(lambda: ident3) > D.RECHECK_SEC - 60, srv["check"] - c0), (True, 2))
 
 # ⑩ 자동 확인이 연결 실패 — 1시간 뒤에만 다시, 성공하면(명단 밖) 그 뒤 요청 0
 ID4 = "00000000-0000-4000-8000-00000000000d"
@@ -200,6 +213,21 @@ c0 = srv["check"]
 eq("⑩ 1시간 지남 — 다시 묻고(명단 밖) 잠", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 eq("⑩ 그 뒤 요청 0", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 
+# ⑪ 12-21 sec-010 처음 묶기 증명(lp) — 엔진을 막 켰는데 bp 만 오고 lp 가 아직이면 묻지 않고 15초 기다림(2분까지),
+#    lp 가 오면 /check 에 lp 를 붙여 보냄, 2분이 지나면 lp 없이도 묻는다(기기 값을 못 읽는 PC)
+ID5 = "00000000-0000-4000-8000-00000000000e"
+srv.update(approved=True, down=False)  # 명단 안 — 두 번째 요청에 기기 값·lp
+c0 = srv["check"]
+D._T0 = time.time()
+eq("⑪ 막 켬 · lp 아직 — 묻지 않고 15초", (D._step(lambda: {"iid": ID5, "ver": "1.4.1", "bp": "bp-test"}), srv["check"] - c0), (15.0, 0))
+w5 = D._step(lambda: {"iid": ID5, "ver": "1.4.1", "bp": "bp-test", "lp": "lp-test"})
+eq("⑪ lp 옴 — 물음(기기 값 없이 1번 + 붙여 1번)", (w5, srv["check"] - c0, "lp" in srv["qs"][-2]), (D.RECHECK_SEC, 2, False))
+eq("⑪ /check 에 lp 가 실림", srv["last_q"], {"id": ID5, "dev": "ab" * 16, "ver": "1.4.1", "bp": "bp-test", "lp": "lp-test"})
+ID6 = "00000000-0000-4000-8000-00000000000f"
+srv["approved"] = False
+D._T0 = time.time() - 121
+eq("⑪ 2분 지남 · lp 없음 — 그래도 물음(lp 칸 없이)", (D._step(lambda: {"iid": ID6, "ver": "1.4.1", "bp": "bp-test"}), "lp" in srv["last_q"]), (None, False))
+D._T0 = 0.0
 print("전부 통과" if not fails else f"실패 {fails}")
 sys.stdout.flush()
 os._exit(0 if not fails else 1)

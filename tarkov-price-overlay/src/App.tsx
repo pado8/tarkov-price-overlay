@@ -20,7 +20,8 @@ import { diag, diagBlock } from "./diagLog";
 import { RadarPanel, type RadarState, RADAR_SIZE_KEY, loadRadarSize, RADAR_WIDTH_KEY, loadRadarWidth, RADAR_MINI_KEY, RADAR_MINI_SIZE_KEY, RADAR_MAP_ALPHA_KEY, RADAR_PIP_POS_KEY, loadMiniSize, loadMapAlpha } from "./Radar";
 import { prefetchMap, loadMapTextScale, saveMapTextScale } from "./RadarMap";
 import { useStorageSync } from "./storageSync";
-import { buildProofFor, setPartyIdent } from "./buildIdent";
+import { buildProofFor, licenseProofFor, setPartyIdent } from "./buildIdent";
+import { pickUiLang, type UiLang } from "./firstLang";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
@@ -981,10 +982,11 @@ async function refreshBuildIdent(): Promise<void> {
   try {
     const anon = ((await (await fetch(`${PYTHON_API}/mapshare/anon`)).json()) as { anon_id?: string }).anon_id ?? "";
     const bpAnon = anon ? await buildProofFor(anon) : "";
+    const lp = await licenseProofFor(iid); // 12-21 sec-010 후원 확인 처음 묶기 전용(엔진이 /check 에만)
     await fetch(`${PYTHON_API}/app/ident`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ iid, ver: APP_VERSION, bp, anon, bp_anon: bpAnon }),
+      body: JSON.stringify({ iid, ver: APP_VERSION, bp, anon, bp_anon: bpAnon, lp }),
     });
   } catch {
     // 엔진이 아직 안 떴으면 다음 차례에
@@ -1484,6 +1486,7 @@ const DEFAULT_REGION: Region = {
 };
 
 const STORAGE_KEY = "tarkov.captureRegion";
+const LANG_AUTO_KEY = "tarkov.langAuto"; // 12-21 처음 화면 언어 자동 선택 지표를 보냈음
 const POSITION_KEY = "tarkov.windowPosition";
 const RADAR_ENABLED_KEY = "tarkov.radar.enabled";
 const KEY_SPAWNS_ON_KEY = "tarkov.keySpawns.on"; // 열쇠 나오는 곳 지도 표시(켜고 끄기)
@@ -1754,9 +1757,12 @@ async function applyMonitorScaling(force: boolean): Promise<Region | null> {
 
 const getGameLang = (r: Region): GameLang => r.gameLang ?? dataLang(r.lang);
 
+// 12-21 처음 켠 PC 의 화면 언어를 윈도우 언어로(firstLang.ts) — 고른 값은 본 창이 지표(help lang:auto:…)로 한 번만 보낸다
+let firstLangPick: { lang: UiLang; os: string } | null = null;
 function loadRegion(): Region {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const merged: Region = { ...DEFAULT_REGION, ...JSON.parse(raw) };
       // Clamp fontSize to the supported select range (12-20).
@@ -1783,6 +1789,13 @@ function loadRegion(): Region {
       return merged;
     }
   } catch {}
+  if (raw == null) {
+    // 저장된 설정이 아예 없음 = 처음 켠 PC(App 이 켤 때 설정을 저장하므로 기존 사용자는 여기로 안 온다). 깨진 저장값은 예전처럼 기본값.
+    try {
+      firstLangPick = pickUiLang(navigator.languages?.length ? navigator.languages : [navigator.language]);
+      if (firstLangPick.lang in T) return { ...DEFAULT_REGION, lang: firstLangPick.lang };
+    } catch {}
+  }
   return DEFAULT_REGION;
 }
 
@@ -5442,6 +5455,18 @@ function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(region));
   }, [region]);
 
+  // 12-21 처음 화면 언어를 윈도우 언어로 고른 결과(고른 말·OS 언어 앞 2글자) — 설치마다 한 번. 그 뒤 바꾼 것은 config l= 로 보인다.
+  useEffect(() => {
+    if (!IS_MAIN_WINDOW || !firstLangPick) return;
+    try {
+      if (localStorage.getItem(LANG_AUTO_KEY)) return;
+      localStorage.setItem(LANG_AUTO_KEY, "1");
+    } catch {
+      return;
+    }
+    reportEvent("help", `lang:auto:${firstLangPick.lang}:${firstLangPick.os || "none"}`);
+  }, []);
+
   // 11-09 통계 hotkey_fail(14일 4명): 다른 프로그램이 같은 키를 쥐고 있으면 등록이 조용히 실패해 F2 를 눌러도 아무 일이 없었다
   // (기록·통계에만 남음). 카드에 알려 설정에서 다른 키로 바꾸게 한다.
   const notifyHotkeyFail = (key: string, which: "lookup" | "toggle" = "lookup") => {
@@ -8277,6 +8302,8 @@ function App() {
                     </div>
                   )}
                   {donateCode && <div className="donate-code-hint donate-noads-hint">{donorApproved ? t.donateVerified : t.donateNoadsHint}</div>}
+                  {/* 12-21 보안 점검 sec-028·app-097: 후원 창을 연 PC 는 후원 확인 때 기기 값 해시를 보낸다는 사실 고지 */}
+                  {donateCode && <div className="donate-code-hint donate-noads-hint">{t.donateDeviceNote}</div>}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
                       <button
