@@ -1,5 +1,5 @@
 {
- "_note": "12-21 사용자: '퀘스트가 키가 반드시 필요한 퀘스트가 아닐수도있는데 그걸 구별하는건 없네 필수아님 이라던지 그런게 필요해보이는데'. tarkov.dev 퀘스트 자료엔 열쇠가 필수인지 칸이 없어(목표 requiredKeys·퀘스트 neededKeys 만) 확인한 것만 손으로 적는다. 여기 있는 (퀘스트, 열쇠)는 진행 중 퀘스트 자동 '내 열쇠'에서 빠지고, 지도에서 그 열쇠를 누르면 '필수 아님 — 이유'가 보인다. 근거는 source 에 남긴다(공략 사이트 이름은 커밋·공개 문서에 쓰지 않는다).",
+ "_note": "12-21 사용자: '퀘스트가 키가 반드시 필요한 퀘스트가 아닐수도있는데 그걸 구별하는건 없네 필수아님 이라던지 그런게 필요해보이는데'. tarkov.dev 퀘스트 자료엔 열쇠가 필수인지 칸이 없어(목표 requiredKeys·퀘스트 neededKeys 만) 확인한 것만 손으로 적는다. 여기 있는 (퀘스트, 열쇠)는 진행 중 퀘스트 자동 '내 열쇠'에서 빠지고, 지도에서 그 열쇠를 누르면 '필수 아님 — 이유'가 보인다. 근거는 source 에 남긴다(공략 사이트 이름은 커밋·공개 문서에 쓰지 않는다). 12-21 전수 조사(목표에 열쇠가 붙은 퀘스트 57개·70쌍, 공략 원문 인용 대조)에서 근거가 분명한 것만 넣었다. 자료에 '선택 목표'로 표시된 목표에만 붙은 열쇠는 표 없이 엔진이 자동으로 뺀다(radar.optional_objective_keys).",
  "keys": [
   {
    "task": "64f5e20652fc01298e2c61e3",
@@ -13,6 +13,84 @@
     "zh": "日记的 4 个刷新点中只有 1 个（上锁的办公室）需要"
    },
    "source": "12-21 공략 원문 확인(일기장 4곳, 마지막 1곳만 잠긴 사무실)"
+  },
+  {
+   "task": "5967530a86f77462ba22226b",
+   "task_en": "Bad Rep Evidence",
+   "key": "5938144586f77473c2087145",
+   "key_en": "Portable bunkhouse key",
+   "why": {
+    "ko": "잠긴 간이 숙소라도 창문 너머로 폴더를 집을 수 있음",
+    "en": "the folder can be grabbed through the bunkhouse window",
+    "ru": "папку можно взять через окно бытовки",
+    "zh": "即使宿舍锁着，也能隔着窗户拿到文件夹"
+   },
+   "source": "12-21 공략 2곳(2026-10 갱신 포함): 창문 너머로 집을 수 있어 열쇠 불필요"
+  },
+  {
+   "task": "5979f9ba86f7740f6c3fe9f2",
+   "task_en": "Chemical - Part 1",
+   "key": "5780cfa52459777dfb276eb1",
+   "key_en": "Dorm room 220 key",
+   "why": {
+    "ko": "정보가 잠기지 않은 서쪽 열차 칸에서 나옴",
+    "en": "the info is found in an unlocked train car on the west side",
+    "ru": "информация находится в незапертом вагоне на западе",
+    "zh": "情报在西侧未上锁的火车车厢里"
+   },
+   "source": "12-21 공략: 폴더는 서쪽 열차 칸 — 220호 안 자리는 못 찾음"
+  },
+  {
+   "task": "5979eee086f774311955e614",
+   "task_en": "Golden Swag",
+   "key": "5913611c86f77479e0084092",
+   "key_en": "Trailer park portable cabin key",
+   "why": {
+    "ko": "라이터를 숨기는 곳이 303호라 이 열쇠로 열 곳이 없음",
+    "en": "the lighter is stashed in room 303, this key opens nothing needed",
+    "ru": "зажигалку прячут в комнате 303, этот ключ не нужен",
+    "zh": "打火机藏在 303 房间，这把钥匙用不上"
+   },
+   "source": "12-21 자료 목표 문장('Stash … at Dorm room 303') + 공략(2026-12 갱신)"
+  },
+  {
+   "task": "6573397ef3f8344c4575cd87",
+   "task_en": "Properties All Around",
+   "key": "6582dc5740562727a654ebb1",
+   "key_en": "Real estate agency office room key",
+   "why": {
+    "ko": "문서가 나오는 6곳 중 잠긴 사무실 2곳에만 필요",
+    "en": "only 2 of the 6 document spots (locked offices) need it",
+    "ru": "нужен только для 2 из 6 мест документа (запертые офисы)",
+    "zh": "文件的 6 个刷新点中只有 2 个（上锁的办公室）需要"
+   },
+   "source": "12-21 위키(2026-08 수정): 6곳 중 2곳에서 사용"
+  },
+  {
+   "task": "64f6aafd67e11a7c6206e0d0",
+   "task_en": "The Secret Recipe",
+   "key": "64ccc206793ca11c8f450a38",
+   "key_en": "TerraGroup meeting room key",
+   "why": {
+    "ko": "약병이 나오는 사무실 여러 곳 중 잠긴 회의실 1곳에만 필요",
+    "en": "only 1 of the vial spots (the locked meeting room) needs it",
+    "ru": "нужен только для 1 из мест флакона (запертая переговорная)",
+    "zh": "药瓶的多个刷新点中只有 1 个（上锁的会议室）需要"
+   },
+   "source": "12-21 공략(2025-09 수정)·위키(2026-08 수정): 위치 무작위, 회의실 1곳만 잠김"
+  },
+  {
+   "task": "5b478eca86f7744642012254",
+   "task_en": "Vitamins",
+   "key": "5a0dc95c86f77452440fc675",
+   "key_en": "Health Resort west wing office room 112 key",
+   "why": {
+    "ko": "지금 목표는 Factory 에서 상자 찾기라 쓰이지 않는 Shoreline 열쇠",
+    "en": "the objective is now on Factory, this Shoreline key is not used",
+    "ru": "цель теперь на Заводе, этот ключ от Берега не нужен",
+    "zh": "现在目标在工厂，这把海岸线钥匙用不上"
+   },
+   "source": "12-21 자료 목표 문장('… on Factory') + 위키(2026-11 수정): 1.1부터 Factory 2층"
   }
  ]
 }
