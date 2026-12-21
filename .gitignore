@@ -1,5 +1,6 @@
 # Claude memory & per-machine state
 .claude/settings.local.json
+.claude/settings.json
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 .claude/commands/
