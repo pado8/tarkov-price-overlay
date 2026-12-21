@@ -2665,11 +2665,12 @@ class AppIdent(BaseModel):
     bp: str = ""
     anon: str = ""
     bp_anon: str = ""
+    lp: str = ""  # 12-21 sec-010 후원 확인 처음 묶기 전용 증명 — donor_check /check 에만 붙인다(/health 등 사이트로 안 냄)
 
 
 @app.post("/app/ident", dependencies=[Depends(_require_app_origin)])
 def app_ident(req: AppIdent) -> dict:
-    clean = {k: str(getattr(req, k) or "")[:64] for k in ("iid", "ver", "bp", "anon", "bp_anon")}
+    clean = {k: str(getattr(req, k) or "")[:64] for k in ("iid", "ver", "bp", "anon", "bp_anon", "lp")}
     with _app_ident_lock:
         _app_ident.clear()
         _app_ident.update(clean)

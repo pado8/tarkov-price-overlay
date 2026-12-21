@@ -2589,6 +2589,7 @@ pub fn run() {
             resolve_install_id,
             adopt_install_id,
             build_proof::build_proof,
+            build_proof::license_proof,
             exit_app,
             relaunch_as_admin,
             set_tray_lang,

@@ -76,6 +76,7 @@ tmp = Path(tempfile.mkdtemp(prefix="tpo-donor-"))
 import donor_check as D  # noqa: E402
 
 D._state_path = lambda: tmp / "donor_check.json"
+D._T0 = 0.0  # 12-21 sec-010: 엔진을 켠 지 2분 지난 것으로(처음 묶기 증명 lp 기다림은 ⑪ 에서 따로)
 ident = {"iid": ID, "ver": "1.3.9", "bp": "bp-test"}
 
 
@@ -131,6 +132,13 @@ with main._app_ident_lock:
     main._app_ident.update(ident)
 h = main.health(Req("https://tarkov.aquapado.com"))
 eq("③ 사이트 출처 /health — noads + pass", ("noads" in h["features"], h.get("pass")), (True, "body.sig.full"))
+# 12-21 sec-010: 처음 묶기 증명(lp)은 엔진이 받아 두어도 사이트 출처 /health 에 실리지 않는다(bp 만)
+with main._app_ident_lock:
+    main._app_ident["lp"] = "lp-secret-test"
+h_lp = main.health(Req("https://tarkov.aquapado.com"))
+eq("③ /health 에 lp 없음(값으로도)", ("lp" in h_lp, "lp-secret-test" in json.dumps(h_lp)), (False, False))
+with main._app_ident_lock:
+    main._app_ident.pop("lp", None)
 # ④ 다른 출처·다른 설치
 h2 = main.health(Req())
 eq("④ 출처 없음 — noads·pass 없음", ("noads" in h2["features"], "pass" in h2), (False, False))
@@ -200,6 +208,19 @@ c0 = srv["check"]
 eq("⑩ 1시간 지남 — 다시 묻고(명단 밖) 잠", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 eq("⑩ 그 뒤 요청 0", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 
+# ⑪ 12-21 sec-010 처음 묶기 증명(lp) — 엔진을 막 켰는데 bp 만 오고 lp 가 아직이면 묻지 않고 15초 기다림(2분까지),
+#    lp 가 오면 /check 에 lp 를 붙여 보냄, 2분이 지나면 lp 없이도 묻는다(기기 값을 못 읽는 PC)
+ID5 = "00000000-0000-4000-8000-00000000000e"
+srv.update(approved=False, down=False)
+c0 = srv["check"]
+D._T0 = time.time()
+eq("⑪ 막 켬 · lp 아직 — 묻지 않고 15초", (D._step(lambda: {"iid": ID5, "ver": "1.4.1", "bp": "bp-test"}), srv["check"] - c0), (15.0, 0))
+eq("⑪ lp 옴 — 물음", (D._step(lambda: {"iid": ID5, "ver": "1.4.1", "bp": "bp-test", "lp": "lp-test"}), srv["check"] - c0), (None, 1))
+eq("⑪ /check 에 lp 가 실림", srv["last_q"], {"id": ID5, "dev": "ab" * 16, "ver": "1.4.1", "bp": "bp-test", "lp": "lp-test"})
+ID6 = "00000000-0000-4000-8000-00000000000f"
+D._T0 = time.time() - 121
+eq("⑪ 2분 지남 · lp 없음 — 그래도 물음(lp 칸 없이)", (D._step(lambda: {"iid": ID6, "ver": "1.4.1", "bp": "bp-test"}), "lp" in srv["last_q"]), (None, False))
+D._T0 = 0.0
 print("전부 통과" if not fails else f"실패 {fails}")
 sys.stdout.flush()
 os._exit(0 if not fails else 1)

@@ -20,6 +20,24 @@ export async function buildProofFor(id: string): Promise<string> {
   return v;
 }
 
+// 12-21 보안 점검 sec-010: 후원 확인 '처음 묶기' 전용 증명(lp) — 기기 값까지 넣어 Rust 가 계산. 엔진이 확인 서버(/check)에만 보낸다
+// (bp 와 달리 /health·사이트로 안 나감). 같은 설치·같은 UTC 날짜면 다시 계산하지 않는다. 키 없는 빌드·기기 값 못 읽음 = 빈 값.
+const lpCache = new Map<string, { day: string; v: string }>();
+export async function licenseProofFor(id: string): Promise<string> {
+  if (!id) return "";
+  const day = new Date().toISOString().slice(0, 10);
+  const c = lpCache.get(id);
+  if (c && c.day === day) return c.v;
+  try {
+    const r = await invoke<string>("license_proof", { installId: id });
+    const v = typeof r === "string" ? r : "";
+    lpCache.set(id, { day, v });
+    return v;
+  } catch {
+    return ""; // 일시 실패는 캐시하지 않는다
+  }
+}
+
 // 파티 방 입장 주소에 붙일 값(&iid=&ver=&bp=). 웹소켓은 동기로 만들므로 App 이 미리 채워 둔다(시작 때·30분마다).
 let partyIdent = "";
 // 12-18 주말 점검: 앱을 다시 켤 때 파티 자동 재참가가 표식이 채워지기 전에 들어가 서버가 '옛 앱'으로 보고 '가득 참'을 보내

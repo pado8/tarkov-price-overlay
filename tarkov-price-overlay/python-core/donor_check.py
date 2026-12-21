@@ -42,6 +42,7 @@ _wake = threading.Event()
 _force = threading.Event()  # register() 가 깨우면 기다림 없이 바로 묻는다
 _started = False
 _machine_cache: str | None = None
+_T0 = time.time()  # 모듈을 읽은 시각 = 엔진 시작 무렵
 
 
 def _base() -> str:
@@ -174,6 +175,9 @@ def refresh(idn: dict, now: float | None = None, timeout: float = 8.0) -> dict:
     st["auto_ver"] = str(idn.get("ver") or "")  # 12-15 이 앱 버전에서 물어봤음(_auto_left)
     key = machine_key()
     q = {"id": iid, "dev": key or "", "ver": str(idn.get("ver") or ""), "bp": str(idn.get("bp") or "")}
+    # 12-21 sec-010: 처음 묶기 전용 증명(lp, 기기 값까지 넣어 앱이 계산) — 1.4.1+ 는 이게 맞아야 서버가 아직 안 묶인 자리를 이 PC 에 묶는다
+    if idn.get("lp"):
+        q["lp"] = str(idn.get("lp"))
     req = urllib.request.Request(_base() + "/check?" + urllib.parse.urlencode(q), headers={"User-Agent": "tarkov-price-overlay"})
     try:
         code, d = _http(req, timeout)
@@ -243,6 +247,10 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
     iid = _ok_iid(idn)
     if not iid:
         return 30.0  # 앱이 아직 설치 ID 를 알리지 않음(/app/ident)
+    # 12-21 sec-010: 표식(bp)은 왔는데 처음 묶기 증명(lp)이 아직이면 엔진을 켠 뒤 2분까지만 기다린다
+    # (앱이 두 값을 같은 요청으로 보내므로 보통 같이 온다 — 기기 값을 못 읽는 PC 는 lp 가 끝내 비어 2분 뒤 그대로 묻는다)
+    if idn.get("bp") and not idn.get("lp") and time.time() - _T0 < 120:
+        return 15.0
     st = _cur(iid)
     now = time.time()
     if wanted(st):

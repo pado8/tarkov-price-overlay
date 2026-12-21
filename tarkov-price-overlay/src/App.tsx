@@ -20,7 +20,7 @@ import { diag, diagBlock } from "./diagLog";
 import { RadarPanel, type RadarState, RADAR_SIZE_KEY, loadRadarSize, RADAR_WIDTH_KEY, loadRadarWidth, RADAR_MINI_KEY, RADAR_MINI_SIZE_KEY, RADAR_MAP_ALPHA_KEY, RADAR_PIP_POS_KEY, loadMiniSize, loadMapAlpha } from "./Radar";
 import { prefetchMap, loadMapTextScale, saveMapTextScale } from "./RadarMap";
 import { useStorageSync } from "./storageSync";
-import { buildProofFor, setPartyIdent } from "./buildIdent";
+import { buildProofFor, licenseProofFor, setPartyIdent } from "./buildIdent";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareConsent, useMapShareAuto } from "./MapShare";
 import { Icon } from "./Icon";
@@ -979,10 +979,11 @@ async function refreshBuildIdent(): Promise<void> {
   try {
     const anon = ((await (await fetch(`${PYTHON_API}/mapshare/anon`)).json()) as { anon_id?: string }).anon_id ?? "";
     const bpAnon = anon ? await buildProofFor(anon) : "";
+    const lp = await licenseProofFor(iid); // 12-21 sec-010 후원 확인 처음 묶기 전용(엔진이 /check 에만)
     await fetch(`${PYTHON_API}/app/ident`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ iid, ver: APP_VERSION, bp, anon, bp_anon: bpAnon }),
+      body: JSON.stringify({ iid, ver: APP_VERSION, bp, anon, bp_anon: bpAnon, lp }),
     });
   } catch {
     // 엔진이 아직 안 떴으면 다음 차례에
