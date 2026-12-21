@@ -1070,22 +1070,53 @@ def _jdoc_raw(jmode: str, suffix: str):
 _key_names_cache: dict[tuple, tuple[float, dict]] = {}
 
 
+_OPTIONAL_KEYS: Optional[list] = None
+
+
+def optional_keys() -> list[dict]:
+    """12-21 '필수 아님' 열쇠 표(data/optional_keys.json) — [{task, key, why{언어}}]. 못 읽으면 빈 목록."""
+    global _OPTIONAL_KEYS
+    if _OPTIONAL_KEYS is None:
+        try:
+            base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            raw = json.loads((base / "data" / "optional_keys.json").read_text(encoding="utf-8"))
+            _OPTIONAL_KEYS = [k for k in (raw.get("keys") or []) if isinstance(k, dict) and k.get("task") and k.get("key")]
+        except Exception:  # noqa: BLE001
+            _OPTIONAL_KEYS = []
+    return _OPTIONAL_KEYS
+
+
+def quest_key_optional(active, lang: str) -> list[dict]:
+    """진행 중 퀘스트에 걸린 '필수 아님' 열쇠 → [{key, task, why}] (why = 그 언어, 없으면 영어) — 앱이 열쇠를 누를 때 보여 준다."""
+    act = set(active or ())
+    out = []
+    for k in optional_keys():
+        if k["task"] in act:
+            why = k.get("why") or {}
+            out.append({"key": k["key"], "task": k["task"], "why": why.get(lang) or why.get("en") or ""})
+    return out
+
+
 def quest_key_ids(tasks: dict, active) -> list[str]:
     """12-16 사용자 '진행중인 퀘스트에 열쇠가 필요하다면 고정시키고 퀘스트가 완료되면 꺼지게': 진행 중 퀘스트(active)의
     목표 requiredKeys(대체 열쇠 포함)와 퀘스트 neededKeys 의 아이템 id 목록(맵 무관). 앱이 '내 열쇠'에 자동으로 더한다."""
     def kid(k):
         return k.get("id") if isinstance(k, dict) else k
 
+    # 12-21 '필수 아님' 표(optional_keys.json)의 (퀘스트, 열쇠)는 그 퀘스트 몫에서 뺀다 — 다른 진행 중 퀘스트가 꼭 쓰면 남는다
+    opt = {(k["task"], k["key"]) for k in optional_keys()}
     ids: set[str] = set()
     for tid in active or ():
         t = (tasks or {}).get(tid)
         if not t:
             continue
+        mine: set[str] = set()
         for o in t.get("objectives") or []:
             for grp in o.get("requiredKeys") or []:
-                ids.update(i for i in (kid(k) for k in grp or []) if isinstance(i, str) and i)
+                mine.update(i for i in (kid(k) for k in grp or []) if isinstance(i, str) and i)
         for nk in t.get("neededKeys") or []:
-            ids.update(i for i in (kid(k) for k in (nk or {}).get("keys") or []) if isinstance(i, str) and i)
+            mine.update(i for i in (kid(k) for k in (nk or {}).get("keys") or []) if isinstance(i, str) and i)
+        ids.update(i for i in mine if (tid, i) not in opt)
     return sorted(ids)
 
 
@@ -4026,6 +4057,7 @@ class RadarService:
                     # '진행 중 퀘스트 없음'으로 받아 자동 열쇠와 손으로 끈 기록을 지웠다(싣지 않으면 화면은 지난 목록 유지)
                     if tracker_ok and all_tasks(tasks_doc):
                         res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 12-16 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
+                        res["quest_keys_optional"] = quest_key_optional(active, lang)  # 12-21 자동에서 뺀 '필수 아님' 열쇠와 이유
                 except Exception:  # noqa: BLE001
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,

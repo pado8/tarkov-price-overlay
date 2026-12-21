@@ -2187,6 +2187,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
           {sel.keyId && isAutoKey(sel.keyId) && ownKeys.has(sel.keyId) && <span className="radar-note"> · {t.radarMyKeyAuto}</span>}
+          {/* 12-21 진행 중 퀘스트에 걸렸지만 '필수 아님' 표에 있어 자동 표시에서 뺀 열쇠 — 이유를 같이 보여 준다 */}
+          {sel.keyId && !ownKeys.has(sel.keyId) && (() => { const o = data.quest_keys_optional?.find((x) => x.key === sel.keyId); return o ? <span className="radar-note"> · {t.radarKeyOptional.replace("{why}", o.why)}</span> : null; })()}
           {sel.keyId && <button type="button" className="radar-planadd" onClick={() => toggleMyKey(sel.keyId!)}>{ownKeys.has(sel.keyId) ? t.radarMyKeyOff : t.radarMyKeyOn}</button>}
           {planOpen && <button type="button" className="radar-planadd" onClick={() => addStop(sel.p, sel.name.split(" · ").slice(0, 2).join(" · "))}>＋ {t.radarPlanAdd}</button>}
         </div>
