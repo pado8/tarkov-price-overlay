@@ -6,9 +6,6 @@
 .claude/commands/
 .claude/launch.json
 
-# Local-only drafts (project-specific; subprojects can also have their own)
-/community-posts/
-
 # CLAUDE.md files are local-only AI workspace instructions — kept out of this
 # public repo at every level (12-21: subproject ones untracked too).
 CLAUDE.md
@@ -30,26 +27,3 @@ Thumbs.db
 /build-python/
 /python-core/
 /src-tauri/
-
-# Sibling projects living under the same root but NOT part of this repo
-# (each is its own project / has its own .git). Keeps `git status` clean so
-# the release pipeline's clean-tree check isn't blocked by unrelated work.
-/Labyrinth/
-/aquapado-api/
-/Alpha-ant's-portfolio/
-/pado8.github.io/
-/auto-tapper/
-/ktx-calendar/
-/.vs/
-/.mcp.json
-/response.txt
-/tall.txt
-
-# sibling projects split out to their own private repos (2026-07-28)
-poe-simulator/
-poe-price-overlay/
-tarkov-site/
-ops/
-web-tools/
-stream-game/
-메모장/

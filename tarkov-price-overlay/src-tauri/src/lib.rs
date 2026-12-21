@@ -882,7 +882,7 @@ fn register_auto_mouse(app: tauri::AppHandle, button: String) -> Result<(), Stri
     apply_mouse_hotkey(&app, "auto", &button)
 }
 
-/// 11-29 지도 층 단축키(통계 세션 넘김 — 층 칩을 게임 중에 마우스로만 바꿨다). 빈 문자열 = 끔.
+/// 11-29 지도 층 단축키(사용 통계 분석 — 층 칩을 게임 중에 마우스로만 바꿨다). 빈 문자열 = 끔.
 /// 조회·토글 키와 같으면 거절한다(그 키가 먹통이 되지 않게). 실패해도 다른 단축키는 그대로.
 #[tauri::command]
 fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Result<(), String> {
@@ -1944,7 +1944,7 @@ fn sidecar_err_tag(line: &str) -> Option<String> {
 /// 포트 주인이 남은 우리 엔진이면 끄고 새로 띄우고, 다른 프로그램이면 건드리지 않고 사용자에게 알린다.
 /// 11-23 엔진 포트 후보(깃허브 이슈 #3: Anki 확장 AnkiConnect 가 8765 를 기본으로 써서 엔진이 끝내 못 떴다). 앞에서부터
 /// 비어 있거나 남은 우리 엔진이 잡은 첫 포트를 쓰고, 엔진에는 TPO_ENGINE_PORT 로 넘긴다. 화면은 engine_port 명령·'engine-port'
-/// 알림으로 받는다(src/engine.ts). 가이드 사이트도 같은 순서로 찾으니 바꾸면 사이트 세션에 알릴 것.
+/// 알림으로 받는다(src/engine.ts). 가이드 사이트도 같은 순서로 찾으니 바꾸면 가이드 사이트도 같이 고칠 것.
 const SIDECAR_PORTS: [u16; 3] = [8765, 18765, 28765];
 static SIDECAR_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(8765);
 static SIDECAR_PORT_CHOSEN: AtomicBool = AtomicBool::new(false);

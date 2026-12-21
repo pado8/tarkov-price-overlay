@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-// 12-16 통계 세션: 미니맵 '잠깐 가리기' 키를 정한 세션은 있는데 가림(mpq) 0 — 게임 없이 판단 로직부터 확인
+// 12-16 사용 통계: 미니맵 '잠깐 가리기' 키를 정한 세션은 있는데 가림(mpq) 0 — 게임 없이 판단 로직부터 확인
 const source = await readFile(new URL("../src/miniPeek.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } });
 const { peekStep, PEEK_OFF, PEEK_LOST_MS } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);

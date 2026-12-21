@@ -395,7 +395,7 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
     """OCR 줄 → 맞는 탈출구 영어 이름들. 줄 앞의 번호('게임종료01' → 숫자 찌꺼기)는 무시하고 이름이 들어 있으면 맞춤,
     아니면 비슷한 이름(0.8 이상). 11-08: 끝 괄호를 뺀 이름도 열쇠로 — 원문 'Klimov Street (Flare)' 가 한국어 게임 화면엔
     'Klimov Street (조명탄 탈출구)'. 괄호를 빼면 다른 탈출구와 같아지는 이름은 빼지 않는다.
-    alias = {게임 화면 이름: 영어 이름}(exfil_aliases) — 12-18 map-043: 한국어판 화면은 ko 자료 문자열('Warehouse 17')이라 영어판
+    alias = {게임 화면 이름: 영어 이름}(exfil_aliases) — 12-18 점검: 한국어판 화면은 ko 자료 문자열('Warehouse 17')이라 영어판
     이름('Gate Near Medblock')으로만 맞추면 비슷한 다른 탈출구('Warehouse 4')로 잘못 맞았다. 맞춘 결과는 영어 이름으로 돌려준다."""
     import difflib
 
@@ -403,7 +403,7 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
     names = list(names) + [a for a in alias if a not in names]
 
     def norm(s: str) -> str:
-        # 12-18 주말 점검(지도 세션 map-013): 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
+        # 12-18 주말 점검: 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
         # 똑같이 닮아 목록 앞의 Gate 2 가 골라졌다 → 탈출구 이름에 없는 '@' 는 0 으로
         return re.sub(r"[^a-z0-9]+", " ", (s or "").replace("@", "0").lower()).strip()
 
@@ -476,7 +476,7 @@ def exfil_names(slug: str) -> list[str]:
 
 
 def exfil_aliases(slug: str, lang: str) -> dict:
-    """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 12-18 map-043: 한국어판 O 목록은 ko 자료 문자열
+    """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 12-18 점검: 한국어판 O 목록은 ko 자료 문자열
     ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
     if not lang or lang == "en":
         return {}
@@ -951,10 +951,10 @@ def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> s
     """탈출구 표시 이름. 한국어 로케일이 번역 없이 옛 영어 이름을 그대로 둔 경우('Warehouse 17'·'Scav checkpoint')가 있어,
     한글이 없는 문자열이면 영어 로케일(현재 이름)을 쓴다. 한글 번역('Klimov Street (조명탄 탈출구)')은 그대로.
     12-02 사용자: 게임 한국어판이 탈출구 이름을 영어로 보여 줘서 일부러 영어(게임 표기) — 12-01 에 넣은 한국어 보충 표는 걷어냄.
-    12-18 주말 점검(지도 세션 map-043): 게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록
+    12-18 주말 점검: 게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록
     사진에 'Scav checkpoint'·'Railroad To Tarkov'(영어판은 Reserve Checkpoint·Railroad to Tarkov), 해안선 "Smuggler's Path (Co-op)"
     사진 글자 33장. 그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로).
-    12-19 사용자 '판단 항목 추천대로'(map-044·app-091): ru·zh 화면도 게임 자료의 그 언어 문자열 그대로(사이트 ru·zh 맵 쪽과 같게,
+    12-19 사용자 '판단 항목 추천대로': ru·zh 화면도 게임 자료의 그 언어 문자열 그대로(사이트 ru·zh 맵 쪽과 같게,
     러시아어가 게임 원어) — 'Старая заправка'·'老加油站'. 그 밖의 언어·자료가 비면 예전대로 영어판."""
     ko = _loc(loc_maps, key, None)
     en = _loc(loc_en, key, None) if loc_en else None
@@ -1591,8 +1591,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
             prev["switch"] = "lever" in prev["cond"]
             prev["paid"] = "paid" in prev["cond"]
-            # 12-18 map-043 재확인: 두 줄 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station') 사이트와 같은 줄의 이름.
-            # 12-19 map-044(ru·zh 도 그 언어 표기): 영어판으로 돌리면 zh '老加油站'·ru 'Дорога на Таможню' 가 영어가 돼 사이트와 달랐다 →
+            # 12-18 점검 재확인: 두 줄 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station') 사이트와 같은 줄의 이름.
+            # 12-19 점검(ru·zh 도 그 언어 표기): 영어판으로 돌리면 zh '老加油站'·ru 'Дорога на Таможню' 가 영어가 돼 사이트와 달랐다 →
             # 사이트 current_extracts(guide_static.py)와 같이 첫 줄을 쓰되, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — 한국어 결과는 같음
             if not had_cond and tags:
                 prev["name"] = _disp_name(loc_maps, loc_en, ex.get("name"), lang)
@@ -1833,7 +1833,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
     rows = (boss_user_doc().get("maps") or {}).get(m.get("normalizedName") or "")
     if not isinstance(rows, list):
         return None
-    # 12-18 주말 점검(map-026): 저장된 확률은 찍을 때 본 한 모드 값이라 PvE·PvP 가 같게 나왔다(세관 PvE 르샬라 0.75 → 0.2 등).
+    # 12-18 주말 점검: 저장된 확률은 찍을 때 본 한 모드 값이라 PvE·PvP 가 같게 나왔다(세관 PvE 르샬라 0.75 → 0.2 등).
     # 구역(zone)이 지금 모드 문서의 그 보스 spawnLocations 에 있으면 boss_zones 와 같은 식(spawnChance × 구역 chance)으로 다시 계산,
     # 없으면 저장값 그대로. 모양·이름·층은 사용자 것 그대로(파일은 안 고침).
     live: dict = {}
@@ -1855,7 +1855,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         except (TypeError, ValueError):
             continue
     ok_rows = [z for z in rows if isinstance(z, dict) and (z.get("kind") == "cult") == cult]
-    # 사용자 파일의 'Goons'(묶음 이름) = tarkov.dev bossKnight(지도 세션 대조 12-18)
+    # 사용자 파일의 'Goons'(묶음 이름) = tarkov.dev bossKnight(지도 대조 12-18)
     alias = {"Goons": "bossKnight"}
     named = {alias.get(b.get("mob"), b.get("mob")) for z in ok_rows if z.get("zone") for b in z.get("mobs") or [] if isinstance(b, dict)}
 
@@ -1942,11 +1942,11 @@ BOSS_CLUSTER_M = 60.0
 CULT_MOBS: set = {"sectantPriest", "sectantWarrior"}
 # 언어 자료(maps_ko·ru)에 이름이 빠진 보스 — 영어 이름 → 그 언어 이름
 BOSS_NAME_FALLBACK: dict = {"ko": {"Partisan": "파르티잔", "Goons": "군즈",
-                                    # 12-01 업데이트 세션 1.3.8 QA '한국어 화면에 영어' — ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
+                                    # 12-01 1.3.8 QA '한국어 화면에 영어' — ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
                                     "Kaban": "카반", "Knight": "나이트", "The Wedge": "웨지", "The Wedge (Labs)": "웨지 (연구소)",
                                     "Shadow of Tagilla": "타길라의 그림자", "Infected Tagilla": "감염된 타길라", "Kollontay": "콜론타이"},
                              "ru": {"Partisan": "Партизан", "Kollontay": "Коллонтай"}}
-# 12-01 업데이트 세션 1.3.8 QA: tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
+# 12-01 1.3.8 QA: tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
 # 영어 표시 이름 기준(구역 코드 뜻이 아니라 게임이 보여 주는 이름). 게임 퀘스트 한국어 번역에 나오는 표기를 먼저 씀
 # (기숙사·스캐브 요새·제재소·별장·부두·기상 관측소·서관·동관·막사·지휘 벙커·고샨·자동차 대리점·파인우드 호텔), 나머지는 뜻을 옮긴 우리 이름.
 # OLI·IDEA 는 게임 한국어 번역도 영어 그대로라 넣지 않음. 한글이 이미 있는 이름·사용자가 QA 에서 쓴 이름(label)은 건드리지 않는다.
@@ -1969,7 +1969,7 @@ PLACE_NAME_FALLBACK: dict = {"ko": {
     # 시내(보스 구역, BTR 정류장)
     "Car Dealership": "자동차 대리점", "Rodina Cinema": "로디나 영화관", "Tram": "트램", "Pinewood Hotel": "파인우드 호텔",
     "Old Scav Checkpoint": "옛 스캐브 검문소", "Collapsed Crane": "무너진 크레인", "City Center": "도심",
-    "Klimov Shopping Mall": "클리모프 쇼핑몰", "Ministry of the Interior Academy": "내무부 아카데미",  # 12-18 지도 세션 map-039: ko 화면에서 이 둘만 영어
+    "Klimov Shopping Mall": "클리모프 쇼핑몰", "Ministry of the Interior Academy": "내무부 아카데미",  # 12-18 지도 점검: ko 화면에서 이 둘만 영어
     # 공장·연구소·쇄빙선
     "Any scav spawn": "아무 스캐브 스폰 자리", "First Floor": "1층", "Second Floor": "2층", "Basement": "지하",
     "Parking Gate": "주차장 출입구", "Hangar Gate": "격납고 출입구", "Armory": "무기고", "GreenOffice": "초록 사무실",
@@ -2194,7 +2194,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if not keep:
             continue  # 개편 때 없어진 탈출구
         if wkey and wkey in seen_ex:
-            # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음, 12-19 map-044)
+            # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음, 12-19 점검)
             prev = seen_ex[wkey]
             if not seen_cond.get(wkey) and extract_conditions.conditions(slug, e)[0]:
                 prev["name"] = _disp_name(loc_maps, loc_en, e.get("name"), lang)
@@ -2297,7 +2297,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
             row["ex"] = ex_of[i]
         switches.append(row)
     # 11-28 BTR 정류장(삼림·시내). 12-18 주말 점검: 로케일을 먼저 써서 ru 화면에 'Кинотеатр «Родина»' 처럼 나와 BTR 예상 이름표(btr_model, 영어)와
-    # 같은 정류장이 두 언어로 보였다 → 그땐 영어 먼저로 바꿨다. 12-19 주말 점검 6차(지도 세션): 게임 자료(BTR 조종수 대화
+    # 같은 정류장이 두 언어로 보였다 → 그땐 영어 먼저로 바꿨다. 12-19 주말 점검 6차: 게임 자료(BTR 조종수 대화
     # Trading/Dialog/PlayerTaxi/…/pN/Name)는 ru·zh 가 그 언어('КПП USEC'·'USEC检查站', 게임 내장 ru 번역과 14/14 같음)라 ru·zh 게임 화면과
     # 어긋났다. 이름은 그 언어 자료 그대로로 되돌리고, 예상 이름표도 같은 번역으로 바꿔(_btr_model_loc) 두 이름표가 한 언어로 맞게 한다.
     # 한국어 자료는 정류장이 영어 그대로라(12-09 사용자 "한국어여도 btr 정류장은 영어") 한국어 화면은 계속 영어.
@@ -3120,7 +3120,7 @@ def fit_hazards_to_map(doc: dict, slug: str) -> dict:
 
 
 def _rejoin_fitted(hz: list, L, x0: float, z0: float) -> list:
-    """그림 끝까지 채우면서 넓어진 같은 종류 구역이 다시 겹치거나 HZ_MERGE_GAP 안으로 붙으면 한 영역으로(12-01 업데이트 세션 QA:
+    """그림 끝까지 채우면서 넓어진 같은 종류 구역이 다시 겹치거나 HZ_MERGE_GAP 안으로 붙으면 한 영역으로(12-01 QA:
     해안선 지뢰 두 개가 겹친 채 따로 남음 — 합칠 땐 8 m 넘게 떨어져 있었는데 둘 다 그림 끝으로 채워지며 겹침).
     키는 merge_hazards 와 같은 식('mz:종류:가장 작은 구성원 키'), 표시 자리는 합친 영역 안 가장 깊은 곳. 영역은 그림 안으로 자름."""
     import cv2

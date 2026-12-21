@@ -356,7 +356,7 @@ eq("그림 맞추기: 통째로 밖이면 가장자리 10 m 띠로 들여놓고(
    (min(_xs("c")) <= 1.0, 6 <= max(_xs("c")) <= 16, min(_zs("c")) >= 5, max(_zs("c")) <= 75, "d" in _fit), (True, True, True, True, False))
 eq("그림 맞추기: 그림 끝에서 먼 지뢰·빨간 박스는 그대로", (_fit["minefield:100,100"] is _mid, _fit["add:z"]["outline"]), (True, _rect(-50, -50, 10, 10)))
 eq("그림 맞추기: 표시 자리는 맞춘 영역 안·높이 그대로", [(0 <= _fit[k]["p"][0] <= 45, _fit[k]["p"][1]) for k in "abc"], [(True, 1)] * 3)
-# 12-01 업데이트 세션 QA(해안선): 합칠 땐 8 m 넘게 떨어진 지뢰 둘이 그림 끝까지 채워지며 겹침 → 한 영역으로
+# 12-01 QA(해안선): 합칠 땐 8 m 넘게 떨어진 지뢰 둘이 그림 끝까지 채워지며 겹침 → 한 영역으로
 _rj = r.fit_hazards_to_map({"hazards": [
     {"name": "지뢰", "type": "minefield", "p": [130, 2, 185], "outline": _rect(120, 180, 140, 190), "k": "mz:minefield:minefield:130,185", "parts": 2},
     {"name": "지뢰", "type": "minefield", "p": [159, 4, 185], "outline": _rect(149, 180, 169, 190), "k": "minefield:159,185"},
@@ -373,7 +373,7 @@ eq("표에 맵 밖 판정이 없는 저격 구역은 빠짐(12-01)", [h["type"] 
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],
    [{"name": "정류장", "p": [1.0, 2.0, 3.0]}, {"name": "Stop", "p": [5.0, 0.0, 6.0]}, {"name": "BTR", "p": [7.0, 0.0, 8.0]}])
-# 12-01 업데이트 세션 QA: ko 자료가 영어 그대로인 정류장·구역·보스 이름은 한국어로(영어 화면·한글 이름·사용자 이름표·OLI 는 그대로)
+# 12-01 QA: ko 자료가 영어 그대로인 정류장·구역·보스 이름은 한국어로(영어 화면·한글 이름·사용자 이름표·OLI 는 그대로)
 _fn = lambda lang: r.fallback_names({"btr": [{"name": "Pinewood Hotel"}, {"name": "정류장"}, {"name": "Stop"}],
                                      "bosses": [{"name": "Car Dealership", "bosses": [{"name": "Kaban"}]}, {"name": "OLI", "bosses": [{"name": "킬라"}]}],
                                      "cultists": [{"name": "Rundown Village", "label": "광신도 오두막", "bosses": [{"name": "Goons"}]}]}, lang)
@@ -529,7 +529,7 @@ eq("목록 사진 → 다섯 개", sorted(r.match_exfils(ocr_lines, names)), sor
 eq("탈출구 안 '머무르십시오' 띠 → 하나(앱은 2개 미만이면 목록으로 안 봄)", sorted(r.match_exfils(["4270 422442", "0.23.37", "AT", "7183203 Sewer Manhole"], names)), ["Sewer Manhole"])
 eq("오독 한 글자는 비슷한 이름으로", sorted(r.match_exfils(["Ventllation Shaft"], names)), ["Ventilation Shaft"])
 eq("상관없는 글자는 안 맞춤", sorted(r.match_exfils(["0.12.00", "AT"], names)), [])
-# 12-18 주말 점검(지도 세션 map-013): 영어 공장 'Gate 0' 이 'Gate @' 로 읽혀 Gate 2 가 골라졌다(실제 O 목록 4장)
+# 12-18 주말 점검: 영어 공장 'Gate 0' 이 'Gate @' 로 읽혀 Gate 2 가 골라졌다(실제 O 목록 4장)
 _fac = ["Gate 2", "Gate 0", "Gate 3", "Cellars", "Med Tent Gate", "Courtyard Gate"]
 eq("'Gate @' → Gate 0 (전: Gate 2)", sorted(r.match_exfils(["42*/:03 Gate @"], _fac)), ["Gate 0"])
 eq("번호 없는 'Gate' 는 Gate 0·2·3 이 같은 점수라 안 고름", sorted(r.match_exfils(["Gate"], _fac)), [])

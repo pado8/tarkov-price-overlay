@@ -340,7 +340,7 @@ function loadSpan(mini: boolean): number {
   } catch {}
   return mini ? SPAN_MINI_DEFAULT : SPAN_DEFAULT;
 }
-// 11-29 통계 세션 넘김(사용자): 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
+// 11-29 사용자 요청: 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
 // 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 큰 지도는 마지막 배율(SPAN_KEY),
 // 미니맵은 기본 120m(12-15 — 다른 맵의 30m 를 물려받아 주변이 안 보이던 것)
 const SPANS_KEY = "tarkov.radar.mapSpans";
@@ -849,7 +849,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   useEffect(() => {
     setFloorState(floorFor(slug, data.raid_ts)); // 새 레이드 — 손으로 고른 층은 풀고 자동
   }, [data.raid_ts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(통계 세션)
+  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(사용 통계)
   const pickFloorChip = (f: string) => {
     if (f !== floor) {
       stat("mfc");
