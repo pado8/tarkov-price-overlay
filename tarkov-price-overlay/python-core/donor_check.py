@@ -10,6 +10,7 @@
 - 사이트 출처 /health 에 이용권이 있을 때만 features "noads" + pass. 사이트는 pass 를 확인 서버에 다시 물어(서명·명단·공식 빌드)
   광고를 끈다 — 앱이 noads 라고만 말해서는 안 꺼지므로 고친 앱이나 다른 PC 가 가로챌 수 없다.
 - dev = 이 PC 의 윈도우 MachineGuid 를 소금과 sha256 한 앞 32자(되돌릴 수 없음). 서버는 승인을 PC 한 대에 묶는다.
+  12-21: 후원 창을 안 연 설치의 자동 확인은 기기 값 없이 먼저 묻고, 명단에 있을 때(no_device)만 붙여 다시 묻는다.
 시험용 환경 변수: TPO_DONOR_URL(서버 주소) · TPO_MACHINE_KEY(기기 값 대신).
 """
 from __future__ import annotations
@@ -164,8 +165,9 @@ def register(idn: dict, timeout: float = 8.0) -> dict:
     return {"ok": err is None, "registered": bool(st.get("code_reg")), **({"error": err} if err else {})}
 
 
-def refresh(idn: dict, now: float | None = None, timeout: float = 8.0) -> dict:
-    """서버에 한 번 묻는다. 승인이면 이용권 저장, 승인 아님이면 지움, 못 닿으면(429·네트워크) 그대로."""
+def refresh(idn: dict, now: float | None = None, timeout: float = 8.0, with_dev: bool = True) -> dict:
+    """서버에 한 번 묻는다. 승인이면 이용권 저장, 승인 아님이면 지움, 못 닿으면(429·네트워크) 그대로.
+    with_dev=False = 기기 값·처음 묶기 증명 없이(12-21 sec-028 — 명단 밖 설치의 자동 확인은 기기 값을 안 보낸다)."""
     now = time.time() if now is None else now
     iid = _ok_iid(idn)
     if not iid:
@@ -173,10 +175,10 @@ def refresh(idn: dict, now: float | None = None, timeout: float = 8.0) -> dict:
     st = _cur(iid)
     st["tried_at"] = now
     st["auto_ver"] = str(idn.get("ver") or "")  # 12-15 이 앱 버전에서 물어봤음(_auto_left)
-    key = machine_key()
+    key = machine_key() if with_dev else None
     q = {"id": iid, "dev": key or "", "ver": str(idn.get("ver") or ""), "bp": str(idn.get("bp") or "")}
     # 12-21 sec-010: 처음 묶기 전용 증명(lp, 기기 값까지 넣어 앱이 계산) — 1.4.1+ 는 이게 맞아야 서버가 아직 안 묶인 자리를 이 PC 에 묶는다
-    if idn.get("lp"):
+    if with_dev and idn.get("lp"):
         q["lp"] = str(idn.get("lp"))
     req = urllib.request.Request(_base() + "/check?" + urllib.parse.urlencode(q), headers={"User-Agent": "tarkov-price-overlay"})
     try:
@@ -266,7 +268,12 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
     left = _auto_left(st, ver, now)
     if left is None or left > 0:
         return left
-    st = refresh(idn)  # 12-15 기존 후원자 자동 확인 — 승인이면 이용권이 생겨 그 뒤로는 wanted 길(하루 1번)
+    # 12-15 기존 후원자 자동 확인 — 승인이면 이용권이 생겨 그 뒤로는 wanted 길(하루 1번)
+    # 12-21 보안 점검 sec-028: 먼저 기기 값 없이 묻는다. 서버는 명단 판정을 기기 값보다 먼저 해서, 명단 밖이면 그대로 '아님'이고
+    # 명단에 있으면 no_device 를 준다 → 그때만 기기 값(과 처음 묶기 증명)을 붙여 한 번 더. 후원자가 아닌 설치는 기기 값을 보내지 않는다.
+    st = refresh(idn, with_dev=False)
+    if st.get("reason") == "no_device" and not st.get("error"):
+        st = refresh(idn)
     if wanted(st):
         return _next_wait(st, time.time())
     return _auto_left(st, ver, time.time())

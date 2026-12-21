@@ -8193,6 +8193,8 @@ function App() {
                     </div>
                   )}
                   {donateCode && <div className="donate-code-hint donate-noads-hint">{donorApproved ? t.donateVerified : t.donateNoadsHint}</div>}
+                  {/* 12-21 보안 점검 sec-028·app-097: 후원 창을 연 PC 는 후원 확인 때 기기 값 해시를 보낸다는 사실 고지 */}
+                  {donateCode && <div className="donate-code-hint donate-noads-hint">{t.donateDeviceNote}</div>}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
                       <button
