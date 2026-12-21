@@ -56,6 +56,28 @@ pub fn verify(data: &[u8], signature_b64: &str, pubkey_b64: &str) -> Result<(), 
     key.verify(data, &sig, true).map_err(|e| format!("sig: {e}"))
 }
 
+/// 12-19 주말 점검 app-074(사용자 '판단 항목 추천대로'): minisign 서명은 파일만 보증하고 버전은 보증하지 않아, 배포 저장소가 뚫리면
+/// latest.json 의 version 만 높이고 옛 정식 설치 파일+옛 서명을 걸어 낮은 판을 깔게 할 수 있었다(실험: 9.9.9 + 1.3.9 파일 통과).
+/// 서명의 trusted comment(전역 서명으로 보호 — 바꾸면 검증 실패)는 'timestamp:…<탭>file:Tarkov Price Overlay_<버전>_x64-setup.exe'
+/// 라서 그 버전을 꺼내 대조한다. 형식을 못 알아보면 None(이름 형식이 바뀌어도 업데이트가 막히지 않게 — 그때는 대조를 건너뜀).
+pub fn signed_file_version(trusted_comment: &str) -> Option<String> {
+    let file = trusted_comment.split('\t').find_map(|p| p.trim().strip_prefix("file:"))?;
+    let stem = file.strip_suffix("_x64-setup.exe")?;
+    let v = stem.rsplit('_').next()?;
+    (valid_version(v) && v.starts_with(|c: char| c.is_ascii_digit())).then(|| v.to_string())
+}
+
+/// 서명 글(base64)의 trusted comment 버전이 version 과 다르면 Err. 서명 자체 검증은 verify 가 한다.
+pub fn check_signed_version(signature_b64: &str, version: &str) -> Result<(), String> {
+    let raw = base64::engine::general_purpose::STANDARD.decode(signature_b64).map_err(|e| format!("sig: {e}"))?;
+    let text = String::from_utf8(raw).map_err(|e| format!("sig: {e}"))?;
+    let sig = minisign_verify::Signature::decode(&text).map_err(|e| format!("sig: {e}"))?;
+    match signed_file_version(sig.trusted_comment()) {
+        Some(v) if v != version => Err(format!("sig: version_mismatch signed={v} offered={version}")),
+        _ => Ok(()),
+    }
+}
+
 /// keep 버전 파일만 남기고 지운다(None 이면 전부).
 fn clear_except(app: &AppHandle, keep: Option<&str>) {
     let Ok(d) = dir(app) else { return };
@@ -102,6 +124,7 @@ pub async fn update_download(app: AppHandle, version: String) -> Result<bool, St
     if upd.version != version {
         return Err(format!("version_changed:{}", upd.version));
     }
+    check_signed_version(&upd.signature, &upd.version)?; // 12-19 app-074 — 받기 전에(291MB 를 헛받지 않게)
     let path = file_for(&app, &upd.version)?;
     let key = pubkey(&app)?;
     let mut fresh = true;
@@ -157,6 +180,7 @@ pub fn update_install_saved(app: AppHandle) -> Result<(), String> {
     let path = file_for(&app, &upd.version)?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     verify(&bytes, &upd.signature, &pubkey(&app)?)?;
+    check_signed_version(&upd.signature, &upd.version)?; // 12-19 app-074
     println!("[update] installing {} from disk", upd.version);
     upd.install(bytes).map_err(|e| e.to_string())
 }
@@ -182,6 +206,31 @@ pub fn update_clear_saved(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::verify;
+
+    #[test]
+    fn signed_file_version_reads_trusted_comment() {
+        use super::signed_file_version as f;
+        // 실제 1.4.0 서명의 trusted comment 모양
+        assert_eq!(f("timestamp:1797302221\tfile:Tarkov Price Overlay_1.4.0_x64-setup.exe").as_deref(), Some("1.4.0"));
+        assert_eq!(f("timestamp:1\tfile:Tarkov Price Overlay_1.4.1-rc1_x64-setup.exe").as_deref(), Some("1.4.1-rc1"));
+        // 형식을 못 알아보면 None(대조 건너뜀 — 업데이트를 막지 않음)
+        assert_eq!(f("timestamp:1"), None);
+        assert_eq!(f("timestamp:1\tfile:setup.msi"), None);
+        assert_eq!(f("timestamp:1\tfile:Tarkov Price Overlay_latest_x64-setup.exe"), None);
+    }
+
+    /// 실제 릴리즈 서명으로(빌드 폴더에 있을 때만): 같은 버전은 통과, 다른 버전으로 내밀면 거부.
+    #[test]
+    fn check_signed_version_real_sig() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/bundle/nsis");
+        let p = dir.join("Tarkov Price Overlay_1.4.0_x64-setup.exe.sig");
+        let Ok(sig) = std::fs::read_to_string(&p) else {
+            eprintln!("skip: {} not found", p.display());
+            return;
+        };
+        assert!(super::check_signed_version(sig.trim(), "1.4.0").is_ok());
+        assert!(super::check_signed_version(sig.trim(), "9.9.9").unwrap_err().contains("version_mismatch"));
+    }
 
     /// 실제 릴리즈 설치 파일·서명으로(빌드 폴더에 있을 때만): 그대로면 통과, 다른 버전 서명·1바이트 변조는 거부.
     #[test]

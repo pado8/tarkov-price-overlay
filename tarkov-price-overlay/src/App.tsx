@@ -5744,27 +5744,22 @@ function App() {
     setUpdatePhase("downloading");
     setUpdateProgress(0);
     setUpdateError(null);
-    let downloaded = 0;
-    let total = 0;
+    // 12-19 주말 점검 app-074(사용자 '판단 항목 추천대로'): 배너 '설치'·포터블 전환도 자동 받기·다음 실행 설치와 같은 Rust 경로로 —
+    // 플러그인 downloadAndInstall 은 무응답 시간 제한을 JS 에서 걸 수 없었고, 서명 trusted comment 의 버전 대조(update_cache.rs)도
+    // 이 길만 빠졌다. 받기(update_download: 연결 15초·무응답 60초·서명·버전 대조) → 엔진 끄기 → 설치(update_install_saved: 다시 검증).
+    const unProgress = listen<{ d: number; t: number | null }>("update-progress", (e) => {
+      const { d, t: total } = e.payload;
+      if (total && total > 0) setUpdateProgress(Math.min(100, Math.round((d / total) * 100)));
+    });
+    let quitPrepared = false;
     try {
-      await update.downloadAndInstall((event) => {
-        // Plugin emits three event kinds: Started (total size known),
-        // Progress (chunk bytes), Finished (download+verify done; NSIS
-        // about to spawn). We translate to a 0–100 percent so the
-        // banner can render a progress bar without remembering bytes.
-        if (event.event === "Started") {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          downloaded += event.data.chunkLength;
-          if (total > 0) {
-            setUpdateProgress(Math.min(100, Math.round((downloaded / total) * 100)));
-          }
-        } else if (event.event === "Finished") {
-          setUpdateProgress(100);
-        }
-      });
+      await invoke<boolean>("update_download", { version: update.version });
+      setUpdateProgress(100);
       setUpdatePhase("ready");
-      log(`update: installed ${update.version}, relaunching`);
+      await invoke("prepare_quit").catch(() => {});
+      quitPrepared = true;
+      log(`update: installing ${update.version}, relaunching`);
+      await invoke("update_install_saved");
       await relaunch();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -5778,6 +5773,10 @@ function App() {
           localStorage.removeItem(UPDATE_PENDING_KEY);
         } catch {}
       }
+      // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유)
+      if (quitPrepared) await relaunch().catch(() => {});
+    } finally {
+      unProgress.then((f) => f()).catch(() => {});
     }
   };
 
