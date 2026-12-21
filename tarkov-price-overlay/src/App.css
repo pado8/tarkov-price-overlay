@@ -675,6 +675,7 @@ html, body, #root {
 }
 .quest-row {
   display: flex;
+  flex-wrap: wrap; /* 12-19 주말 점검 14차 실측: 좁은 카드(292px)에서 퀘스트 이름이 20px('Ф…')까지 눌림 → 이름 최소 7em, 남는 표시는 다음 줄로 */
   gap: 6px;
   font-size: var(--card-fs-xs);
   padding-left: 6px;
@@ -687,7 +688,8 @@ html, body, #root {
 }
 .quest-name {
   color: var(--text-primary);
-  flex: 1;
+  flex: 1 1 7em;
+  min-width: 7em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -697,6 +699,7 @@ html, body, #root {
   gap: 4px;
   align-items: center;
   flex-shrink: 0;
+  margin-left: auto; /* 다음 줄로 넘어가면 오른쪽에 붙게 */
 }
 /* 12-18 '아무거나' 목표(여러 종 중 아무거나) — 합계에서 빠짐을 흐리게 */
 .quest-count-num.any {
@@ -1095,6 +1098,7 @@ html, body, #root {
 }
 .update-banner {
   display: flex;
+  flex-wrap: wrap; /* 12-19 14차 실측: 포터블 배너(버튼 2개)가 ru 에서 버튼이 틀 밖으로·글이 한 글자씩 세로로(높이 732px) — 좁으면 버튼을 다음 줄로 */
   align-items: center;
   gap: 6px;
   background: rgba(200, 170, 100, 0.12);
@@ -1106,7 +1110,7 @@ html, body, #root {
   color: var(--gold-light);
 }
 .update-text {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 /* Keep the CTA + dismiss buttons on one line; let the (possibly long, e.g.
@@ -1115,6 +1119,10 @@ html, body, #root {
 .update-banner .reset-btn,
 .update-banner .settings-btn {
   flex-shrink: 0;
+}
+.update-banner .reset-btn {
+  max-width: 100%;
+  white-space: normal; /* 버튼 하나가 배너보다 넓으면(ru 'Перейти на установщик и обновить') 두 줄로 */
 }
 .update-portable-hint {
   color: var(--text-disabled);

@@ -64,29 +64,62 @@ export function defaultScaleOf(geo: BoxGeo, base: BoxGeo): number | null {
   return s;
 }
 
+const PRIMARY_KEYS = ["offsetX", "offsetY", "width", "height"] as const;
+const GROUND_KEYS = ["groundOffsetX", "groundOffsetY", "groundWidth", "groundHeight"] as const;
+
+/** 한쪽 상자(primary = 아이템 툴팁 · ground = 바닥 아이템)가 '기본값 × 배율' 그대로면 그 배율, 손댔으면 null. */
+export function partScaleOf(geo: BoxGeo, base: BoxGeo, part: "primary" | "ground"): number | null {
+  const keys = part === "primary" ? PRIMARY_KEYS : GROUND_KEYS;
+  if (!(geo[keys[2]] > 0 && base[keys[2]] > 0)) return null;
+  const s = geo[keys[2]] / base[keys[2]];
+  if (s < 0.999) return null;
+  return keys.every((k) => Math.abs(geo[k] - base[k] * s) <= 1) ? s : null;
+}
+
 /** 지금 게임 모니터(monW×monH)에 맞는 상자. 다시 맞출 필요가 없거나(이미 맞음·직접 조정한 상자·크기 모름) 하면 null.
- *  배율 차이가 3% 안이면(반올림 수준) 그대로 둔다. */
+ *  배율 차이가 3% 안이면(반올림 수준) 그대로 둔다.
+ *  12-19 두 상자를 따로 본다: 1.3.4 이하의 '초기화'는 한쪽 상자만 1080p 기본값으로 되돌려 두 상자의 배율이 달라졌고(8aac98492 가
+ *  앞으로 누를 초기화만 고침), 상자 전체를 한 배율로 보던 예전 판정은 그런 상자를 '직접 조정'으로 보고 영영 다시 맞추지 않았다
+ *  (통계 11-19~12-16: 1440p 에 70·2560×1080 에 93 인 설치가 조회마다 어긋났는데 다시 맞춤 0). 손댄 쪽 상자는 그대로 둔다. */
 export function refitBox(geo: BoxGeo, base: BoxGeo, monW: number, monH: number): BoxGeo | null {
   if (!(monW > 0 && monH > 0)) return null;
-  const cur = defaultScaleOf(geo, base);
-  if (cur == null) return null;
   const want = captureScale(monW, monH);
-  if (Math.abs(cur - want) / want <= 0.03) return null;
-  return scaleGeo(base, want);
+  const target = scaleGeo(base, want);
+  const out = { ...geo };
+  let changed = false;
+  for (const part of ["primary", "ground"] as const) {
+    const cur = partScaleOf(geo, base, part);
+    if (cur == null || Math.abs(cur - want) / want <= 0.03) continue;
+    for (const k of part === "primary" ? PRIMARY_KEYS : GROUND_KEYS) out[k] = target[k];
+    changed = true;
+  }
+  return changed ? out : null;
+}
+
+// ── 12-19 직접 줄인 상자에 '초기화' 권하기(주말 점검 app-107) ───────────────────────
+// 통계(11-19~12-16 원본): 어긋난 조회 실패가 직접 조정한 상자 한두 설치에 몰림 — 1080p 54건 중 41건이 위 상자 높이 20(기본 70 의 0.29배)인 한 설치.
+// 직접 키운 상자(245·523)는 실패 1.6%·0% 로 멀쩡 → 작게 줄인 상자만. 손댄 상자는 자동으로 안 바꾼다(11-17 결정) — 한 줄로 권하기만.
+
+/** 사용자가 손댄 위 상자가 이 게임 모니터 기본 높이의 0.6배보다 작으면 true. 손대지 않은 기본 상자는 refitBox 몫이라 false. */
+export function boxTooSmall(geo: BoxGeo, base: BoxGeo, monW: number, monH: number): boolean {
+  if (!(monW > 0 && monH > 0 && geo.height > 0)) return false;
+  if (partScaleOf(geo, base, "primary") != null) return false;
+  return geo.height < base.height * captureScale(monW, monH) * 0.6;
+}
+
+export type SmallBoxDay = { d: string; n: number; shown: boolean };
+/** 작은 상자로 실패한 조회마다 부른다(today = 그날 날짜). 같은 날 3번 넘으면(4번째) 그날 한 번만 [다음 상태, true]. */
+export function nextSmallBoxDay(prev: SmallBoxDay | null, today: string): [SmallBoxDay, boolean] {
+  const cur = prev && prev.d === today ? prev : { d: today, n: 0, shown: false };
+  const n = cur.n + 1;
+  const show = n > 3 && !cur.shown;
+  return [{ d: today, n, shown: cur.shown || show }, show];
 }
 
 // ── 11-19 '초기화' 버튼 ───────────────────────────────────────────────────────
 // 예전엔 초기화가 1920x1080 기본값(300x70)을 그대로 넣고 다른 쪽 상자는 그대로 둬서, 1440p 이상에선 상자가 작아지고 두 상자의 배율이
 // 달라져 '직접 조정한 상자'로 분류됐다 → 그 뒤 자동 맞춤이 영영 막혔다. 이제 게임 모니터 배율의 기본값으로 되돌리고, 다른 쪽 상자도
 // 손대지 않은 기본값이면 같은 배율로 함께 맞춘다(직접 조정한 쪽은 그대로).
-const PRIMARY_KEYS = ["offsetX", "offsetY", "width", "height"] as const;
-const GROUND_KEYS = ["groundOffsetX", "groundOffsetY", "groundWidth", "groundHeight"] as const;
-
-function partIsDefault(geo: BoxGeo, base: BoxGeo, keys: readonly (keyof BoxGeo)[]): boolean {
-  const s = geo[keys[2]] / base[keys[2]];
-  if (!(s >= 0.999)) return false;
-  return keys.every((k) => Math.abs(geo[k] - base[k] * s) <= 1);
-}
 
 /** part 상자를 scale 배율 기본값으로 되돌린 상자. */
 export function resetGeo(geo: BoxGeo, base: BoxGeo, scale: number, part: "primary" | "ground"): BoxGeo {
@@ -94,7 +127,7 @@ export function resetGeo(geo: BoxGeo, base: BoxGeo, scale: number, part: "primar
   const out = { ...geo };
   const [mine, other] = part === "primary" ? [PRIMARY_KEYS, GROUND_KEYS] : [GROUND_KEYS, PRIMARY_KEYS];
   for (const k of mine) out[k] = want[k];
-  if (partIsDefault(geo, base, other)) for (const k of other) out[k] = want[k];
+  if (partScaleOf(geo, base, part === "primary" ? "ground" : "primary") != null) for (const k of other) out[k] = want[k];
   return out;
 }
 

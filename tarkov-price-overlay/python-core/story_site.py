@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
 import re
 import time
 from typing import Optional
@@ -38,7 +39,7 @@ def load() -> dict:
     global _cache
     if _cache is None:
         try:
-            d = json.loads(_path().read_text(encoding="utf-8"))
+            d = json.loads(_path().read_text(encoding="utf-8-sig"))
             at = float(d.get("at") or 0)
             _cache = {"at": at, "chapter": d.get("chapter") if _SLUG.match(str(d.get("chapter") or "")) else None,
                       "chapter_at": float(d.get("chapter_at") or at),  # 11-11 전 파일엔 없음 → at
@@ -74,7 +75,7 @@ def save(chapter: Optional[str], done: list, known_chapters: set[str]) -> dict:
         ch, ch_at = prev.get("chapter"), prev.get("chapter_at", prev.get("at", 0.0))
     _cache = {"at": now, "chapter": ch, "chapter_at": ch_at, "done": ids}
     try:
-        _path().write_text(json.dumps(_cache, ensure_ascii=False), encoding="utf-8")
+        atomic_write_text(_path(), json.dumps(_cache, ensure_ascii=False))
     except Exception as e:  # noqa: BLE001
         print(f"[story_site] save failed: {e!r}")
     return _cache

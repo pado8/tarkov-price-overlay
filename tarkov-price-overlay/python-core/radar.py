@@ -27,6 +27,7 @@ import map_labels
 import extract_current
 import quest_ko
 import json
+from fileio import atomic_write_bytes, atomic_write_text  # 12-19 app-077 원자적 쓰기
 import sys
 
 log = logging.getLogger("radar")
@@ -857,6 +858,22 @@ _data: dict[str, tuple[float, object]] = {}
 # 받은 문서를 상태 폴더 mapdata/ 에 gzip 으로 두고, 다음 실행부터는 7일 안의 디스크 사본을 바로 쓴다.
 # 6시간(_DATA_TTL)이 지난 사본이면 그대로 쓰면서 뒤에서 새로 받는다(같은 문서는 한 번에 하나만).
 _DOC_DISK_MAX_AGE = 7 * 24 * 3600
+# 12-19 주말 점검 app-079(사용자 '판단 항목 추천대로'): 지도 문서 받기가 레이더 잠금(RadarState._lock)을 쥔 채 최대 150초 걸려
+# 1초 가벼운 폴링까지 막혔다 · 실패하면 다음 호출이 바로 또 받으러 갔다 · 7일 넘은 사본은 오프라인이어도 안 썼다.
+# → 잠금 안(state)에서는 네트워크를 기다리지 않고 뒤에서 받게 한 뒤 바로 돌아온다(_tl.defer) — 그때 만든 결과는 캐시하지 않는다(_tl.missed)
+# · 받기 실패는 60초 기억 · 7일 넘은 디스크 사본은 받기가 실패하면 대신 쓴다.
+_DOC_FAIL_TTL = 60
+_doc_fail: dict[str, float] = {}
+_tl = threading.local()
+
+
+def _note_missed() -> None:
+    _tl.missed = True
+
+
+def _missed_since(mark: bool) -> bool:
+    """mark = 시작 때 _tl.missed 값. 그 뒤로 뒤로 미룬 문서가 있었으면 True(그 결과는 캐시하지 말 것)."""
+    return bool(getattr(_tl, "missed", False)) and not mark
 _doc_refreshing: set[str] = set()
 
 
@@ -894,10 +911,15 @@ def _doc_refresh_bg(path: str) -> None:
     def run():
         try:
             doc = _doc_fetch(path)
-            if doc is not None:
-                with _data_lock:
+            with _data_lock:
+                if doc is not None:
                     _data[path] = (time.time(), doc)
+                    _doc_fail.pop(path, None)
+                else:
+                    _doc_fail[path] = time.time()
         except Exception as e:  # noqa: BLE001 — 실패하면 디스크 사본을 계속 쓴다
+            with _data_lock:
+                _doc_fail[path] = time.time()
             log.warning("mapdata refresh failed (%s): %r", path, e)
         finally:
             with _data_lock:
@@ -918,23 +940,46 @@ def _doc(path: str):
         age = now - f.stat().st_mtime if f.exists() else None
     except Exception:  # noqa: BLE001
         f, age = None, None
-    if f is not None and age is not None and age < _DOC_DISK_MAX_AGE:
+    stale = None  # 7일 넘은 사본 — 받기가 실패할 때만 쓴다(12-19 app-079)
+    if f is not None and age is not None:
         try:
             import gzip
 
             doc = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
-            with _data_lock:
-                _data[path] = (now, doc)
-            if age >= _DATA_TTL:
-                _doc_refresh_bg(path)
-            return doc
+            if age < _DOC_DISK_MAX_AGE:
+                with _data_lock:
+                    _data[path] = (now, doc)
+                if age >= _DATA_TTL:
+                    _doc_refresh_bg(path)
+                return doc
+            stale = doc
         except Exception as e:  # noqa: BLE001 — 깨진 사본이면 네트워크로
             log.warning("mapdata load failed (%s): %r", path, e)
-    doc = _doc_fetch(path)
-    if doc is not None:  # 11-17 빈 응답은 기억하지 않는다 — 6시간 동안 '자료 없음'으로 굳어 지도가 비었다(앱을 다시 켜야 풀림)
+    with _data_lock:
+        failed_at = _doc_fail.get(path, 0.0)
+    if now - failed_at < _DOC_FAIL_TTL or getattr(_tl, "defer", False):
+        # 방금 실패했으면 60초 동안 다시 받으러 가지 않는다 · 레이더 잠금 안이면 뒤에서 받고 지금은 없는 대로(다음 폴링에 채워짐)
+        if now - failed_at >= _DOC_FAIL_TTL:
+            _doc_refresh_bg(path)
+        _note_missed()
+        if stale is None and now - failed_at < _DOC_FAIL_TTL and not getattr(_tl, "defer", False):
+            raise RuntimeError(f"mapdata fetch failed recently: {path}")
+        return stale
+    try:
+        doc = _doc_fetch(path)
+    except Exception:
         with _data_lock:
+            _doc_fail[path] = now
+        if stale is not None:
+            log.warning("mapdata fetch failed (%s) — using copy older than 7 days", path)
+            return stale
+        raise
+    with _data_lock:
+        if doc is not None:  # 11-17 빈 응답은 기억하지 않는다 — 6시간 동안 '자료 없음'으로 굳어 지도가 비었다(앱을 다시 켜야 풀림)
             _data[path] = (now, doc)
-    return doc
+            _doc_fail.pop(path, None)
+        # 빈 응답은 '실패 60초'에도 넣지 않는다 — 다음 호출에 바로 다시 받는다(11-17 과 같은 이유, test_mapdata_cache ⑦)
+    return doc if doc is not None else stale
 
 
 def _loc(table: dict, key, fallback=None):
@@ -1058,6 +1103,7 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             for grp in o.get("requiredKeys") or []:
                 ids.update(i for i in grp if isinstance(i, str))
     out: dict = {}
+    missed0 = bool(getattr(_tl, "missed", False))
     if ids:
         try:
             items = (_jdoc(jmode, "items") or {}).get("items") or {}
@@ -1071,6 +1117,8 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             nm = _loc(loc, it.get("name")) or _loc(loc_en, it.get("name")) or _loc(loc, it.get("shortName")) or _loc(loc_en, it.get("shortName"))
             if nm:
                 out[i] = nm
+    if _missed_since(missed0):  # 12-19 app-079: 문서를 뒤로 미뤘으면 캐시하지 않음
+        return out
     with _data_lock:
         _key_names_cache[key] = (time.time(), out)
     return out
@@ -2217,8 +2265,13 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     for t in m.get("transits") or []:
         if not ok(t.get("position")):
             continue
-        transits.append({"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
-                         "outline": outline(t.get("outline"))})
+        tr_item = {"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
+                   "outline": outline(t.get("outline"))}
+        # 12-19 주말 점검 map-017: 게임 자료에 조건 키가 있는 환승(해안선 '터미널로'·'미궁?으로', 공장·시내 '연구소로', 등대 '쇄빙선으로')은
+        # 늘 열린 게 아니다 — 조건 문구는 4개 언어 자료 모두에 없어 뜻을 모르므로 '조건 있음' 표시만(문구를 짓지 않는다)
+        if t.get("conditions"):
+            tr_item["cond"] = 1
+        transits.append(tr_item)
     hazards = []
     _bslug = EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))
     _bmaps = hazard_border_doc().get("maps") or {}
@@ -2245,6 +2298,10 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
                 # 사용자가 옮긴 것(세관 남쪽 구역 하나)은 저격수 자리로 쓴 것이라 남긴다.
                 continue
         hazards.append(item)
+    # 12-19 주말 점검 map-022(사용자 '판단 항목 추천대로'): 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 것 — 손 자료
+    for hh in HAND_HAZARDS.get(m.get("normalizedName") or "", ()):
+        hazards.append({"name": _hazard_kind_name(hh["type"], lang, hazards), "type": hh["type"], "p": note(list(hh["p"])),
+                        "outline": [list(q) for q in hh["outline"]]})
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
     # 저격 스캐브 자리(zoneName 에 'Snipe' — 해안선 요양원 북쪽 ZoneBunkeSniper 등, categories 에 sniper 가 빠진 경우가 많다)가
     # 지도에 아예 안 나왔다(11-03 사용자 지적: 해안선 마스터키 퀘스트 쪽 저격수 표시 없음). 같은 '저격수' 표시로 합친다.
@@ -2492,7 +2549,7 @@ def map_image_file(slug: str) -> Optional[Path]:
         r.raise_for_status()
         if b"<svg" not in r.content[:4000]:
             raise ValueError("not svg")
-        f.write_bytes(r.content)
+        atomic_write_bytes(f, r.content)
         return f
     except Exception:  # noqa: BLE001 — 옛 캐시라도 있으면 그걸로
         return f if f.exists() and f.stat().st_size > 1000 else None
@@ -2562,6 +2619,14 @@ _MOVED_HZ: dict = {}
 # 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 서로 다르게 그려졌다.
 # 여기 적은 맵은 위험 구역을 기준 맵의 자료·규칙으로 만든다(저격수 스폰·로그 포함 — 두 맵에서 같다).
 HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
+# 12-19 주말 점검 map-022: 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 그라운드 제로 — 반지름 4m 팔각형 손 자료.
+# (60,171) 은 1.7m 구역이 합치기 뒤 점 하나로 줄던 자리 · (92,-40) 은 자료에 없음. 장면엔 (-45,32) 도 있으나 그 자리(테라그룹)는
+# 12-05 사용자 결정 '지뢰는 테라그룹 것만 없고 엠파이어 것은 남는다'(test_hazards_same)로 일부러 뺀 곳이라 더하지 않는다. 두 맵 위험 구역은 같아야 하므로(12-04 사용자) 두 맵에 똑같이. 측정·전후 그림 = 지도 세션(map-work).
+_GZ_MINES = (
+    {"type": "minefield", "p": (60.4, 23.6, 170.8), "outline": ((64.4, 170.8), (63.2, 173.6), (60.4, 174.8), (57.6, 173.6), (56.4, 170.8), (57.6, 168.0), (60.4, 166.8), (63.2, 168.0))},
+    {"type": "minefield", "p": (91.9, 22.9, -39.5), "outline": ((95.9, -39.5), (94.7, -36.7), (91.9, -35.5), (89.1, -36.7), (87.9, -39.5), (89.1, -42.3), (91.9, -43.5), (94.7, -42.3))},
+)
+HAND_HAZARDS = {"ground-zero": _GZ_MINES, "ground-zero-21": _GZ_MINES}
 # 12-05 사용자: '공장도 광신도가 리스폰되는데 야간만이다, 맵은 똑같으니 왼쪽 위 타길라 아래에 광신도(야간에만 리스폰)를 넣자'.
 # 여기 적은 맵은 자기 자료에 광신도가 없으면 밤 맵의 광신도를 note="night" 로 가져온다(프런트가 '야간에만 리스폰'을 덧붙임).
 CULTISTS_FROM_NIGHT = {"factory": "night-factory"}
@@ -2756,12 +2821,21 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
     zones = [h for h in hz if h.get("type") == "zone" and len(h.get("outline") or []) >= 3]
     pa_all = ((((map_user_doc().get("maps") or {}).get(slug) or {}).get("hazards") or {}).get("patch") or {})
     out = [h for h in hz if not (h.get("type") in HZ_MERGE_TYPES and len(h.get("outline") or []) >= 3)]
+    hand_ol = {tuple(map(tuple, hh["outline"])) for hh in HAND_HAZARDS.get(slug, ())}
     for t in HZ_MERGE_TYPES:
         items = [h for h in hz if h.get("type") == t and len(h.get("outline") or []) >= 3]
         if not items:
             continue
         allp = np.array([q for h in items for q in h["outline"]] + [q for z in zones for q in z["outline"]], float)
-        x0, z0 = allp.min(0) - 10
+        # 12-19 지도 세션 map-053: 격자 시작점은 손 자료(HAND_HAZARDS)를 뺀 점으로 정하고(1.4.1 과 같은 격자), 손 자료가 그 밖이면
+        # 정수 칸만큼만 넓힌다 — 전엔 손 지뢰가 최솟값을 바꿔 격자가 소수점만큼 밀려 기존 합친 윤곽이 2.8 m·이름표가 4.8 m 움직였다
+        # (그라운드 제로 엠파이어 지뢰). 시작점을 칸 배수로 고정하는 길은 모든 맵 구역이 한 번에 움직이고(이름표 최대 145 m) 시내 합친
+        # 구역 키가 바뀌어(사용자 고침 키) 버렸다.
+        base = [q for h in items if tuple(map(tuple, h["outline"])) not in hand_ol for q in h["outline"]] + [q for z in zones for q in z["outline"]]
+        x0, z0 = (np.array(base, float).min(0) if base else allp.min(0)) - 10
+        lo_x, lo_z = allp.min(0) - 10
+        x0 -= np.ceil(max(0.0, x0 - lo_x) / R) * R
+        z0 -= np.ceil(max(0.0, z0 - lo_z) / R) * R
         x1, z1 = allp.max(0) + 10
         W, H = int((x1 - x0) / R) + 2, int((z1 - z0) / R) + 2
         to_px = lambda ol: np.array([[(q[0] - x0) / R, (q[1] - z0) / R] for q in ol], np.int32)
@@ -3295,6 +3369,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         hit = _map_cache.get(key)
         if hit and time.time() - hit[0] < _DATA_TTL:
             return hit[1]
+    missed0 = bool(getattr(_tl, "missed", False))
     maps = (_doc("regular/maps") or {}).get("maps") or {}
     m = next((x for x in maps.values() if x.get("normalizedName") == slug), None)
     if not m:
@@ -3347,6 +3422,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
         apply_hazard_paint(doc, hz_ref or slug)  # 12-05 붓으로 덧칠·지운 곳을 그 위에 얹는다(data/hazard_paint.json)
     fallback_names(doc, lang)
+    if _missed_since(missed0):  # 12-19 app-079: 뒤로 미룬 문서가 있으면 이번 결과는 캐시하지 않는다(6시간 동안 빈 채로 굳지 않게)
+        return doc
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
     return doc
@@ -3552,7 +3629,7 @@ class RadarService:
     def _load_settings(self) -> None:
         try:
             import json
-            d = json.loads(_settings_path().read_text(encoding="utf-8"))
+            d = json.loads(_settings_path().read_text(encoding="utf-8-sig"))
             f = d.get("folder")
             if f and Path(f).is_dir():
                 self._folder_override = Path(f)
@@ -3568,10 +3645,9 @@ class RadarService:
     def _save_settings(self) -> None:
         try:
             import json
-            _settings_path().write_text(
+            atomic_write_text(_settings_path(),
                 json.dumps({"folder": str(self._folder_override) if self._folder_override else None,
-                            "prune_keep": self._prune_keep}, ensure_ascii=False),
-                encoding="utf-8")
+                            "prune_keep": self._prune_keep}, ensure_ascii=False))
         except Exception as e:
             log.warning(f"[radar] 설정 저장 실패: {e}")
 
@@ -3767,6 +3843,14 @@ class RadarService:
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
         """lang = 앱 UI 언어(이름·문구), game_lang = 게임 클라이언트 언어(탈출구 목록 사진 OCR 에 — 11-09, 없으면 lang)."""
+        _tl.defer = True  # 12-19 app-079: 잠금 안에서는 지도 문서를 기다리지 않는다(_doc 이 뒤에서 받음)
+        try:
+            return self._state_locked(lang, game_mode, map_override, full, story, game_lang, o_at)
+        finally:
+            _tl.defer = False
+
+    def _state_locked(self, lang: str, game_mode: str, map_override: Optional[str], full: bool, story: Optional[str],
+                      game_lang: Optional[str], o_at: Optional[float]) -> dict:
         with self._lock:
             folder = self._folder_override or screenshots_dir()
             res: dict = {"folder": str(folder) if folder else None,

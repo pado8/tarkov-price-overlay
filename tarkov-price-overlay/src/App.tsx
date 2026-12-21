@@ -27,8 +27,8 @@ import { MAP_SHARE_MERGED_KEY, loadMapShareAsked, loadMapShareOn, setMapShareCon
 import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
-import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, defaultScaleOf, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
-import { fitWideRect, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
+import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, boxTooSmall, nextSmallBoxDay, type SmallBoxDay, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
+import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
 import { MINI_LABEL, type MiniPayload } from "./MiniWindow";
@@ -596,6 +596,7 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify(bp ? { events, bp } : { events }),
       keepalive: true,
+      signal: AbortSignal.timeout(30_000), // 12-19 app-079: 멈춘 요청이 그 실행 내내 통계를 막지 않게(실패 = 큐에 남아 다음 칸에)
     });
     return r.ok;
   } catch {
@@ -946,6 +947,7 @@ const submitFeedback = async (
 ): Promise<void> => {
   const res = await fetch(FEEDBACK_ENDPOINT, {
     method: "POST",
+    signal: AbortSignal.timeout(60_000), // 12-19 app-079: 사진이 붙어도 1분이면 끝 — 멈추면 '보내는 중'에서 안 풀리던 것
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       install_id: ensureInstallId(),
@@ -1426,6 +1428,7 @@ function saveScanFit(b: PrimaryBox): void {
 }
 // 11-19 '되돌리기'로 돌아간 상자 — 이 상자 그대로면 다시 자동으로 옮기지 않는다(사용자가 고른 것)
 const SCAN_FIT_OFF_KEY = "tarkov.capture.scanFitOff";
+const BOX_SMALL_KEY = "tarkov.capture.smallBoxDay"; // 12-19 직접 줄인 상자로 실패한 날짜·횟수·안내 띄움(app-107)
 function loadScanFitOff(): string | null {
   try { return localStorage.getItem(SCAN_FIT_OFF_KEY); } catch { return null; }
 }
@@ -1519,6 +1522,21 @@ async function onScreenOrPrimary(x: number, y: number): Promise<{ x: number; y: 
     return { x, y };
   }
 }
+// 12-19 주말 점검 app-072(사용자 '판단 항목 추천대로'): 왼쪽 위 점만 보고 '화면 안'이라 해서, 해상도를 낮추면 미니맵 오른쪽·아래가
+// 잘린 채 남았다(경계값 시험: 오른쪽 140px·아래 80px). 창 전체가 한 모니터 작업 영역 안에 들도록 위치만 옮긴다(크기 그대로).
+async function clampRectOnScreen(x: number, y: number, w: number, h: number): Promise<{ x: number; y: number }> {
+  try {
+    const mons = await availableMonitors();
+    const areas = mons.map((m) => {
+      const wa = m.workArea ?? { position: m.position, size: m.size };
+      return { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
+    });
+    const f = fitWideRect({ x, y, w, h }, areas, w, h);
+    return f ? { x: f.x, y: f.y } : { x, y };
+  } catch {
+    return { x, y };
+  }
+}
 // 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다(12-18 6차 ③)
 async function showMiniOnScreen(label: string): Promise<void> {
   try {
@@ -1526,11 +1544,14 @@ async function showMiniOnScreen(label: string): Promise<void> {
     if (mw) {
       const p = await mw.outerPosition();
       const back = await onScreenOrPrimary(p.x, p.y);
+      const sz = await mw.outerSize();
       if (back.x !== p.x || back.y !== p.y) {
         const pm = await primaryMonitor();
-        const sz = await mw.outerSize();
         const t = pm ? { x: pm.position.x + pm.size.width - sz.width - Math.round(16 * pm.scaleFactor), y: pm.position.y + Math.round(pm.size.height * 0.12) } : back;
         await mw.setPosition(new PhysicalPosition(t.x, t.y));
+      } else {
+        const c = await clampRectOnScreen(p.x, p.y, sz.width, sz.height); // 12-19 app-072 일부만 잘린 자리
+        if (c.x !== p.x || c.y !== p.y) await mw.setPosition(new PhysicalPosition(c.x, c.y));
       }
     }
   } catch {}
@@ -2020,6 +2041,7 @@ function App() {
       un.then((f) => f()).catch(() => {});
     };
   }, []);
+  const [boxSmallHint, setBoxSmallHint] = useState(false); // 12-19 직접 줄인 상자에 '초기화' 권하는 한 줄
   const [scanMoved, setScanMoved] = useState<PrimaryBox | null>(null); // 11-19 자동으로 옮기기 전 상자 — 카드의 '되돌리기'
   // 11-08 가격 알람(기본 꺼짐) — 켜져 있고 지금 모드 알람이 있으면 5분마다 사이드카의 메모리 시세로 판정, 넘는 순간 윈도우 알림 한 번
   // (사이드카 /prices 는 이미 받아 둔 시세 목록만 본다 — 네트워크 호출 없음)
@@ -3773,10 +3795,14 @@ function App() {
   // local day, and again whenever the content (id = updated_at) changes —
   // even same day. Marking it seen the moment we decide to show it means a
   // same-day relaunch won't repeat it. Silent on any failure.
+  // 12-19 주말 점검 app-079: 받기 실패면 그 실행에서 원격 스위치(min_version·통계 칸·파티 끄기)가 안 먹었다 → 20초 제한 + 5분 뒤 한 번 더
+  // (하루 요약 anf = 첫 실패, anr = 다시 받기 성공)
   useEffect(() => {
-    fetch(ANNOUNCEMENT_ENDPOINT)
+    let retryTimer = 0;
+    const load = (attempt: number) => fetch(ANNOUNCEMENT_ENDPOINT, { signal: AbortSignal.timeout(20_000) })
       .then((r) => r.json())
       .then((a) => {
+        if (attempt) dailyAdd("anr");
         if (!a) return;
         // 11-03 최소 버전 레버: 공지가 꺼져 있어도 min_version 은 내려온다.
         if (typeof a.min_version === "string" && /^\d+(\.\d+)*$/.test(a.min_version)
@@ -3828,7 +3854,13 @@ function App() {
         // 여기서 쓰면 관리자 권한·업데이트 배너에 밀려 못 본 공지도 본 것으로 남아 그날 다시 안 뜸
         setRemoteAnnounce({ id: a.id, ko: a.ko ?? "", en: a.en ?? "", ru: a.ru ?? "", zh: a.zh ?? "" });
       })
-      .catch(() => dailyAdd("anf")); // 11-20 하루 요약: 공지 받기 실패
+      .catch(() => {
+        if (attempt) return;
+        dailyAdd("anf"); // 11-20 하루 요약: 공지 받기 실패
+        retryTimer = window.setTimeout(() => void load(1), 5 * 60_000);
+      });
+    void load(0);
+    return () => window.clearTimeout(retryTimer);
   }, []);
 
   // 11-20 데이터 백업(1.3.6): 백업 대상(src/backup.ts 허용 목록)이 바뀌면 5초 안에 엔진에 스냅샷을 올리고(로컬, 외부 요청 0),
@@ -4540,7 +4572,9 @@ function App() {
             try {
               const r = JSON.parse(localStorage.getItem(RADAR_PIP_POS_KEY) || "null");
               const mons = await availableMonitors();
-              if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) target = r;
+              if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) {
+                target = await clampRectOnScreen(r.x, r.y, wpx, wpx); // 12-19 app-072 오른쪽·아래가 잘리지 않게
+              }
             } catch {}
             if (!target) {
               const mon = await currentMonitor();
@@ -4912,10 +4946,43 @@ function App() {
     };
     const unMoved = win.onMoved(save);
     const unResized = win.onResized(save);
+    // 12-19 주말 점검 app-071(사용자 '판단 항목 추천대로'): 나란히 보기 중 윈도우 배율을 바꾸면(125%→100%) 창이 논리 크기를 지키려
+    // 물리 크기가 줄고, 그 크기가 위 save 로 저장돼 모니터보다 작은 창이 남았다(모서리 두 번 클릭으로만 복구). 배율 바뀜 직후 저장을
+    // 막고 — 꽉 채워 쓰던 창(저장값 없음 포함)이면 다시 채우고, 사용자가 정한 크기면 그 물리 크기로 되돌린다.
+    let scaleTimer = 0;
+    const unScale = win.onScaleChanged(() => {
+      wideSaveArmedAtRef.current = Date.now() + 1500;
+      window.clearTimeout(scaleTimer);
+      scaleTimer = window.setTimeout(async () => {
+        if (!wideModeRef.current) return;
+        try {
+          const raw = JSON.parse(localStorage.getItem(WIDE_RECT_KEY) || "null");
+          const mons = await availableMonitors();
+          const areas = mons.flatMap((m) => {
+            const wa = m.workArea ?? { position: m.position, size: m.size };
+            return [{ x: m.position.x, y: m.position.y, w: m.size.width, h: m.size.height }, { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height }];
+          });
+          if (rectFillsMonitor(raw, areas)) {
+            log("wide: scale changed → refill monitor");
+            await resetWideRect();
+            return;
+          }
+          const c = await savedWideRect();
+          if (c) {
+            wideSaveArmedAtRef.current = Date.now() + 1500;
+            await win.setPosition(new PhysicalPosition(c.x, c.y));
+            await win.setSize(new PhysicalSize(c.w, c.h));
+            log(`wide: scale changed → keep saved ${c.w}x${c.h}`);
+          }
+        } catch {}
+      }, 300);
+    });
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(scaleTimer);
       unMoved.then((f) => f()).catch(() => {});
       unResized.then((f) => f()).catch(() => {});
+      unScale.then((f) => f()).catch(() => {});
     };
   }, [wideMode]);
   const onWideResizeDown = (e: React.PointerEvent) => {
@@ -6845,6 +6912,23 @@ function App() {
             }
             dailySample("mh", data.mon[1]);
             dailySample("bxh", r.height);
+            // 12-19 app-107: 직접 줄인 위 상자(이 모니터 기본 높이의 0.6배 미만)로 같은 날 3번 넘게 못 읽으면 그날 한 번 '초기화' 권하기
+            if (fail && boxTooSmall(r, DEFAULT_REGION, data.mon[0], data.mon[1])) {
+              let prevDay: SmallBoxDay | null = null;
+              try {
+                prevDay = JSON.parse(localStorage.getItem(BOX_SMALL_KEY) || "null");
+              } catch {}
+              const now = new Date();
+              const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+              const [nextDay, show] = nextSmallBoxDay(prevDay, today);
+              try {
+                localStorage.setItem(BOX_SMALL_KEY, JSON.stringify(nextDay));
+              } catch {}
+              if (show) {
+                setBoxSmallHint(true);
+                reportEvent("help", "boxreset:shown");
+              }
+            }
           }
           // 11-19 공유 키(스크린샷 키와 같은 키) 사용자도 상자를 다시 맞춘다 — 예전엔 위 통계와 같은 조건에 묶여 빠져 있었다.
           // 다시 맞출지는 상자와 게임 모니터 크기만 보므로 인벤토리 밖 누름이어도 판단이 같다.
@@ -6874,7 +6958,8 @@ function App() {
             const hit = s && s.dx != null && s.dy != null && s.w != null && s.h != null ? { dx: s.dx, dy: s.dy, w: s.w, h: s.h } : null;
             const streak = nextScanStreak(scanStreakRef.current, `${data.mon[0]}x${data.mon[1]}`, hit);
             scanStreakRef.current = streak;
-            const untouched = defaultScaleOf(r, DEFAULT_REGION) != null || loadScanFit() === scanFitText(r);
+            // 12-19 옮기는 것은 위 상자뿐이라 위 상자만 본다 — 아래 상자 배율이 다른(옛 '초기화') 기본 상자를 '직접 바꾼 상자'로 세던 것
+            const untouched = partScaleOf(r, DEFAULT_REGION, "primary") != null || loadScanFit() === scanFitText(r);
             // 11-19 사용자 결정: 직접 바꾼 상자도 툴팁을 칸 밖에서 5번 연속 찾으면 옮긴다(기본 상자는 3번). '되돌리기'로 돌아간 상자는 그대로 둔다
             const kept = loadScanFitOff() === scanFitText(r);
             const box = streak && !kept ? scanFitBox(r, streak.hits, untouched ? SCAN_STREAK_N : SCAN_STREAK_USER) : null;
@@ -9952,6 +10037,23 @@ function App() {
                     <Icon name="x" />
                   </button>
                 </div>
+              </div>
+            )}
+            {/* 12-19 app-107 직접 줄인 상자로 계속 못 읽음 → 초기화 권하기(자동으로 바꾸지는 않음) */}
+            {!result.item_name && boxSmallHint && (
+              <div className="hint box-small">
+                {t.boxSmallHint}{" "}
+                <button
+                  className="link-btn"
+                  onClick={() => {
+                    reportEvent("help", "boxreset:done");
+                    void resetCaptureBox("primary");
+                    setBoxSmallHint(false);
+                  }}
+                >
+                  {t.boxSmallReset}
+                </button>{" "}
+                <button className="link-btn" onClick={() => setBoxSmallHint(false)}>{t.dismiss}</button>
               </div>
             )}
             {/* 11-19 캡처 영역을 툴팁 자리로 자동으로 옮겼으면 한 줄 + 되돌리기 */}

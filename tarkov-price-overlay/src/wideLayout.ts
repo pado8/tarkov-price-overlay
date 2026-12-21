@@ -51,6 +51,14 @@ export type MonitorArea = { x: number; y: number; w: number; h: number }; // 작
  * 11-18: 예전엔 '왼쪽 위 모서리가 있는 모니터' 기준으로 위치는 두고 크기를 줄여서, 모니터 경계에 걸치게 옮기면
  * 2048×1152 창이 503×875 → 200×539 로 쪼그라들었다(사용자가 옆 모니터로 옮겼을 때 실측).
  */
+/** 12-19 주말 점검 app-071: 저장된 나란히 창 크기가 어느 모니터(전체 또는 작업 영역)를 꽉 채운 것인지 — 저장값이 없으면 기본이
+ * '모니터 전체'라 true. 배율이 바뀌면 창이 논리 크기를 지키려 물리 크기가 줄어드는데(125%→100% 에 2560×1380 → 약 2048×1104),
+ * 꽉 채워 쓰던 창이면 바뀐 뒤에도 다시 꽉 채운다. tol = 창 테두리·반올림 몫(픽셀). */
+export function rectFillsMonitor(r: Rect | null | undefined, mons: MonitorArea[], tol = 4): boolean {
+  if (!r) return true;
+  return mons.some((a) => Math.abs(r.x - a.x) <= tol && Math.abs(r.y - a.y) <= tol && Math.abs(r.w - a.w) <= tol && Math.abs(r.h - a.h) <= tol);
+}
+
 export function fitWideRect(r: Rect, mons: MonitorArea[], minW = 200, minH = 150): Rect | null {
   if (!mons.length) return null;
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;

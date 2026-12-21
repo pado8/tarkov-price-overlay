@@ -1154,6 +1154,16 @@ fn recover_window_position(app: tauri::AppHandle) -> Result<(), String> {
         pos.x + 40,
         pos.y + 40
     );
+    // 12-19 주말 점검 app-072: 나란히 보기와 함께 띄운 미니맵 창도 — 전엔 본 창만 옮겨, 뺀 모니터에 남은 미니맵은 복구가 안 됐다.
+    // 주 모니터 오른쪽 위(앱이 처음 띄우는 자리와 같은 기준)로. 보이기 여부는 앱이 정하므로 위치만 바꾼다.
+    if let Some(mini) = app.get_webview_window("minimap") {
+        let msize = monitor.size();
+        let w = mini.outer_size().map(|s| s.width as i32).unwrap_or(300);
+        let x = pos.x + msize.width as i32 - w - 40;
+        let y = pos.y + (msize.height as f64 * 0.12) as i32;
+        let _ = mini.set_position(tauri::PhysicalPosition::new(x, y));
+        println!("[recover] minimap snapped to ({}, {})", x, y);
+    }
     Ok(())
 }
 

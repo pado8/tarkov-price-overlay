@@ -45,6 +45,7 @@ if sys.platform == "win32" and _os.environ.get("TPO_NORMAL_PRIORITY") != "1":
         print(f"[startup] priority change failed: {_e!r}")
 
 import json
+from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
 import os
 import re
 import time
@@ -1087,7 +1088,7 @@ def _tw_load() -> None:
         return
     _tw["loaded"] = True
     try:
-        d = json.loads(_tw_path().read_text(encoding="utf-8"))
+        d = json.loads(_tw_path().read_text(encoding="utf-8-sig"))
         if d.get("calib") == TW_CALIB_VERSION:
             _tw["off"] = bool(d.get("off"))
             _tw["hist"] = "".join(c for c in str(d.get("hist") or "") if c in "hm")[-TW_WINDOW:]
@@ -1101,8 +1102,7 @@ def _tw_save() -> None:
     try:
         p = _tw_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"calib": TW_CALIB_VERSION, "off": _tw["off"], "hist": _tw["hist"], "ts": int(time.time())}),
-                     encoding="utf-8")
+        atomic_write_text(p, json.dumps({"calib": TW_CALIB_VERSION, "off": _tw["off"], "hist": _tw["hist"], "ts": int(time.time())}))
         _tw["saved_hist"] = _tw["hist"]
     except Exception as e:  # noqa: BLE001
         print(f"[tooltip] calib save failed: {e!r}")
@@ -2123,7 +2123,7 @@ def _load_hideout_levels() -> dict[str, int]:
     global _hideout_levels_cache
     if _hideout_levels_cache is None:
         try:
-            _hideout_levels_cache = {str(k): int(v) for k, v in json.loads(_hideout_levels_path().read_text(encoding="utf-8")).items()}
+            _hideout_levels_cache = {str(k): int(v) for k, v in json.loads(_hideout_levels_path().read_text(encoding="utf-8-sig")).items()}
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 빈 값
             _hideout_levels_cache = {}
     return _hideout_levels_cache
@@ -2143,7 +2143,7 @@ def _load_app_mode() -> str | None:
     global _app_mode_cache
     if _app_mode_cache is None:
         try:
-            v = json.loads(_app_mode_path().read_text(encoding="utf-8")).get("mode")
+            v = json.loads(_app_mode_path().read_text(encoding="utf-8-sig")).get("mode")
             _app_mode_cache = v if v in ("pvp", "pve", "season") else ""
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 모름
             _app_mode_cache = ""
@@ -2165,7 +2165,7 @@ def _load_app_stats() -> int | None:
     global _app_stats_cache, _app_stats_loaded
     if not _app_stats_loaded:
         try:
-            v = json.loads(_app_stats_path().read_text(encoding="utf-8")).get("on")
+            v = json.loads(_app_stats_path().read_text(encoding="utf-8-sig")).get("on")
             _app_stats_cache = (1 if v else 0) if isinstance(v, bool) else None
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 모름
             _app_stats_cache = None
@@ -2187,7 +2187,7 @@ def _load_app_faction() -> str | None:
     global _app_faction_cache
     if _app_faction_cache is None:
         try:
-            v = json.loads(_app_faction_path().read_text(encoding="utf-8")).get("faction")
+            v = json.loads(_app_faction_path().read_text(encoding="utf-8-sig")).get("faction")
             _app_faction_cache = v if v in faction.FACTIONS else ""
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 자동
             _app_faction_cache = ""
@@ -2202,7 +2202,7 @@ def sync_hideout(req: HideoutSyncRequest) -> dict:
     try:
         p = _hideout_levels_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(levels), encoding="utf-8")
+        atomic_write_text(p, json.dumps(levels))
     except Exception as ex:  # noqa: BLE001
         print(f"[sync] hideout levels save failed: {ex}")
     if req.mode:
@@ -2210,7 +2210,7 @@ def sync_hideout(req: HideoutSyncRequest) -> dict:
         if m != _load_app_mode():
             _app_mode_cache = m
             try:
-                _app_mode_path().write_text(json.dumps({"mode": m}), encoding="utf-8")
+                atomic_write_text(_app_mode_path(), json.dumps({"mode": m}))
             except Exception as ex:  # noqa: BLE001
                 print(f"[sync] app mode save failed: {ex}")
     if req.faction is not None:
@@ -2218,7 +2218,7 @@ def sync_hideout(req: HideoutSyncRequest) -> dict:
         if (f or None) != _load_app_faction():
             _app_faction_cache = f
             try:
-                _app_faction_path().write_text(json.dumps({"faction": f or "auto"}), encoding="utf-8")
+                atomic_write_text(_app_faction_path(), json.dumps({"faction": f or "auto"}))
             except Exception as ex:  # noqa: BLE001
                 print(f"[sync] app faction save failed: {ex}")
     return {"ok": True, "count": len(levels), "mode": _load_app_mode(), "faction": _load_app_faction()}
@@ -2313,7 +2313,7 @@ def _load_promo_used() -> dict[str, int]:
     global _promo_used_cache
     if _promo_used_cache is None:
         try:
-            _promo_used_cache = {str(k): int(v) for k, v in json.loads(_promo_used_path().read_text(encoding="utf-8")).items()
+            _promo_used_cache = {str(k): int(v) for k, v in json.loads(_promo_used_path().read_text(encoding="utf-8-sig")).items()
                                  if _PROMO_CODE_RE.match(str(k))}
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 빈 값
             _promo_used_cache = {}
@@ -2341,7 +2341,7 @@ def progress_promo(req: PromoUsedRequest, request: Request = None) -> dict:
             new[code] = old.get(code) or now
     _promo_used_cache = new
     try:
-        _promo_used_path().write_text(json.dumps(new, ensure_ascii=False), encoding="utf-8")
+        atomic_write_text(_promo_used_path(), json.dumps(new, ensure_ascii=False))
     except Exception as ex:  # noqa: BLE001
         print(f"[sync] promo_used save failed: {ex}")
     return {"ok": True, "promo_used": sorted(new.keys())}
@@ -2693,7 +2693,7 @@ def _load_site_link() -> float | None:
     global _site_link_ts, _site_link_loaded
     if not _site_link_loaded:
         try:
-            v = json.loads(_site_link_path().read_text(encoding="utf-8")).get("ts")
+            v = json.loads(_site_link_path().read_text(encoding="utf-8-sig")).get("ts")
             _site_link_ts = float(v) if isinstance(v, (int, float)) and v > 0 else None
         except Exception:  # noqa: BLE001 — 없거나 깨졌으면 연동 기록 없음
             _site_link_ts = None
@@ -2711,7 +2711,7 @@ def _mark_site_link(now: float | None = None) -> None:
     try:
         p = _site_link_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"ts": now}), encoding="utf-8")
+        atomic_write_text(p, json.dumps({"ts": now}))
     except Exception as ex:  # noqa: BLE001
         print(f"[app] site link save failed: {ex}")
 
@@ -2743,7 +2743,7 @@ def app_stats(req: AppStats) -> dict:
         try:
             p = _app_stats_path()
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps({"on": bool(req.on)}), encoding="utf-8")
+            atomic_write_text(p, json.dumps({"on": bool(req.on)}))
         except Exception as ex:  # noqa: BLE001
             print(f"[app] stats flag save failed: {ex}")
     return {"ok": True, "stats": v}

@@ -119,7 +119,7 @@ export type MapDoc = {
     layers: { name: string; g: string; ext: { h: [number, number]; b: number[][] }[] }[]; // 층: 그룹 id + 높이·구역(x1,z1,x2,z2)
   } | null;
   extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤, 11-06) · sw = 열려면 눌러야 하는 스위치(순서대로, 11-09)
-  transits: { name: string; p: Pt; outline: [number, number][] }[];
+  transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승(12-19 map-017)
   hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍(12-05) // nomark = 가장자리 띠로 줄이며 나뉜 조각(12-04) — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
   containers: Pt[];
@@ -1477,7 +1477,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     // 트랜짓은 맵마다 0~4개라 PMC 탈출구 앞으로 올려도 다른 이름표를 크게 밀어내지 않는다.
     const cands: { key: string; text: string; p: Pt; off: number; pr: number }[] = [];
     if (highlightKey) doc.locks.forEach((x, i) => { if (x.key === highlightKey) cands.push({ key: `kl${i}`, text: `🔑 ${t.radarKeyDoor}`, p: x.p, off: 12, pr: -1 }); });
-    if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.name, p: x.p, off: 5, pr: 0.9 }));
+    if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.cond ? `${x.name} · ${t.radarTransitCond}` : x.name, p: x.p, off: 5, pr: 0.9 }));
     // 위험 구역(지뢰·저격수)은 이름표를 안 단다 — 시내처럼 지뢰 구역이 수십 개면 '지뢰' 글자가 지도를 덮는다(점을 누르면 이름이 나온다)
     // 보스 이름표는 구역마다 한 번(main 무리) — 무리마다 달면 삼림 '제재소 · 슈트르만 60%'가 다섯 번 반복됐다(11-24)
     if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
@@ -1702,7 +1702,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
               doc.transits.map((x, i) => {
                 const s = toScreen(x.p[0], x.p[2]);
                 return (
-                  <g key={`tr${i}`} className="radar-edtr" onClick={() => pick({ name: x.name, p: x.p })} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                  <g key={`tr${i}`} className="radar-edtr" onClick={() => pick({ name: x.cond ? `${x.name} · ${t.radarTransitCond}` : x.name, p: x.p })} opacity={op(x.p[0], x.p[1], x.p[2])}>
                     {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(111,168,220,0.15)" stroke="#6fa8dc" strokeWidth={1} />}
                     <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                     <circle cx={s.x} cy={s.y} r={4} fill="#6fa8dc" stroke="#000" strokeWidth={0.8} />

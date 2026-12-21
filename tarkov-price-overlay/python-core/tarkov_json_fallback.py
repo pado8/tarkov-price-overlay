@@ -25,6 +25,7 @@ Shape reference (verified against live data 2026-07):
 - `{mode}/traders_{lang}` -> {data: {"<key>": "<localized trader name>"}}
 """
 
+import json
 import re
 import threading
 import time
@@ -62,11 +63,27 @@ _MIRROR_BASE = "https://github.com/pado8/tarkov-price-overlay-releases/releases/
 _mirror_used = False  # 진단용: 이번 프로세스에서 미러를 한 번이라도 썼는지
 
 
+def _get_json(url: str, timeout: float, total: float):
+    """12-19 주말 점검 app-079: requests 의 timeout 은 '바이트 사이 간격'이라 조금씩 흘리는 서버면 끝나지 않는다(실측: timeout=2 에
+    8초) → 받는 동안 전체 시간(total)을 넘으면 끊는다."""
+    t0 = time.monotonic()
+    with requests.get(url, headers=_HEADERS, timeout=timeout, stream=True) as r:
+        r.raise_for_status()
+        buf = bytearray()
+        # 도착한 만큼만 읽는다(read1) — urllib3 2.x 의 iter_content 는 크기를 채우거나(크기 지정) 끝까지(None) 기다려 상한 검사가 늦었다
+        while True:
+            chunk = r.raw.read1(65536, decode_content=True)
+            if not chunk:
+                break
+            buf += chunk
+            if time.monotonic() - t0 > total:
+                raise TimeoutError(f"download took over {total}s: {url}")
+    return json.loads(bytes(buf))
+
+
 def _get(path: str) -> dict:
     try:
-        r = requests.get(f"{_JSON_BASE}/{path}", headers=_HEADERS, timeout=60)
-        r.raise_for_status()
-        return r.json()
+        return _get_json(f"{_JSON_BASE}/{path}", 60, 120)
     except Exception as e:  # noqa: BLE001
         # 404(없는 로케일 등)는 미러에도 없을 가능성이 커 그대로 올린다 — 호출자가 영어로 대체한다.
         status = getattr(getattr(e, "response", None), "status_code", None)
@@ -74,10 +91,9 @@ def _get(path: str) -> dict:
             raise
         global _mirror_used
         print(f"[fallback] json.tarkov.dev {path} failed: {e!r} - trying mirror")
-        r2 = requests.get(f"{_MIRROR_BASE}/{path.replace('/', '__')}.json", headers=_HEADERS, timeout=90)
-        r2.raise_for_status()
+        doc = _get_json(f"{_MIRROR_BASE}/{path.replace('/', '__')}.json", 90, 150)
         _mirror_used = True
-        return r2.json()
+        return doc
 
 
 def _get_cached(path: str) -> dict:
@@ -232,6 +248,14 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                 # (items 에도 있는 건 Ease the Move 3개뿐) — 그래서 MS2000 카드에 퀘스트가 하나만 떴다. 표시하면 마커가 없어진다.
                 if (not isinstance(ids, list) or not ids) and isinstance(o.get("markerItem"), str):
                     ids = [o["markerItem"]]
+                # 12-19 주말 점검 app-088(사용자 '판단 항목 추천대로'): 건스미스 조립 무기(buildWeapon 의 item — 조립해 넘기므로 없어짐)와
+                # 쏘는 신호탄(useItem 의 useAny — 쏘면 없어짐)도 카드 '필요한 퀘스트'에. 둘 다 찾기·건네기처럼 퀘스트마다 가장 큰 수로
+                # 센다(_build_cache_entry 의 그 밖 분기) — The Price of Independence 처럼 쏠 자리가 둘인 퀘스트가 둘 다 필요한지
+                # 택일인지 자료로 알 수 없어 더하지 않는다. 열쇠(requiredKeys)·사용 무기(usingWeapon)는 가지고만 있으면 돼 그대로 뺀다.
+                if (not isinstance(ids, list) or not ids) and o.get("type") == "buildWeapon" and isinstance(o.get("item"), str):
+                    ids = [o["item"]]
+                if (not isinstance(ids, list) or not ids) and o.get("type") == "useItem" and isinstance(o.get("useAny"), list):
+                    ids = [s for s in o["useAny"] if isinstance(s, str)]
                 if not isinstance(ids, list) or not ids:
                     continue
                 objs.append({

@@ -20,6 +20,8 @@ def eq(name, got, want):
 MARKER = "5991b51486f77447b112d44f"  # MS2000
 JAMMER = "5ac78a9b86f7741cca0bbd8d"  # 신호 방해기
 WATER = "5448fee04bdc2dbc018b4567"
+M4 = "5447a9cd4bdc2dbd208b4567"  # 조립 무기(가짜 id 여도 됨)
+FLARE_Y, FLARE_Y2, KEY = "62389be94d5d474bf712e709", "624c0b3340357b5f566e8766", "5780cf7f2459777de4559322"
 
 
 def mark(oid, marker, items=None):
@@ -43,6 +45,14 @@ TASKS = {
     "t_give": {"id": "t_give", "name": "t_give name", "trader": "tr", "objectives": [
         {"id": "d1", "type": "findItem", "count": 3, "items": [WATER], "foundInRaid": True},
         {"id": "d2", "type": "giveItem", "count": 3, "items": [WATER], "foundInRaid": True}]},
+    # 12-19 app-088: 건스미스 조립 무기(item) · 신호탄 두 자리(useAny 두 종류) — 신호탄은 더하지 않고 1
+    "t_gun": {"id": "t_gun", "name": "t_gun name", "trader": "tr", "objectives": [
+        {"id": "e1", "type": "buildWeapon", "count": 1, "item": M4}]},
+    "t_flare": {"id": "t_flare", "name": "t_flare name", "trader": "tr", "objectives": [
+        {"id": "f1", "type": "useItem", "count": 1, "useAny": [FLARE_Y, FLARE_Y2]},
+        {"id": "f2", "type": "useItem", "count": 1, "useAny": [FLARE_Y, FLARE_Y2]}]},
+    "t_key": {"id": "t_key", "name": "t_key name", "trader": "tr", "objectives": [
+        {"id": "g1", "type": "visit", "count": 1, "requiredKeys": [[KEY]]}]},
 }
 DOCS = {
     "regular/items": {"data": {"items": {MARKER: {"id": MARKER, "name": MARKER + " Name", "shortName": MARKER + " ShortName"}}}},
@@ -68,6 +78,9 @@ eq("items 와 markerItem 둘 다 → 두 번 세지 않음(2개)", counts(MARKER
 eq("설치 2 + 표시 1 → 방해기 3개", counts(JAMMER).get("t_mix"), (3, False))
 eq("찾기 3·건네기 3 짝은 3개(더하지 않음)·FIR", counts(WATER).get("t_give"), (3, True))
 eq("표시 목표가 없는 아이템엔 표시 퀘스트 안 붙음", "t_mark3" in counts(WATER), False)
+eq("건스미스 조립 무기 → 퀘스트 1개", counts(M4).get("t_gun"), (1, False))
+eq("신호탄 두 자리 → 더하지 않고 1(두 종류 모두에)", (counts(FLARE_Y).get("t_flare"), counts(FLARE_Y2).get("t_flare")), ((1, False), (1, False)))
+eq("열쇠는 여전히 안 붙음", "t_key" in counts(KEY), False)
 
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 raise SystemExit(1 if fails else 0)
