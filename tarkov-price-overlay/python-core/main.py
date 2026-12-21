@@ -2357,7 +2357,7 @@ class StorySiteRequest(BaseModel):
     clear: bool = False  # 앱 지도 패널의 '다시 보이기'
 
 
-# ── 11-20 데이터 백업(1.3.6, 설계 메모장/백업기능-설계-261120.md) ─────────────────────────────────────────────
+# ── 11-20 데이터 백업(1.3.6) ─────────────────────────────────────────────
 # 사이트(구글 로그인)가 같은 PC 앱의 데이터를 백업·복원한다. 엔진은 앱과 사이트 사이에서 메모리에만 들고 있는다(디스크·외부 요청 없음).
 #   사이트 출처만: GET /backup/export · POST /backup/import · GET /backup/import/status
 #   앱 출처만:     POST /backup/snapshot · GET /backup/pending · POST /backup/pending/resolve

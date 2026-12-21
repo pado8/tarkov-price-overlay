@@ -64,7 +64,7 @@ pub fn build_proof(install_id: String) -> String {
 // 12-21 보안 점검 sec-010(사용자 '전부 1.4.1로'): 후원 확인 '처음 묶기' 전용 증명(lp).
 // bp 는 엔진 /health 로 같은 PC 의 가이드 사이트에도 건네져서(사이트 연동), 그 값만으로 남이 아직 안 묶인 후원 자리를
 // 먼저 차지할 수 있었다. lp 는 기기 값까지 넣어 계산하고 엔진이 확인 서버(/check)에만 보낸다 — /health·사이트로는 안 나간다.
-// 계산: base64url(HMAC(key_v, "lic|<설치번호>|<기기값>|<UTC 날짜>")) 앞 22자. 서버(ops/lib/build-proof.mjs licenseProof)와 같음.
+// 계산: base64url(HMAC(key_v, "lic|<설치번호>|<기기값>|<UTC 날짜>")) 앞 22자. 서버 쪽 licenseProof 와 같음.
 const DEVICE_SALT: &[u8] = b"tpo-device-v1:"; // python-core/donor_check.py _SALT 와 같아야 한다(바꾸면 모든 PC 가 '다른 기기')
 
 /// 기기 값 = sha256("tpo-device-v1:" + MachineGuid 소문자) 16진수 앞 32자 — donor_check.machine_key 와 같은 계산.
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn license_proof_reference_values() {
-        // 서버(ops/license-worker/test/check.test.mjs)와 같은 기준값 — 시험 원본 키·1.3.6 버전 키
+        // 서버 시험과 같은 기준값 — 시험 원본 키·1.3.6 버전 키
         let master = hex("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
         let key_v = hmac_sha256(&master, b"tpo-build|1.3.6");
         let dev = device_key_from_guid("ABCDEF01-2345-6789-ABCD-EF0123456789").unwrap();
@@ -158,7 +158,7 @@ mod tests {
         println!("device_key={}", device_key().unwrap_or_default());
     }
 
-    const LP_REF: &str = "bgRvD1k1SOB_jQjlKQglnj"; // node: ops/lib/build-proof.mjs licenseProof
+    const LP_REF: &str = "bgRvD1k1SOB_jQjlKQglnj"; // 서버 쪽 licenseProof 와 같은 값
 
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
@@ -172,14 +172,14 @@ mod tests {
 
     #[test]
     fn handoff_reference_values() {
-        // 통계 세션 넘김(메모장/업데이트세션-넘김-261120-빌드표식.md)의 서버와 같은 기준값
+        // 서버와 같은 기준값
         let master = hex("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
         let key_v = hmac_sha256(&master, b"tpo-build|1.3.6");
         assert_eq!(base64::engine::general_purpose::STANDARD.encode(key_v), "Lep8O26I1yJNWwaqxwTlzw55IkPpnovgD8S2wZvM2Xw=");
         assert_eq!(proof_for(&key_v, "11111111-2222-3333-4444-555555555555", "2026-11-21"), "Tea6AlBDV7b8YNPQwxYZJO");
     }
 
-    /// 서버 확인 함수(ops/lib/build-proof.mjs checkBuild)와 맞춰 보기 — 시험 원본 키로 오늘 표식을 찍는다.
+    /// 서버 확인 함수(checkBuild)와 맞춰 보기 — 시험 원본 키로 오늘 표식을 찍는다.
     /// `TPO_TEST_MASTER_HEX`·`TPO_TEST_VER`·`TPO_TEST_ID` 를 주고 `cargo test print_for_env -- --ignored --nocapture`.
     #[test]
     #[ignore]

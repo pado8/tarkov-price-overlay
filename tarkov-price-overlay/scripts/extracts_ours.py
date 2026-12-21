@@ -64,7 +64,7 @@ SHARED: dict[str, dict[str, str]] = {
 ADDED: dict[str, list[dict]] = {
     "lighthouse": [
         {"name": "Road to Military Base V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pve"],
-         "evidence": "사용자 게임 확인(12-18 지도 세션 map-015): PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · "
+         "evidence": "사용자 게임 확인(12-18 지도 점검): PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · "
                      "게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"},
     ],
 }

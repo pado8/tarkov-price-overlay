@@ -119,7 +119,7 @@ export type MapDoc = {
     layers: { name: string; g: string; ext: { h: [number, number]; b: number[][] }[] }[]; // 층: 그룹 id + 높이·구역(x1,z1,x2,z2)
   } | null;
   extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤, 11-06) · sw = 열려면 눌러야 하는 스위치(순서대로, 11-09)
-  transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승(12-19 map-017)
+  transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승(12-19)
   hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍(12-05) // nomark = 가장자리 띠로 줄이며 나뉜 조각(12-04) — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
   containers: Pt[];
@@ -340,7 +340,7 @@ function loadSpan(mini: boolean): number {
   } catch {}
   return mini ? SPAN_MINI_DEFAULT : SPAN_DEFAULT;
 }
-// 11-29 통계 세션 넘김(사용자): 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
+// 11-29 사용자 요청: 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
 // 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 큰 지도는 마지막 배율(SPAN_KEY),
 // 미니맵은 기본 120m(12-15 — 다른 맵의 30m 를 물려받아 주변이 안 보이던 것)
 const SPANS_KEY = "tarkov.radar.mapSpans";
@@ -849,7 +849,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   useEffect(() => {
     setFloorState(floorFor(slug, data.raid_ts)); // 새 레이드 — 손으로 고른 층은 풀고 자동
   }, [data.raid_ts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(통계 세션)
+  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(사용 통계)
   const pickFloorChip = (f: string) => {
     if (f !== floor) {
       stat("mfc");

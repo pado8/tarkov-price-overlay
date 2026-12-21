@@ -1,6 +1,6 @@
-// 지도 '파티 방' — 친구끼리 스크린샷 위치 공유(11-05). 중계 = Cloudflare Workers + Durable Objects(ops/party-worker).
+// 지도 '파티 방' — 친구끼리 스크린샷 위치 공유(11-05). 중계 = Cloudflare Workers + Durable Objects.
 // 게임 메모리는 읽지 않는다: 각자 게임에서 스크린샷을 찍을 때(radar.py 가 파일명 좌표를 읽은 순간) 그 위치만 방으로 보낸다.
-// 웹소켓은 WebView 에서 바로 연다(사이드카·Rust 변경 없음). 프로토콜은 ops/party-worker/README.md.
+// 웹소켓은 WebView 에서 바로 연다(사이드카·Rust 변경 없음). 프로토콜은 파티 서버 문서 참고.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { partyIdentQuery, partyIdentReady, partyIdentShouldWait } from "./buildIdent";
 import { cleanList, nextMessage, Q_MIN_MS, type QuestList } from "./partyQuests";

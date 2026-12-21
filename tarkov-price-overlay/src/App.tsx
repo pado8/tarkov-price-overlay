@@ -354,7 +354,7 @@ function getRemoteAnnouncementText(lang: Lang, a: RemoteAnnouncement): string {
       return a.en || a.ko;
   }
 }
-// 11-28 통계 세션 요청(사람들이 서비스 상태를 본 이유): where = 아래 줄(status_bar)·오류 안내(status_err) — GA4 utm_content.
+// 11-28 사용 통계 요청(사람들이 서비스 상태를 본 이유): where = 아래 줄(status_bar)·오류 안내(status_err) — GA4 utm_content.
 // why = 오류 안내일 때 그 오류 종류 한 단어(개인정보 아님)
 const openStatusPage = (lang: Lang, where = "status", why = "") => {
   openUrl(`${STATUS_PAGE_URL}?lang=${lang}&src=app&${appUtm(where)}${why ? `&why=${encodeURIComponent(why)}` : ""}`).catch((e) => {
@@ -592,7 +592,7 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
     const r = await fetch(STATS_ENDPOINT, {
       method: "POST",
       // 11-27(1.3.8) text/plain = CORS '단순 요청' → 보내기 전 확인 요청(OPTIONS)이 안 나간다(Workers·CDN 요청 최대 ~20%↓).
-      // 서버(ops/events-worker)는 Content-Type 을 보지 않고 req.json() 으로 읽는다.
+      // 통계 수신 서버는 Content-Type 을 보지 않고 req.json() 으로 읽는다.
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify(bp ? { events, bp } : { events }),
       keepalive: true,
@@ -961,10 +961,10 @@ const submitFeedback = async (
 
 
 
-// 11-23 공식 빌드 확인 표식(bp)을 서버 기능에 붙인다(통계 세션 넘김 — 지금은 서버가 기록만, 막기는 나중 판).
+// 11-23 공식 빌드 확인 표식(bp)을 서버 기능에 붙인다(사용 통계 분석 — 지금은 서버가 기록만, 막기는 나중 판).
 // 파티 = 입장 주소 · 엔진 = 사이트 연동(/health)·백업 내보내기·지도 자료 보내기. 키는 Rust 에만 있어 엔진(Python)은 직접 못 만든다 →
 // 시작 때와 30분마다 앱이 계산해 넘긴다(같은 PC 안 요청). 지도 자료는 설치 번호를 보내지 않으므로 익명 ID 로 계산한 값을 따로 준다.
-/** 12-05 통계 세션 요청: 엔진이 게임 로그로 센 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz)를 하루 요약에 — 같은 PC 안 요청만 */
+/** 12-05 사용 통계 요청: 엔진이 게임 로그로 센 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz)를 하루 요약에 — 같은 PC 안 요청만 */
 async function takeRaidCounts(): Promise<void> {
   if (!IS_MAIN_WINDOW) return;
   try {
@@ -1649,7 +1649,7 @@ const screenMaxH = (): number => {
 
 const DEFAULT_HOTKEY = "F2";
 const DEFAULT_TOGGLE_HOTKEY = "Shift+F2";
-// 11-29 지도 층 단축키(통계 세션 넘김 — 게임 중 층 칩을 마우스로만 바꿨다). 기본 끔: 전역 단축키는 앱이 켜진 동안 다른
+// 11-29 지도 층 단축키(사용 통계 분석 — 게임 중 층 칩을 마우스로만 바꿨다). 기본 끔: 전역 단축키는 앱이 켜진 동안 다른
 // 프로그램에서 그 키를 가로채므로(Ctrl+PageUp = 브라우저 탭 이동·Ctrl+숫자패드 +/- = 브라우저 확대) 고른 사람만. 값 = 아래 표의 id
 const FLOOR_HOTKEY_KEY = "tarkov.floorHotkey";
 const FLOOR_HOTKEYS: Record<string, { up: string; down: string; label: string }> = {
@@ -2265,7 +2265,7 @@ function App() {
       sessionOkRef.current += 1;
       if (adminShownRef.current && !adminOkSentRef.current) {
         adminOkSentRef.current = true;
-        reportEvent("help", "admin:ok_user"); // 12-16 통계 세션: 관리자 안내를 보고도 그대로 둔 실행의 첫 성공(일반 권한으로도 되는 PC)
+        reportEvent("help", "admin:ok_user"); // 12-16 사용 통계: 관리자 안내를 보고도 그대로 둔 실행의 첫 성공(일반 권한으로도 되는 PC)
       }
       helpActionsRef.current = 0;
       try {
@@ -2610,7 +2610,7 @@ function App() {
     sendShotRef.current(false);
   }, [radarData?.shot?.id, radarData?.map?.id]);
   const [radarLoading, setRadarLoading] = useState(false);
-  // ── 파티 방(친구 위치 공유, 11-05) — 스크린샷을 찍을 때마다 내 위치를 방으로(party.ts, ops/party-worker) ──
+  // ── 파티 방(친구 위치 공유, 11-05) — 스크린샷을 찍을 때마다 내 위치를 방으로(party.ts) ──
   const sendShotRef = useRef<(force: boolean) => void>(() => {});
   const party = useParty({ onCount: (k) => dailyAdd(k), onHello: () => sendShotRef.current(true) });
   const partyRef = useRef(party);
@@ -3735,7 +3735,7 @@ function App() {
             `q=${r.showQuests ? 1 : 0}`,
           ].join(";").slice(0, 64)
         );
-        // 12-16 통계 세션: 카드 표시 설정 11개를 한 글자씩(1 켬·0 끔) — 마지막 거래·무게·구매처·교환 얻기·교환 쓰임·제작 얻기·
+        // 12-16 사용 통계: 카드 표시 설정 11개를 한 글자씩(1 켬·0 끔) — 마지막 거래·무게·구매처·교환 얻기·교환 쓰임·제작 얻기·
         // 제작 쓰임·은신처 필요·루팅 등급·판매 조언·탄약표 순. 위 줄이 64자를 채워 따로 보낸다
         reportEvent(
           "config",
