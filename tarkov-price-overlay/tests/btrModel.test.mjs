@@ -87,7 +87,7 @@ test("곡선·진행표 보간", () => {
   assert.equal(mmss(125), "2:05");
 });
 
-// 12-16 출발 신호로 맞추기·범위 — 사용자 'btr 예상과 달랐어'
+// 출발 신호로 맞추기·범위
 /** 노선 r 이 등장 S 초에 나왔을 때(정차 가운데 값) 출발 시각들 중 idx 번째들 */
 const depsOf = (m, r, S, idx) => idx.map((i) => S + departOffsets(m, r)[i][0]);
 

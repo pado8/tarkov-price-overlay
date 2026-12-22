@@ -1,4 +1,4 @@
-"""로컬 서버 출처·Host 방어 시험(11-17) — 서버를 띄우지 않고 앱을 직접 부른다. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_origin_guard.py
+"""로컬 서버 출처·Host 방어 시험 — 서버를 띄우지 않고 앱을 직접 부른다. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_origin_guard.py
 ① 이 PC 주소로 온 요청은 그대로 ② 남의 도메인이 Host 로 실려 오면(DNS 리바인딩) 400 ③ 남의 출처의 /lookup·/catalog/active 는 403
 ④ 앱 웹뷰 출처·출처 없는 호출은 통과 ⑤ 자동 문서 페이지는 없음."""
 import asyncio
@@ -63,7 +63,7 @@ JSON_H = {"content-type": "application/json"}
 eq("④ 앱 웹뷰 출처의 /catalog/active → 200", call("POST", "/catalog/active", {**LOCAL, **JSON_H, "origin": "http://tauri.localhost"}, ACTIVE), 200)
 eq("④ 출처 없는 호출(우리 도구) → 200", call("POST", "/catalog/active", {**LOCAL, **JSON_H}, ACTIVE), 200)
 
-# 12-18 주말 점검: 앱이 보내는 JSON POST 의 프리플라이트(사이트 연동 경로)가 403 으로 막혀 '다시 보이기'·프로모 복원이 조용히 실패하던 것
+# 앱이 보내는 JSON POST 의 프리플라이트(사이트 연동 경로)가 403 으로 막히면 '다시 보이기'·프로모 복원이 조용히 실패한다
 APP_PRE = {**LOCAL, "origin": "http://tauri.localhost", "access-control-request-method": "POST", "access-control-request-headers": "content-type"}
 eq("④ 앱 웹뷰 출처의 /progress/story 프리플라이트 → 200", call("OPTIONS", "/progress/story", APP_PRE), 200)
 eq("④ 앱 웹뷰 출처의 /progress/promo 프리플라이트 → 200", call("OPTIONS", "/progress/promo", APP_PRE), 200)

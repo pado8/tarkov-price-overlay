@@ -26,8 +26,8 @@ if sys.platform == "win32":
 
 print(f"[startup] DPI awareness: {DPI_STATUS}")
 
-# 11-08 게임 중 프레임 드랍: 시세 엔진은 게임보다 먼저 CPU 를 잡을 이유가 없다 → 우선순위 '보통 이하'.
-# 게임이 쉬는 코어에서 돌고, 게임이 바쁜 순간엔 OCR 이 조금 늦어진다(조회 응답 시간은 빌드 때 실측).
+# 시세 엔진은 게임보다 먼저 CPU 를 잡을 이유가 없다(게임 중 프레임 드랍 방지) → 우선순위 '보통 이하'.
+# 게임이 쉬는 코어에서 돌고, 게임이 바쁜 순간엔 OCR 이 조금 늦어진다.
 import os as _os  # (아래 'import os' 보다 먼저 실행되는 시작부라 따로 가져온다)
 
 if sys.platform == "win32" and _os.environ.get("TPO_NORMAL_PRIORITY") != "1":
@@ -45,7 +45,7 @@ if sys.platform == "win32" and _os.environ.get("TPO_NORMAL_PRIORITY") != "1":
         print(f"[startup] priority change failed: {_e!r}")
 
 import json
-from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
+from fileio import atomic_write_text  # 원자적 쓰기
 import os
 import re
 import time
@@ -69,8 +69,8 @@ from quest_tracker import _normalize_request_mode, get_tracker
 import gunsmith
 import raid_count
 import guide_index
-import item_usage  # 11-06 거래 불가 아이템 쓰임새 표
-import faction  # 11-06 PMC 진영(BEAR/USEC) — 진영 전용 퀘스트 표·추정
+import item_usage  # 거래 불가 아이템 쓰임새 표
+import faction  # PMC 진영(BEAR/USEC) — 진영 전용 퀘스트 표·추정
 from tarkov_api import catalog_age as _catalog_age
 from tarkov_api import market_age as _market_age
 from radar import get_service as get_radar
@@ -91,15 +91,15 @@ async def lifespan(_app: FastAPI):
     print("[startup] starting quest log watcher...")
     try:
         get_tracker().start()
-    except Exception as e:  # noqa: BLE001 — 12-18 6차 ②: 퀘스트 감시가 실패해도 조회 엔진은 떠야 한다(전엔 lifespan 실패 = 엔진 종료)
+    except Exception as e:  # noqa: BLE001 — 퀘스트 감시가 실패해도 조회 엔진은 떠야 한다(lifespan 실패 = 엔진 종료)
         print(f"[startup] WARN: quest watcher failed to start ({type(e).__name__}: {e}) — lookups still work")
-    faction.warm()  # 12-18: 진영 표를 뒤에서 미리(조회 경로는 이제 받지 않음)
+    faction.warm()  # 진영 표를 뒤에서 미리(조회 경로는 받지 않음)
     gunsmith.start_background_refresh()  # 건스미스 부품 표(가이드 사이트 JSON) — 실패해도 조회엔 영향 없음
-    guide_index.start_background_refresh()  # 11-04 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
+    guide_index.start_background_refresh()  # 카드 '가이드에서 보기' 대상(가이드 item-pages.json)
     import donor_check
 
     threading.Thread(target=_clean_updater_temp, daemon=True, name="updater-temp-clean").start()
-    donor_check.start_background(_ident)  # 12-10 후원 확인 — 후원 창을 연 설치·승인 받은 설치는 주기적으로, 그 밖엔 앱 버전마다 한 번(12-15)
+    donor_check.start_background(_ident)  # 후원 확인 — 후원 창을 연 설치·승인 받은 설치는 주기적으로, 그 밖엔 앱 버전마다 한 번
     print("[startup] warmup complete")
     yield
 
@@ -115,9 +115,9 @@ app = FastAPI(title="Tarkov Price Overlay Core", lifespan=lifespan, docs_url=Non
 # Restricting to the Tauri webview origin makes /lookup (a JSON POST, always
 # preflighted) un-sendable from a foreign origin. Windows Tauri 2 serves the
 # app from http://tauri.localhost; `npm run dev` serves from localhost:1420.
-# 12-05 security review: was any localhost port — narrowed to the vite dev port (tauri.conf.json devUrl) so another
+# Only the vite dev port (tauri.conf.json devUrl) is allowed, not any localhost port, so another
 # local web server's page cannot read engine responses. `tauri dev` runs the bundled engine too, so keep 1420 here.
-# 12-18 주말 점검: 1420 은 개발 실행에서만 — 출시판(PyInstaller 엔진 + 릴리즈 앱)에서도 받으면 이 PC 의 1420 포트에 뜬 다른
+# 1420 은 개발 실행에서만 — 출시판(PyInstaller 엔진 + 릴리즈 앱)에서도 받으면 이 PC 의 1420 포트에 뜬 다른
 # 웹 서버(다른 Tauri·Vite 프로젝트의 기본 포트) 페이지가 앱과 같은 권한(/lookup 화면 OCR 읽기·/quests/reset …)을 얻는다.
 # `tauri dev`(Rust 디버그 빌드)는 엔진에 TPO_APP_DEV=1 을 넘긴다(lib.rs spawn_sidecar).
 _APP_DEV = (not getattr(sys, "frozen", False)) or os.environ.get("TPO_APP_DEV") == "1"
@@ -137,14 +137,14 @@ app.add_middleware(
 # 자동으로 걸러 준다. 전역 CORS를 넓히면 /lookup(화면 OCR 결과)까지 사이트가 읽을 수 있게 되므로, 아래 미들웨어가
 # /progress 경로의 GET·OPTIONS 에만 사이트 출처 헤더를 붙인다(브라우저 로컬 네트워크 접근 프리플라이트 포함).
 # 사용자 데이터는 받는 쪽(사이트 JS)이 브라우저 안에서만 쓰고 어디에도 보내지 않는다.
-# 11-20 http://localhost:8099 추가 — 구글 로그인 로컬 시험은 localhost 에서만 된다(데이터 백업 사이트 시험)
-# 12-05 보안 점검: 로컬 시험 출처(8099)는 출시판(PyInstaller 로 묶은 엔진)에서는 받지 않는다 — 소스로 띄운 엔진이거나
+# http://localhost:8099 — 구글 로그인 로컬 시험은 localhost 에서만 된다(데이터 백업 사이트 시험)
+# 로컬 시험 출처(8099)는 출시판(PyInstaller 로 묶은 엔진)에서는 받지 않는다 — 소스로 띄운 엔진이거나
 # 환경 변수 TARKOV_SITE_DEV=1 일 때만(데이터 백업 사이트 로컬 시험)
 _SITE_DEV = (not getattr(sys, "frozen", False)) or os.environ.get("TARKOV_SITE_DEV") == "1"
 _SITE_ORIGIN_RE = re.compile(r"^(https://tarkov\.aquapado\.com|http://127\.0\.0\.1:8099|http://localhost:8099)$" if _SITE_DEV
                              else r"^https://tarkov\.aquapado\.com$")
 
-# 11-20 사이트 연동 횟수(하루 요약 syh 찾음·syc 진행 읽음·syw 보냄): 운영 가이드 사이트 출처 요청만 메모리에서 센다
+# 사이트 연동 횟수(하루 요약 syh 찾음·syc 진행 읽음·syw 보냄): 운영 가이드 사이트 출처 요청만 메모리에서 센다
 # (로컬 시험 출처·앱 자신·거절된 요청은 안 셈). 앱이 지도 상태(/radar)·조회(/lookup) 응답으로 받아 가면 0 으로 돌린다 — 새 호출 없음.
 _SITE_COUNT_ORIGIN = "https://tarkov.aquapado.com"
 _site_counts: dict[str, int] = {}
@@ -159,7 +159,7 @@ def _count_site(request: Request | None, key: str) -> None:
 
 def _take_site_counts(request: Request | None) -> dict[str, int] | None:
     """앱 웹뷰의 요청(앱 출처)에만 넘기고 비운다. 사이트·남의 출처·Origin 없는 호출에는 주지 않는다. 직접 호출(request 없음)은 안 건드림.
-    12-05 보안 점검: 전엔 Origin 없는 호출(같은 PC 의 다른 프로그램)도 비울 수 있었다 — 앱 웹뷰는 다른 출처(127.0.0.1)로 부르므로
+    Origin 없는 호출(같은 PC 의 다른 프로그램)이 비우지 못하게 한다 — 앱 웹뷰는 다른 출처(127.0.0.1)로 부르므로
     늘 Origin 을 싣는다."""
     if request is None:
         return None
@@ -181,9 +181,9 @@ class _ProgressCORS:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        # /progress(읽기) + /progress/promo(프로모 코드 '등록함' 체크 저장, 2026-11-02) + /progress/story + /health
-        # 11-11 /health 추가: 사이트 스토리 페이지가 GET /health 의 features 로 연동 가능 여부를 보는데, 여기 없어서 출처 헤더가
-        # 안 붙어 브라우저가 응답을 막았다(CORS MissingAllowOriginHeader) → 사이트가 '앱 없음'으로 보고 체크를 한 번도 안 보냄.
+        # /progress(읽기) + /progress/promo(프로모 코드 '등록함' 체크 저장) + /progress/story + /health
+        # /health 포함: 사이트 스토리 페이지가 GET /health 의 features 로 연동 가능 여부를 보는데, 출처 헤더가
+        # 안 붙으면 브라우저가 응답을 막는다(CORS MissingAllowOriginHeader) → 사이트가 '앱 없음'으로 본다.
         path = scope.get("path")
         if scope.get("type") != "http" or path not in ("/progress", "/progress/promo", "/progress/story", "/health",
                                                             "/backup/export", "/backup/import", "/backup/import/status", "/site/id"):
@@ -192,9 +192,9 @@ class _ProgressCORS:
         origin = headers.get("origin", "")
         allowed = bool(_SITE_ORIGIN_RE.match(origin))
         if not allowed and (path == "/health" or _allowed_origin.match(origin)):
-            # 사이트가 아닌 출처는 원래 처리(CORSMiddleware) 그대로. 12-18 주말 점검: 앱 웹뷰 출처(tauri.localhost)도 —
-            # 전엔 앱이 보내는 JSON POST(/progress/story 지도 '다시 보이기', /progress/promo 백업 복원)의 프리플라이트가
-            # 여기서 403 으로 막혀 조용히 실패했다
+            # 사이트가 아닌 출처는 원래 처리(CORSMiddleware) 그대로. 앱 웹뷰 출처(tauri.localhost)도 —
+            # 앱이 보내는 JSON POST(/progress/story 지도 '다시 보이기', /progress/promo 백업 복원)의 프리플라이트가
+            # 여기서 403 으로 막히면 조용히 실패한다
             return await self.app(scope, receive, send)
         cors = [
             (b"access-control-allow-origin", origin.encode()),
@@ -212,7 +212,7 @@ class _ProgressCORS:
 
         async def send_with_cors(message):
             if message["type"] == "http.response.start" and allowed:
-                # 11-20 localhost:8099 는 앱 출처 규칙(CORSMiddleware)에도 맞아 안쪽에서 이미 출처 헤더가 붙는다 → 두 번 보내면
+                # localhost:8099 는 앱 출처 규칙(CORSMiddleware)에도 맞아 안쪽에서 이미 출처 헤더가 붙는다 → 두 번 보내면
                 # 브라우저가 응답을 막는다(MultipleAllowOriginValues). 안쪽 access-control-* 를 지우고 이쪽 것만 붙인다.
                 inner = [(k, v) for k, v in (message.get("headers") or []) if not k.lower().startswith(b"access-control-")]
                 message = {**message, "headers": inner + cors}
@@ -257,7 +257,7 @@ app.add_middleware(_LocalHostOnly)
 
 
 class _SafeParams:
-    """12-05 보안 점검: 주소의 lang·game_lang·game_mode 가 문서 캐시 파일 이름(radar._doc_file 등)에 들어간다 —
+    """주소의 lang·game_lang·game_mode 가 문서 캐시 파일 이름(radar._doc_file 등)에 들어간다 —
     형식이 다르면(역슬래시·'..' 같은 경로 글자) 받지 않는다. 언어 = 영문 소문자 2자(+ '-xx'), 모드 = 영문 소문자·숫자·'-' 20자."""
 
     _RULES = {"lang": re.compile(r"^[a-z]{2}(-[a-z]{2})?$"), "game_lang": re.compile(r"^[a-z]{2}(-[a-z]{2})?$"),
@@ -284,8 +284,8 @@ app.add_middleware(_SafeParams)
 
 
 class _BodyCap:
-    """12-22 점검: 본문이 있는 POST 는 출처 검사(의존성)보다 본문 읽기가 먼저라, 남의 웹페이지가 아주 큰 본문을 보내면 거절하기 전에
-    메모리에 다 올렸다. 이 엔진이 받는 가장 큰 본문은 백업(200KB)이라 1MB 를 넘으면 읽지 않고 413."""
+    """본문이 있는 POST 는 출처 검사(의존성)보다 본문 읽기가 먼저라, 남의 웹페이지가 아주 큰 본문을 보내면 거절하기 전에
+    메모리에 다 올린다. 이 엔진이 받는 가장 큰 본문은 백업(200KB)이라 1MB 를 넘으면 읽지 않고 413."""
 
     LIMIT = 1024 * 1024
 
@@ -354,11 +354,11 @@ class CaptureRequest(BaseModel):
     # If set, skip capture/OCR entirely and look this name up directly.
     # Used by "직접 입력" / 최근 검색 재조회.
     override_text: str | None = None
-    # 11-09 자동 조회(F2 없이)가 보낸 조회 — 툴팁이 보일 때만 오므로 인벤토리 툴팁 상자(primary·mirror)만 읽고 넓은 상자·구제는 생략
+    # 자동 조회(F2 없이)가 보낸 조회 — 툴팁이 보일 때만 오므로 인벤토리 툴팁 상자(primary·mirror)만 읽고 넓은 상자·구제는 생략
     auto: bool = False
-    # 11-08 기록 재조회: 이름이 지금 언어 목록에 없으면(게임 언어를 바꾼 뒤 예전 기록) 이 아이템 id 로 지금 언어 이름을 찾는다
+    # 기록 재조회: 이름이 지금 언어 목록에 없으면(게임 언어를 바꾼 뒤 예전 기록) 이 아이템 id 로 지금 언어 이름을 찾는다
     item_id: str | None = None
-    # 11-08 조회 키를 게임 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 OCR 을 건너뛴다(레이드 중 스크린샷마다 프레임 드랍)
+    # 조회 키를 게임 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 OCR 을 건너뛴다(레이드 중 스크린샷마다 프레임 드랍)
     shared: bool = False
     # User-trained OCR corrections. Keys are lowercased OCR text, values are
     # the canonical item name to query GraphQL with.
@@ -406,7 +406,7 @@ class Barter(BaseModel):
 class TaskRef(BaseModel):
     id: str | None = None
     name: str
-    slug: str | None = None  # 11-04 가이드 퀘스트 페이지 슬러그(normalizedName)
+    slug: str | None = None  # 가이드 퀘스트 페이지 슬러그(normalizedName)
     trader: str = ""
     min_level: int = 0
     count: int | None = None  # how many of THIS item this task needs
@@ -414,7 +414,7 @@ class TaskRef(BaseModel):
     # Whether this task is on the Kappa progression. Drives the loot-tier
     # badge — Kappa items get pushed up to at least A even when ₽/slot is low.
     kappa_required: bool = False
-    # 11-05 이 아이템이 걸린 목표의 택일 후보 수(1 = 콕 집은 목표). 크면 '여러 개 중 아무거나' — 판매 판정이 보관 이유로 안 쓴다
+    # 이 아이템이 걸린 목표의 택일 후보 수(1 = 콕 집은 목표). 크면 '여러 개 중 아무거나' — 판매 판정이 보관 이유로 안 쓴다
     alternatives: int | None = None
     # Quest progress for this player, derived from EFT log files when
     # the quest tracker is enabled. None means "we don't know" (no log
@@ -424,7 +424,7 @@ class TaskRef(BaseModel):
     # the new frontend can switch the display without re-capturing.
     task_status: str | None = None  # "started" | "completed" | "failed" | None
     task_status_by_mode: dict[str, str | None] = Field(default_factory=dict)
-    # 11-06 진영 전용 퀘스트면 'BEAR'|'USEC'(같은 이름 두 판이 카드에 두 줄 나오던 것 — 앱이 내 진영으로 거른다)
+    # 진영 전용 퀘스트면 'BEAR'|'USEC'(같은 이름 두 판이 카드에 두 줄 나오지 않게 앱이 내 진영으로 거른다)
     faction: str | None = None
 
 
@@ -437,7 +437,7 @@ class HideoutCraft(BaseModel):
 
 
 class HideoutCraftUsing(BaseModel):
-    """이 아이템을 재료로 쓰는 은신처 제작(피드백 #46 B)."""
+    """이 아이템을 재료로 쓰는 은신처 제작."""
     station: str
     station_id: str = ""
     level: int = 1
@@ -458,7 +458,7 @@ class GunsmithRef(BaseModel):
 class HideoutNeed(BaseModel):
     station: str
     station_id: str = ""
-    station_slug: str = ""  # 11-04 가이드 시설 페이지 슬러그(normalizedName). 옛 디스크 스냅샷엔 없을 수 있음
+    station_slug: str = ""  # 가이드 시설 페이지 슬러그(normalizedName). 옛 디스크 스냅샷엔 없을 수 있음
     level: int = 1
     count: int = 1  # how many of this item the upgrade requires
     fir: bool = False  # whether this upgrade requires the item Found-in-Raid
@@ -469,8 +469,8 @@ class BarterUsing(BaseModel):
     level: int = 1
     task_unlock: TaskUnlockRef | None = None
     rewards: list[BarterRequiredItem] = []
-    # 이 교환에 조회한 아이템이 몇 개 필요한지(피드백 #46). 이 칸이 모델에 없어서
-    # tarkov_api가 계산한 값이 응답에서 조용히 버려졌었다(2026-10-25 실행본 시험으로 발견).
+    # 이 교환에 조회한 아이템이 몇 개 필요한지. 이 칸이 모델에 없으면
+    # tarkov_api가 계산한 값이 응답에서 조용히 버려진다.
     need_count: int | None = None
     need_approx: bool | None = None
 
@@ -483,15 +483,15 @@ class BuyOffer(BaseModel):
 
 class LookupResponse(BaseModel):
     raw_text: str
-    # 11-08 F2 경로의 툴팁 대기 결과(present·waited_ok·waited_none·label·superseded·skip). 앱이 '끝까지 기다렸는데 성공'
+    # F2 경로의 툴팁 대기 결과(present·waited_ok·waited_none·label·superseded·skip). 앱이 '끝까지 기다렸는데 성공'
     # (툴팁 판정이 놓쳐 0.6초 손해)을 하루 요약 twn 으로 센다 — 해상도별 판정 실패·응답 시간 상승 근거.
     tooltip_wait: str | None = None
-    # 11-09 통계: 응답 시간 단계별(ms) — w 툴팁 대기 · c 캡처 · o OCR · m 매칭 · a 읽은 상자 수. 앱이 하루 요약에 단계별 중앙값으로 싣는다
+    # 통계: 응답 시간 단계별(ms) — w 툴팁 대기 · c 캡처 · o OCR · m 매칭 · a 읽은 상자 수. 앱이 하루 요약에 단계별 중앙값으로 싣는다
     timing: dict[str, int] | None = None
-    # 11-10 통계: 조회 때 커서가 있는 모니터 크기 [가로, 세로](물리 픽셀). 앱이 저장된 캡처 상자가 이 모니터에 맞는지 하루 요약에
-    # 센다(bxm·bxf) — 4K@150 실패 가설(상자는 첫 실행 때 주 모니터 바탕화면 기준인데 게임은 다른 해상도·모니터) 판정용
+    # 통계: 조회 때 커서가 있는 모니터 크기 [가로, 세로](물리 픽셀). 앱이 저장된 캡처 상자가 이 모니터에 맞는지 하루 요약에
+    # 센다(bxm·bxf) — 상자는 첫 실행 때 주 모니터 바탕화면 기준인데 게임은 다른 해상도·모니터일 수 있다
     mon: list[int] | None = None
-    # 11-19 넓은 범위 툴팁 찾기 결과(상자가 전부 빗나간 조회에서만). found = 커서 근처 툴팁 패널 수, 찾아서 읽었으면 dx·dy·w·h =
+    # 넓은 범위 툴팁 찾기 결과(상자가 전부 빗나간 조회에서만). found = 커서 근처 툴팁 패널 수, 찾아서 읽었으면 dx·dy·w·h =
     # 커서 기준 패널 위치(물리 픽셀). 앱이 하루 요약(scn·scp·sch)과 캡처 상자 자동 조정에 쓴다.
     # 실패했으면 blk(넓은 캡처가 새까맣다 = 전용 전체 화면 등으로 게임 화면을 못 찍음)·wm(앞 창이 모니터를 꽉 채우면 full, 아니면 win)도 담는다.
     scan: dict[str, int | str] | None = None
@@ -503,21 +503,21 @@ class LookupResponse(BaseModel):
     weight: float | None = None  # kg
     icon: str | None = None  # gridImageLink (webp URL)
     wiki: str | None = None  # Fandom wiki page (card link button) — 가이드가 다루지 않는 아이템의 대체 링크
-    is_key: bool = False  # 11-04 열쇠면 카드 버튼이 가이드 열쇠 페이지로
-    slug: str | None = None  # 11-19 tarkov.dev normalizedName — 카드 책 버튼이 가이드 열쇠 상세(/guide/key/<slug>/)로 바로 간다
-    guide_page: str | None = None  # 11-04 'keys'|'items'|'usage'(11-06) — 가이드 목록 페이지에 이 아이템 행이 있음(없으면 위키)
-    # 11-06 거래 불가 아이템 쓰임새(data/item_usage.json 손글 표) — [{ko,en,ru,zh}], 앱이 화면 언어로 고른다
+    is_key: bool = False  # 열쇠면 카드 버튼이 가이드 열쇠 페이지로
+    slug: str | None = None  # tarkov.dev normalizedName — 카드 책 버튼이 가이드 열쇠 상세(/guide/key/<slug>/)로 바로 간다
+    guide_page: str | None = None  # 'keys'|'items'|'usage' — 가이드 목록 페이지에 이 아이템 행이 있음(없으면 위키)
+    # 거래 불가 아이템 쓰임새(data/item_usage.json 손글 표) — [{ko,en,ru,zh}], 앱이 화면 언어로 고른다
     usage: list[dict[str, str]] = []
     is_event: bool = False  # 이벤트 아이템(카드에 작은 '이벤트' 표시)
-    # 11-06 모드별 추정 진영 {pvp, pve, season: 'BEAR'|'USEC'|None} — 진영 전용 퀘스트 기록으로(faction.detect)
+    # 모드별 추정 진영 {pvp, pve, season: 'BEAR'|'USEC'|None} — 진영 전용 퀘스트 기록으로(faction.detect)
     faction_by_mode: dict[str, str | None] = Field(default_factory=dict)
-    no_flea: bool | None = None  # 11-04 플리 금지 아이템(시세 없음일 때 '거래 불가' vs '아직 시세 없음'), 옛 스냅샷은 None
-    catalog_refreshing: bool = False  # 11-04 못 찾음 뒤 아이템 목록을 새로 받는 중 → '몇 초 뒤 다시 F2'
-    game_updated_hours: int | None = None  # 11-04 게임이 새 버전으로 바뀐 지 몇 시간(48시간 안일 때만)
-    # 11-26 지금 켜진 게임의 모드(regular·pve·pvp-season, 게임 로그) — 설정 모드와 다르면 카드가 '모드 바꿀까요' 안내. 모르면 None
+    no_flea: bool | None = None  # 플리 금지 아이템(시세 없음일 때 '거래 불가' vs '아직 시세 없음'), 옛 스냅샷은 None
+    catalog_refreshing: bool = False  # 못 찾음 뒤 아이템 목록을 새로 받는 중 → '몇 초 뒤 다시 F2'
+    game_updated_hours: int | None = None  # 게임이 새 버전으로 바뀐 지 몇 시간(48시간 안일 때만)
+    # 지금 켜진 게임의 모드(regular·pve·pvp-season, 게임 로그) — 설정 모드와 다르면 카드가 '모드 바꿀까요' 안내. 모르면 None
     live_game_mode: str | None = None
-    base_price: int | None = None  # 11-05 게임 내부 기준가 — 플리 수수료 계산(카드 '플리 실수령')
-    flea_fee_rates: list[float] | None = None  # 11-05 [Ti, Tr] 판매 수수료 계수(json.tarkov.dev fleaMarket), 모르면 None
+    base_price: int | None = None  # 게임 내부 기준가 — 플리 수수료 계산(카드 '플리 실수령')
+    flea_fee_rates: list[float] | None = None  # [Ti, Tr] 판매 수수료 계수(json.tarkov.dev fleaMarket), 모르면 None
     flea_price: int | None
     flea_low_24h: int | None = None
     flea_high_24h: int | None = None
@@ -537,8 +537,8 @@ class LookupResponse(BaseModel):
     # 이 응답의 시세가 몇 초 전 카탈로그인지와 출처(json/graphql/disk). 디스크 복원·오래된 캐시면 카드가 "N시간 전 시세" 를 단다.
     price_age_sec: int | None = None
     price_source: str | None = None
-    # 11-28 시즌 종료 대비: 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(원본 updated 최댓값 기준, 모르면 None).
-    # 받은 시각(price_age_sec)은 새로워도 시장이 멈췄을 수 있다 — 12-07 시즌 모드가 닫히면 시즌 시세가 그렇게 된다.
+    # 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(원본 updated 최댓값 기준, 모르면 None).
+    # 받은 시각(price_age_sec)은 새로워도 시장이 멈췄을 수 있다 — 시즌 모드가 닫히면 시즌 시세가 그렇게 된다.
     market_age_sec: int | None = None
     # Caliber for ammo / weapons. Raw is the tarkov.dev id ("Caliber545x39");
     # display is the human-friendly form ("5.45x39"). Both None for non-
@@ -556,9 +556,9 @@ class LookupResponse(BaseModel):
     # The frontend prefixes its nomatch telemetry with "wide_" so the
     # dashboard can separate rescue-path reads from normal ones.
     attempt: str | None = None
-    # 11-20 사이트 연동 횟수(syh·syc·syw) — 앱이 하루 요약에 더한다(_take_site_counts)
+    # 사이트 연동 횟수(syh·syc·syw) — 앱이 하루 요약에 더한다(_take_site_counts)
     site: dict[str, int] | None = None
-    # 11-20 계측: 매칭 방식(c 정확·f 정규화·p 퍼지·k 앞부분, tarkov_api._cache_lookup) · 조회 때 시세 목록이 있었는지
+    # 계측: 매칭 방식(c 정확·f 정규화·p 퍼지·k 앞부분, tarkov_api._cache_lookup) · 조회 때 시세 목록이 있었는지
     match_kind: str | None = None
     catalog_ready: bool | None = None
 
@@ -610,7 +610,7 @@ def _build_response(
         pvp_status = {}
         pve_status = {}
         season_status = {}
-    # 11-23 손으로 '진행 중' 표시한 퀘스트 — 로그에 아무 상태도 없을 때만 진행 중으로(완료·실패 기록이 있으면 로그가 이긴다)
+    # 손으로 '진행 중' 표시한 퀘스트 — 로그에 아무 상태도 없을 때만 진행 중으로(완료·실패 기록이 있으면 로그가 이긴다)
     try:
         import manual_quests
 
@@ -656,7 +656,7 @@ def _build_response(
         width=price.get("width"),
         height=price.get("height"),
         weight=price.get("weight"),
-        # 11-06 tarkov.dev 가 아직 그림을 안 만든 새 아이템(139개)은 unknown-item-*.jpg(거의 검은 칸)로 온다 → 보내지 않는다
+        # tarkov.dev 가 아직 그림을 안 만든 새 아이템은 unknown-item-*.jpg(거의 검은 칸)로 온다 → 보내지 않는다
         # (카드는 아이콘이 없으면 그림 칸을 안 그림 · 가이드 icon_url 과 같은 기준). 디스크 스냅샷 값도 여기서 걸러진다.
         icon=None if "unknown-item" in (price.get("icon") or "") else price.get("icon"),
         wiki=price.get("wiki"),
@@ -808,7 +808,7 @@ def _build_response(
     )
 
 
-# 11-23 공식 빌드 확인 표식 — 키는 앱(Rust)에만 있어 앱이 계산해 넘긴다(POST /app/ident, 시작 때·30분마다).
+# 공식 빌드 확인 표식 — 키는 앱(Rust)에만 있어 앱이 계산해 넘긴다(POST /app/ident, 시작 때·30분마다).
 # 사이트 연동(/health 사이트 출처)·백업 내보내기·지도 자료 보내기에 붙인다. 지금 서버는 기록만 한다.
 _app_ident: dict[str, str] = {}
 _app_ident_lock = threading.Lock()
@@ -822,23 +822,23 @@ def _ident() -> dict[str, str]:
 @app.get("/health")
 def health(request: Request = None) -> dict:
     _count_site(request, "syh")
-    # features: 가이드 사이트가 이 앱이 받을 수 있는 연동을 알아보는 목록(11-10 story_sync = POST /progress/story,
-    # 11-13 story_progress = GET /progress 의 story.started — 게임 로그로 추정한 진행 중 스토리 챕터)
+    # features: 가이드 사이트가 이 앱이 받을 수 있는 연동을 알아보는 목록(story_sync = POST /progress/story,
+    # story_progress = GET /progress 의 story.started — 게임 로그로 추정한 진행 중 스토리 챕터)
     import story_site
 
-    # 11-20 B4: story_sync(사이트 체크 → 앱 지도 숨김)는 스위치가 켜진 판에서만 알린다(공개 연동은 story_progress)
-    # 11-23 app = 고정 표식 — 가이드 사이트가 후보 포트(8765·18765·28765)에서 다른 프로그램(AnkiConnect 등)과 우리 엔진을 가른다
+    # story_sync(사이트 체크 → 앱 지도 숨김)는 스위치가 켜진 판에서만 알린다(공개 연동은 story_progress)
+    # app = 고정 표식 — 가이드 사이트가 후보 포트(8765·18765·28765)에서 다른 프로그램(AnkiConnect 등)과 우리 엔진을 가른다
     out = {"status": "ok", "app": "tarkov-price-overlay", "features": (["story_sync"] if story_site.sync_on() else []) + ["story_progress"]}
     origin = request.headers.get("origin") if request is not None else None
     if origin and _SITE_ORIGIN_RE.match(origin):
-        # 11-23 사이트 연동 확인용(사이트가 서버 /v1/verify 에 묻는다) — 사이트 출처에만
+        # 사이트 연동 확인용(사이트가 서버 /v1/verify 에 묻는다) — 사이트 출처에만
         idn = _ident()
         out.update({"iid": idn.get("iid", ""), "ver": idn.get("ver", ""), "bp": idn.get("bp", "")})
-        # 12-10 후원 확인: 확인 서버가 이 PC 를 승인해 서명 이용권을 줬을 때만 noads + pass. 사이트는 pass 를 확인 서버에 다시 물어
+        # 후원 확인: 확인 서버가 이 PC 를 승인해 서명 이용권을 줬을 때만 noads + pass. 사이트는 pass 를 확인 서버에 다시 물어
         # 광고를 끈다(noads 표시만으로는 안 꺼짐). 사이트 출처에만 싣는다
         import donor_check
 
-        # 12-10 사이트가 이 앱의 익명 통계 켜짐 여부를 알 수 있게(판별만 — 쓰임은 사용자가 나중에 정함). 1 켜짐·0 꺼짐,
+        # 사이트가 이 앱의 익명 통계 켜짐 여부를 알 수 있게(판별만). 1 켜짐·0 꺼짐,
         # 화면이 아직 안 알려 줬으면 키 없음(모름 ≠ 꺼짐). 이 값은 엔진 밖으로 보내지 않는다
         st = _load_app_stats()
         if st is not None:
@@ -982,8 +982,8 @@ def _monitor_center_box(
         for m in sct.monitors[1:]:
             mx, my, mw, mh = m["left"], m["top"], m["width"], m["height"]
             if mx <= cursor_x < mx + mw and my <= cursor_y < my + mh:
-                # 12-18 주말 점검: 크기는 1440p 실측값 — 그보다 큰 화면(4K 등 UI 가 커짐)에선 비율만큼 키운다(줄이지는 않음).
-                # 4K 에서 긴 이름 띠가 720px 를 넘어 상자 가장자리에 닿으면 띠 판정(tooltip_detect)이 실패하고 이름이 잘렸다(추정)
+                # 크기는 1440p 기준값 — 그보다 큰 화면(4K 등 UI 가 커짐)에선 비율만큼 키운다(줄이지는 않음).
+                # 4K 에서 긴 이름 띠가 720px 를 넘어 상자 가장자리에 닿으면 띠 판정(tooltip_detect)이 실패하고 이름이 잘릴 수 있다
                 sc = max(1.0, mh / 1440)
                 w = min(int(width * sc), mw)
                 h = min(int(height * sc), mh)
@@ -994,9 +994,9 @@ def _monitor_center_box(
 
 
 def _clean_updater_temp(min_age_s: float = 3600.0) -> int:
-    """12-18 주말 점검: 자동 업데이트가 받은 설치 파일 폴더를 지운다. 업데이터(tauri-plugin-updater 2.10.1 updater.rs:892-945)가
+    """자동 업데이트가 받은 설치 파일 폴더를 지운다. 업데이터(tauri-plugin-updater 2.10.1 updater.rs:892-945)가
     %TEMP%\\<앱 이름>-<버전>-updater-XXXX\\ 를 keep() 으로 만들고 설치 파일을 넣은 뒤 process::exit 로 끝나 지울 기회가 없다
-    → 업데이트마다 한 폴더씩 쌓였다. 이름이 정확히 우리 앱 접두사인 것만, 1시간 지난 것만(진행 중인 설치는 건드리지 않음).
+    → 업데이트마다 한 폴더씩 쌓인다. 이름이 정확히 우리 앱 접두사인 것만, 1시간 지난 것만(진행 중인 설치는 건드리지 않음).
     지운 폴더 수를 돌려준다 · 실패는 무시(잠긴 파일 등)."""
     import shutil
     import tempfile
@@ -1022,7 +1022,7 @@ def _clean_updater_temp(min_age_s: float = 3600.0) -> int:
     return n
 
 
-# ── 진단용 캡처 저장(개발 PC 전용, 11-03) ─────────────────────────────────
+# ── 진단용 캡처 저장(개발 PC 전용) ─────────────────────────────────
 # 설정 화면엔 없다. %LOCALAPPDATA%\TarkovPriceOverlay\diag_capture.on 파일이 있거나(개발 PC 에서 손으로 만든다)
 # 환경변수 TARKOV_DIAG_CAPTURE=1 일 때만, 조회 시도마다 앱이 실제로 본 캡처 조각(PNG)과 OCR 조각·매칭 결과를
 # diag\ 폴더에 남긴다(log.jsonl 한 줄씩). 게임 없이 OCR·매칭 회귀 테스트를 돌리기 위한 자료. 플래그는 조회마다
@@ -1081,28 +1081,27 @@ def _diag_save(label: str, x: int, y: int, w: int, h: int, image, fragments: lis
         print(f"[diag] save failed: {e!r}")
 
 
-# ── 툴팁 대기(11-04) ──────────────────────────────────────────────────────
+# ── 툴팁 대기 ──────────────────────────────────────────────────────
 # 인벤토리는 아이템에 마우스를 올리고 잠깐 뒤에야 이름 툴팁이 뜬다. 그 전에 F2 를 누르면 캡처 상자에 툴팁 대신
 # 인벤토리 칸 글자(짧은 이름·개수)가 찍혀 엉뚱한 아이템으로 매칭되거나 못 찾는다. 읽기 전에 인벤토리 상자(오른쪽·거울)에
 # 툴팁 패널이 있는지 보고(tooltip_detect: 순검정 바탕 + 87 테두리), 없고 조준점 아래 바닥 이름표도 없으면 툴팁이 뜰 때까지
 # TOOLTIP_POLL_SEC 마다 다시 찍어 보고 뜨는 순간 읽는다(최대 TOOLTIP_WAIT_MAX_SEC). 툴팁이 이미 떠 있거나 바닥 조회면 기다리지
-# 않는다. 판정이 빗나가도 결과는 예전과 같고 최대 대기만큼 늦어질 뿐(11-03 스크린샷: 실제 아이템 툴팁 전부 검출, 툴팁 없는
-# 화면을 '있음'으로 5.7%). EFT 툴팁 지연은 공개값이 없어 상한은 실측(진단 기록의 tooltip_ms, dev/tooltip-latency.py)으로 정한다.
+# 않는다. 판정이 빗나가도 결과는 대기가 없을 때와 같고 최대 대기만큼 늦어질 뿐이다.
+# EFT 툴팁 지연은 공개값이 없어 상한은 실측(진단 기록의 tooltip_ms, dev/tooltip-latency.py)으로 정한다.
 # TPO_TOOLTIP_WAIT=0 으로 끈다(시험·비교용).
 TOOLTIP_POLL_SEC = 0.05
 TOOLTIP_WAIT_MAX_SEC = 0.6
 
-# ── 툴팁 대기 자가 보정(11-09) ────────────────────────────────────────────
-# 통계(stats-deep latency_14d, 11-08): 1.2.7 에서 툴팁 대기를 넣은 뒤 같은 설치 61곳의 중간 응답이 349→797ms(34곳이 20% 이상 느려짐),
-# 1920x1080@100(가장 많은 그룹)은 신규·기존 모두 ~920ms — 판정기(tooltip_detect)가 그 화면에선 툴팁을 못 보고 조회마다 0.6초를
-# 다 기다린 것. 이 PC 1440p 캡처(툴팁이 분명한 544장)를 0.75배로 줄이면 2장만 잡힌다(테두리 87·순검정 가정이 작은 UI 에서 깨짐).
-# 1080p 실화면이 없어 수치를 고치는 대신 자가 보정: '끝내 없음(waited_none)'인데 인벤토리 상자(primary/mirror)에서 아이템을 읽었다
+# ── 툴팁 대기 자가 보정 ────────────────────────────────────────────
+# 판정기(tooltip_detect)는 작은 UI(1920x1080@100 등)에서 툴팁을 못 보고 조회마다 0.6초를 다 기다릴 수 있다
+# (테두리 87·순검정 가정이 작은 UI 에서 깨짐).
+# 그래서 자가 보정: '끝내 없음(waited_none)'인데 인벤토리 상자(primary/mirror)에서 아이템을 읽었다
 # = 판정이 놓침. 최근 12번(창) 중 마지막 4번이 전부 놓침이거나 8번 이상 중 3/4 이상이 놓침이면 이 PC 에선 판정을 쓰지 않는다
-# (상태 'off': 판정 대신 TOOLTIP_OFF_FIXED_SEC 만 고정으로 기다림 — 1.2.7 이 대기를 넣은 이유(툴팁 전에 눌러 칸 글자를 읽는 오독)를
-# 절반쯤 지키면서 0.6초 상한은 피한다. 이 PC 실측: 기다려서 뜬 툴팁 중앙 317ms). 창을 쓰는 이유: 모니터를 바꾼 사용자가 예전 '맞음'
+# (상태 'off': 판정 대신 TOOLTIP_OFF_FIXED_SEC 만 고정으로 기다림 — 대기의 목적(툴팁 전에 눌러 칸 글자를 읽는 오독 방지)을
+# 절반쯤 지키면서 0.6초 상한은 피한다. 기다려서 뜨는 툴팁은 보통 0.3초쯤). 창을 쓰는 이유: 모니터를 바꾼 사용자가 예전 '맞음'
 # 누적 때문에 오래 못 끄지 않게. 꺼진 뒤에도 30번마다 한 번 판정만 돌려(기다리진 않음) 3번 맞으면 다시 켠다. 상태 폴더 tooltip_wait.json
 # 에 남겨 다음 실행도 바로 적용(TW_CALIB_VERSION 이 바뀌면 처음부터).
-TW_CALIB_VERSION = 3  # 3 = 11-09 판정기 문턱 넓힘(tooltip_detect) — 예전 판정으로 배운 '끔'은 버리고 다시 배운다
+TW_CALIB_VERSION = 3  # 3 = 판정기 문턱 넓힘(tooltip_detect) — 예전 판정으로 배운 '끔'은 버리고 다시 배운다
 TW_WINDOW = 12
 TW_OFF_STREAK = 4
 TW_OFF_MIN_N = 8
@@ -1173,7 +1172,7 @@ def _tw_learn(tip_state: str, found: bool, attempt: str | None) -> None:
             print(f"[tooltip] detector missed {miss}/{n} recent lookups on this PC - using a fixed {TOOLTIP_OFF_FIXED_SEC}s wait instead")
             _tw_save()
         elif n % 6 == 0 and h != _tw.get("saved_hist"):
-            # 11-17 기록 창(12개)이 다 차면 n 이 늘 12 라 조회마다 파일을 다시 썼다 — 내용이 바뀌었을 때만
+            # 기록 창(12개)이 다 차면 n 이 늘 12 라 조회마다 파일을 다시 쓰게 된다 — 내용이 바뀌었을 때만
             _tw_save()
 
 
@@ -1224,8 +1223,8 @@ def _wait_for_tooltip(attempts: list, client_seq) -> str:
             return "present"
         if "ground" in boxes and has_label(capture_region(*boxes["ground"])):
             return "label"
-        # 12-09 가방이 가득 차 툴팁 대신 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 기다려도 툴팁은 안 뜬다(예전엔 끝까지 기다린 뒤
-        # waited_none 이 되고, 공유 키면 가운데 상자까지 빠져 조회 실패). 띠가 보이면 바로 nospace 로 넘겨 가운데 상자부터 읽는다.
+        # 가방이 가득 차 툴팁 대신 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 기다려도 툴팁은 안 뜬다.
+        # 띠가 보이면 바로 nospace 로 넘겨 가운데 상자부터 읽는다.
         if "center" in boxes and has_nospace_banner(capture_region(*boxes["center"])):
             return "nospace"
         deadline = time.perf_counter() + TOOLTIP_WAIT_MAX_SEC
@@ -1264,8 +1263,8 @@ def _capture_and_lookup(
     mag: float = 1.5,
     nospace_only: bool = False,
 ) -> tuple[str, dict]:
-    """nospace_only(11-23, 가운데 상자): '공간 부족 (아이템)' 문구에서 꺼낸 이름일 때만 결과로 받는다 — 그 밖의 글자는 화면 가운데
-    인벤토리 칸의 짧은 이름일 수 있어(실기 재현: 빈 곳에서 F2 → 칸 글자 'Tri-Zip' 으로 Camelbak Tri-Zip 군장) 버리고 구제 후보에도 안 넣는다."""
+    """nospace_only(가운데 상자): '공간 부족 (아이템)' 문구에서 꺼낸 이름일 때만 결과로 받는다 — 그 밖의 글자는 화면 가운데
+    인벤토리 칸의 짧은 이름일 수 있어(빈 곳에서 F2 → 칸 글자 'Tri-Zip' 으로 Camelbak Tri-Zip 군장) 버리고 구제 후보에도 안 넣는다."""
     import time
 
     t0 = time.perf_counter()
@@ -1297,7 +1296,7 @@ def _capture_and_lookup(
     t2 = time.perf_counter()
     _tm_add("o", t2 - t1)
     text = " ".join(fragments).strip()
-    # 12-07: 가격 줄이 이름 조각에 붙었거나 두 조각('P1s'·'736')으로 갈라져 위 필터를 빠져나간 경우 — 끝 꼬리를 뗀다.
+    # 가격 줄이 이름 조각에 붙었거나 두 조각('P1s'·'736')으로 갈라져 위 필터를 빠져나간 경우 — 끝 꼬리를 뗀다.
     cut = strip_price_tail(text)
     if cut != text:
         print(f"[lookup] OCR({label}) dropped price tail: {text[len(cut):].strip()!r}")
@@ -1307,8 +1306,8 @@ def _capture_and_lookup(
     # Everything read here is a candidate for the end-of-request cold rescue
     # (single deferred network try for brand-new patch items — see
     # _cold_rescue). Collected BEFORE matching so no-match strings are kept.
-    # 11-23 점검: '공간 부족' / '(이름)' 이 두 조각으로 갈라지고 앞에 다른 글자 조각이 있으면 어느 후보도 문구로 시작하지 않아
-    # 진짜 공간 부족 조회까지 버렸다 → 뒤쪽 조각을 이어 붙인 것도 후보로(문구로 시작해야 걸리므로 일반 이름에는 영향 없음)
+    # '공간 부족' / '(이름)' 이 두 조각으로 갈라지고 앞에 다른 글자 조각이 있으면 어느 후보도 문구로 시작하지 않아
+    # 진짜 공간 부족 조회까지 버리게 된다 → 뒤쪽 조각을 이어 붙인 것도 후보로(문구로 시작해야 걸리므로 일반 이름에는 영향 없음)
     nospace_cands = (text, *fragments, *(" ".join(fragments[i:]) for i in range(1, len(fragments))))
     nospace_hit = any(unwrap_nospace_item(s) for s in nospace_cands)
     if rescue_pool is not None and not (nospace_only and not nospace_hit):
@@ -1450,8 +1449,8 @@ def _cold_rescue(
     game_mode: str,
     corrections: dict[str, str],
 ) -> tuple[str, dict] | None:
-    """못 찾음 뒤 마지막 한 번(11-04 교체). 예전엔 읽은 글자를 GraphQL 로 한 번 더 찾았지만 GraphQL 은 07-21 부터 422 로
-    죽어 있다. 이제는 그 (언어, 서버) 아이템 목록을 백그라운드로 즉시 다시 받게만 하고(5분에 한 번), 이번 조회는 못 찾음으로
+    """못 찾음 뒤 마지막 한 번. 읽은 글자를 GraphQL 로 다시 찾지 않는다(GraphQL 은 422 로 죽어 있다).
+    그 (언어, 서버) 아이템 목록을 백그라운드로 즉시 다시 받게만 하고(5분에 한 번), 이번 조회는 못 찾음으로
     끝낸다 — 카드가 catalog_refreshing 으로 '몇 초 뒤 다시 F2'를 안내하고, tarkov.dev 에 막 들어온 새 아이템이면 다음 F2 에 잡힌다.
     빈 캐시(첫 실행)는 흐름 안의 조회가 이미 네트워크로 갔으므로 아무것도 안 한다."""
     if not has_price_cache(lang, game_mode) or not any(len(s.strip()) >= 3 for s in rescue_pool):
@@ -1465,7 +1464,7 @@ def _cold_rescue(
     return None
 
 
-# ── 게임 업데이트 직후 안내(11-04) ───────────────────────────────────────
+# ── 게임 업데이트 직후 안내 ───────────────────────────────────────
 # 게임 로그 폴더 이름의 버전(log_2026.11.03_1-39-48_1.3.0.0.48484)으로 '새 버전을 처음 본 시각'을 구한다. 이전 버전 폴더가
 # 있어야만 계산한다(로그를 지웠거나 새로 깔았으면 언제 바뀌었는지 모른다 → 안내 안 함). 48시간 안이면 시간을 돌려준다.
 _GAME_UPD_CACHE: dict = {"t": 0.0, "v": None}
@@ -1473,9 +1472,9 @@ GAME_UPDATE_HINT_HOURS = 48
 
 
 def _live_game_mode() -> str | None:
-    """11-26 지금 켜진 게임의 모드 — 가장 새 로그 폴더에 30분 안 기록이 있을 때(radar._live_log_mode, 10초 캐시)의 마지막 모드를
+    """지금 켜진 게임의 모드 — 가장 새 로그 폴더에 30분 안 기록이 있을 때(radar._live_log_mode, 10초 캐시)의 마지막 모드를
     시세 모드 이름(regular·pve·pvp-season)으로. 게임이 꺼져 있거나 모르면 None. 시세 카드의 '설정 모드와 다름' 안내용
-    (지도 퀘스트는 이미 이 모드를 따르지만 시세는 설정 모드 그대로라, 모드를 잘못 둔 채 엉뚱한 모드 시세를 보던 것)."""
+    (지도 퀘스트는 이미 이 모드를 따르지만 시세는 설정 모드 그대로라, 모드를 잘못 두면 엉뚱한 모드 시세를 보게 된다)."""
     try:
         from pathlib import Path as _P
 
@@ -1591,7 +1590,7 @@ class PricesRequest(BaseModel):
 
 @app.post("/prices", dependencies=[Depends(_reject_foreign_origin)])
 def prices_ep(req: PricesRequest) -> dict:
-    """가격 알람(11-08) — 메모리의 시세 목록에서 아이템들의 지금 플리가만(네트워크 호출 없음, 목록은 10분마다 갱신된다)."""
+    """가격 알람 — 메모리의 시세 목록에서 아이템들의 지금 플리가만(네트워크 호출 없음, 목록은 10분마다 갱신된다)."""
     lang = req.lang if req.lang in ("ko", "en", "ru") else "ko"
     game_mode = req.game_mode if req.game_mode in ("regular", "pve", "pvp-season") else "regular"
     try:
@@ -1612,7 +1611,7 @@ def prices_ep(req: PricesRequest) -> dict:
 
 @app.get("/traders/resets")
 def traders_resets(game_mode: str = "regular", lang: str = "en", keys: str = "") -> dict:
-    """11-16 상인 재입고 알림 — 고른 상인(keys, 쉼표)의 다음 초기화 시각. 자료·받는 때는 trader_reset.py(주기 폴링 없음, 우리 서버 0)."""
+    """상인 재입고 알림 — 고른 상인(keys, 쉼표)의 다음 초기화 시각. 자료·받는 때는 trader_reset.py(주기 폴링 없음, 우리 서버 0)."""
     import trader_reset
 
     ks = {k for k in (keys or "").split(",") if re.fullmatch(r"[a-z0-9-]{1,40}", k)} or set(trader_reset.DEFAULT_KEYS)
@@ -1626,7 +1625,7 @@ SCAN_MAX_PANELS = 2  # 후보를 읽어 보는 최대 수 — 실패한 조회�
 
 def _foreground_window_mode(cursor_x: int, cursor_y: int) -> str | None:
     """앞 창이 커서가 있는 모니터를 꽉 채우면 'full'(전체 화면·테두리 없는 창), 아니면 'win'(창 모드). 모르면 None.
-    실패 원인 통계용(11-19) — 창 이름·프로세스는 보지 않는다."""
+    실패 원인 통계용 — 창 이름·프로세스는 보지 않는다."""
     if sys.platform != "win32":
         return None
     try:
@@ -1652,7 +1651,7 @@ def _scan_for_tooltip(
     cursor_x: int, cursor_y: int, mon_h: int, lang: str, game_mode: str, corrections: dict[str, str],
     rescue_pool: list[str], mag: float, client_seq: int | None, skip_box: tuple[int, int, int, int] | None = None,
 ) -> tuple[str, dict, dict[str, int | str]]:
-    """11-19 상자가 전부 빗나갔을 때 커서 주변을 넓게 찍어 툴팁 패널을 직접 찾아 읽는다(UI 배율·해상도로 툴팁이 상자 밖에 뜬 경우).
+    """상자가 전부 빗나갔을 때 커서 주변을 넓게 찍어 툴팁 패널을 직접 찾아 읽는다(UI 배율·해상도로 툴팁이 상자 밖에 뜬 경우).
     패널처럼 보여도 아이템 이름과 맞아야만 결과로 쓴다. 돌려주는 값: (읽은 글자, 시세, 응답의 scan)."""
     from tooltip_detect import find_tooltips
 
@@ -1684,7 +1683,7 @@ def _scan_for_tooltip(
         if price.get("name") is not None:
             info.update(dx=px - cursor_x, dy=py - cursor_y, w=p["w"], h=p["h"])
             return text, price, info
-    # 실패 원인 통계(11-19): 넓은 캡처가 새까만지, 게임이 창 모드인지
+    # 실패 원인 통계: 넓은 캡처가 새까만지, 게임이 창 모드인지
     info["blk"] = int(wide is not None and wide.size > 0 and int(wide[..., :3].max()) < 8)
     wm = _foreground_window_mode(cursor_x, cursor_y)
     if wm:
@@ -1725,7 +1724,7 @@ def autoscan_peek(req: PeekRequest):
 
 @app.get("/autoscan/status")
 def autoscan_status() -> dict:
-    """12-02 자동 조회 설정 안내용 — tooltip_off = 이 PC 에서 툴팁 판정 자가 보정이 꺼짐(tooltip_wait.json) → 자동 조회가 거의 안 뜬다."""
+    """자동 조회 설정 안내용 — tooltip_off = 이 PC 에서 툴팁 판정 자가 보정이 꺼짐(tooltip_wait.json) → 자동 조회가 거의 안 뜬다."""
     return {"tooltip_off": _tw_is_off()}
 
 
@@ -1778,7 +1777,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
             corrections=req.corrections,
         )
         # 이름으로 못 찾았을 때뿐 아니라 '이름이 비슷한 다른 아이템'이 잡혔을 때도 id 로 다시 찾는다
-        # (11-08 실측: 영어 이름 + id 로 한국어 목록 조회 시 열쇠 223종 중 33종이 다른 열쇠 — Dorm room 103 → 203 등)
+        # (영어 이름 + id 로 한국어 목록을 조회하면 다른 열쇠가 잡히는 일이 있다 — Dorm room 103 → 203 등)
         if req.item_id and price.get("id") != req.item_id:
             from tarkov_api import name_for_id
 
@@ -1861,7 +1860,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
     # wrapper read here. Sized generously (a wide line, tolerant of the text
     # sitting a bit above/below true center) — tune with in-game data if needed.
     if can_clamp:
-        cbox = _monitor_center_box(cursor_x, cursor_y, 720, 200)  # 12-09 160→200: 띠가 정가운데보다 아래라 160 에선 위가 잘려 못 읽던 장면 실측(M856)
+        cbox = _monitor_center_box(cursor_x, cursor_y, 720, 200)  # 높이 200: 띠가 정가운데보다 아래라 160 에선 위가 잘려 못 읽는다
         if cbox is not None:
             attempts.append(("center", *cbox))
 
@@ -1889,8 +1888,8 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
     _diag_note({"kind": "tooltip_wait", "state": tip_state, "ms": tip_ms})  # 개발 PC 에서만: F2 뒤 툴팁이 뜨기까지 실측
 
     mon_wh = _cursor_monitor_wh(cursor_x, cursor_y) if can_clamp else None
-    # 11-10 OCR 확대비: 게임 모니터가 4K(세로 2000+)면 글자가 이미 커서 1.0(OCR ~40% 빠름, 정확도 같음 — ocr.py 주석).
-    # 상자 크기가 아니라 모니터로 정한다: 상자가 4K 인데 게임이 1440p 인 경우(어긋남 가설) 1.0 은 손해라서.
+    # OCR 확대비: 게임 모니터가 4K(세로 2000+)면 글자가 이미 커서 1.0(OCR ~40% 빠름, 정확도 같음 — ocr.py 주석).
+    # 상자 크기가 아니라 모니터로 정한다: 상자가 4K 인데 게임이 1440p 인 경우 1.0 은 손해라서.
     ocr_mag = 1.0 if mon_wh and mon_wh[1] >= 2000 else 1.5
 
     scan_info: dict[str, int] | None = None
@@ -1904,14 +1903,14 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         _tw_learn(tip_state, resp.item_name is not None, resp.attempt)
         return resp
 
-    # 공유 키(스크린샷 키와 같은 키)로 누른 것인데 툴팁·바닥 이름표가 없다 = 대부분 레이드 중 지도용 스크린샷. 1.3.0 까지는 여기서
-    # 게임 화면에 OCR 5번(전부 실패, 코어 10개 넘게)을 돌려 프레임이 끊겼고, 11-08 엔 아예 건너뛰었는데 판정기가 툴팁을 못 보는
-    # 화면(1080p, 위 자가 보정 참고)에선 진짜 조회까지 버린다 → 첫 상자(primary)만 한 번 읽고 넓은 상자·새 아이템 구제는 생략
+    # 공유 키(스크린샷 키와 같은 키)로 누른 것인데 툴팁·바닥 이름표가 없다 = 대부분 레이드 중 지도용 스크린샷. 여기서
+    # 게임 화면에 OCR 5~6번을 다 돌리면 프레임이 끊기고, 아예 건너뛰면 판정기가 툴팁을 못 보는
+    # 화면(1080p, 위 자가 보정 참고)에선 진짜 조회까지 버린다
     # → 가운데 안내 상자·넓은 상자·새 아이템 구제만 빼고 셋(primary·mirror·ground)만 읽는다(OCR 5~6번 → 최대 3번). 판정이 꺼진 PC(off)도
     # 같게. 바닥 상자를 남기는 이유: 바닥 이름표 판정(has_label)도 작은 UI 에선 놓칠 수 있어, 빼면 레이드 중 바닥 아이템 조회가 사라진다.
     shared_lite = False
     if tip_state == "nospace":
-        # 12-09 공간 부족 띠: 가운데 상자를 맨 앞으로(나머지는 그 뒤 그대로 — 띠가 아니면 nospace_only 라 다음 상자로 넘어간다)
+        # 공간 부족 띠: 가운데 상자를 맨 앞으로(나머지는 그 뒤 그대로 — 띠가 아니면 nospace_only 라 다음 상자로 넘어간다)
         attempts = [a for a in attempts if a[0] == "center"] + [a for a in attempts if a[0] != "center"]
     if req.shared and tip_state == "off":
         # 판정이 꺼진 PC 는 위 띠 판정을 안 거친다 — 공유 키라도 띠가 보이면 가운데 상자는 남긴다
@@ -1927,7 +1926,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         shared_lite = True
         attempts = [a for a in attempts if a[0] in ("primary", "mirror", "ground")]
         print(f"[lookup] shared key + {tip_state} - inventory/ground boxes only, no rescue")
-    # 11-09 자동 조회: 툴팁 판정(peek)이 primary·mirror 만 보고 불렀다 → 같은 둘만 읽는다(헛조회·오탐 때 OCR 5~6번 → 2번, 레이드 중 프레임 보호)
+    # 자동 조회: 툴팁 판정(peek)이 primary·mirror 만 보고 부른다 → 같은 둘만 읽는다(헛조회·오탐 때 OCR 5~6번 → 2번, 레이드 중 프레임 보호)
     if req.auto:
         shared_lite = True
         attempts = [a for a in attempts if a[0] in ("primary", "mirror")]
@@ -1936,8 +1935,8 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         if _lookup_superseded(req.client_seq):
             print(f"[lookup] superseded before {label} (seq {req.client_seq}) - aborting")
             return _build_response(best_text, {"name": None}, game_mode, attempt="superseded", lang=req.lang)
-        # 11-19 커서 주변 상자가 전부 빗나갔다 → 커서 주변에서 툴팁 패널을 직접 찾는다. 가운데 상자보다 먼저 본다: 가운데 상자는 인벤토리가
-        # 열려 있으면 화면 가운데의 칸 글자를 읽어 엉뚱한 아이템을 내놓는다(실제 화면 재현: 배터리 툴팁인데 Tri-Zip 군장).
+        # 커서 주변 상자가 전부 빗나갔다 → 커서 주변에서 툴팁 패널을 직접 찾는다. 가운데 상자보다 먼저 본다: 가운데 상자는 인벤토리가
+        # 열려 있으면 화면 가운데의 칸 글자를 읽어 엉뚱한 아이템을 내놓는다(예: 배터리 툴팁인데 Tri-Zip 군장).
         # 공유 키의 스크린샷용 누름(shared_lite)은 가운데 상자가 빠져 있어 여기 오지 않는다.
         if label == "center" and mon_wh and tip_state != "nospace":  # 띠가 보이면 넓게 찾기보다 가운데 띠부터
             try:
@@ -1955,12 +1954,12 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
                 rescue_pool=rescue_pool, mag=ocr_mag, nospace_only=(label == "center"),
             )
         except Exception as e:  # noqa: BLE001
-            # 12-18 주말 점검: 한 상자의 캡처·OCR 예외(보안 화면·mss 실패 등)가 조회 전체를 500 으로 끝내 카드에 'HTTP 500' 원문이
-            # 떴다 → 그 상자만 건너뛰고 다음 상자. 전부 실패하면 '못 찾음'으로 끝난다
+            # 한 상자의 캡처·OCR 예외(보안 화면·mss 실패 등)가 조회 전체를 500 으로 끝내지 않게
+            # 그 상자만 건너뛰고 다음 상자. 전부 실패하면 '못 찾음'으로 끝난다
             print(f"[lookup] {label} capture/ocr failed: {e!r}")
             continue
-        # 11-23 가운데 상자가 못 맞춘 글자(인벤토리 칸 이름일 수 있음)는 '읽은 글자'로 치지 않는다 — 치면 넓은 상자 재시도(not best_text)가
-        # 막히고 실패가 '오독'으로 잡혔다(빈 화면 조사 11-23)
+        # 가운데 상자가 못 맞춘 글자(인벤토리 칸 이름일 수 있음)는 '읽은 글자'로 치지 않는다 — 치면 넓은 상자 재시도(not best_text)가
+        # 막히고 실패가 '오독'으로 잡힌다
         if (label != "center" or price.get("name") is not None) and len(text.strip()) > len(best_text):
             best_text = text.strip()
             attempt_used = label
@@ -1968,10 +1967,10 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
             attempt_used = label
             break
 
-    # 11-19 툴팁 우선(사용자 결정): 캡처 칸 안에 툴팁이 없다고 판정됐는데(waited_none) 칸이 무언가를 읽어 아이템을 찾았다면, 칸이
-    # 인벤토리 칸의 짧은 이름(Pevko·PACA 등)을 읽었을 수 있다(실기: Y 오프셋 200 에서 아래 칸 이름으로 검색). 커서 옆에 툴팁 패널이
+    # 툴팁 우선: 캡처 칸 안에 툴팁이 없다고 판정됐는데(waited_none) 칸이 무언가를 읽어 아이템을 찾았다면, 칸이
+    # 인벤토리 칸의 짧은 이름(Pevko·PACA 등)을 읽었을 수 있다. 커서 옆에 툴팁 패널이
     # 따로 있으면 그걸 읽어 결과를 바꾼다. 판정이 툴팁을 본 조회(present·waited_ok)·바닥·가운데 상자는 그대로. 판정을 끈 PC(off)도
-    # 한다 — 실기: 판정이 꺼진 PC 에서 미러 칸이 장비 칸 글자 '칼집 MP-153'을 읽음(그런 PC 는 성공 조회마다 판정 30ms 정도 더).
+    # 한다 — 판정이 꺼진 PC 에서도 미러 칸이 장비 칸 글자를 읽을 수 있다(그런 PC 는 성공 조회마다 판정 30ms 정도 더).
     if (price.get("name") is not None and tip_state in ("waited_none", "off") and attempt_used in ("primary", "mirror")
             and mon_wh and can_clamp and not _lookup_superseded(req.client_seq)):
         used = next((a[1:] for a in attempts if a[0] == attempt_used), None)
@@ -1989,9 +1988,9 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
             scan_info = alt_info
             return _tw(_build_response(alt_text, alt_price, game_mode, attempt="scan", lang=req.lang))
 
-    # 11-19 공유 키 + 툴팁 판정 없음(shared_lite)은 가운데 상자가 빠져 위 반복에서 넓은 범위 찾기가 돌지 않았다 — 그런데 판정은
-    # 캡처 상자 안만 보므로, 상자가 툴팁을 놓친 공유 키 사용자는 늘 여기로 와서 고칠 길이 없었다(실기: 이 PC F5 공유). 커서 주변에서
-    # 툴팁 패널만 찾아 읽는다 — 레이드 스크린샷 누름은 패널이 거의 안 잡혀(실측 오탐 3~7%) 캡처 한 번·판정 30ms 정도만 더 든다.
+    # 공유 키 + 툴팁 판정 없음(shared_lite)은 가운데 상자가 빠져 위 반복에서 넓은 범위 찾기가 돌지 않는다 — 그런데 판정은
+    # 캡처 상자 안만 보므로, 상자가 툴팁을 놓친 공유 키 사용자는 늘 여기로 온다. 커서 주변에서
+    # 툴팁 패널만 찾아 읽는다 — 레이드 스크린샷 누름은 패널이 거의 안 잡혀 캡처 한 번·판정 30ms 정도만 더 든다.
     if price.get("name") is None and shared_lite and mon_wh and can_clamp and not _lookup_superseded(req.client_seq):
         try:
             scan_text, scan_price, scan_info = _scan_for_tooltip(
@@ -2021,7 +2020,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
                 ex, ey, ew, eh, lang, game_mode, "wide", req.corrections,
                 rescue_pool=rescue_pool, mag=ocr_mag,
             )
-        except Exception as e:  # noqa: BLE001 — 12-22 점검: 위 상자들과 같이, 캡처 실패(보안 화면 등)는 500 이 아니라 '못 찾음'으로
+        except Exception as e:  # noqa: BLE001 — 위 상자들과 같이, 캡처 실패(보안 화면 등)는 500 이 아니라 '못 찾음'으로
             print(f"[lookup] wide capture/ocr failed: {e!r}")
             wide_text, wide_price = "", {"name": None}
         # Adopt the wide result if it found a name — or at least read SOME
@@ -2097,7 +2096,7 @@ def radar_state(lang: str = "ko", game_mode: str = "regular", map: str | None = 
     진행 중 퀘스트 목표까지의 거리·상대 각도·높이 차. 게임 메모리는 읽지 않는다(radar.py 참고).
     앱이 1초마다 부르므로 지도 데이터는 스크린샷이 새로울 때나 사용자가 직접 열 때(full)만 받는다."""
     out = get_radar().state(lang=lang, game_mode=game_mode, map_override=map or None, full=full, story=story or None,
-                            game_lang=glang or None, o_at=oat)  # oat = 게임에서 O 를 누른 시각(11-19, 탈출구 목록 사진 판정)
+                            game_lang=glang or None, o_at=oat)  # oat = 게임에서 O 를 누른 시각(탈출구 목록 사진 판정)
     sc = _take_site_counts(request)
     return {**out, "site": sc} if sc else out
 
@@ -2119,7 +2118,7 @@ def radar_map(map: str, lang: str = "ko", game_mode: str = "regular") -> dict:
     """전체 지도(2단계)용 정적 좌표: 탈출구·트랜짓·위험 구역(윤곽)·잠긴 문·상자·스폰·고정 무기·스위치.
     tarkov.dev API 좌표만 쓴다(SVG 지도 없음). 맵·언어별 캐시."""
     from radar import map_features
-    doc = map_features(map, lang, "pve" if game_mode == "pve" else "regular")  # 보스·광신도는 모드별(12-05)
+    doc = map_features(map, lang, "pve" if game_mode == "pve" else "regular")  # 보스·광신도는 모드별
     if doc is None:
         raise HTTPException(status_code=404, detail="unknown_map")
     return doc
@@ -2131,11 +2130,11 @@ def radar_map_image(map: str, layer: str | None = None):
     layer = 층 그룹 id(td_maps.json layers[].g) — 그 층만 켜고 바탕은 흐리게. 없으면 바탕(지상)만."""
     from fastapi.responses import Response
     from radar import map_image_bytes
-    got = map_image_bytes(map, layer or None)  # SVG 맵은 SVG, 타일 맵(연구소·미궁·쇄빙선, 11-04)은 이어 붙인 PNG
+    got = map_image_bytes(map, layer or None)  # SVG 맵은 SVG, 타일 맵(연구소·미궁·쇄빙선)은 이어 붙인 PNG
     if got is None:
         raise HTTPException(status_code=404, detail="no_map_image")
     data, mime = got
-    # 12-05 보안 점검: 밖에서 받은 SVG 를 엔진 출처로 돌려주므로, 주소를 직접 열어도 그 안 스크립트가 엔진 출처로 못 돌게
+    # 밖에서 받은 SVG 를 엔진 출처로 돌려주므로, 주소를 직접 열어도 그 안 스크립트가 엔진 출처로 못 돌게
     # sandbox. 앱은 SVG <image href> 로만 그려 원래 스크립트가 안 돌고 이 헤더의 영향도 없다.
     return Response(content=data, media_type=mime, headers={"Cache-Control": "public, max-age=86400",
                                                             "Content-Security-Policy": "sandbox",
@@ -2147,7 +2146,7 @@ class HideoutSyncRequest(BaseModel):
     levels: dict[str, int] = {}
     # 앱이 지금 쓰는 퀘스트 서버(pvp/pve/season). 가이드 사이트가 처음 연동할 때 사이트 기본값(PVP) 대신 이걸 따른다(1.2.6~).
     mode: str | None = None
-    # 11-06 앱 설정의 진영('auto'|'BEAR'|'USEC'). 수동으로 고른 진영을 가이드 사이트(/progress faction)도 따르게 한다.
+    # 앱 설정의 진영('auto'|'BEAR'|'USEC'). 수동으로 고른 진영을 가이드 사이트(/progress faction)도 따르게 한다.
     faction: str | None = None
 
 
@@ -2202,7 +2201,7 @@ def _app_stats_path():
 
 
 def _load_app_stats() -> int | None:
-    """12-10 화면이 마지막으로 알려 준 익명 통계 설정 — 1 켜짐·0 꺼짐·None 모름. 사이드카만 다시 떠도 기억하게 파일에도 둔다."""
+    """화면이 마지막으로 알려 준 익명 통계 설정 — 1 켜짐·0 꺼짐·None 모름. 사이드카만 다시 떠도 기억하게 파일에도 둔다."""
     global _app_stats_cache, _app_stats_loaded
     if not _app_stats_loaded:
         try:
@@ -2270,8 +2269,8 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
     """가이드 사이트용 진행도 요약 — 게임 로그에서 읽은 퀘스트 상태(모드별) + 앱 설정의 은신처 단계.
     읽기 전용이고 화면 내용은 전혀 들어 있지 않다. CORS 는 _ProgressCORS 가 이 경로에만 붙인다."""
     _count_site(request, "syc")
-    # 12-10 사이트 출처의 진행도 읽기 = 사이트와 연동함 → 마지막 연동 시각 기록(앱이 통계를 꺼 두었어도 보내는 근거,
-    # 사용자 결정 "연동하면 꺼도 보냄"). 이 PC 안에만 두고 밖으로 보내지 않는다
+    # 사이트 출처의 진행도 읽기 = 사이트와 연동함 → 마지막 연동 시각 기록(연동한 설치는 앱이 통계를 꺼 두었어도 보내는 근거).
+    # 이 PC 안에만 두고 밖으로 보내지 않는다
     if request is not None and _SITE_ORIGIN_RE.match(request.headers.get("origin") or ""):
         _mark_site_link()
     tracker = get_tracker()
@@ -2281,7 +2280,7 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
     else:
         mode, mode_source = _normalize_request_mode(game_mode), "request"
     st = dict(tracker.all_status(mode))
-    # 11-23 손으로 '진행 중' 표시한 퀘스트도 진행 중으로(로그에 상태가 없을 때만). started_manual 에 따로 알린다
+    # 손으로 '진행 중' 표시한 퀘스트도 진행 중으로(로그에 상태가 없을 때만). started_manual 에 따로 알린다
     import manual_quests
 
     from quest_tracker import _normalize_request_mode as _qt_mode
@@ -2293,7 +2292,7 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
     for qid, status in st.items():
         if status in by:
             by[status].append(qid)
-    # 게임 로그 폴더를 찾았는가 — 못 찾으면 완료 목록이 비어 있어도 '연동 성공'처럼 보이므로 사이트가 경고를 띄운다(11-04)
+    # 게임 로그 폴더를 찾았는가 — 못 찾으면 완료 목록이 비어 있어도 '연동 성공'처럼 보이므로 사이트가 경고를 띄운다
     try:
         import quest_tracker as qt
         _inst = tracker._effective_install_path()
@@ -2307,7 +2306,7 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
         "mode_source": mode_source,
         "app_mode": _load_app_mode(),
         "started_manual": manual_live,
-        # 11-06 PMC 진영('BEAR'|'USEC'|None) — 가이드가 반대 진영 전용 퀘스트를 거르는 데 쓴다. 앱 설정에서 직접 고른 진영이
+        # PMC 진영('BEAR'|'USEC'|None) — 가이드가 반대 진영 전용 퀘스트를 거르는 데 쓴다. 앱 설정에서 직접 고른 진영이
         # 있으면 그것(manual), 없으면 이 모드의 진영 전용 퀘스트(34개) 기록으로 추정(auto), 근거 없으면 None.
         "faction": _load_app_faction() or faction.detect(st),
         "faction_source": "manual" if _load_app_faction() else ("auto" if faction.detect(st) else None),
@@ -2317,7 +2316,7 @@ def progress(game_mode: str | None = None, request: Request = None) -> dict:
         "hideout": _load_hideout_levels(),
         "gunsmith": gunsmith.status().get("updated") or None,
         "promo_used": sorted(_load_promo_used().keys()),  # 가이드 프로모 페이지에서 '등록함'으로 체크한 코드(계정 1회 등록이라 PC 공용)
-        "story": _story_started(mode),  # 11-13 메인 스토리 — 로그로 추정한 '시작했고 아직 남은' 챕터(가이드 사이트 표시용)
+        "story": _story_started(mode),  # 메인 스토리 — 로그로 추정한 '시작했고 아직 남은' 챕터(가이드 사이트 표시용)
     }
 
 
@@ -2333,7 +2332,7 @@ def _story_started(mode: str) -> dict:
         return {"started": []}
 
 
-# ── 프로모 코드 '등록함' 체크 (2026-11-02) ──────────────────────────────────────
+# ── 프로모 코드 '등록함' 체크 ──────────────────────────────────────
 # 가이드 /guide/promo/ 의 체크 상태를 이 PC(앱 상태 폴더)에 저장해, 브라우저를 바꿔도 같은 체크가 보이게 한다.
 # 계정당 1회 등록이라 사용자 단위로 들고 있으면 되고, 화면·개인정보는 들어 있지 않다(코드 문자열뿐).
 class PromoUsedRequest(BaseModel):
@@ -2388,7 +2387,7 @@ def progress_promo(req: PromoUsedRequest, request: Request = None) -> dict:
     return {"ok": True, "promo_used": sorted(new.keys())}
 
 
-# ── 메인 스토리: 가이드 사이트 체크 → 지도에서 끝낸 목표 숨기기 (2026-11-10, story_site.py) ──
+# ── 메인 스토리: 가이드 사이트 체크 → 지도에서 끝낸 목표 숨기기 (story_site.py) ──
 class StorySiteRequest(BaseModel):
     v: int = 1
     chapter: str | None = None
@@ -2398,7 +2397,7 @@ class StorySiteRequest(BaseModel):
     clear: bool = False  # 앱 지도 패널의 '다시 보이기'
 
 
-# ── 11-20 데이터 백업(1.3.6) ─────────────────────────────────────────────
+# ── 데이터 백업 ─────────────────────────────────────────────
 # 사이트(구글 로그인)가 같은 PC 앱의 데이터를 백업·복원한다. 엔진은 앱과 사이트 사이에서 메모리에만 들고 있는다(디스크·외부 요청 없음).
 #   사이트 출처만: GET /backup/export · POST /backup/import · GET /backup/import/status
 #   앱 출처만:     POST /backup/snapshot · GET /backup/pending · POST /backup/pending/resolve
@@ -2427,7 +2426,7 @@ def _require_app_origin(request: Request) -> None:
 
 @app.post("/donor/register", dependencies=[Depends(_require_app_origin)])
 def donor_register() -> dict:
-    """12-10 후원 창을 열 때(앱 화면만) — 송금 메모용 확인 코드를 확인 서버에 한 번 등록하고 이 설치의 후원 확인을 시작한다."""
+    """후원 창을 열 때(앱 화면만) — 송금 메모용 확인 코드를 확인 서버에 한 번 등록하고 이 설치의 후원 확인을 시작한다."""
     import donor_check
 
     r = donor_check.register(_ident())
@@ -2436,7 +2435,7 @@ def donor_register() -> dict:
 
 @app.get("/donor/status", dependencies=[Depends(_require_app_origin)])
 def donor_status() -> dict:
-    """12-10 후원 창 표시용 — {approved, waiting, lic_exp}. 서버에 묻지 않는다."""
+    """후원 창 표시용 — {approved, waiting, lic_exp}. 서버에 묻지 않는다."""
     import donor_check
 
     return donor_check.status(_ident())
@@ -2497,7 +2496,7 @@ def backup_export(request: Request = None) -> dict:
         return {"ok": False, "reason": "not_ready"}
     _count_site(request, "bkx")
     idn = _ident()
-    # 11-23 공식 빌드 확인 표식(사이트가 백업 저장 때 같이 보냄) — 스냅샷의 설치 번호와 같은 번호로 만든 값일 때만
+    # 공식 빌드 확인 표식(사이트가 백업 저장 때 같이 보냄) — 스냅샷의 설치 번호와 같은 번호로 만든 값일 때만
     bp = idn.get("bp", "") if idn.get("iid") and idn.get("iid") == snap.get("install_id") else ""
     return {"ok": True, "v": 1, **snap, "bp": bp}
 
@@ -2563,7 +2562,7 @@ class BackupResolve(BaseModel):
     accept: bool
 
 
-# 11-21 사용자 결정: /site/id 는 쓰는 곳(사이트 연동 설계)이 정해질 때까지 끈다 — 꺼져 있으면 없는 경로처럼 404.
+# /site/id 는 쓰는 곳(사이트 연동 설계)이 정해질 때까지 끈다 — 꺼져 있으면 없는 경로처럼 404.
 # 사이트 페이지 안의 다른 스크립트가 설치 번호를 읽지 못하게. 켜는 판에서만 True.
 SITE_ID_ON = False
 
@@ -2584,7 +2583,7 @@ def _read_install_id() -> str | None:
 
 @app.get("/site/id", dependencies=[Depends(_require_site_origin)])
 def site_id() -> dict:
-    """11-20 가이드 사이트가 같은 PC 앱의 설치 번호를 읽는다(사이트에서 한 일과 이 앱을 잇는 데 쓴다). 사이트 출처만."""
+    """가이드 사이트가 같은 PC 앱의 설치 번호를 읽는다(사이트에서 한 일과 이 앱을 잇는 데 쓴다). 사이트 출처만."""
     if not SITE_ID_ON:
         raise HTTPException(status_code=404, detail="Not Found")
     iid = _read_install_id()
@@ -2619,7 +2618,7 @@ def progress_story(req: StorySiteRequest, request: Request = None) -> dict:
     return {"ok": True, "done": len(saved["done"]), "hidden": len(marks & set(saved["done"])), "chapter": saved["chapter"]}
 
 
-# 11-16 파티원 진행 퀘스트로 '같이 할 맵' 추천 — 목록은 파티 Worker 가 중계만 하고, 계산은 여기서(퀘스트→맵 자료가 여기 있다).
+# 파티원 진행 퀘스트로 '같이 할 맵' 추천 — 목록은 파티 Worker 가 중계만 하고, 계산은 여기서(퀘스트→맵 자료가 여기 있다).
 _QUEST_ID_RE = re.compile(r"^[0-9a-f]{24}$")
 
 
@@ -2706,7 +2705,7 @@ class AppIdent(BaseModel):
     bp: str = ""
     anon: str = ""
     bp_anon: str = ""
-    lp: str = ""  # 12-21 sec-010 후원 확인 처음 묶기 전용 증명 — donor_check /check 에만 붙인다(/health 등 사이트로 안 냄)
+    lp: str = ""  # 후원 확인 처음 묶기 전용 증명 — donor_check /check 에만 붙인다(/health 등 사이트로 안 냄)
 
 
 @app.post("/app/ident", dependencies=[Depends(_require_app_origin)])
@@ -2730,7 +2729,7 @@ def _site_link_path():
 
 
 def _load_site_link() -> float | None:
-    """12-10 이 PC 가 가이드 사이트와 마지막으로 연동한 시각(초). 없으면 None. 사이드카만 다시 떠도 기억하게 파일에 둔다."""
+    """이 PC 가 가이드 사이트와 마지막으로 연동한 시각(초). 없으면 None. 사이드카만 다시 떠도 기억하게 파일에 둔다."""
     global _site_link_ts, _site_link_loaded
     if not _site_link_loaded:
         try:
@@ -2759,13 +2758,13 @@ def _mark_site_link(now: float | None = None) -> None:
 
 @app.get("/app/site-link", dependencies=[Depends(_require_app_origin)])
 def app_site_link_get() -> dict:
-    """12-10 화면이 '마지막 사이트 연동 시각'을 읽는다(통계를 꺼 두었어도 연동한 적이 있으면 보냄 — reportEvent)."""
+    """화면이 '마지막 사이트 연동 시각'을 읽는다(통계를 꺼 두었어도 연동한 적이 있으면 보냄 — reportEvent)."""
     return {"ts": _load_site_link()}
 
 
 @app.post("/app/site-link", dependencies=[Depends(_require_app_origin)])
 def app_site_link_post() -> dict:
-    """12-10 앱의 '사이트 연동하기'(진행도를 실어 가이드 열기)가 성공했을 때 화면이 알린다."""
+    """앱의 '사이트 연동하기'(진행도를 실어 가이드 열기)가 성공했을 때 화면이 알린다."""
     _mark_site_link()
     return {"ts": _load_site_link()}
 
@@ -2776,7 +2775,7 @@ class AppStats(BaseModel):
 
 @app.post("/app/stats", dependencies=[Depends(_require_app_origin)])
 def app_stats(req: AppStats) -> dict:
-    """12-10 화면이 시작 때·설정에서 통계를 켜고 끌 때 알린다(같은 PC 안 요청). 사이트 출처 /health 의 stats 로만 쓴다."""
+    """화면이 시작 때·설정에서 통계를 켜고 끌 때 알린다(같은 PC 안 요청). 사이트 출처 /health 의 stats 로만 쓴다."""
     global _app_stats_cache, _app_stats_loaded
     v = 1 if req.on else 0
     if v != _load_app_stats():
@@ -2792,7 +2791,7 @@ def app_stats(req: AppStats) -> dict:
 
 @app.get("/mapshare/anon", dependencies=[Depends(_require_app_origin)])
 def mapshare_anon() -> dict:
-    """11-23 지도 자료 익명 ID — 앱이 이 ID 로 공식 빌드 확인 표식을 계산해 /app/ident 로 돌려준다."""
+    """지도 자료 익명 ID — 앱이 이 ID 로 공식 빌드 확인 표식을 계산해 /app/ident 로 돌려준다."""
     import map_share
 
     return {"anon_id": map_share.anon_id()}
@@ -2804,7 +2803,7 @@ class ManualStarted(BaseModel):
 
 @app.post("/quests/manual-started", dependencies=[Depends(_require_app_origin)])
 def quests_manual_started(req: ManualStarted) -> dict:
-    """11-23 앱이 손으로 '진행 중' 표시한 퀘스트(모드별)를 넘긴다 — 지도·카드·사이트 연동이 게임 로그의 진행 중에 더한다(manual_quests.py)."""
+    """앱이 손으로 '진행 중' 표시한 퀘스트(모드별)를 넘긴다 — 지도·카드·사이트 연동이 게임 로그의 진행 중에 더한다(manual_quests.py)."""
     import manual_quests
 
     manual_quests.set_all(req.by_mode)
@@ -2813,7 +2812,7 @@ def quests_manual_started(req: ManualStarted) -> dict:
 
 @app.get("/quests/candidates", dependencies=[Depends(_require_app_origin)])
 def quests_candidates(game_mode: str = "regular", map: str = "", lang: str = "ko") -> dict:
-    """12-11 '직접 퀘스트 추가하기' 목록 — 안 끝냈고 안 받은 퀘스트 전부(+직접 추가한 것). map 이 있으면 그 맵에 목표가 있는 것에 here 표시."""
+    """'직접 퀘스트 추가하기' 목록 — 안 끝냈고 안 받은 퀘스트 전부(+직접 추가한 것). map 이 있으면 그 맵에 목표가 있는 것에 here 표시."""
     import radar
 
     # 반대 진영 전용 퀘스트는 뺀다 — /progress 와 같은 진영 판단(앱 설정에서 고른 진영, 없으면 진영 전용 퀘스트 기록으로 추정)
@@ -2841,7 +2840,7 @@ def mapshare_send(req: MapShareSend) -> dict:
     import map_share
 
     idn = _ident()
-    # 11-23 공식 빌드 확인 표식 — 익명 ID 로 계산한 값(지금 익명 ID 와 같을 때만, '내 자료 지우기'로 바뀌면 다음 갱신 때까지 빈 값)
+    # 공식 빌드 확인 표식 — 익명 ID 로 계산한 값(지금 익명 ID 와 같을 때만, '내 자료 지우기'로 바뀌면 다음 갱신 때까지 빈 값)
     anon_ok = idn.get("anon") and idn.get("anon") == map_share.load_state().get("anon_id")
     return map_share.send(force=req.force, ver=idn.get("ver", ""), bp=idn.get("bp_anon", "") if anon_ok else "")
 
@@ -2852,7 +2851,7 @@ class MapShareConsent(BaseModel):
 
 @app.post("/mapshare/consent", dependencies=[Depends(_require_app_origin)])
 def mapshare_consent(req: MapShareConsent) -> dict:
-    """12-05 보안 점검: 앱 설정 '지도 자료 보내기' 켬/끔 — 엔진이 보내기 전에 확인한다(map_share.send)."""
+    """앱 설정 '지도 자료 보내기' 켬/끔 — 엔진이 보내기 전에 확인한다(map_share.send)."""
     import map_share
 
     return map_share.set_consent(req.on)
@@ -2867,7 +2866,7 @@ def mapshare_forget() -> dict:
 
 @app.get("/diag/env")
 def diag_env() -> dict:
-    """진단 정보(11-06, 피드백 '진단 정보 함께 보내기'): 운영체제 + 타르코프 화면 설정(Graphics.ini DisplaySettings).
+    """진단 정보(피드백 '진단 정보 함께 보내기'): 운영체제 + 타르코프 화면 설정(Graphics.ini DisplaySettings).
     FullScreenMode = Unity 값(0 전체 화면 · 1 테두리 없는 창 · 2 최대화 창 · 3 창 모드). 개인 정보 없음."""
     import platform
     from pathlib import Path
@@ -2884,7 +2883,7 @@ def diag_env() -> dict:
 
 @app.get("/diag/setup")
 def diag_setup() -> dict:
-    """설치 점검(11-13): 스크린샷 폴더·좌표 스크린샷·게임 설치 폴더·로그·화면 모드. 이 PC 안만 보고 밖으로 보내지 않는다."""
+    """설치 점검: 스크린샷 폴더·좌표 스크린샷·게임 설치 폴더·로그·화면 모드. 이 PC 안만 보고 밖으로 보내지 않는다."""
     import setup_check
 
     return {"items": setup_check.check(get_radar().folder_info())}
@@ -2892,7 +2891,7 @@ def diag_setup() -> dict:
 
 @app.post("/stats/raids", dependencies=[Depends(_require_app_origin)])
 def stats_raids() -> dict:
-    """12-05 하루 요약 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz) — 엔진이 뜬 뒤 새로 시작한 레이드만, 가져가면 비운다(raid_count)."""
+    """하루 요약 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz) — 엔진이 뜬 뒤 새로 시작한 레이드만, 가져가면 비운다(raid_count)."""
     return {"c": raid_count.take()}
 
 
@@ -2902,7 +2901,7 @@ def quests_status() -> dict:
     how many quests we've seen, etc. The frontend polls this so it can
     surface "X quests synced" or warn that the install path is wrong."""
     st = get_tracker().get_status()
-    # 11-06 모드별 추정 진영 — 설정의 '진영: 자동 (USEC)' 표시용
+    # 모드별 추정 진영 — 설정의 '진영: 자동 (USEC)' 표시용
     try:
         tr = get_tracker()
         qf = faction.quest_factions()
@@ -2914,8 +2913,8 @@ def quests_status() -> dict:
 
 
 def _game_build() -> int | None:
-    """11-25 가장 최근 게임 로그 폴더 이름의 끝 번호(log_2026.11.25_16-03-28_1.3.5.0.48914 → 48914).
-    앱이 하루 요약 gvb 로 보낸다 — 게임 패치 전후로 조회 실패·지도·퀘스트 로그를 나눠 보려고(11-24 게임 1.3.5.0 패치를 통계가 늦게 안 일)."""
+    """가장 최근 게임 로그 폴더 이름의 끝 번호(log_2026.11.25_16-03-28_1.3.5.0.48914 → 48914).
+    앱이 하루 요약 gvb 로 보낸다 — 게임 패치 전후로 조회 실패·지도·퀘스트 로그를 나눠 보려고."""
     try:
         import quest_tracker as qt
         inst = get_tracker()._effective_install_path()
@@ -2928,11 +2927,11 @@ def _game_build() -> int | None:
         return None
 
 
-# 12-18 사용자 "놓친걸 반드시 찾고 … 추천대로 진행해": tarkov.dev 에도, 보충 자료에도 없는 퀘스트가 로그에 나오면
+# tarkov.dev 에도, 보충 자료에도 없는 퀘스트가 로그에 나오면
 # 그 게임 id·상인·상태를 앱이 익명 통계(quest_unknown)로 한 번씩 보낸다 → 새 퀘스트의 진짜 id 를 모아 공략 자료의
 # 이름·상인·순서와 짝지어 보충 자료의 임시 id 를 바꿔 끼운다(그래야 로그 자동 반영). 이름·닉네임·위치는 없다.
 # 반복 과제(일일·주간 — tarkov.dev 가 안 싣고 같은 id 가 수십 번 완료됨)는 오래전에 만든 id 라 '최근 생성 id'만 낸다:
-# 게임 id 앞 8자리 = 만든 시각(MongoDB ObjectId). 이 PC 로그 실측(12-18): 반복 과제 id 는 2021~2022년, 새 퀘스트는 2026년.
+# 게임 id 앞 8자리 = 만든 시각(MongoDB ObjectId). 반복 과제 id 는 여러 해 전에 만든 것이고 새 퀘스트 id 는 최근 것이다.
 _QUEST_UNKNOWN_MAX_AGE = 400 * 86400
 _QUEST_UNKNOWN_MAX = 30
 
@@ -2998,9 +2997,9 @@ def quests_reset(req: QuestResetRequest | None = None) -> dict:
 
 
 def _wait_port_free(port: int, max_sec: float = 8.0) -> None:
-    """11-09 통계 sidecar_fail 'unexpected exit code=1'(14일 17명, 설치당 1~2번 = 일시적): 앱을 끄고 바로 다시 켜거나 업데이트로
+    """앱을 끄고 바로 다시 켜거나 업데이트로
     재시작할 때 이전 시세 엔진이 아직 포트를 놓기 전이면 uvicorn 이 bind 실패로 즉시 종료(1) → 앱이 2초 뒤 다시 띄우고 그 사이
-    조회는 '연결 실패'. 포트가 비기를 최대 max_sec 기다린 뒤 띄운다(그래도 바쁘면 예전처럼 시도)."""
+    조회는 '연결 실패'. 포트가 비기를 최대 max_sec 기다린 뒤 띄운다(그래도 바쁘면 그대로 시도)."""
     import socket
 
     t0 = time.time()
@@ -3022,7 +3021,7 @@ def _wait_port_free(port: int, max_sec: float = 8.0) -> None:
 if __name__ == "__main__":
     import uvicorn
 
-    # 11-23 포트는 앱(Rust)이 후보 8765·18765·28765 중 비어 있는 것으로 골라 넘긴다(깃허브 이슈 #3 AnkiConnect). 없으면 8765
+    # 포트는 앱(Rust)이 후보 8765·18765·28765 중 비어 있는 것으로 골라 넘긴다(깃허브 이슈 #3 AnkiConnect). 없으면 8765
     try:
         port = int(os.environ.get("TPO_ENGINE_PORT") or 8765)
     except ValueError:

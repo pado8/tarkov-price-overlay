@@ -1,5 +1,5 @@
-// 11-23 손으로 '진행 중' 표시한 퀘스트 — 게임 로그가 생기기 전에 받은 퀘스트(새 PC·재설치·로그 정리)는 로그로 진행 중을 알 수 없어
-// 직접 표시한다(사용자 결정). 손 달성 표시(tarkov.manualQuestDone)처럼 모드별(pvp·pve·season — 게임 로그 추적기와 같은 이름)로
+// 손으로 '진행 중' 표시한 퀘스트 — 게임 로그가 생기기 전에 받은 퀘스트(새 PC·재설치·로그 정리)는 로그로 진행 중을 알 수 없어
+// 직접 표시한다. 손 달성 표시(tarkov.manualQuestDone)처럼 모드별(pvp·pve·season — 게임 로그 추적기와 같은 이름)로
 // localStorage 에 두고, App 이 엔진에 넘긴다(POST /quests/manual-started — 지도·카드·사이트 연동이 진행 중에 더한다).
 // 로그에 그 퀘스트의 완료·실패가 오면 지도 응답(manual_resolved)으로 알려 와 여기서 지운다.
 import { PYTHON_API } from "./engine";
@@ -58,11 +58,11 @@ export function pruneManualStarted(resolved?: Record<string, string[]> | null): 
     }
   }
   if (changed) save(all);
-  if (removed > 0) stat("qsa", removed); // 12-16 사용 통계: 로그 완료로 손 '진행 중'을 지운 개수(콘솔 이름표만 있고 안 세던 것)
+  if (removed > 0) stat("qsa", removed); // 로그 완료로 손 '진행 중'을 지운 개수
 }
 
-/** 11-30 피드백 #66: 프레스티지·초기화(자동 감지)·와이프 리셋으로 그 모드 진행도를 새로 세면 손 '진행 중' 표시도 비운다 —
- *  전엔 손 달성 표시만 비워, 프레스티지 전에 손으로 표시한 퀘스트가 지도에 계속 남았다. mode 가 없으면 모든 모드. */
+/** 프레스티지·초기화(자동 감지)·와이프 리셋으로 그 모드 진행도를 새로 세면 손 '진행 중' 표시도 비운다 —
+ *  손으로 표시한 퀘스트가 지도에 계속 남지 않게. mode 가 없으면 모든 모드. */
 export function clearManualStarted(mode?: QuestModeKey): void {
   const all = loadManualStarted();
   const modes = mode ? [mode] : Object.keys(all);
@@ -71,7 +71,7 @@ export function clearManualStarted(mode?: QuestModeKey): void {
 }
 
 /** 엔진에 지금 목록을 넘긴다(엔진은 메모리에만 들고 있어 시작 때·바뀔 때·몇 분마다).
- *  11-23 점검: 한 번에 하나씩만 보낸다 — 빠르게 두 번 누르면 먼저 보낸 옛 목록이 나중에 처리돼 엔진 목록을 덮을 수 있었다.
+ *  한 번에 하나씩만 보낸다 — 빠르게 두 번 누르면 먼저 보낸 옛 목록이 나중에 처리돼 엔진 목록을 덮을 수 있다.
  *  보내는 중에 또 불리면 끝난 뒤 그때의 최신 목록으로 한 번 더 보낸다. */
 let syncing: Promise<void> | null = null;
 let syncAgain = false;

@@ -1,4 +1,4 @@
-"""지금 게임에 있는 탈출구 표 만들기 — 위키 Extractions 표 대신 우리 재료로(11-10, 위키 유래 자료 걷어내기).
+"""지금 게임에 있는 탈출구 표 만들기 — 위키 Extractions 표 대신 우리 재료로.
 
 재료
   1. tarkov.dev 맵 문서의 탈출구 목록(영어 이름·진영) — 앱이 이미 받는 json.tarkov.dev 캐시
@@ -8,7 +8,7 @@
   3. 예외 목록(아래 REMOVED·SHARED) — 줄마다 근거를 적는다. 근거 = 공식 패치 노트·BSG 공지·사용자 게임 확인.
      위키 문장·표는 근거로 쓰지 않는다.
 
-출력 = python-core/data/extracts_ours.json — 예전 위키 표(extracts_current.json, 11-13 지움)와 같은 모양({"maps": {slug: [{"name", "faction"}]}})이라
+출력 = python-core/data/extracts_ours.json — 예전 위키 표(extracts_current.json)와 같은 모양({"maps": {slug: [{"name", "faction"}]}})이라
 extract_current.py 는 읽는 파일만 바꾸면 된다.
 
   python-core/.venv/Scripts/python.exe scripts/extracts_ours.py           # 만들기 + 위키 표와 차이 보고
@@ -29,7 +29,7 @@ import radar as R  # noqa: E402
 OUT = ROOT / "python-core" / "data" / "extracts_ours.json"
 VARIANT_BASE = {"night-factory": "factory", "ground-zero-21": "ground-zero", "the-lab-dark": "the-lab"}
 TODO = "확인 필요"  # 근거를 아직 못 채운 줄 — 사용자 게임 확인 또는 공식 출처로 채울 것
-# 11-10 공식 근거 조사: BSG 가 1.0 패치 노트를 일부러 안 냄(news/id/363 "allowing you to explore the full range of changes by yourself")
+# 공식 근거: BSG 가 1.0 패치 노트를 일부러 안 냄(news/id/363 "allowing you to explore the full range of changes by yourself")
 #   → 없어진 탈출구는 공식 근거 0 · 공용(shared)은 0.16.0.0 규칙 한 줄(news/id/323 "Hidden exfils are available for both PMCs
 #   and Player Scavs.")로 부분 근거. 어떤 탈출구가 '숨겨진 탈출구'인지 맞춘 건 비위키 가이드뿐이라 게임 안 확인이 남음.
 GAME = "사용자 게임 확인 필요(공식 노트에 없음)"
@@ -59,7 +59,7 @@ SHARED: dict[str, dict[str, str]] = {
     "ground-zero": {"Tartowers Sales Office": HIDDEN},
 }
 
-# tarkov.dev 문서에 없지만 게임에 있는 탈출구(12-18~). 좌표는 게임 좌표(x, y, z) · modes = 확인한 모드만(없으면 양쪽).
+# tarkov.dev 문서에 없지만 게임에 있는 탈출구. 좌표는 게임 좌표(x, y, z) · modes = 확인한 모드만(없으면 양쪽).
 # 근처 목록·전체 지도·O 목록 읽기가 extract_current.extra_extracts 로 이 줄을 얹는다. {맵: [{name, faction, p, modes, evidence}]}
 ADDED: dict[str, list[dict]] = {
     "lighthouse": [

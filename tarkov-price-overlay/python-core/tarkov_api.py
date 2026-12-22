@@ -11,7 +11,7 @@ from pathlib import Path
 import requests
 
 TARKOV_API_URL = "https://api.tarkov.dev/graphql"
-# 11-05 택일 후보가 이보다 많은 목표(아무 아이템이나 판매 등)는 아이템별 퀘스트 목록에 넣지 않는다
+# 택일 후보가 이보다 많은 목표(아무 아이템이나 판매 등)는 아이템별 퀘스트 목록에 넣지 않는다
 ANY_ITEM_ALTS = 120
 # 기본 인식표(BEAR·USEC, 2017~). 같은 이름 변형이 많아 카탈로그 이름 색인에서 이 둘을 우선한다(_install_catalog)
 BASE_DOGTAG_IDS = frozenset({"59f32bb586f774757e1e8442", "59f32c3b86f77472a31742f0"})
@@ -301,15 +301,15 @@ _names_lock = threading.Lock()
 # (lang, game_mode) -> {item_name: entry_dict}
 _price_cache: dict[tuple[str, str], dict[str, dict]] = {}
 _price_cache_ts: dict[tuple[str, str], float] = {}
-# 11-28 시즌 종료 대비: (언어, 모드) → 시장 가격이 마지막으로 갱신된 epoch(원본 아이템 updated 최댓값). 받은 시각(_price_cache_ts)과 다르다
+# (언어, 모드) → 시장 가격이 마지막으로 갱신된 epoch(원본 아이템 updated 최댓값). 받은 시각(_price_cache_ts)과 다르다
 _price_market_ts: dict[tuple[str, str], float] = {}
 # (lang, game_mode) -> {canonical_name: entry | None}. None marks an
 # AMBIGUOUS canonical form (two different items fold to the same key) —
 # never used for matching. See _canon().
 _canon_cache: dict[tuple[str, str], dict[str, dict | None]] = {}
-# 11-30 (lang, game_mode) -> {단어 묶음 키: entry | None} — 단어 순서만 다른 이름을 확실히 찾는 색인. None = 모호. _tokkey() 참고
+# (lang, game_mode) -> {단어 묶음 키: entry | None} — 단어 순서만 다른 이름을 확실히 찾는 색인. None = 모호. _tokkey() 참고
 _tokset_cache: dict[tuple[str, str], dict[str, dict | None]] = {}
-# 11-30 (lang, game_mode) -> 한·영 반쪽 이름 키(_finish_install). 정확 일치 전용 — 퍼지·앞부분 후보에서 뺀다
+# (lang, game_mode) -> 한·영 반쪽 이름 키(_finish_install). 정확 일치 전용 — 퍼지·앞부분 후보에서 뺀다
 _half_keys_cache: dict[tuple[str, str], set[str]] = {}
 _price_cache_lock = threading.Lock()
 # (lang, game_mode) -> "json" | "graphql" | "disk" — 마지막으로 카탈로그를 채운 출처(진단·"N시간 전 시세" 표시용)
@@ -406,7 +406,7 @@ def _fetch_ammo(lang: str) -> dict:
     """Pulls every ammo entry from tarkov.dev and groups by caliber.
     Returns {"calibers": {caliber_raw: {display, rounds: [...]}}}.
     Empty dict on any failure so the frontend can degrade gracefully."""
-    # 11-03: 카탈로그와 같은 순서(json 먼저, GraphQL 은 예비). GraphQL 은 2026-07-21부터 origin 이 죽어
+    # 카탈로그와 같은 순서(json 먼저, GraphQL 은 예비). GraphQL 은 origin 이 죽어
     # 'GraphQL server unavailable' 만 돌려주므로(the-hideout/tarkov-api#474) 먼저 두면 매번 헛걸음이다.
     # TPO_PRICE_SOURCE=graphql 이면 _source_order() 가 순서를 뒤집어 준다(시험용).
     rows: list = []
@@ -493,8 +493,8 @@ _CANON_TABLE = str.maketrans(
 )
 
 
-# 12-18 주말 점검: G 는 대소문자로 갈린다 — 진단 기록 그림 대조: 대문자 'SJG' = SJ6 · 'M85GAI' = M856A1, 소문자 'SJg' = SJ9 ·
-# '9x1g' = 9x19 · 'gxigmm' = 9x18. 전엔 소문자로 바꾼 뒤 6 → g 로만 접어 'SJg'(SJ9)가 SJ6 에 붙었다 → 소문자로 바꾸기 전에 접는다.
+# G 는 대소문자로 갈린다 — 대문자 'SJG' = SJ6 · 'M85GAI' = M856A1, 소문자 'SJg' = SJ9 ·
+# '9x1g' = 9x19 · 'gxigmm' = 9x18. 소문자로 바꾼 뒤 접으면 'SJg'(SJ9)가 SJ6 에 붙으므로 소문자로 바꾸기 전에 접는다.
 _CANON_CASE = str.maketrans({"G": "6", "g": "9"})
 
 
@@ -503,8 +503,8 @@ def _canon(s: str) -> str:
 
 
 def _canon_for(s: str, lang: str) -> str:
-    """정규화 키 — ru 는 키릴·라틴 닮은꼴(А/A·С/C·Р/P…)도 접는다. 12-18 주말 점검: ru+en OCR 이 대문자 키릴을 라틴으로
-    자주 읽어(ocr.py 주석) 'ПPC гc'(라틴 P·c)가 퍼지로 'ПС гс'(다른 탄)에 붙었다. 양쪽을 같은 식으로 접고 겹치면 모호(None)."""
+    """정규화 키 — ru 는 키릴·라틴 닮은꼴(А/A·С/C·Р/P…)도 접는다. ru+en OCR 이 대문자 키릴을 라틴으로
+    자주 읽어(ocr.py 주석) 'ПPC гc'(라틴 P·c)가 퍼지로 'ПС гс'(다른 탄)에 붙는다. 양쪽을 같은 식으로 접고 겹치면 모호(None)."""
     return _canon(s.translate(_CYR_LOOKALIKE) if lang == "ru" else s)
 
 
@@ -513,13 +513,13 @@ _DIGIT_RUN = re.compile(r"\d+")
 
 
 def _ocr_tie_key(s: str) -> str:
-    """동점 가르기용 키(12-18 주말 점검) — 정규화(_canon)에 더해 OCR 이 0 을 'D' 로 읽는 것('3Dmm'·'2D pcs'·'6L2D')과
+    """동점 가르기용 키 — 정규화(_canon)에 더해 OCR 이 0 을 'D' 로 읽는 것('3Dmm'·'2D pcs'·'6L2D')과
     마침표·쉼표 빠짐까지 접는다. 진짜 d 도 o 가 되므로 색인(정확 일치)에는 쓰지 않고, 퍼지가 동점일 때만 비교에 쓴다."""
     return _canon(_OCR_TIE_PUNCT.sub("", s)).replace("d", "o")
 
 
 def _jamo(s: str) -> str:
-    """한글 음절을 초성·중성·종성 자모로 푼다(12-18 주말 점검). 동점 가르기의 마지막 기준 — OCR 이 '블랙'을 '불택'으로 읽으면
+    """한글 음절을 초성·중성·종성 자모로 푼다. 동점 가르기의 마지막 기준 — OCR 이 '블랙'을 '불택'으로 읽으면
     글자 단위로는 '블랙'·'레토' 둘 다 0자 일치라 동점이지만, 자모로는 ㅂ·ㄹ·ㅐ·ㄱ 이 맞아 '블랙'이 가까운 것이 드러난다."""
     out = []
     for ch in s:
@@ -574,9 +574,9 @@ def _bilingual_halves(name: str, entry: dict) -> tuple[str, str] | None:
 
 
 # 라틴과 모양이 똑같은 키릴 글자 → 라틴. 업스트림 ko 로케일 일부 이름에 키릴이
-# 섞여 있다(약칭 'АK-74N'의 А, 'ТТ 855A1'의 ТТ, 'МЕ4' — 2026-10 실측 28키).
+# 섞여 있다(약칭 'АK-74N'의 А, 'ТТ 855A1'의 ТТ, 'МЕ4' 등).
 # 게임 화면에선 라틴과 구분이 안 되고 ko/en OCR은 라틴으로만 읽으므로 정확
-# 일치가 실패하고, fuzzy가 엉뚱한 아이템(AKS-74N·낱발 탄·.308 ME)을 집었다.
+# 일치가 실패하고, fuzzy가 엉뚱한 아이템(AKS-74N·낱발 탄·.308 ME)을 집는다.
 _CYR_LOOKALIKE = str.maketrans(
     {
         "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O",
@@ -605,8 +605,8 @@ def _fetch_hideout_index(lang: str) -> tuple[dict[str, list[dict]], list[dict]]:
     item_index: {item_id: [{station, station_id, level, count}]}
     station_list: [{id, name, maxLevel}] sorted by name.
     Raises when every source fails so callers keep serving stale data."""
-    # 11-06: 카탈로그와 같은 순서. 전엔 GraphQL 단독이라 07-21 장애 이후 캐시가 빈 상태
-    # (카탈로그 갱신 전)의 은신처 패널·시설 목록 요청이 늘 빈 값이었다.
+    # 카탈로그와 같은 순서. GraphQL 단독이면 GraphQL 장애 때 캐시가 빈 상태
+    # (카탈로그 갱신 전)의 은신처 패널·시설 목록 요청이 늘 빈 값이 된다.
     try:
         import tarkov_json_fallback
         return tarkov_json_fallback.fetch_hideout_index(lang)
@@ -704,7 +704,7 @@ def get_station_list(lang: str) -> list[dict]:
 def _norm_barter_count(raw) -> tuple[float | int, bool]:
     """바터 요구 개수를 정수로 정규화하고, 올림했는지 여부를 함께 돌려준다.
 
-    tarkov.dev의 barters 덤프는 요구 개수 일부를 소수로 준다 — 실측 1,062건 중
+    tarkov.dev의 barters 덤프는 요구 개수 일부를 소수로 준다 — 1,062건 중
     313건이고 **전부 레프(Ref)의 GP 코인** 한 종류였다. 위키의 실제 레프 바터
     목록(은신처 키 ×100, 무기케이스 ×220, 아이템케이스 ×150, THICC ×500 …)은
     전부 정수이고 우리 덤프의 정수 18건과 일치한다. 즉 소수 쪽은 바터가 아니라
@@ -782,7 +782,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
     #   - giveItem / findItem: paired objectives (find then hand in) — use max
     #     so we don't double-count.
     #   - plantItem: each is a separate drop point — sum.
-    #   - mark: 표시할 때마다 마커(MS2000·신호 방해기)가 하나 없어진다 — plantItem 처럼 더한다(12-18 9차).
+    #   - mark: 표시할 때마다 마커(MS2000·신호 방해기)가 하나 없어진다 — plantItem 처럼 더한다.
     #   - Any matching objective with foundInRaid=True flips the task's FiR.
     item_id = item.get("id")
     used_in_tasks = []
@@ -792,7 +792,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
         max_carry = 0  # findItem / giveItem (paired)
         sum_plant = 0  # plantItem · mark (separate)
         fir = False
-        # 11-05: 이 아이템이 걸린 목표들의 택일 후보 수 중 가장 작은 값(1 = 이 아이템을 콕 집은 목표).
+        # 이 아이템이 걸린 목표들의 택일 후보 수 중 가장 작은 값(1 = 이 아이템을 콕 집은 목표).
         # 「Key Partner」「Building Foundations」처럼 '아무 아이템이나 N개 판매'(후보 3,300여 개)는
         # 모든 카드에 붙어 소음이었다 → 후보 ANY_ITEM_ALTS 초과 목표만 있는 퀘스트는 목록에서 뺀다(가이드도 같은 기준).
         min_alts = None
@@ -828,7 +828,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
             {
                 "id": t.get("id"),
                 "name": t["name"],
-                # 11-04 가이드 연결: tarkov.aquapado.com/guide/quest/<slug>/ (가이드 슬러그 = normalizedName)
+                # 가이드 연결: tarkov.aquapado.com/guide/quest/<slug>/ (가이드 슬러그 = normalizedName)
                 "slug": t.get("normalizedName"),
                 "trader": trader.get("name") or "",
                 "min_level": t.get("minPlayerLevel") or 0,
@@ -861,7 +861,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
             continue
         # How many of THIS item the barter consumes. Without it the panel isn't
         # actionable: GP coin alone appears in 331 barters, and "→ GPU ×1" says
-        # nothing about whether you need 5 coins or 25 (피드백 #46). Summed in
+        # nothing about whether you need 5 coins or 25. Summed in
         # case an item ever shows up as two separate required rows.
         #
         # tarkov.dev reports some requirements as fractions — measured 313 of
@@ -934,7 +934,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
             }
         )
 
-    # 이 아이템을 재료로 쓰는 은신처 제작(피드백 #46 B). 필요 개수는
+    # 이 아이템을 재료로 쓰는 은신처 제작. 필요 개수는
     # requiredItems 중 이 아이템 id의 count 합. 제작의 소수(정수기 물 필터 0.66 =
     # 필터 내구도 소모)는 실제 소모량이라 바터와 달리 올리지 않는다.
     crafts_using: list[dict] = []
@@ -1002,8 +1002,8 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
                 ammo_pack_round_id = inner_item.get("id")
                 ammo_pack_round_name = inner_item.get("name")
                 break
-    # 12-06 사용자 'MK17 LB 는 탄 매트릭스가 안 나오고 MDR 7.62 는 나온다': 'Mk 17 LB'·'MDR 기본' 같은 무기 프리셋(types 에
-    # preset)은 자체 구경이 없다. 안에 든 첫 총(본체, json.tarkov.dev 실측 401개 모두 containsItems[0])의 구경을 쓴다.
+    # 'Mk 17 LB'·'MDR 기본' 같은 무기 프리셋(types 에
+    # preset)은 자체 구경이 없다. 안에 든 첫 총(본체, containsItems[0])의 구경을 쓴다.
     # 방탄복·헬멧 프리셋(99개)은 안에 구경 있는 물건이 없어 그대로 None.
     if not caliber_raw and "preset" in (item.get("types") or []):
         for ci in item.get("containsItems") or []:
@@ -1025,14 +1025,14 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
         # Fandom wiki page for the item — surfaced as a link button on the card
         # (requested twice via in-app feedback). Present in both sources.
         "wiki": item.get("wikiLink"),
-        # 11-04 가이드 연결: 열쇠면 카드 버튼이 가이드 열쇠 페이지로 간다
+        # 가이드 연결: 열쇠면 카드 버튼이 가이드 열쇠 페이지로 간다
         "is_key": "keys" in (item.get("types") or []),
-        # 11-19 가이드 상세 주소용 슬러그(tarkov.dev normalizedName — 가이드 열쇠 페이지 /guide/key/<slug>/ 가 같은 값을 쓴다)
+        # 가이드 상세 주소용 슬러그(tarkov.dev normalizedName — 가이드 열쇠 페이지 /guide/key/<slug>/ 가 같은 값을 쓴다)
         "slug": item.get("normalizedName"),
-        # 11-04: 플리 금지 아이템(이벤트·화폐·보관함 등). 시세가 비었을 때 카드가 '거래 불가'와 '아직 시세 없음(새 아이템·거래 적음)'을 가른다
+        # 플리 금지 아이템(이벤트·화폐·보관함 등). 시세가 비었을 때 카드가 '거래 불가'와 '아직 시세 없음(새 아이템·거래 적음)'을 가른다
         "no_flea": "noFlea" in (item.get("types") or []),
-        "base_price": item.get("basePrice"),  # 11-05 플리 수수료 계산용
-        # 11-06 포스터·돋을새김(은신처 장식, 77종 — 상인 판매가도 없어 늘 시세 없음 카드) → 쓰임새 한 줄(item_usage.POSTER_USE)
+        "base_price": item.get("basePrice"),  # 플리 수수료 계산용
+        # 포스터·돋을새김(은신처 장식 — 상인 판매가도 없어 늘 시세 없음 카드) → 쓰임새 한 줄(item_usage.POSTER_USE)
         "poster": "poster" in (item.get("types") or []),
         "flea": item.get("avg24hPrice"),
         "flea_low_24h": item.get("low24hPrice"),
@@ -1056,9 +1056,9 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
     }
 
 
-# ── 카탈로그 소스 순서 · 디스크 스냅샷 (2026-10-27) ─────────────────────────────
-# 2026-07부터 tarkov.dev GraphQL 이 422/503 으로 사실상 죽어 있어(the-hideout/tarkov-api#474) 매 갱신이
-# "GraphQL 실패 → json 폴백" 을 반복했다. 이제 json.tarkov.dev 가 1순위, GraphQL 은 json 이 막혔을 때의 폴백.
+# ── 카탈로그 소스 순서 · 디스크 스냅샷 ─────────────────────────────
+# tarkov.dev GraphQL 이 422/503 으로 사실상 죽어 있어(the-hideout/tarkov-api#474) json.tarkov.dev 가 1순위,
+# GraphQL 은 json 이 막혔을 때의 폴백이다.
 # 거기에 마지막으로 성공한 카탈로그를 %LOCALAPPDATA%\TarkovPriceOverlay\catalog\ 에 gzip 으로 남겨, 앱 시작 때
 # 네트워크보다 먼저 올리고(즉시 조회 가능) 둘 다 막힌 패치 당일에도 "N시간 전 시세" 로 버틴다.
 # 시험용: TPO_PRICE_SOURCE=graphql 이면 순서를 뒤집고, TPO_CATALOG_DIR 로 스냅샷 폴더를 바꾼다.
@@ -1095,7 +1095,7 @@ def _save_snapshot(lang: str, game_mode: str, by_name: dict[str, dict], hideout_
         seen: dict[int, int] = {}
         entries: list[dict] = []
         names: dict[str, int] = {}
-        halves = _half_keys_cache.get((lang, game_mode)) or ()  # 12-01 반쪽 이름은 설치 때마다 다시 만든다 — 저장하지 않음
+        halves = _half_keys_cache.get((lang, game_mode)) or ()  # 반쪽 이름은 설치 때마다 다시 만든다 — 저장하지 않음
         for n, e in by_name.items():
             if n in halves:
                 continue
@@ -1171,9 +1171,9 @@ def _fetch_catalog_items(lang: str, game_mode: str) -> tuple[list[dict], tuple |
     raise last if last else RuntimeError("no catalog source")
 
 
-# ── 못 찾음 → 카탈로그 즉시 재갱신(11-04) ─────────────────────────────────
-# 패치 직후 새 아이템은 tarkov.dev 에 들어오기 전까지 목록에 없다. 예전엔 못 찾은 이름을 GraphQL 로 한 번 더 찾았지만
-# GraphQL 은 07-21 부터 422 로 죽어 있어 아무것도 못 했다. 대신 못 찾음이 나오면 그 (언어, 서버) 목록을 백그라운드로
+# ── 못 찾음 → 카탈로그 즉시 재갱신 ─────────────────────────────────
+# 패치 직후 새 아이템은 tarkov.dev 에 들어오기 전까지 목록에 없다. GraphQL 단건 조회는 422 로 죽어 있어 쓸 수 없으므로,
+# 못 찾음이 나오면 그 (언어, 서버) 목록을 백그라운드로
 # 바로 다시 받는다 — tarkov.dev 에 막 들어온 아이템이면 10분 주기를 기다리지 않고 다음 F2 부터 잡힌다. 같은 목록은
 # 5분에 한 번만, 정기 갱신 직후(2분 안)엔 하지 않는다(원본 캐시 TTL 120초라 어차피 같은 데이터).
 FORCED_REFRESH_MIN_GAP_SEC = 300
@@ -1255,7 +1255,7 @@ def name_for_id(lang: str, game_mode: str, item_id: str) -> str | None:
     """지금 (언어, 모드) 시세 목록에서 아이템 id 의 정식 이름. 목록이 없거나 없는 id 면 None."""
     if not item_id:
         return None
-    # 11-09 검토: 잠금 밖에서 dict 를 돌면 다른 조회의 cold 경로가 같은 dict 에 끼워 넣는 순간 'dictionary changed size' 로 /lookup 이 500
+    # 잠금 밖에서 dict 를 돌면 다른 조회의 cold 경로가 같은 dict 에 끼워 넣는 순간 'dictionary changed size' 로 /lookup 이 500
     with _price_cache_lock:
         by_name = _price_cache.get((lang, game_mode))
         if not by_name:
@@ -1345,21 +1345,19 @@ def _install_catalog(lang: str, game_mode: str, items: list[dict], hideout_pair:
             with _hideout_index_lock:
                 hideout_idx = _hideout_index_cache.get(lang, {})
     by_name: dict[str, dict] = {}
-    # 같은 전체 이름을 가진 아이템이 둘 이상이면(카탈로그에 46~53쌍) 예전엔 나중
-    # 것이 무조건 덮어썼다. 2026-11 패치가 기존 '물품 보관함(Item case)·무기
-    # 보관함(Weapon case)·문서 케이스'와 이름이 똑같은 거래 불가 변형(noFlea,
-    # 6a997…)을 추가하면서, 시세 있는 원본이 색인에서 사라져 진짜 케이스를 조회해도
-    # "시세 없음"이 떴다(피드백 #52 진단 중 발견, en·ru 는 무기 보관함까지).
+    # 같은 전체 이름을 가진 아이템이 둘 이상일 수 있다(카탈로그에 46~53쌍). 예: '물품 보관함(Item case)·무기
+    # 보관함(Weapon case)·문서 케이스'와 이름이 똑같은 거래 불가 변형(noFlea). 나중 것이 무조건 덮어쓰면
+    # 시세 있는 원본이 색인에서 사라져 진짜 케이스를 조회해도 "시세 없음"이 뜬다.
     # 5.45 gs 탄약 팩(120발)·Girl poster 도 같은 모양. 화면에 같은 이름으로 보이는
     # 아이템이면 시세 있는 쪽이 사용자가 찾는 것이므로, 시세 없는 변형은 시세 있는
-    # 원본을 가리지 못하게 한다. 둘 다 있거나 둘 다 없으면 예전대로 나중 것이 이긴다.
+    # 원본을 가리지 못하게 한다. 둘 다 있거나 둘 다 없으면 나중 것이 이긴다.
     # 짧은 이름 별칭은 아래에서 by_name[전체 이름] 을 거치므로 함께 바로잡힌다.
     priced: dict[str, bool] = {}
     for it in items:
         name = it.get("name")
         if not name:
             continue
-        # 11-06: 상인 판매가만 있는 원본도 '시세 있음'으로 — 의약품 보관함(Medicine case, 플리 금지·상인 24만₽)이
+        # 상인 판매가만 있는 원본도 '시세 있음'으로 — 의약품 보관함(Medicine case, 플리 금지·상인 24만₽)이
         # 같은 이름의 거래 불가 변형(6a997c0…)에 가려 진짜 케이스를 조회해도 '시세 없음'이 떴다(통계 시세 없음 14건).
         has_price = bool(
             it.get("avg24hPrice") or it.get("lastLowPrice") or it.get("low24hPrice")
@@ -1368,7 +1366,7 @@ def _install_catalog(lang: str, game_mode: str, items: list[dict], hideout_pair:
         )
         if name in by_name and priced.get(name) and not has_price:
             continue
-        # 11-06: 'BEAR/USEC 인식표'는 이름이 같은 변형이 11~12개(에디션·프레스티지·1.3 새 id)라 나중 것이 이기면
+        # 'BEAR/USEC 인식표'는 이름이 같은 변형이 11~12개(에디션·프레스티지·1.3 새 id)라 나중 것이 이기면
         # 그림도 없는 최신 변형(6aa2d5ee…·6ab60a62…, 상인 612₽)이 잡혔다 → 같은 조건이면 기본 인식표를 지킨다.
         # 다른 같은 이름 묶음(45개)은 어느 쪽이 맞는지 근거가 없어 예전 규칙 그대로.
         if name in by_name and by_name[name].get("id") in BASE_DOGTAG_IDS and priced.get(name) == has_price:
@@ -1448,11 +1446,11 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
                 added += 1
         if added:
             print(f"[cache] aliases ({lang}): {added}/{len(aliases)} attached")
-    # 11-30 조회 전수 점검: 한국어판 이름의 영어·한국어 반쪽만으로도 찾게 한다. 영어 이름만 넣으면 퍼지가 영어 목록에서
-    # 비슷한 다른 아이템을 골랐고('Dorm room 303 key' → 203호 열쇠 — 틀린 시세), 한국어만 읽히면('전선 묶음') 못 찾았다.
+    # 한국어판 이름의 영어·한국어 반쪽만으로도 찾게 한다. 영어 이름만 넣으면 퍼지가 영어 목록에서
+    # 비슷한 다른 아이템을 고르고('Dorm room 303 key' → 203호 열쇠 — 틀린 시세), 한국어만 읽히면('전선 묶음') 못 찾는다.
     # 반쪽 글자가 다른 아이템 이름 어디에도 안 들어 있을 때만('개머리판' 같은 흔한 말은 수십 개 이름에 들어 있어 빠진다),
     # 기존 이름(전체·짧은 이름·별칭)은 덮지 않는다. 반쪽은 정확·정규화·단어 묶음 일치에만 쓰고 퍼지·앞부분 후보에는
-    # 넣지 않는다 — 짧은 반쪽이 퍼지 후보가 되면 '청어 통조림' 이 '곰사연어 통조림' 에 끌려갔다.
+    # 넣지 않는다 — 짧은 반쪽이 퍼지 후보가 되면 '청어 통조림' 이 '곰사연어 통조림' 에 끌려간다.
     half_keys: set[str] = set()
     if lang != "en":
         halves: dict[str, dict] = {}
@@ -1469,9 +1467,9 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
             if cp and blob.count(cp) == _canon(entry["name"]).count(cp):  # 자기 이름 밖에는 안 나온다
                 by_name[p] = entry
                 half_keys.add(p)
-        # 12-01 QA: 11-30 빌드는 반쪽까지 디스크 스냅샷에 저장했다 → 다시 읽으면 '이미 있는 이름'이라 위에서 빠지고 퍼지 후보에
-        # 섞였다('알 수 없는 아이템' → 퍼지로 '알 수 없는 열쇠'). 같은 아이템을 가리키는 반쪽 모양 키는 반쪽으로 되돌리고,
-        # 지금 목록에서 유일하지 않으면 지운다. 저장 쪽(_save_snapshot)은 이제 반쪽을 안 쓴다.
+        # 반쪽까지 저장된 옛 디스크 스냅샷을 다시 읽으면 반쪽이 '이미 있는 이름'이라 위에서 빠지고 퍼지 후보에
+        # 섞인다('알 수 없는 아이템' → 퍼지로 '알 수 없는 열쇠'). 같은 아이템을 가리키는 반쪽 모양 키는 반쪽으로 되돌리고,
+        # 지금 목록에서 유일하지 않으면 지운다. 저장 쪽(_save_snapshot)은 반쪽을 안 쓴다.
         for n, entry in list(by_name.items()):
             if entry.get("name") != n or not entry.get("id"):
                 continue
@@ -1523,9 +1521,9 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
     print(f"[cache] refreshed ({lang},{game_mode}) - {len(by_name)} items [{source}]")
 
 
-# ── 1.3.1 쓰는 조합만 갱신(11-08) ───────────────────────────────────────────
-# 예전엔 9개(ko·en·ru × regular·pve·pvp-season)를 10분마다 전부 받아 사이드카가 30~60초 동안 코어 45~65% 를 썼다
-# (11-07 실측). 조회는 (게임 언어, 모드) 하나만 쓴다 → 앱이 알려 준 조합(POST /catalog/active)과 최근 조회에 쓴
+# ── 쓰는 조합만 갱신 ───────────────────────────────────────────
+# 9개(ko·en·ru × regular·pve·pvp-season)를 10분마다 전부 받으면 사이드카가 30~60초 동안 코어 45~65% 를 쓴다.
+# 조회는 (게임 언어, 모드) 하나만 쓴다 → 앱이 알려 준 조합(POST /catalog/active)과 최근 조회에 쓴
 # 조합만 CACHE_TTL_SEC 마다 갱신. 나머지는 시작 때 디스크 스냅샷만 — 처음 쓰면 _cold_warm·mark_active 가 바로 받는다.
 ACTIVE_WINDOW_SEC = 2 * 3600  # 조회에 쓴 조합은 이 시간 동안 '쓰는 중'
 REFRESH_TICK_SEC = 60
@@ -1533,14 +1531,14 @@ _active_lock = threading.Lock()
 _active_used: dict[tuple[str, str], float] = {}
 _active_announced: tuple[str, str] | None = None
 _refreshing_now: set[tuple[str, str]] = set()
-# 12-18 주말 점검 6차 ①: 실패해도 F2 마다(mark_active)·1분 틱마다 곧바로 다시 받았다(오프라인 F2 10번 = 30요청).
-# 실패하면 30초부터 두 배씩 최대 10분 쉰다(REFRESH_RETRY_BACKOFF_SEC 은 정의만 있고 안 쓰이던 값). 성공하면 초기화.
+# 실패한 조합을 F2 마다(mark_active)·1분 틱마다 곧바로 다시 받지 않는다(오프라인 F2 10번 = 30요청).
+# 실패하면 30초부터 두 배씩 최대 10분 쉰다. 성공하면 초기화.
 REFRESH_RETRY_MAX_SEC = 600
 _refresh_fail: dict[tuple[str, str], tuple[int, float]] = {}
 
 
 def market_age(lang: str, game_mode: str) -> float | None:
-    """11-28 그 (언어, 모드) 시장 가격이 마지막으로 갱신된 뒤 지난 초. 모르면(GraphQL·옛 스냅샷) None. 네트워크 없음."""
+    """그 (언어, 모드) 시장 가격이 마지막으로 갱신된 뒤 지난 초. 모르면(GraphQL·옛 스냅샷) None. 네트워크 없음."""
     with _price_cache_lock:
         ts = _price_market_ts.get((lang, game_mode))
     return max(0.0, time.time() - ts) if ts else None
@@ -1760,7 +1758,7 @@ def _cache_lookup(
     # Exact hit
     entry = cache.get(item_name)
     if entry:
-        return {**entry, "matched_from": matched_from, "match_kind": "c"}  # 11-20 계측: 정확
+        return {**entry, "matched_from": matched_from, "match_kind": "c"}  # 계측: 정확
 
     # Canonical confusion-fold match (0↔O, 1/i↔l, 5↔S, 8↔B, …) BEFORE fuzzy:
     # an unambiguous fold hit is a *certain* identification of a pure
@@ -1769,16 +1767,16 @@ def _cache_lookup(
     # the live catalog: e.g. 'SALEWA' fuzzy-matched 'SAW' when fuzzy ran
     # first; canon resolves it exactly with zero mis-matches). Ambiguous
     # folds are indexed as None and fall through to fuzzy/prefix below.
-    # 짧은 조각은 '추정 일치'(정규화·퍼지)를 하지 않는다(2026-11-04 '빈 곳에서 조회해도 뭐든 답한다' 제보).
+    # 짧은 조각은 '추정 일치'(정규화·퍼지)를 하지 않는다 — 빈 곳에서 조회해도 무언가 답하는 것을 막는다.
     # 빈 바닥·벽·UI 테두리에서 OCR 이 흔히 내는 2~3글자 잡문자열이 정규화로 'll/Il/1l'→L1 주사기, 'ss'→스페이서,
-    # 퍼지로 'RU'→루블(RUB 0.8), 'PMC'→PM 권총, 'USE'→USEC 인식표처럼 한 글자 긴 짧은 이름에 붙었다
-    # (difflib 2M/(a+b): 2자 vs 3자 0.8, 3자 vs 4~5자 0.75~0.86 — 컷오프 0.75 를 넘는다). 무작위 2~3자 실험에서
-    # 11~17% 가 무언가에 매칭 → 이 조건으로 약 1%. 정확 일치(AP·PS·SAS·MP9·CAT)는 위에서 이미 끝나 그대로다.
-    # 잃는 것 = 3자 이하 짧은 이름의 1글자 오독 구제(실험상 재현율 약 2%p 감소, 'MP8'·'PP9' 처럼 지금도 오답인 경우가 대부분).
+    # 퍼지로 'RU'→루블(RUB 0.8), 'PMC'→PM 권총, 'USE'→USEC 인식표처럼 한 글자 긴 짧은 이름에 붙는다
+    # (difflib 2M/(a+b): 2자 vs 3자 0.8, 3자 vs 4~5자 0.75~0.86 — 컷오프 0.75 를 넘는다).
+    # 정확 일치(AP·PS·SAS·MP9·CAT)는 위에서 이미 끝나 그대로다.
+    # 잃는 것 = 3자 이하 짧은 이름의 1글자 오독 구제('MP8'·'PP9' 처럼 어차피 오답인 경우가 대부분).
     n_chars = len(item_name.strip())
-    # 12-18 주말 점검: 아직 검사 안 한 아이템의 툴팁 이름은 추정 일치(정규화·퍼지)를 하지 않는다 — en 'Unknown item' 이 퍼지로
-    # 'Unknown key'(다른 아이템)에 붙어 화면의 '검사하면 이름이 보여요' 안내(lookupOutcome.isUnexaminedText)도 안 떴다.
-    # ko 는 진단 기록으로 확인한 문구, en·ru 는 추정(틀려도 손해 없음 — 원래 오답이던 경우만 끊는다)
+    # 아직 검사 안 한 아이템의 툴팁 이름은 추정 일치(정규화·퍼지)를 하지 않는다 — en 'Unknown item' 이 퍼지로
+    # 'Unknown key'(다른 아이템)에 붙으면 화면의 '검사하면 이름이 보여요' 안내(lookupOutcome.isUnexaminedText)도 안 뜬다.
+    # ko 는 실제 화면에서 확인한 문구, en·ru 는 추정(틀려도 손해 없음 — 원래 오답이던 경우만 끊는다)
     if _UNEXAMINED_RE.search(item_name):
         return None
     canon_map = _canon_cache.get((lang, game_mode)) if n_chars >= 3 else None
@@ -1788,8 +1786,8 @@ def _cache_lookup(
             print(f"[cache] canon: {item_name!r} -> {entry['name']!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "f"}  # 정규화
 
-    # 11-30 단어 묶음이 똑같은 이름이 하나뿐이면 확실한 일치 — 퍼지(0.6)보다 먼저. OCR 이 영어를 먼저 읽어
-    # 'Dorm room 306 key 기숙사 306호실 열쇠' 가 되면 퍼지가 'Dorm room 204 key' 를 골랐다(전수 점검).
+    # 단어 묶음이 똑같은 이름이 하나뿐이면 확실한 일치 — 퍼지(0.6)보다 먼저. OCR 이 영어를 먼저 읽어
+    # 'Dorm room 306 key 기숙사 306호실 열쇠' 가 되면 퍼지가 'Dorm room 204 key' 를 고른다.
     if n_chars >= 8 and len(item_name.split()) >= 2:
         tok_map = _tokset_cache.get((lang, game_mode))
         entry = tok_map.get(_tokkey(item_name)) if tok_map else None
@@ -1806,16 +1804,16 @@ def _cache_lookup(
     if not names:
         halfk = _half_keys_cache.get((lang, game_mode)) or ()
         names = [n for n in cache if n not in halfk]
-    # 짧은 조각은 더 엄격하게(11-03 스크린샷 QA 354장): 'SPACE'→PACA(0.67), 'Jnatt'→Wyatt(0.60) 같은
+    # 짧은 조각은 더 엄격하게: 'SPACE'→PACA(0.67), 'Jnatt'→Wyatt(0.60) 같은
     # 거짓 양성은 전부 5~7자 조각이 0.6 기준을 턱걸이로 넘은 것. 글자 수가 적을수록 한두 글자 차이가
     # 비율을 크게 흔들므로 길이별 기준을 둔다. 'Bolte'→'Bolts'(0.80), 4자 1글자 오독(0.75)은 그대로 통과.
     cutoff = 0.75 if n_chars <= 5 else 0.7 if n_chars <= 8 else 0.6
     matches = difflib.get_close_matches(item_name, names, n=3, cutoff=cutoff) if n_chars >= 4 else []
-    # 12-18 주말 점검: 애매하면 고르지 않는다(못 찾음이 엉뚱한 시세보다 낫다). 전엔 n=1 이라 동점·근소 차이도 문자열 순서로
-    # 하나를 확신 있게 골랐다 — 숫자 한 자리를 뺀 시험에서 en 102·ko 89·ru 96개가 다른 아이템('Dorm room 1 key' →
-    # Dorm room 315 key, '2/70 Poleva-3' → 20/70 …)에 붙었다. ① 1등이 2등보다 맞은 글자 수(difflib 의 M)가 하나 이상
-    # 많지 않으면 모호(점수 차 기준은 긴 이름에서 한 글자 차이를 못 가려 맞는 답까지 버렸다) ② 입력이 다른 이름의 정확한
-    # 앞부분(잘린 긴 이름)이고 퍼지 점수가 0.9 미만이면 앞부분 일치(아래)에 맡긴다('Military COFDM' → Military cable 이던 것).
+    # 애매하면 고르지 않는다(못 찾음이 엉뚱한 시세보다 낫다). n=1 이면 동점·근소 차이도 문자열 순서로
+    # 하나를 확신 있게 고른다('Dorm room 1 key' →
+    # Dorm room 315 key, '2/70 Poleva-3' → 20/70 …). ① 1등이 2등보다 맞은 글자 수(difflib 의 M)가 하나 이상
+    # 많지 않으면 모호(점수 차 기준은 긴 이름에서 한 글자 차이를 못 가려 맞는 답까지 버린다) ② 입력이 다른 이름의 정확한
+    # 앞부분(잘린 긴 이름)이고 퍼지 점수가 0.9 미만이면 앞부분 일치(아래)에 맡긴다('Military COFDM' 이 Military cable 로 가지 않게).
     if matches:
         sms = [difflib.SequenceMatcher(None, item_name, m) for m in matches]
         mcount = [sum(b.size for b in sm.get_matching_blocks()) for sm in sms]
@@ -1823,14 +1821,14 @@ def _cache_lookup(
         rival = [i for i in range(1, len(mcount)) if mcount[0] - mcount[i] < 1 and len(matches[i]) <= len(matches[0])]
         if rival:
             # 동점이면 OCR 헷갈림(0↔D·O, 6↔G, 1↔I·l, 5↔S …)과 마침표·쉼표를 접고 다시 센다 — 한 후보가 한 글자 이상 앞서면 그것.
-            # 진단 기록 재생(실제 게임 화면 OCR): '6L2D' → 6L20(예전엔 6L23 을 골랐음)·'3Dmm' → 30mm(34mm)·'VI' → V1(V2)·'M85GAI' → M856A1
+            # 예: '6L2D' → 6L20(6L23 아님)·'3Dmm' → 30mm(34mm 아님)·'VI' → V1(V2 아님)·'M85GAI' → M856A1
             qk = _ocr_tie_key(item_name)
             pool = difflib.get_close_matches(item_name, names, n=6, cutoff=cutoff)
             # 위와 같은 기준: 맞은 글자 수가 많고, 같으면 짧은 쪽('V1' 대 'V1) 기본'), 그래도 같으면 한글 자모 단위로 맞은 수
             # ('불택' → 블랙·레토). 셋 다 같은 후보가 또 있으면 모호
             qj = _jamo(qk)
-            # 넷째(12-18 주말 점검 — 1.4.0 대 dev 진단 기록 재생): 읽은 글자에 통째로 있는 숫자 덩어리 수. '1/2 30발 SR-ZM 9x21 탄창'은
-            # 30발·20발이, '…room 221 38 key'는 221·218 이 앞 셋이 같아 못 찾음이 됐다 — '30'·'221'이 그대로 있는 쪽. 숫자 한 자리가
+            # 넷째: 읽은 글자에 통째로 있는 숫자 덩어리 수. '1/2 30발 SR-ZM 9x21 탄창'은
+            # 30발·20발이, '…room 221 38 key'는 221·218 이 앞 셋이 같다 — '30'·'221'이 그대로 있는 쪽. 숫자 한 자리가
             # 빠진 글자('room 21 key')는 어느 후보의 덩어리와도 안 맞아 그대로 모호
             qn = set(_DIGIT_RUN.findall(item_name))
             fc = sorted(
@@ -1853,7 +1851,7 @@ def _cache_lookup(
             matches = []  # 앞부분 일치가 처리
     q1 = item_name.strip()
     if matches and " " not in q1 and len(q1) - len(matches[0]) >= 3 and difflib.SequenceMatcher(None, q1, matches[0]).ratio() < 0.75:
-        # 12-18 주말 점검: 한 단어 화면 글자가 더 짧은 짧은 이름에 붙음('Microsoft' → Micron 총열덮개 0.67 — 진단 기록 7번).
+        # 한 단어 화면 글자가 더 짧은 짧은 이름에 붙지 않게('Microsoft' → Micron 총열덮개 0.67).
         # OCR 오독은 글자를 바꾸지 세 글자씩 보태지 않는다
         print(f"[cache] fuzzy too long for {matches[0]!r}: {item_name!r}")
         matches = []
@@ -1870,8 +1868,8 @@ def _cache_lookup(
             print(f"[cache] fuzzy: {item_name!r} -> {hit!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "p"}  # 퍼지
 
-    # 11-29 단어 순서가 뒤바뀐 OCR — '20x1mm toy gun' 툴팁을 EasyOCR 가 조각 순서를 'gun','toy' 로 돌려줘 '2Dxlmm gun toy'
-    # 가 됐고 퍼지 0.571(기준 0.6)로 못 찾았다(사용자 제보). 양쪽 단어를 정렬해 다시 견주면 0.857. 순서를 무시하는 만큼
+    # 단어 순서가 뒤바뀐 OCR — '20x1mm toy gun' 툴팁을 EasyOCR 가 조각 순서를 'gun','toy' 로 돌려주면 '2Dxlmm gun toy'
+    # 가 되어 퍼지 0.571(기준 0.6)로 못 찾는다. 양쪽 단어를 정렬해 다시 견주면 0.857. 순서를 무시하는 만큼
     # 엄격하게: 단어 2개 이상·8자 이상만, 기준 0.8, 1·2등이 0.05 안이면 모호해서 안 고른다.
     if n_chars >= 8 and len(item_name.split()) >= 2:
         hit = _token_sort_match(item_name, names)
@@ -1896,8 +1894,8 @@ def _cache_lookup(
         prefix_candidates = _prefix_candidates(item_name, cache, lang, game_mode)
         if prefix_candidates:
             hit = min(prefix_candidates, key=len)
-            # 12-18 주말 점검: 가장 짧은 길이의 후보가 서로 다른 아이템이면 고르지 않는다 — 전엔 목록 순서로 하나를 골라
-            # 'equipment' → 잠긴 장비 상자(Rare/Epic/BP 0 중 하나)·'RB-ORB' → ORB1/ORB3 중 하나가 확신 있게 떴다(진단 기록 재생)
+            # 가장 짧은 길이의 후보가 서로 다른 아이템이면 고르지 않는다 — 목록 순서로 하나를 고르면
+            # 'equipment' → 잠긴 장비 상자(Rare/Epic/BP 0 중 하나)·'RB-ORB' → ORB1/ORB3 중 하나가 확신 있게 뜬다
             tie = {(cache.get(n) or {}).get("id") or n for n in prefix_candidates if len(n) == len(hit)}
             if len(tie) > 1:
                 print(f"[cache] prefix ambiguous: {item_name!r} -> {sorted(n for n in prefix_candidates if len(n) == len(hit))[:3]!r}")
@@ -1951,7 +1949,7 @@ def has_price_cache(lang: str, game_mode: str) -> bool:
     return bool(_price_cache.get((lang, game_mode)))
 
 
-# 11-06: 차가운 경로(이 언어·모드 카탈로그가 아직 없음)에서 GraphQL 단건 조회 대신 json 카탈로그를
+# 차가운 경로(이 언어·모드 카탈로그가 아직 없음)에서 GraphQL 단건 조회 대신 json 카탈로그를
 # 그 자리에서 한 번 채운다. 잠금으로 한 번에 하나만, 실패하면 60초는 다시 안 함(조회마다 다운로드 방지).
 _cold_warm_lock = threading.Lock()
 _cold_warm_failed_at: dict[tuple[str, str], float] = {}
@@ -2016,7 +2014,7 @@ def get_item_price(
     # Reject obvious junk OCR *after* corrections (so user-trained
     # mappings still work) but *before* cold-path GraphQL + fuzzy. Spares
     # us the 10s-per-network-call cost when capture region is misaligned.
-    # 11-30 목록에 정확히 있는 이름은 잡문자로 보지 않는다 — 80자가 넘는 이름(A.P. 아파트 키카드 3종)이 정확한 이름으로도 안 나왔다.
+    # 목록에 정확히 있는 이름은 잡문자로 보지 않는다 — 80자가 넘는 이름(A.P. 아파트 키카드 3종)도 정확한 이름이면 찾는다.
     if _is_junk_ocr(item_name) and not (len(item_name.strip()) > 80 and item_name in (_price_cache.get((lang, game_mode)) or {})):
         print(f"[tarkov_api] junk OCR rejected: {item_name!r}")
         return _empty_result(matched_from)
@@ -2032,7 +2030,7 @@ def get_item_price(
     if not allow_cold and has_price_cache(lang, game_mode):
         return _empty_result(matched_from)
 
-    # 11-06: GraphQL 은 07-21부터 죽어 있어 아래 단건 조회는 10초 기다린 뒤 실패만 했다.
+    # GraphQL 은 죽어 있어 아래 단건 조회는 10초 기다린 뒤 실패만 한다.
     # 카탈로그가 이미 있으면 그 결과가 답(새 아이템은 '못 찾음 → json 즉시 재갱신'이 맡음),
     # 없으면 json 카탈로그를 지금 채워서 다시 찾는다. 둘 다 안 될 때만 GraphQL 로 내려간다.
     if _cold_warm(lang, game_mode):

@@ -41,7 +41,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _clean(s: str) -> str:
-    """번역 문자열의 제어 문자를 빼고 공백을 정리한다(11-04, 'CPU \\x08fan 쿨러' 같은 원본 오류)."""
+    """번역 문자열의 제어 문자를 빼고 공백을 정리한다('CPU \\x08fan 쿨러' 같은 원본 오류)."""
     return re.sub(r"\s+", " ", _CTRL.sub("", s)).strip()
 
 # The item catalog (prices + trader ids) is language-AGNOSTIC, so the ko/en ×
@@ -51,20 +51,20 @@ def _clean(s: str) -> str:
 _RAW_TTL_SEC = 120
 _raw_lock = threading.Lock()
 _raw_cache: dict[str, tuple[float, dict]] = {}  # key: "<mode>/items" or "<mode>/traders"
-# 11-05 플리 수수료 계수(Ti, Tr) — items 덤프 최상위 fleaMarket. fetch_catalog 가 받을 때 채우고,
+# 플리 수수료 계수(Ti, Tr) — items 덤프 최상위 fleaMarket. fetch_catalog 가 받을 때 채우고,
 # 카드 조회(/lookup)는 이 값만 읽는다(_get_cached 는 만료되면 네트워크를 타므로 조회 경로에서 부르지 않는다).
 _flea_fee_rates: dict[str, tuple[float, float]] = {}
 
 
-# 2차 출처(2026-11-03): json.tarkov.dev 가 안 될 때만 읽는 우리 미러. 배포 저장소의 data-mirror 사전
+# 2차 출처: json.tarkov.dev 가 안 될 때만 읽는 우리 미러. 배포 저장소의 data-mirror 사전
 # 릴리즈 자산으로, GitHub Actions 가 매일 12:17 KST 에 갱신한다. 파일명은 경로의 '/' 를 '__' 로.
-# 배경: GraphQL(api.tarkov.dev)이 7월부터 죽어 json.tarkov.dev 가 단일 출처였다.
+# 배경: GraphQL(api.tarkov.dev)이 죽어 있어 json.tarkov.dev 가 단일 출처다.
 _MIRROR_BASE = "https://github.com/pado8/tarkov-price-overlay-releases/releases/download/data-mirror"
 _mirror_used = False  # 진단용: 이번 프로세스에서 미러를 한 번이라도 썼는지
 
 
 def _get_json(url: str, timeout: float, total: float):
-    """12-19 주말 점검 app-079: requests 의 timeout 은 '바이트 사이 간격'이라 조금씩 흘리는 서버면 끝나지 않는다(실측: timeout=2 에
+    """requests 의 timeout 은 '바이트 사이 간격'이라 조금씩 흘리는 서버면 끝나지 않는다(timeout=2 에
     8초) → 받는 동안 전체 시간(total)을 넘으면 끊는다."""
     t0 = time.monotonic()
     with requests.get(url, headers=_HEADERS, timeout=timeout, stream=True) as r:
@@ -219,11 +219,11 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
     try:
         tasks_doc = _get_cached(f"{mode}/tasks")
         tasks = ((tasks_doc.get("data") or {}).get("tasks")) or {}
-        import missing_tasks  # 12-16 피드백 #78: tarkov.dev 문서에서 빠진 퀘스트 보충 — 카드의 '필요한 퀘스트'에도
+        import missing_tasks  # tarkov.dev 문서에서 빠진 퀘스트 보충 — 카드의 '필요한 퀘스트'에도
 
         tasks = missing_tasks.merge_tasks(tasks)
         t_loc = {**missing_tasks.loc(lang), **(_get_locale(f"{mode}/tasks_{lang}") or {})}
-        if lang == "ko":  # 12-18 지도·직접 추가 목록과 같은 한국어 보정(영어로 남은 이름 + 게임 화면 표기) — 카드만 빠져 있었음
+        if lang == "ko":  # 지도·직접 추가 목록과 같은 한국어 보정(영어로 남은 이름 + 게임 화면 표기)
             import quest_ko
 
             t_loc = quest_ko.overlay(t_loc)
@@ -244,11 +244,11 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
             referenced: set[str] = set()
             for o in task.get("objectives") or []:
                 ids = o.get("items")
-                # 12-18 9차 인게임 대조: 표시(mark) 목표 76개는 쓸 마커(MS2000·신호 방해기)를 markerItem 에만 둔다
-                # (items 에도 있는 건 Ease the Move 3개뿐) — 그래서 MS2000 카드에 퀘스트가 하나만 떴다. 표시하면 마커가 없어진다.
+                # 표시(mark) 목표는 쓸 마커(MS2000·신호 방해기)를 markerItem 에만 둔다
+                # (items 에도 있는 건 Ease the Move 3개뿐). 표시하면 마커가 없어진다.
                 if (not isinstance(ids, list) or not ids) and isinstance(o.get("markerItem"), str):
                     ids = [o["markerItem"]]
-                # 12-19 주말 점검 app-088(사용자 '판단 항목 추천대로'): 건스미스 조립 무기(buildWeapon 의 item — 조립해 넘기므로 없어짐)와
+                # 건스미스 조립 무기(buildWeapon 의 item — 조립해 넘기므로 없어짐)와
                 # 쏘는 신호탄(useItem 의 useAny — 쏘면 없어짐)도 카드 '필요한 퀘스트'에. 둘 다 찾기·건네기처럼 퀘스트마다 가장 큰 수로
                 # 센다(_build_cache_entry 의 그 밖 분기) — The Price of Independence 처럼 쏠 자리가 둘인 퀘스트가 둘 다 필요한지
                 # 택일인지 자료로 알 수 없어 더하지 않는다. 열쇠(requiredKeys)·사용 무기(usingWeapon)는 가지고만 있으면 돼 그대로 뺀다.
@@ -319,7 +319,7 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                             "trader": trader, "level": level, "taskUnlock": unlock,
                             # Same shape as the GraphQL query so the cache
                             # builder reads how many of THIS item the barter
-                            # needs identically on both paths (피드백 #46).
+                            # needs identically on both paths.
                             "requiredItems": [
                                 {"count": ri.get("count") or 1, "item": {"id": iid}}
                             ],
@@ -359,7 +359,7 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                 "duration": c.get("duration") or 0,
                 "requiredItems": req,
             })
-            # 재료 쪽 역색인(피드백 #46 B, GraphQL craftsUsing과 같은 모양).
+            # 재료 쪽 역색인(GraphQL craftsUsing과 같은 모양).
             # 같은 재료가 레시피에 두 줄로 있어도 엔트리는 한 번만 — 개수는
             # _build_cache_entry가 requiredItems에서 id로 합산한다.
             prod_ref = item_ref(product, items)
@@ -400,16 +400,16 @@ _market_ts: dict[str, float] = {}
 
 
 def _remember_market_ts(mode: str, items: dict) -> None:
-    """11-28 시즌 종료 대비: 그 모드 시장 가격이 마지막으로 갱신된 때(처음엔 updated 최댓값 — 아래 11-30 두 번 고침).
-    12-07 시즌 1 이 끝나 시즌 모드가 닫히면 시즌 시세가 멈출 텐데, 우리가 목록을 받은 시각(price_age)은 그대로 새로워
-    카드가 멈춘 값을 아무 표시 없이 보였을 것이다. 아이템 하나라도 갱신되면 살아 있는 시장으로 본다.
-    11-30 실측: tarkov.dev 는 값이 그대로여도 파일을 다시 만들 때마다 updated 를 새로 찍는다(PVE updated 최댓값
-    11-30 11:08 · 5,498개 전부 새것) — 실제 플리 수집 시각은 lastScan(최댓값 11-27 19:58, PVE 수집이 멈춘 때). 그래서
+    """그 모드 시장 가격이 마지막으로 갱신된 때를 기억한다.
+    시즌이 끝나 시즌 모드가 닫히면 시즌 시세가 멈추는데, 우리가 목록을 받은 시각(price_age)은 그대로 새로워
+    카드가 멈춘 값을 아무 표시 없이 보이게 된다.
+    tarkov.dev 는 값이 그대로여도 파일을 다시 만들 때마다 updated 를 새로 찍는다
+    — 실제 플리 수집 시각은 lastScan. 그래서
     시세(avg24hPrice)가 있는 아이템의 lastScan 을 쓰고, lastScan 이 하나도 없을 때만 updated 최댓값으로 물러난다.
-    11-30 오후(사용자 '중앙값 정도가 적당'): lastScan 은 **최댓값이 아니라 중앙값**으로 본다. PVE 수집이 일부만 다시 돌자
-    (6시간 안 수집 22% · 나머지는 11-27 값) 최댓값은 '방금'이 되어 정상으로 판정했다. 중앙값 = 시세 있는 아이템의 절반이
-    그 시각 뒤에 수집됐다는 뜻. 그날 실측 중앙값: 일반 1.8시간 · PVE 66.4시간 · 시즌 9.3시간(시즌은 평소에도 느림 —
-    그래서 화면 기준 MARKET_STALE_SEC·SEASON_FROZEN_SEC 도 24·48시간으로 올림)."""
+    lastScan 은 **최댓값이 아니라 중앙값**으로 본다. 수집이 일부만 다시 돌면
+    최댓값은 '방금'이 되어 정상으로 판정한다. 중앙값 = 시세 있는 아이템의 절반이
+    그 시각 뒤에 수집됐다는 뜻. 시즌은 평소에도 수집이 느리다(중앙값 9시간쯤 —
+    그래서 화면 기준 MARKET_STALE_SEC·SEASON_FROZEN_SEC 는 24·48시간)."""
     from datetime import datetime
 
     def stamps(key: str, priced_only: bool) -> list[float]:
@@ -454,9 +454,8 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
 
     Raises on hard failure (items dump unreachable) so the caller keeps serving
     stale cache instead of overwriting it with nothing."""
-    # v1.2.3 당시에는 모드가 2종이라 이항이 안전했지만, pvp-season(2026-08)까지
-    # regular로 조용히 강등하면 시즌 조회가 엉뚱한 경제의 시세를 보여준다
-    # (실측: 업스트림 3,273개 중 3,198개가 모드간 상이). 화이트리스트로 수용.
+    # pvp-season 을 regular로 조용히 강등하면 시즌 조회가 엉뚱한 경제의 시세를 보여준다
+    # (아이템 대부분의 시세가 모드마다 다르다). 화이트리스트로 수용.
     mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
 
     items_doc = _get_cached(f"{mode}/items")
@@ -473,9 +472,9 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         en_loc = _get_locale(f"{mode}/items_en")
     else:
         en_loc = item_loc
-    # 12-18 주말 점검 6차 ①: items 는 받았는데 번역(언어·영어 둘 다)이 실패하면 이름이 번역 키('5447a9cd… Name')로 깔린
-    # 카탈로그가 설치되고 디스크 스냅샷의 좋은 사본까지 덮었다(다시 켜도 최대 7일). 실패로 올려 기존 카탈로그·스냅샷을 지킨다.
-    # 12-22 점검: 게임 언어 번역만 실패하고 영어는 받은 경우도 같다 — 영어 이름 카탈로그가 깔리면 한국어·러시아어 조회가
+    # items 는 받았는데 번역(언어·영어 둘 다)이 실패하면 이름이 번역 키('5447a9cd… Name')로 깔린
+    # 카탈로그가 설치되고 디스크 스냅샷의 좋은 사본까지 덮는다(다시 켜도 최대 7일). 실패로 올려 기존 카탈로그·스냅샷을 지킨다.
+    # 게임 언어 번역만 실패하고 영어는 받은 경우도 같다 — 영어 이름 카탈로그가 깔리면 한국어·러시아어 조회가
     # 거의 다 '못 찾음'이 되고 스냅샷까지 덮는다. 게임 언어 번역이 없으면 실패로 올린다(다음 갱신에서 다시 받음).
     if not item_loc:
         raise RuntimeError(f"item locale unavailable for {mode}/{lang}")
@@ -487,7 +486,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         # ("...돌격소총 "); the GraphQL names don't, so strip for exact-match
         # parity with the primary source (canon/fuzzy would otherwise absorb it).
         val = item_loc.get(key) or en_loc.get(key) or key
-        # 11-04: 원본 번역에 제어 문자가 섞인 이름이 있다(예: "CPU \x08fan 쿨러") — 카드에 □로 보이고
+        # 원본 번역에 제어 문자가 섞인 이름이 있다(예: "CPU \x08fan 쿨러") — 카드에 □로 보이고
         # 가이드 검색 링크도 깨진다. 가이드 생성기와 같게 걸러 낸다.
         return _clean(val) if isinstance(val, str) else val
 
@@ -563,7 +562,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         out.append({
             "id": it.get("id") or iid,
             "name": loc(it.get("name")),
-            "normalizedName": it.get("normalizedName"),  # 11-19 가이드 상세 주소용
+            "normalizedName": it.get("normalizedName"),  # 가이드 상세 주소용
             "shortName": loc(it.get("shortName")),
             "width": it.get("width"),
             "height": it.get("height"),
@@ -573,7 +572,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
             "types": it.get("types") or [],
             "properties": gql_props,
             "containsItems": contains,
-            "basePrice": it.get("basePrice"),  # 11-05 플리 수수료 계산용(게임 내부 기준가)
+            "basePrice": it.get("basePrice"),  # 플리 수수료 계산용(게임 내부 기준가)
             "avg24hPrice": it.get("avg24hPrice"),
             "low24hPrice": it.get("low24hPrice"),
             "high24hPrice": it.get("high24hPrice"),
@@ -598,10 +597,8 @@ def fetch_ammo(lang: str) -> list[dict]:
     """탄약 매트릭스용 데이터를 json.tarkov.dev에서 가져와 GraphQL `ammo` 쿼리와
     같은 행 모양으로 돌려준다.
 
-    v1.2.4의 full parity 때 items/quests/barters/crafts/hideout은 폴백을 붙였지만
-    **`/ammo`만 GraphQL 전용으로 남아 있었다** — 그래서 2026-07-21 GraphQL 장애
-    이후 탄약 비교표가 계속 비어 있었고, 08-18 사용자 제보(#45 "탄약 매트릭스
-    표시가 안돼요")로 드러났다.
+    items/quests/barters/crafts/hideout 과 달리 `/ammo` 는 GraphQL 전용이었다 — GraphQL 이 죽어 있으면
+    탄약 비교표가 비므로 json 폴백을 둔다.
 
     다행히 items 덤프의 탄약 아이템(properties.propertiesType ==
     "ItemPropertiesAmmo")이 매트릭스에 필요한 6개 필드를 모두 갖고 있어,

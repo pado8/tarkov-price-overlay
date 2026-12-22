@@ -1,4 +1,4 @@
-// 11-08 가격 알람 화면 조각 — 카드의 🔔 한 줄과 설정의 알람 목록. 판정·저장은 priceAlarm.ts, 상태는 App.tsx 가 갖는다.
+// 가격 알람 화면 조각 — 카드의 🔔 한 줄과 설정의 알람 목록. 판정·저장은 priceAlarm.ts, 상태는 App.tsx 가 갖는다.
 import { useState } from "react";
 import type { Strings as LiteralStrings } from "./i18n";
 import type { Alarm } from "./priceAlarm";
@@ -52,7 +52,7 @@ export function AlarmLine({ alarm, current, t, onSet, onDelete }: {
   );
 }
 
-/** 설정의 알람 목록(지금 모드 것만). 기준가를 누르면 그 자리에서 이상/이하·가격을 다시 정한다(11-08 사용자 요청). */
+/** 설정의 알람 목록(지금 모드 것만). 기준가를 누르면 그 자리에서 이상/이하·가격을 다시 정한다. */
 export function AlarmList({ alarms, t, onDelete, onSet }: {
   alarms: Alarm[];
   t: Strings;

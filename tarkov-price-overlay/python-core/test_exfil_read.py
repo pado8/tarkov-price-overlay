@@ -1,5 +1,5 @@
-"""탈출구 목록 읽기(11-08 사용자 제보: 시내 PvE 6개 중 4개) 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_exfil_read.py
-앞부분은 글자 읽기 없이 맞추기 규칙만, 끝은 이 PC 의 그날 실제 사진(있을 때만, 코어 2개·낮은 우선순위)."""
+"""탈출구 목록 읽기 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_exfil_read.py
+앞부분은 글자 읽기 없이 맞추기 규칙만, 끝은 이 PC 의 실제 사진(있을 때만, 코어 2개·낮은 우선순위)."""
 import os
 from pathlib import Path
 
@@ -36,7 +36,7 @@ res = [(R.box(300, 100), "V-Ex", 0.9), (R.box(10, 101), "42x/:02 Primorsky Ave",
 lines = radar._join_rows(res, tol=8)
 eq("같은 높이 조각을 x 순서로 한 줄로", lines, ["42x/:02 Primorsky Ave Taxi V-Ex", "03 Crash Site"])
 eq("이은 줄로 'Primorsky Ave Taxi V-Ex' 맞춤", radar.match_exfils(lines, names), {"Primorsky Ave Taxi V-Ex", "Crash Site"})
-# 두 줄로 접힌 긴 이름(실측 16:24 시내 스캐브): 아랫줄 'Parking' 이 같은 줄로 붙어 앞에 오면 안 된다
+# 두 줄로 접힌 긴 이름(시내 스캐브): 아랫줄 'Parking' 이 같은 줄로 붙어 앞에 오면 안 된다
 wrap = [(R.box(10, 300), "게임종료03 Cardinal Apartment Complex", 0.9), (R.box(10, 322), "Parking", 0.9), (R.box(10, 360), "게임종료04 Klimov Shopping Mall Exfil", 0.9)]
 wl = radar._join_rows(wrap)
 eq("접힌 아랫줄은 따로(글자 높이 절반 기준)", wl[1], "Parking")
@@ -58,7 +58,7 @@ eq("12-04 리저브 실사진 글자 — 6개 전부(접힌 'Hole in the Wall…
    {"Armored Train", "Scav Lands (Co-Op)", "Sewer Manhole", "Hole in the Wall by the Mountains", "Depot Hermetic Door", "Checkpoint Fence"})
 eq("단어 하나가 아예 다르면 안 맞춤", radar.match_exfils(["04 Path to Shoreline"], ["Path to Lighthouse", "Armored Train"]), set())
 
-# 실제 사진(11-08 시내 PvE, 같은 레이드 두 장) — 있을 때만
+# 실제 사진(시내 PvE, 같은 레이드 두 장) — 있을 때만
 S = Path(os.environ.get("USERPROFILE", "")) / "Documents" / "Escape from Tarkov" / "Screenshots"
 shots = [p for tag in ("20-39", "20-46") for p in S.glob(f"2026-11-08[[]{tag}]*") if radar.exfil_banner(p)]
 if shots:
@@ -79,7 +79,7 @@ if shots:
 else:
     print("   (11-08 실제 사진 없음 — 건너뜀)")
 
-# 12-18 점검: 한국어판 O 목록은 ko 자료 문자열 — 영어판 이름으로만 맞추면 'Warehouse 17' 이 다른 탈출구 'Warehouse 4' 로 맞았다
+# 한국어판 O 목록은 ko 자료 문자열 — 영어판 이름으로만 맞추면 'Warehouse 17' 이 다른 탈출구 'Warehouse 4' 로 맞는다
 cus = ["Warehouse 4", "Gate Near Medblock", "Reserve Checkpoint", "Railroad to Reserve", "Crossroads"]
 cus_alias = {"Warehouse 17": "Gate Near Medblock", "Scav checkpoint": "Reserve Checkpoint", "Railroad To Military Base": "Railroad to Reserve"}
 eq("한국어판 'Warehouse 17' → Gate Near Medblock(Warehouse 4 아님)",
@@ -94,9 +94,9 @@ eq("ru·zh 화면 = 그 언어 자료 문자열(12-19)", [radar._disp_name({"k1"
 eq("자료가 비면 영어판", radar._disp_name({}, loc_en, "k1", "ru"), "Reserve Checkpoint")
 eq("다른 언어(예: de)는 예전대로 영어판", radar._disp_name({"k1": "Scav checkpoint"}, loc_en, "k1", "de"), "Reserve Checkpoint")
 
-# 12-18 점검 재확인: 세관 옛 주유소는 스캐브 줄(ko 'Old Gas Station Gate')·PMC 줄(ko 'Old Gas Station')이 하나로 합쳐진다 —
+# 세관 옛 주유소는 스캐브 줄(ko 'Old Gas Station Gate')·PMC 줄(ko 'Old Gas Station')이 하나로 합쳐진다 —
 # 두 한국어 이름이 다르면 합친 공용 하나엔 영어판 이름(사이트와 같음). 스캐브 줄이 먼저여도 'Gate' 가 남지 않게
-# 12-19 점검: 이름은 사이트(guide_static.current_extracts)와 같은 줄 — 첫 줄, 첫 줄에 조건이 없고 뒷줄에 있으면 뒷줄
+# 이름은 사이트(guide_static.current_extracts)와 같은 줄 — 첫 줄, 첫 줄에 조건이 없고 뒷줄에 있으면 뒷줄
 # (세관 PMC 주유소 줄에만 조명탄 조건, extract_conditions.py) → ko 'Old Gas Station' · zh '老加油站' · ru 첫 줄 그대로
 gas_m = {"normalizedName": "customs", "extracts": [
     {"name": "ex_customs_scav_gasstation", "faction": "scav", "position": {"x": 1, "y": 0, "z": 1}},

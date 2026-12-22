@@ -1,6 +1,6 @@
-"""사이트 스토리 체크 저장(story_site, 11-11) 시험 — 상태 폴더는 임시 폴더로. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_story_site.py
+"""사이트 스토리 체크 저장(story_site) 시험 — 상태 폴더는 임시 폴더로. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_story_site.py
 ① 챕터와 함께 오면 그 챕터·시각 저장 ② 챕터 없이 오면(사이트가 페이지를 열 때 하는 동기화) 체크 목록만 바꾸고 이전 챕터·시각 유지
-③ '자동' 우선 기간(7일)은 챕터를 받은 시각 기준 ④ 11-11 전 파일(chapter_at 없음)도 읽음 ⑤ 형식이 아닌 id·모르는 챕터는 버림 ⑥ 비우기."""
+③ '자동' 우선 기간(7일)은 챕터를 받은 시각 기준 ④ 옛 파일(chapter_at 없음)도 읽음 ⑤ 형식이 아닌 id·모르는 챕터는 버림 ⑥ 비우기."""
 import json
 import tempfile
 import time
@@ -42,7 +42,7 @@ eq("③ 7일 안이면 우선", S.recent_chapter(now=t_ch + 6 * 24 * 3600), "acc
 S.save("batya", [A], KNOWN)
 eq("① 다른 챕터에서 체크하면 그 챕터로", S.recent_chapter(), "batya")
 
-# ④ 11-11 전 파일 — chapter_at 없음
+# ④ 옛 파일 — chapter_at 없음
 (tmp / "story_site.json").write_text(json.dumps({"at": 1000.0, "chapter": "tour", "done": [A]}), encoding="utf-8")
 S._cache = None
 eq("④ 옛 파일: chapter_at = at", (S.load()["chapter"], S.load()["chapter_at"]), ("tour", 1000.0))

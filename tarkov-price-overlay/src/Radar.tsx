@@ -17,12 +17,12 @@ import { stat } from "./statBus";
 type PartyApi = ReturnType<typeof useParty>;
 
 const GUIDE_URL = "https://tarkov.aquapado.com/guide/";
-// 11-22 사용자 '겹친 기능 점검': 지도 아래 '설치 점검'·'이 앱이 읽는 것'은 설정 맨 위와 같은 화면이라 숨긴다(지도 사용법·출처는 그대로)
+// 지도 아래 '설치 점검'·'이 앱이 읽는 것'은 설정 맨 위와 같은 화면이라 숨긴다(지도 사용법·출처는 그대로)
 const MAP_SETUP_HELP_ON = false;
 // 카드(App.tsx guideUrl)와 같은 규칙: UI 언어별 가이드 + src=app(GA4 앱발 방문 표식)
 const guideQuestUrl = (lang: string, slug: string) =>
   `${GUIDE_URL}${lang === "ko" ? "" : `${lang}/`}quest/${slug}/?src=app&utm_source=overlay&utm_medium=app&utm_content=map_quest`;
-// 11-20 하루 요약: 지도를 열었는데 빈 상태(세션당 1번) — rnf 스크린샷 폴더 없음 · rns 스크린샷 없음 · rnm 맵 모름 · rde 지도 자료 오류
+// 하루 요약: 지도를 열었는데 빈 상태(세션당 1번) — rnf 스크린샷 폴더 없음 · rns 스크린샷 없음 · rnm 맵 모름 · rde 지도 자료 오류
 const emptySeen = new Set<string>();
 function statEmpty(k: string): void {
   if (emptySeen.has(k)) return;
@@ -56,7 +56,7 @@ type Strings = { [K in keyof LiteralStrings]: string };
 export type RadarTarget = {
   kind: "extract" | "transit" | "quest";
   name: string;
-  en?: string; // 탈출구의 게임 표기(영어 원문) — 한국어 화면에선 name 이 우리 한국어 이름(12-01)
+  en?: string; // 탈출구의 게임 표기(영어 원문) — 한국어 화면에선 name 이 우리 한국어 이름
   dist: number | null; // 레이드 시작 전(pre_raid, 내 위치 모름)엔 null
   rel: number | null; // 0 = 정면, +90 = 오른쪽, -90 = 왼쪽
   dy: number | null; // 대상 높이 - 내 높이 (m) — 레이드 시작 전엔 null
@@ -73,9 +73,9 @@ export type RadarTarget = {
   slug?: string; // 가이드 퀘스트 페이지 slug(tarkov.dev normalizedName)
   keys?: string[]; // 목표에 필요한 열쇠(대체 열쇠는 ' / ')
   story?: string; // 스토리(메인 퀘스트) 목표면 챕터 id — 사용자가 고른 챕터만 온다
-  cand?: number; // 12-04 퀘스트 아이템이 n곳 중 하나에 있다(후보 자리를 모두 찍는다)
+  cand?: number; // 퀘스트 아이템이 n곳 중 하나에 있다(후보 자리를 모두 찍는다)
   alt?: boolean; // 그 후보 중 가장 가까운 곳이 아님 — 목록에는 안 넣고 지도에 작게
-  stale?: boolean; // 11-25 스토리 자동: 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것(흐리게·'이전 단계일 수 있음')
+  stale?: boolean; // 스토리 자동: 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것(흐리게·'이전 단계일 수 있음')
   // 전체 지도용 게임 좌표(2단계)
   x?: number;
   y?: number;
@@ -83,7 +83,7 @@ export type RadarTarget = {
 };
 
 export type RadarState = {
-  site?: Record<string, number> | null; // 11-20 사이트 연동 횟수(App takeSiteCounts)
+  site?: Record<string, number> | null; // 사이트 연동 횟수(App takeSiteCounts)
   folder: string | null;
   shot: { id: string; ts: number; age: number; x: number; y: number; z: number; heading: number | null } | null;
   map: { id: string; name: string; rot?: number } | null; // rot = tarkov.dev 지도 기준 기본 회전
@@ -94,23 +94,23 @@ export type RadarState = {
   error?: string;
   active_quests?: number;
   active_quests_other?: Record<string, number>;
-  quest_mode?: string; // 11-23 지도 퀘스트를 센 모드(regular·pve·pvp-season) — 지금 하는 게임 모드(로그)를 따른다
+  quest_mode?: string; // 지도 퀘스트를 센 모드(regular·pve·pvp-season) — 지금 하는 게임 모드(로그)를 따른다
   quest_mode_source?: "log" | "setting";
   setting_mode?: string;
-  manual_started?: string[]; // 11-23 손으로 '진행 중' 표시해 지도에 더한 퀘스트
-  quest_keys?: string[]; // 12-16 진행 중 퀘스트에 필요한 열쇠 id — '내 열쇠'에 자동(퀘스트가 끝나면 빠짐)
-  quest_keys_optional?: { key: string; task: string; why: string }[]; // 12-21 자동에서 뺀 '필수 아님' 열쇠(optional_keys.json)와 이유
-  manual_resolved?: Record<string, string[]>; // 11-23 로그에 완료·실패가 와 손 표시를 지울 퀘스트(모드별) // 11-23 진행 중 퀘스트가 0개일 때 다른 모드(pvp·pve·season)의 진행 중 수
-  my_exits?: string[]; // 11-06 이번 레이드 내 탈출구(탈출구 목록 사진 OCR, 영어 원문)
-  raid_side?: "pmc" | "scav"; // 11-07 이번 레이드 진영(로그의 레이드 프로필 = 본 프로필이면 PMC)
+  manual_started?: string[]; // 손으로 '진행 중' 표시해 지도에 더한 퀘스트
+  quest_keys?: string[]; // 진행 중 퀘스트에 필요한 열쇠 id — '내 열쇠'에 자동(퀘스트가 끝나면 빠짐)
+  quest_keys_optional?: { key: string; task: string; why: string }[]; // 자동에서 뺀 '필수 아님' 열쇠(optional_keys.json)와 이유
+  manual_resolved?: Record<string, string[]>; // 로그에 완료·실패가 와 손 표시를 지울 퀘스트(모드별) // 진행 중 퀘스트가 0개일 때 다른 모드(pvp·pve·season)의 진행 중 수
+  my_exits?: string[]; // 이번 레이드 내 탈출구(탈출구 목록 사진 OCR, 영어 원문)
+  raid_side?: "pmc" | "scav"; // 이번 레이드 진영(로그의 레이드 프로필 = 본 프로필이면 PMC)
   raid_ts?: number; // 이번 레이드 맵 로딩 시각 — 레이드가 바뀌었는지 알 때
-  pre_raid?: boolean; // 11-08 새 레이드 로딩 중·첫 스크린샷 전 — 맵은 로그로 알지만 내 위치(shot)는 없다
-  loading?: { map: string; ts: number }; // 11-08 마지막 스크린샷 뒤에 시작한 맵 로딩 — 가벼운 응답에도 실려 앱이 지도를 미리 받는다
-  raid?: { state: "raid" | "out" | "menu"; ts: number | null }; // 11-28 #67 지금 게임 세션의 레이드 상태(out = 레이드가 끝나 은신처·메뉴)
-  raid_clock?: { end: number; total?: number; btr_dep?: number[] }; // 12-14 레이드 시계(12-16 btr_dep = BTR 출발 신호 epoch 초) — 게임 output 로그 GameTimer 의 끝 시각(epoch 초). 늦게 들어간 스캐브 판도 맞다
+  pre_raid?: boolean; // 새 레이드 로딩 중·첫 스크린샷 전 — 맵은 로그로 알지만 내 위치(shot)는 없다
+  loading?: { map: string; ts: number }; // 마지막 스크린샷 뒤에 시작한 맵 로딩 — 가벼운 응답에도 실려 앱이 지도를 미리 받는다
+  raid?: { state: "raid" | "out" | "menu"; ts: number | null }; // 지금 게임 세션의 레이드 상태(out = 레이드가 끝나 은신처·메뉴)
+  raid_clock?: { end: number; total?: number; btr_dep?: number[] }; // 레이드 시계(btr_dep = BTR 출발 신호 epoch 초) — 게임 output 로그 GameTimer 의 끝 시각(epoch 초). 늦게 들어간 스캐브 판도 맞다
   story_chapters?: { id: string; name: string }[]; // 스토리 챕터 선택 목록(스토리 순)
   story_auto?: string[]; // '자동' 일 때 로그로 추정한 진행 중 챕터 id 들(없으면 빈 배열)
-  story_site_hidden?: number; // 11-10 가이드 사이트에서 체크해 지도에서 뺀 스토리 목표 수(POST /progress/story)
+  story_site_hidden?: number; // 가이드 사이트에서 체크해 지도에서 뺀 스토리 목표 수(POST /progress/story)
 };
 
 // 지도 높이(px). 사용자가 슬라이더로 바꾸고 App 이 카드 폭을 여기에 맞춘다(창 폭 800 안에서 카드 최대 760).
@@ -120,11 +120,11 @@ export const RADAR_SIZE_MAX = 600;
 export const RADAR_SIZE_DEFAULT = 240;
 const WIDE_MAP_CAP_KEY = "tarkov.wideMode.mapCap"; // 나란히 보기에서 − 로 줄인 지도 높이(0·없음 = 패널에 맞춰 최대)
 const WIDE_MAP_CAP_MIN = 200;
-// 미니맵 모드(11-05 피드백 '진짜 미니맵처럼 게임 위에') — 정사각형 지도만. 크기·켜짐·지도 불투명도는 따로 저장
+// 미니맵 모드 — 게임 위에 띄우는 정사각형 지도만. 크기·켜짐·지도 불투명도는 따로 저장
 export const RADAR_MINI_KEY = "tarkov.radar.mini";
 export const RADAR_MINI_SIZE_KEY = "tarkov.radar.miniSize";
 export const RADAR_MAP_ALPHA_KEY = "tarkov.radar.mapAlpha"; // 0~100, 지도 그림·바탕만(표식은 그대로)
-export const RADAR_PIP_POS_KEY = "tarkov.radar.pipPos"; // 미니맵(작은 지도 창)을 끌어 옮긴 위치(물리 px) — 11-06 PiP 를 미니맵 모드로 합침, 키 이름은 그대로
+export const RADAR_PIP_POS_KEY = "tarkov.radar.pipPos"; // 미니맵(작은 지도 창)을 끌어 옮긴 위치(물리 px) — 키 이름은 옛 PiP 때 그대로
 export const RADAR_MINI_MIN = 100;
 export const RADAR_MINI_MAX = 600;
 export const RADAR_MINI_DEFAULT = 220;
@@ -145,7 +145,7 @@ export function loadRadarSize(): number {
   return RADAR_SIZE_DEFAULT;
 }
 
-// 11-17 카드 지도 가로(px). 0·없음 = 카드 폭을 꽉 채움(예전 그대로). 카드는 지도 가로 + 30 까지 넓어진다
+// 카드 지도 가로(px). 0·없음 = 카드 폭을 꽉 채움(예전 그대로). 카드는 지도 가로 + 30 까지 넓어진다
 export const RADAR_WIDTH_KEY = "tarkov.radar.width";
 export const RADAR_WIDTH_MIN = 200;
 export const RADAR_WIDTH_MAX = 730; // 카드 최대 폭(760) − 여백
@@ -158,7 +158,7 @@ export function loadRadarWidth(): number {
 }
 const WIDE_MAP_CAPW_KEY = "tarkov.wideMode.mapCapW"; // 나란히 보기에서 줄인 지도 가로(0·없음 = 목록 열을 뺀 나머지 전부)
 const WIDE_MAP_CAPW_MIN = 240;
-// 12-09 넓은 화면에서 오른쪽 목록·지도 아래 줄 접기(지도를 넓게).
+// 넓은 화면에서 오른쪽 목록·지도 아래 줄 접기(지도를 넓게).
 const HIDE_SIDE_KEY = "tarkov.radar.hideSide";
 const HIDE_UNDER_KEY = "tarkov.radar.hideBottom";
 const WIDE_SIDE_W = 300 + 12; // 오른쪽 목록 열 기본 폭 + 간격(App.css .radar-side·.radar-maprow)
@@ -202,7 +202,7 @@ type Props = {
   onClose: () => void;
   size: number; // 지도 높이(px)
   onSize: (px: number) => void;
-  width?: number; // 카드 지도 가로(px, 0 = 카드 폭) — 11-17
+  width?: number; // 카드 지도 가로(px, 0 = 카드 폭)
   onWidth?: (px: number) => void;
   fill?: boolean; // 패널이 크기를 정한다 — 크기 슬라이더 숨김
   highlightKey?: string | null; // 시세로 조회한 열쇠 — 지도에서 여는 문 강조
@@ -218,24 +218,24 @@ type Props = {
   onMiniSize?: (px: number) => void;
   mapAlpha?: number; // 0~100
   onMapAlpha?: (v: number) => void;
-  textScale?: number; // 11-22 지도 글자 크기 80~200(%)
+  textScale?: number; // 지도 글자 크기 80~200(%)
   onTextScale?: (v: number) => void;
   dragRegion?: boolean; // 미니맵 옮기기 손잡이를 창 끌기 영역으로(고정 모드면 false)
   onMiniClose?: () => void; // 나란히 보기와 함께 띄운 미니맵 창(MiniWindow.tsx) — '펼치기' 대신 ✕(큰 지도는 이미 옆에 있다)
   party?: PartyApi; // 파티 방(친구 위치 공유) — 없으면 버튼도 없음
 };
 
-const BIGME_KEY = "tarkov.radar.bigMe"; // "1" = 내 위치 크게(11-04)
+const BIGME_KEY = "tarkov.radar.bigMe"; // "1" = 내 위치 크게
 const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 돈다) · "0" = 바라보는 쪽이 위. 기본 고정
 
-// 11-07 레이드 진영 자동: 이 레이드(raid_ts)에 칩을 이미 맞췄는가 — 지도를 다시 열면 패널이 새로 만들어지므로 모듈에 둔다
+// 레이드 진영 자동: 이 레이드(raid_ts)에 칩을 이미 맞췄는가 — 지도를 다시 열면 패널이 새로 만들어지므로 모듈에 둔다
 let sideAppliedFor: string | null = null;
 
 export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, onMiniClose }: Props) {
-  const openedAt = useRef(Date.now()); // 12-16 지도를 연 시각(10초 안에 닫으면 mcq)
+  const openedAt = useRef(Date.now()); // 지도를 연 시각(10초 안에 닫으면 mcq)
   const [showParty, setShowParty] = useState(false);
-  const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다(12-04)
-  // 11-11 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸쳤다 — 실측 32px).
+  const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다
+  // 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸친다).
   // 나란히 모드에선 이미 보이는 자리라 그대로
   useEffect(() => {
     if (!showParty) return;
@@ -243,11 +243,11 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     return () => cancelAnimationFrame(id);
   }, [showParty]);
   // 나란히(fill): 지도 높이를 '패널 − 고정값'이 아니라 실제로 그려진 나머지(머리글·경고·칩·아래 조작부·세로면 목록 열) 높이를
-  // 재서 정한다 — 파티 패널을 열거나 경고 줄이 생겨도 패널 밖으로 넘치지 않게(11-05: 고정값이라 아래가 잘렸다)
+  // 재서 정한다 — 파티 패널을 열거나 경고 줄이 생겨도 패널 밖으로 넘치지 않게(고정값이라 아래가 잘렸다)
   const radarRef = useRef<HTMLDivElement>(null);
-  const siteSeen = useRef(false); // 11-10 사이트 스토리 체크 줄 노출 지표(ssh)는 패널을 연 동안 한 번만
+  const siteSeen = useRef(false); // 사이트 스토리 체크 줄 노출 지표(ssh)는 패널을 연 동안 한 번만
   const [fitSize, setFitSize] = useState<number | null>(null);
-  // 11-17 나란히 보기 지도 크기 −/＋: 패널에 맞는 크기(fitSize)가 최대, 사용자가 줄인 높이(px)를 따로 기억한다(0 = 최대)
+  // 나란히 보기 지도 크기 −/＋: 패널에 맞는 크기(fitSize)가 최대, 사용자가 줄인 높이(px)를 따로 기억한다(0 = 최대)
   const [wideCap, setWideCap] = useState<number>(() => {
     try {
       const n = parseInt(localStorage.getItem(WIDE_MAP_CAP_KEY) ?? "", 10);
@@ -292,7 +292,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     } catch {}
   };
   const leftW = wideCapW > 0 ? Math.min(wideCapW, fitW ?? wideCapW) : null;
-  // 11-09 통계: 파티 방이 안 쓰이는 게 '몰라서'인지 — 지도를 열 때 파티 버튼이 창 안에 보였나(pbv) / 화면 밖이었나(pbo), 누름(pbc)
+  // 통계: 지도를 열 때 파티 버튼이 창 안에 보였나(pbv) / 화면 밖이었나(pbo), 누름(pbc)
   useEffect(() => {
     const id = window.setTimeout(() => {
       const btn = radarRef.current?.querySelector(".radar-party-btn") as HTMLElement | null;
@@ -319,8 +319,8 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     const wrap = el.querySelector(".radar-mapwrap") as HTMLElement | null;
     if (!wrap) return;
     const top = el.getBoundingClientRect().top;
-    // 11-17: 지도 아래 줄(도구·칩·상자 묶음·층)·계획/준비 패널·아래 버튼 줄은 왼쪽 열 안에 있다 — 예전엔 el 의 바로 아래 자식만 재서
-    // 열이 넘쳐도(높이가 정해진 줄 상자 밖으로) 모르고, 지도 아래 버튼 줄이 39px(준비 화면을 열면 192px) 패널 밖으로 잘렸다(실측).
+    // 지도 아래 줄(도구·칩·상자 묶음·층)·계획/준비 패널·아래 버튼 줄은 왼쪽 열 안에 있다 — el 의 바로 아래 자식만 재면
+    // 열이 넘쳐도(높이가 정해진 줄 상자 밖으로) 모르고, 지도 아래 버튼 줄이 패널 밖으로 잘린다.
     let bottom = top;
     const parts = [...Array.from(el.children), ...Array.from(el.querySelectorAll(".radar-leftcol > *, .radar-mapblock > *, .radar-side"))];
     for (const c of parts) bottom = Math.max(bottom, (c as HTMLElement).getBoundingClientRect().bottom);
@@ -364,7 +364,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   // 표시 필터(PMC 탈출구·트랜짓·퀘스트 + 스캐브는 showScav) — 지도 칩과 목록이 한 상태를 쓴다
   const [layers, setLayers] = useState<Layers>(() => {
     const L = loadJson(LAYER_KEY, DEFAULT_LAYERS);
-    // 12-04(1.3.8): 지도 그림에 따로 그려져 있던 지뢰·저격 구역 표시를 숨기고 우리 위험 구역 표시 하나로만 그린다 → 예전에 이 칩이 꺼진 채
+    // 지뢰·저격 구역은 지도 그림의 표시를 숨기고 우리 위험 구역 표시 하나로만 그린다 → 예전에 이 칩이 꺼진 채
     // 저장된 사람은 위험 구역이 아예 안 보이게 되므로 한 번만 켜 준다(그 뒤 직접 끈 것은 그대로).
     try {
       if (localStorage.getItem("tarkov.radar.hz138") !== "1") {
@@ -386,11 +386,11 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       } catch {}
       return n;
     });
-  // 11-07 레이드 진영 자동(PMC/스캐브): 레이드가 바뀌거나 같은 레이드에서 진영 판정이 바뀔 때(11-08: 로그엔 없다가 내 탈출구로
+  // 레이드 진영 자동(PMC/스캐브): 레이드가 바뀌거나 같은 레이드에서 진영 판정이 바뀔 때(로그엔 없다가 내 탈출구로
   // 정해짐 등) PMC 탈출구·스캐브 탈출구 칩을 그 진영에 맞춘다. 판정이 안 바뀌는 동안 직접 바꾼 칩은 그대로(지도를 다시 열어도).
   useEffect(() => {
     const side = data?.raid_side;
-    // 11-08: 열쇠에 진영도 — 같은 레이드에서 진영 판정이 나중에 바뀌면(로그엔 없다가 내 탈출구로 정해짐 등) 다시 맞춘다
+    // 열쇠에 진영도 — 같은 레이드에서 진영 판정이 나중에 바뀌면(로그엔 없다가 내 탈출구로 정해짐 등) 다시 맞춘다
     const key = data?.raid_ts != null && side ? `${data.raid_ts}|${side}` : null;
     if (!side || !key || sideAppliedFor === key) return;
     sideAppliedFor = key;
@@ -468,7 +468,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       localStorage.setItem(FIXED_KEY, v ? "1" : "0");
     } catch {}
   };
-  // 12-05 사용자 '나란히 보기에서 광신도를 껐는데 미니맵엔 남아 있다 — 실시간 동기화': 다른 창(미니맵 창 ↔ 본 창)이 바꾼 칩·숨긴 퀘스트·표시 방식을 바로 따른다
+  // 다른 창(미니맵 창 ↔ 본 창)이 바꾼 칩·숨긴 퀘스트·표시 방식을 바로 따른다
   useStorageSync({
     [LAYER_KEY]: () => setLayers(loadJson(LAYER_KEY, DEFAULT_LAYERS)),
     [HIDDEN_Q_KEY]: () => setHiddenQ(loadHidden()),
@@ -485,7 +485,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {data?.shot && (
         <span className={`radar-age${data.shot.age > STALE_SEC ? " stale" : ""}`}>{ago(data.shot.age, t)}</span>
       )}
-      <button className="settings-btn" onClick={() => { if (Date.now() - openedAt.current < 10_000) stat("mcq"); onClose(); }} title={t.radarClose}>{/* 12-16 mcq = 연 뒤 10초 안에 닫음(불편 신호) */}
+      <button className="settings-btn" onClick={() => { if (Date.now() - openedAt.current < 10_000) stat("mcq"); onClose(); }} title={t.radarClose}>{/* mcq = 연 뒤 10초 안에 닫음(불편 신호) */}
         <Icon name="back" />
       </button>
     </div>
@@ -507,7 +507,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
         {ready && data!.shot && data!.shot.age > STALE_SEC && <div className="radar-mini-stale" title={t.radarStale}>{ago(data!.shot.age, t)}</div>}
         {ready && !data!.shot && <div className="radar-mini-stale" title={t.radarPreRaid}>{t.radarPreRaidShort}</div>}
         <div className="radar-mini-tools">
-          {/* 11-07 data-tauri-drag-region 대신 직접 끌기 — 그 속성은 더블클릭에 창 최대화를 건다(App.tsx onHeaderDown 과 같은 이유) */}
+          {/* data-tauri-drag-region 대신 직접 끌기 — 그 속성은 더블클릭에 창 최대화를 건다(App.tsx onHeaderDown 과 같은 이유) */}
           <span
             className="radar-mini-grip"
             title={t.radarMiniDrag}
@@ -518,19 +518,19 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           >
             ⠿
           </span>
-          {/* 12-14 사용자 '미니맵에 맵 바꾸는 기능' — 큰 지도 아래 칸과 같은 선택(빈 값 = 로그로 감지). 맵을 아직 모를 때도 고를 수 있게 ready 와 상관없이 */}
+          {/* 미니맵에서 맵 바꾸기 — 큰 지도 아래 칸과 같은 선택(빈 값 = 로그로 감지). 맵을 아직 모를 때도 고를 수 있게 ready 와 상관없이 */}
           {data && data.maps.length > 0 && (
             <select
               className="radar-mini-map"
               value={data.map_source === "manual" && data.map ? data.map.id : ""}
               onChange={(e) => {
-                if (e.target.value) stat("mmk"); // 12-14 미니맵에서 맵을 직접 고른 횟수
+                if (e.target.value) stat("mmk"); // 미니맵에서 맵을 직접 고른 횟수
                 onPickMap(e.target.value || null);
               }}
               title={t.radarPickMap}
               aria-label={t.radarPickMap}
             >
-              <option value="">{/* 12-14 사용자: 미니맵은 작아서 '로그로 감지:' 없이 지금 보이는 맵 이름만(큰 지도 아래 칸은 그대로) */}{data.map_source === "log" && data.map ? data.map.name : t.radarPickMap}</option>
+              <option value="">{/* 미니맵은 작아서 '로그로 감지:' 없이 지금 보이는 맵 이름만(큰 지도 아래 칸은 그대로) */}{data.map_source === "log" && data.map ? data.map.name : t.radarPickMap}</option>
               {data.maps.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
@@ -564,7 +564,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       className="radar-map"
       value={data.map_source === "manual" && data.map ? data.map.id : ""}
       onChange={(e) => {
-        if (e.target.value) stat("mpk"); // 11-20 하루 요약: 지도 맵을 직접 고른 횟수(자동으로 되돌리기는 안 셈)
+        if (e.target.value) stat("mpk"); // 하루 요약: 지도 맵을 직접 고른 횟수(자동으로 되돌리기는 안 셈)
         onPickMap(e.target.value || null);
       }}
       aria-label={t.radarPickMap}
@@ -590,7 +590,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     </label>
   );
 
-  // 목록은 퀘스트 목표만(퀘스트 칩·개별 숨김을 따른다). 11-06 사용자: '탈출구까지 나와 목록이 너무 길어 가려지는 게 많다'
+  // 목록은 퀘스트 목표만(퀘스트 칩·개별 숨김을 따른다). 탈출구까지 넣으면 목록이 너무 길어 가려지는 게 많다
   // → 탈출구·트랜짓은 지도 위 표시로만. 퀘스트가 없을 때 이유는 지도 칩 아래 안내 줄(RadarMap questNote)이 알려 준다.
   const visible = (dataView!.targets ?? []).filter((x) => x.kind === "quest" && !x.alt && layers.quests && !hiddenSet.has(questKey(x)));
   // 대상 목록(진행 중 퀘스트 목표 요약 — 탈출구·트랜짓은 지도에만) — 카드는 지도 아래, 나란히 패널은 지도 오른쪽 열
@@ -659,7 +659,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
         </div>
       ));
-  // 12-09 사용자: 목록 오른쪽 '60m ↘ ▲5m' 세 칸이 무엇인지 설명이 필요 → 목록 위에 '남은 거리 · 방향 · 높이'(보이는 칸만)
+  // 목록 오른쪽 '60m ↘ ▲5m' 세 칸이 무엇인지 알 수 있게 목록 위에 '남은 거리 · 방향 · 높이'(보이는 칸만)
   const shownRows = visible.slice(0, listMax);
   const colNames = [
     shownRows.some((x) => x.dist != null) && t.radarColDist,
@@ -710,7 +710,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     </>
   );
   const emptyHint = null; // 퀘스트가 없을 때 이유는 지도 칩 아래 한 줄(questNote)이 이미 보여 준다 — 같은 말을 두 번 하지 않게
-  // 카드: 가까운 8개. 나란히: 목록 열 높이에 들어가는 만큼만(스크롤 없음) — 나머지 먼 대상은 지도에만(11-05 피드백)
+  // 카드: 가까운 8개. 나란히: 목록 열 높이에 들어가는 만큼만(스크롤 없음) — 나머지 먼 대상은 지도에만
   const targetList = (
     <div className="radar-list">
       {emptyHint}
@@ -720,11 +720,10 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     </div>
   );
   // 맵 선택·스토리·크기·고정·내 위치 크게·지도 불투명도·파티·미니맵·사용법 — 카드는 지도 아래, 나란히는 오른쪽 열 위
-  // (나란히 패널은 지도 높이를 '패널 − 210px'로 잡아서, 아래에 붙이면 파티 패널 등이 잘렸다 — 11-05 피드백)
-  // 11-11 통계: 지도를 열 때 파티 버튼이 화면 밖 13/23명. 실측(창 731): 카드 내용 1,191px — 목표 목록 396px(한 줄에 설명 3줄)과
-  // 위아래로 쌓인 조작부 234px 때문에 파티 버튼이 창 아래 410px 밖(카드 안 스크롤)이었다.
-  // → 자주 쓰는 도구(맵·스토리·크기·파티·미니맵)는 한 줄로 지도 바로 아래(파티 창도 그 바로 밑), 목록은 그다음, 덜 만지는 것은 맨 아래
-  // 11-18 파티·미니맵 버튼 — 지도가 그려질 때는 지도 아래 도구 줄(레이드 준비·내 라벨·지도 크기 옆)로, 지도가 아직 없을 때
+  // (나란히 패널은 지도 높이를 '패널 − 210px'로 잡아서, 아래에 붙이면 파티 패널 등이 잘린다)
+  // 목표 목록과 위아래로 쌓인 조작부가 길어 파티 버튼이 창 밖(카드 안 스크롤)으로 밀리지 않게:
+  // 자주 쓰는 도구(맵·스토리·크기·파티·미니맵)는 한 줄로 지도 바로 아래(파티 창도 그 바로 밑), 목록은 그다음, 덜 만지는 것은 맨 아래
+  // 파티·미니맵 버튼 — 지도가 그려질 때는 지도 아래 도구 줄(레이드 준비·내 라벨·지도 크기 옆)로, 지도가 아직 없을 때
   // (스크린샷·맵 없음 — 레이드 전에 파티 방부터 들어가는 경우)는 맵 선택 줄에 둔다
   const partyBtn = party && (
     <button type="button" className={`radar-mini-btn radar-party-btn${showParty || party.code ? " on" : ""}`} onClick={() => {
@@ -766,7 +765,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   );
   const toolbarOf = (withBtns: boolean) => (
     <>
-      {/* 11-08 지도에 고정한 열쇠 — 이 맵에 나오는 자리 수(없으면 흐리게), ✕ 로 풀기 */}
+      {/* 지도에 고정한 열쇠 — 이 맵에 나오는 자리 수(없으면 흐리게), ✕ 로 풀기 */}
       {keyPins && keyPins.length > 0 && (
         <div className="radar-layers key-pins">
           <span className="key-pins-h">📌 {t.keyPinsTitle}</span>
@@ -830,8 +829,8 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
             <span className="radar-size-val">{textScale}%</span>
           </label>
         )}
-        {/* 긴 사용법 안내는 접어 둔다 — 칩·슬라이더·맵 선택과 함께 한 화면에 있으면 하단이 복잡하다(11-02 점검) */}
-        {/* 12-04 안내 문단은 상자 하나(radar-help-body)에 — 나란히에선 이 상자가 지도 위에 뜨는데, 문단마다 띄우면 같은 자리에서 서로 덮었다 */}
+        {/* 긴 사용법 안내는 접어 둔다 — 칩·슬라이더·맵 선택과 함께 한 화면에 있으면 하단이 복잡하다 */}
+        {/* 안내 문단은 상자 하나(radar-help-body)에 — 나란히에선 이 상자가 지도 위에 뜨는데, 문단마다 띄우면 같은 자리에서 서로 덮는다 */}
         <details className="radar-help" open={showHelp}>
           <summary onClick={(e) => {
             e.preventDefault();
@@ -867,12 +866,11 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {moreControls}
     </>
   );
-  // 11-27 시즌 2 대비 하루 요약(세션당 1번): 스토리 '자동'인데 로그로 추정한 챕터가 없음 sa0 · 있음 sau — 게임 패치로 스토리 경고 줄이
+  // 하루 요약(세션당 1번): 스토리 '자동'인데 로그로 추정한 챕터가 없음 sa0 · 있음 sau — 게임 패치로 스토리 경고 줄이
   // 없어지면(story_progress 가 읽는 신호) sa0 만 늘어 조용한 고장을 다음 날 알 수 있다
   if (story === "auto" && data.story_auto) statEmpty(data.story_auto.length ? "sau" : "sa0");
-  // 11-06 친구 시험 피드백 '맵을 고르기 전엔 지도 옵션이 안 뜬다' — 스크린샷 폴더·스크린샷·맵이 아직 없어도 안내 문구 아래에
+  // 스크린샷 폴더·스크린샷·맵이 아직 없어도 안내 문구 아래에
   // 맵 선택·크기·고정·내 위치 크게·불투명도·파티·미니맵을 그대로 보여 준다(레이드 전에 파티 방부터 들어가는 경우 등).
-  // 전엔 이 세 경우에 패널이 옵션을 만들기 전에 끝나 머리글과 안내 한 줄만 보였다.
   const noMapHint = !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : !data.map ? t.radarNoMap : null;
   if (noMapHint) {
     statEmpty(emptyKey(data));
@@ -890,11 +888,11 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {header}
       {error(data, t)}
       {stale && <div className="radar-warn">{t.radarStale}</div>}
-      {/* 11-08 레이드 로딩 화면에서 맵을 미리 띄운 상태 — 위치·방향은 첫 스크린샷부터 */}
+      {/* 레이드 로딩 화면에서 맵을 미리 띄운 상태 — 위치·방향은 첫 스크린샷부터 */}
       {!data.shot && data.pre_raid && <div className="hint">{t.radarPreRaid}</div>}
       {data.shot && heading == null && <div className="hint">{t.radarDirUnknown}</div>}
       {story === "auto" && data.story_auto && data.story_auto.length === 0 && <div className="hint">{t.radarStoryAutoNone}</div>}
-      {/* 11-10 사이트에서 체크한 스토리 목표는 지도에서 뺀다 — 몇 개 뺐는지 + 다시 보이기(지표 ssh 노출·ssc 다시 보이기) */}
+      {/* 사이트에서 체크한 스토리 목표는 지도에서 뺀다 — 몇 개 뺐는지 + 다시 보이기(지표 ssh 노출·ssc 다시 보이기) */}
       {story && (data.story_site_hidden ?? 0) > 0 && (
         <div className="hint" ref={(el) => { if (el && !siteSeen.current) { siteSeen.current = true; stat("ssh"); } }}>
           {t.radarStorySite.replace("{n}", String(data.story_site_hidden))}{" "}
@@ -944,11 +942,11 @@ function error(data: RadarState, t: Strings) {
 }
 
 function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void }) {
-  const recSeen = useRef(false); // 11-16 추천 줄 노출 지표(pq)는 패널을 연 동안 한 번만
+  const recSeen = useRef(false); // 추천 줄 노출 지표(pq)는 패널을 연 동안 한 번만
   const [codeIn, setCodeIn] = useState("");
   const [copied, setCopied] = useState(false);
   const [bad, setBad] = useState(false);
-  const [editMid, setEditMid] = useState<string | null>(null); // 11-07 별명 고치는 중인 파티원
+  const [editMid, setEditMid] = useState<string | null>(null); // 별명 고치는 중인 파티원
   const [editVal, setEditVal] = useState("");
   const [, tick] = useState(0);
   // 목록의 '12초 전'을 갱신
@@ -979,7 +977,7 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
     <div className="party">
       <div className="party-row">
         <b>{t.partyTitle}</b>
-        {/* 11-07 인게임 메모: '파티 방'이라고만 있어 내 닉네임을 어디서 바꾸는지 모르겠다 → 라벨 + 방 안에선 안내 한 줄 */}
+        {/* 내 닉네임을 어디서 바꾸는지 알 수 있게 라벨 + 방 안에선 안내 한 줄 */}
         <span className="party-name-lbl">{t.partyMyName}</span>
         <input
           type="text"
@@ -1026,7 +1024,7 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
           <label className="radar-chk">
             <input type="checkbox" checked={party.share} onChange={(e) => party.setShare(e.target.checked)} /> {t.partyShare}
           </label>
-          {/* 11-16 진행 퀘스트 공유 → 같이 할 맵 추천 */}
+          {/* 진행 퀘스트 공유 → 같이 할 맵 추천 */}
           {party.questsOn && (
             <>
               <label className="radar-chk" title={t.partyShareQHint}>

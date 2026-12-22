@@ -1,4 +1,4 @@
-"""맵 로딩 화면에서 맵 미리 알기(11-08) 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_preraid_loading.py"""
+"""맵 로딩 화면에서 맵 미리 알기 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_preraid_loading.py"""
 import radar
 
 fails = 0
@@ -27,7 +27,7 @@ eq("맵 이름 모르는 로딩(slug 빈칸) → 없음", radar.loading_after([(
 eq("로그 없음 → 없음", radar.loading_after([], None, NOW), None)
 eq("순서 섞여 있어도 가장 늦은 로딩", radar.loading_after([cus, city], NOW - 600, NOW), cus)
 
-# 진영 줄은 이번 레이드 로딩 뒤 것만(11-08 실측: 세관 레이드에 40분 전 시내 레이드 줄이 쓰이던 것)
+# 진영 줄은 이번 레이드 로딩 뒤 것만(세관 레이드에 40분 전 시내 레이드 줄이 쓰이지 않게)
 SEL, OTHER = "a" * 24, "b" * 24
 sides = [(NOW - 3000, "sel", SEL), (NOW - 2900, "raid", OTHER)]  # 지난 레이드 = 스캐브
 eq("since 없음 → 지난 레이드 줄 그대로(옛 동작)", radar.raid_side_at(sides, NOW, None), "scav")

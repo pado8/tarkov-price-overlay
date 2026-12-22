@@ -1,4 +1,4 @@
-"""12-10 사이트가 앱의 익명 통계 켜짐 여부를 판별(/health stats) — 엔진 쪽 시험.
+"""사이트가 앱의 익명 통계 켜짐 여부를 판별(/health stats) — 엔진 쪽 시험.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_app_stats_flag.py
 ① 화면이 안 알려 줬으면 사이트 출처 /health 에 stats 키 없음(모름 ≠ 꺼짐) ② 켬 → 1, 끔 → 0
 ③ 사이트 출처가 아니면(출처 없음·남의 출처) 넣지 않음 ④ 파일에 남아 엔진만 다시 떠도 기억
@@ -64,7 +64,7 @@ for o in (SITE, "https://evil.example"):
     except HTTPException as e:
         eq(f"⑤ {o} 에서 /app/stats 막힘", e.status_code, 403)
 
-# ⑥ 12-10 마지막 사이트 연동 시각(통계를 꺼도 연동한 적이 있으면 보냄의 근거)
+# ⑥ 마지막 사이트 연동 시각(통계를 꺼도 연동한 적이 있으면 보냄의 근거)
 eq("⑥ 연동 전 — 기록 없음", main.app_site_link_get(), {"ts": None})
 try:
     main.progress(None, Req("https://evil.example"))

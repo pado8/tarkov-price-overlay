@@ -1,4 +1,4 @@
-"""열쇠 '나오는 곳'(11-08) 시험 — 네트워크 없이 맵·아이템 문서를 흉내 낸다. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_key_spawns.py
+"""열쇠 '나오는 곳' 시험 — 네트워크 없이 맵·아이템 문서를 흉내 낸다. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_key_spawns.py
 ① 아이템 id → 맵별 자리 색인 ② 변형 맵(밤 공장·어두운 연구소)은 본 맵으로 합치고 같은 자리는 한 번
 ③ 이벤트 맵(오염된 연구소)도 본 맵으로 ④ 내 위치 기준 가까운 순·거리·방향 ⑤ 지금 맵 + 다른 맵별 개수(많은 순)
 ⑥ 좌표 없는 열쇠 = no_coords ⑦ 열쇠 아님 = not_key ⑧ 문서에 없는 아이템 = not_key(문서가 비면 None)."""
@@ -82,7 +82,7 @@ eq("빈 id", svc.key_spawns("")["reason"], "no_item")
 DOCS["regular/items"] = {"items": {}}
 eq("⑧ 아이템 문서가 비면 판정 보류(None)", R.is_key_item(KEY_A), None)
 
-# ⑨ 열쇠 무더기(한 지점 후보 열쇠 KEY_PILE_MIN 종 이상)는 열쇠 스폰 자리로 안 친다 — 11-08 기숙사 114호가 시내 무더기로 찍히던 것
+# ⑨ 열쇠 무더기(한 지점 후보 열쇠 KEY_PILE_MIN 종 이상)는 열쇠 스폰 자리로 안 친다 — 기숙사 114호가 시내 무더기로 찍히지 않게
 PILE = [f"pk{i}" for i in range(R.KEY_PILE_MIN - 1)]
 PILE_ITEMS = {i: {"types": ["keys"]} for i in PILE + ["k114", "kboth"]}
 PILE_ITEMS["food"] = {"types": ["provisions"]}
@@ -103,7 +103,7 @@ R._spawn_cache.clear()
 eq("⑨ 무더기에만 있던 열쇠 → no_coords(가이드 안내 줄)", svc.key_spawns("k114")["reason"], "no_coords")
 eq("⑨ 기준 숫자 = 사이트와 같은 20", R.KEY_PILE_MIN, 20)
 
-# ⑩ 12-05 직접 확인한 자리의 층(SPAWN_FLOOR_FIX) — 시내 파인우드 호텔 2층 로비(높이 약 5 m)
+# ⑩ 직접 확인한 자리의 층(SPAWN_FLOOR_FIX) — 시내 파인우드 호텔 2층 로비(높이 약 5 m)
 eq("⑩ 호텔 2층 로비 자리 = 2층", R.spawn_floor("streets-of-tarkov", [-40.86, 5.04, 41.91]), "Second_Floor")
 eq("⑩ 같은 자리라도 높이가 다르면(1층) 보정 안 함", R.spawn_floor("streets-of-tarkov", [-40.86, 0.5, 41.91]), None)
 eq("⑩ 다른 맵·먼 자리는 None", (R.spawn_floor("customs", [-40.86, 5.04, 41.91]), R.spawn_floor("streets-of-tarkov", [0, 5, 0])), (None, None))

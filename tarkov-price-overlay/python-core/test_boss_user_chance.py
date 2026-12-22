@@ -1,4 +1,4 @@
-"""12-18 주말 점검: 사용자가 찍은 보스 구역(boss_user.json)의 확률을 지금 모드 문서로 다시 계산하는지.
+"""사용자가 찍은 보스 구역(boss_user.json)의 확률을 지금 모드 문서로 다시 계산하는지.
 python test_boss_user_chance.py — 네트워크 없음(가짜 맵 문서·가짜 사용자 파일)."""
 import sys
 

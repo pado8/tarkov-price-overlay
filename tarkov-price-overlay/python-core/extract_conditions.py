@@ -1,8 +1,8 @@
 """탈출구 이용 조건 — 탈콥 가이드(scripts/guide_static.py)와 레이더(radar.py)가 같이 쓴다.
 
 tarkov.dev 데이터의 extract.switches 는 조건이 아니다: 세관은 탈출구 28개 전부, 연구소는 7개 전부에
-같은 스위치가 붙어 있다(2026-10-27 확인). 그래서 조건은 여기 FACTS 에 사실(태그·장소·열쇠·시간·인원)만 두고
-문장은 _render 의 우리 문장 틀로 만든다(11-10 — 전엔 위키 문장을 옮겨 썼는데 CC BY-NC-SA 라 걷어냄).
+같은 스위치가 붙어 있다. 그래서 조건은 여기 FACTS 에 사실(태그·장소·열쇠·시간·인원)만 두고
+문장은 _render 의 우리 문장 틀로 만든다(위키 문장은 CC BY-NC-SA 라 옮겨 쓰지 않는다).
 아이템 제출·요금(transferItem)은 tarkov.dev 데이터를 그대로 쓰되, 돈이면 '유료', 아이템이면 '필요 아이템'으로 구분한다.
 
 키 = "<맵>:<탈출구 내부 이름>" (내부 이름은 데이터의 extract.name, 번역 전 값). 맵 변형은 MAP_BASE로 묶는다.
@@ -16,9 +16,9 @@ MAP_BASE = {"night-factory": "factory", "ground-zero-21": "ground-zero", "the-la
 # 돈 아이템 — transferItem 이 이거면 '유료', 아니면 '필요 아이템'
 MONEY_IDS = {"5449016a4bdc2d6f028b456f": "₽", "569668774bdc2da2298b4568": "€", "5696686a4bdc2da3298b456a": "$"}
 
-# ── 조건 = '사실'만 적은 자료 + 우리 문장 틀(11-10, 위키 문장 걷어내기) ─────────────────────────────
-# 전에는 위키 문장을 손으로 옮긴 글이었다(CC BY-NC-SA). 이제 자료는 태그·장소 이름·열쇠 이름·시간·인원 같은 사실만 두고,
-# 문장은 아래 _render 의 틀로 만든다. 사실 근거 = 게임 안 표시·공식 패치 노트·사용자 확인(위키 문장은 근거로 쓰지 않음).
+# ── 조건 = '사실'만 적은 자료 + 우리 문장 틀 ─────────────────────────────
+# 위키 문장(CC BY-NC-SA)은 옮겨 쓰지 않는다. 자료는 태그·장소 이름·열쇠 이름·시간·인원 같은 사실만 두고,
+# 문장은 아래 _render 의 틀로 만든다. 사실 근거 = 게임 안 표시·공식 패치 노트·직접 확인(위키 문장은 근거로 쓰지 않음).
 # 자료 칸: lever=(어디서, 무엇을) · key=열쇠 이름 · steps=[순서대로 할 일] · vex=최대 인원 · train=(도착 시작 분, 도착 끝 분, 머무는 분)
 #          after=레이드 시작 뒤 몇 분 · note=덧붙일 짧은 사실 · flare_only_sometimes=True 면 '항상 열려 있지 않음'
 _CLIMB_GEAR = ("Red Rebel 아이스 바일", "Paracord")
@@ -123,7 +123,7 @@ COND: dict[str, tuple[frozenset, str]] = {k: (frozenset(f["tags"]), _render(f)) 
 
 # 레버·전원 탈출구 → 눌러야 하는 스위치(순서대로). (스위치 id = tarkov.dev maps.switches 의 id, 종류 = lever·power·button·console·urinal·pump)
 # tarkov.dev 의 extract.switches 는 못 쓴다(세관 28개 전부·연구소 6개 전부에 같은 스위치가 붙어 있음, 리저브·인터체인지는 비어 있음).
-# 대신 스위치의 위치·이름·activatedBy(연구소 호출 버튼은 그 전원 스위치가 켜야 활성)로 짝을 맞췄다(11-09). 지도에서 탈출구를 누르면 강조.
+# 대신 스위치의 위치·이름·activatedBy(연구소 호출 버튼은 그 전원 스위치가 켜야 활성)로 짝을 맞췄다. 지도에서 탈출구를 누르면 강조.
 SWITCHES: dict[str, list[tuple[str, str]]] = {
     "customs:ex_customs_pmc_zb1013": [("ae4bdfc1fc5b30100701158b56ae4d20840e0550", "lever")],
     "reserve:EXFIL_Bunker": [("2c4a9ff1d031afefbd0965b189f58e3834cdb367", "lever")],

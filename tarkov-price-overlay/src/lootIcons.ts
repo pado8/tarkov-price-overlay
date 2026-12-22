@@ -1,4 +1,4 @@
-// 지도 루팅 상자 아이콘(11-18). 그림은 이 앱에서 직접 그린 24×24 도형이다 — 게임·다른 지도 사이트의 그림을 쓰지 않는다.
+// 지도 루팅 상자 아이콘. 그림은 이 앱에서 직접 그린 24×24 도형이다 — 게임·다른 지도 사이트의 그림을 쓰지 않는다.
 export type LootRow = [number, number, number, string, string?]; // x, y, z, 묶음, 종류
 
 export const LOOT_ICON_PATH: Record<string, string> = {

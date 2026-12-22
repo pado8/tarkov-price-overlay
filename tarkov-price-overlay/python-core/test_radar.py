@@ -1,6 +1,6 @@
 """radar.py 시험 — 네트워크·게임 없이 돈다.  실행: .venv/Scripts/python.exe test_radar.py
 
-시험 데이터의 파일명·로그 줄은 개발 PC의 실제 EFT 스크린샷·로그(2026-10-26)에서 그대로 가져왔다.
+시험 데이터의 파일명·로그 줄은 개발 PC의 실제 EFT 스크린샷·로그에서 그대로 가져왔다.
 """
 import math
 import time
@@ -121,7 +121,7 @@ eq("트랜짓 이름·목적지·아래 6m", (trn["name"], trn["dest"], trn["dy"
 tg_n = r.build_targets(maps_doc, "night-factory", loc, tasks, loc_t, {"T1"}, pose)
 eq("야간 공장에서도 공장 퀘스트 구역이 보임", sorted(t["objective"] for t in tg_n if t["kind"] == "quest" and not t.get("alt")), ["구역 방문", "상자 찾기"])
 eq("없는 맵이면 빈 목록", r.build_targets(maps_doc, "nowhere", loc, tasks, loc_t, {"T1"}, pose), [])
-# 탈출 목표(구역 좌표 없음) → exitName 이 맞는 탈출구 자리에 퀘스트 점(11-04 그라운드 제로 '불타는 바퀴')
+# 탈출 목표(구역 좌표 없음) → exitName 이 맞는 탈출구 자리에 퀘스트 점(그라운드 제로 '불타는 바퀴')
 tasks_x = {**tasks, "T3": {"name": "T3 name", "objectives": [
     {"description": "o5", "type": "extract", "exitName": " ex_b", "maps": ["M1"]},           # 앞 공백 섞인 데이터
     {"description": "o6", "type": "extract", "exitName": "ex_a", "maps": ["M2"]},            # 다른 맵 목표
@@ -222,7 +222,7 @@ try:
 finally:
     r._settings_path = _orig_settings
 
-# 보스 구역 — 한 구역 이름 아래 멀리 떨어진 점 무리는 따로 낸다(해안선 '기상 관측소' 1km 갈라짐, 11-03)
+# 보스 구역 — 한 구역 이름 아래 멀리 떨어진 점 무리는 따로 낸다(해안선 '기상 관측소' 1km 갈라짐)
 bm = {"bosses": [
     {"mob": "bossKnight", "spawnChance": 0.18, "spawnLocations": [{"spawnKey": "ZoneMeteoStation", "name": "Weather Station", "chance": 1,
         "positions": [{"x": 459, "z": 56}, {"x": 373, "z": 76}, {"x": -582, "z": 110}, {"x": 460, "z": 92}, {"x": -575, "z": 129}]}]},
@@ -233,7 +233,7 @@ bz = r.boss_zones(bm, {})
 ws = [z for z in bz if z["name"] == "Weather Station"]
 eq("갈라진 구역은 마을 단위 무리로(100m)", sorted(len(z["pts"]) for z in ws), [2, 3])
 eq("이름표 무리(main)는 구역마다 하나 = 점이 가장 많은 무리", sorted((len(z["pts"]), z["main"]) for z in ws), [(2, False), (3, True)])
-# 11-25 기준점 표(BOSS_SPOTS): 구역 이름과 원본 점이 어긋난 구역은 게임 자료 기준점 반경 안의 점만 — 삼림 슈트르만 배지가 USEC 캠프에 붙던 것
+# 기준점 표(BOSS_SPOTS): 구역 이름과 원본 점이 어긋난 구역은 게임 자료 기준점 반경 안의 점만 — 삼림 슈트르만 배지가 USEC 캠프에 붙지 않게
 def _bz(slug, mob, key, pts):
     return r.boss_zones({"normalizedName": slug, "spawns": [], "bosses": [{"mob": mob, "spawnChance": 1, "spawnLocations": [
         {"spawnKey": key, "name": key, "chance": 1, "positions": [{"x": x, "z": z} for x, z in pts]}]}]}, {}, {}, cult=mob in r.CULT_MOBS)
@@ -248,11 +248,11 @@ _rb = _bz("reserve", "bossGluhar", "ZoneBarrack", [(226, 31), (23, -128)])
 eq("리저브 막사 = K 건물 쪽 1점 + 보탠 막사 자리, 배지는 둘 다", sorted((len(z["pts"]), z["main"]) for z in _rb), [(1, True), (2, True)])
 _bv = _bz("woods", "sectantPriest", "ZoneBrokenVill", [(-680, 106), (-690, 110), (-700, 120), (-84, -608), (-118, -729)])
 eq("r 없는 기준점 = 점은 그대로, 배지만 기준점 쪽 무리(점 적은 쪽이어도)", sorted((len(z["pts"]), z["main"]) for z in _bv), [(1, False), (1, True), (3, False)])
-# 11-25 넓은 마을(220m 초과)은 60m 로 다시 나눔: 0·90·180·270 사슬(너비 270m) → 60m 로 4개
+# 넓은 마을(220m 초과)은 60m 로 다시 나눔: 0·90·180·270 사슬(너비 270m) → 60m 로 4개
 wide = r.boss_zones({"bosses": [{"mob": "bossKojaniy", "spawnChance": 1, "spawnLocations": [{"spawnKey": "W", "name": "W", "chance": 1,
     "positions": [{"x": 0, "z": 0}, {"x": 90, "z": 0}, {"x": 180, "z": 0}, {"x": 270, "z": 0}]}]}], "spawns": []}, {})
 eq("220m 넘게 이어진 마을은 60m 로 다시 나눔", len(wide), 4)
-# 11-25 광신도는 보스에서 빼고 cultists 로 · 자리 없는 보스(파르티잔)는 맵 전역 하나
+# 광신도는 보스에서 빼고 cultists 로 · 자리 없는 보스(파르티잔)는 맵 전역 하나
 cm = {"bosses": [{"mob": "sectantPriest", "spawnChance": 0.2, "spawnLocations": [{"spawnKey": "C", "name": "C", "chance": 1, "positions": [{"x": 5, "z": 5}]}]},
                  {"mob": "bossPartisan", "spawnChance": 0.25, "spawnLocations": []},
                  {"mob": "bossBully", "spawnChance": 0.4, "spawnLocations": [{"spawnKey": "D", "name": "D", "chance": 1, "positions": [{"x": 0, "z": 0}]}]}],
@@ -281,11 +281,11 @@ eq("고침 기록: 옮기면 윤곽도 같이·높이는 그대로·이름은 �
 eq("고침 기록: 숨김은 빠지고·종류·윤곽 바꿈·새 탈출구", [(x["k"], x["faction"], x["outline"], x["p"]) for x in _u1["extracts"][1:]],
    [("ex:Exit B#1", "shared", [[1.0, 1.0], [2.0, 2.0], [3.0, 1.0]], [70.0, 0.0, 70.0]), ("add:n1", "scav", [], [1.0, 7.0, 2.0])])
 eq("고침 기록: 위험 구역 종류를 바꾸면 이름도 그 종류로·새 항목 이름은 같은 종류에서·망가진 추가는 건너뜀", [(x["type"], x["name"], x["p"]) for x in _u1["hazards"]],
-   [("minefield", "지뢰", None), ("minefield", "지뢰", [0.0, 9.0, 0.0]), ("sniper", "저격수", [3.0, 0.0, 4.0])])  # 12-01 새 저격수 = 우리 말 이름(영어 종류 이름 아님)
+   [("minefield", "지뢰", None), ("minefield", "지뢰", [0.0, 9.0, 0.0]), ("sniper", "저격수", [3.0, 0.0, 4.0])])  # 새 저격수 = 우리 말 이름(영어 종류 이름 아님)
 eq("고침 기록: 손대지 않은 층은 그대로", _u1["transits"], [{"name": "환승", "p": [5.4, 1.0, -5.6], "outline": [], "k": "tr:5,-6"}])
 r._MAP_USER = {"maps": {"m": {"hazards": {"add": [{"id": "z1", "kind": "zone", "p": [0, 0], "outline": [[-10, -10], [10, -10], [10, 10], [-10, 10]]}]}}}}
 eq("고침 기록: 빨간 박스(zone)는 이름 없이 영역만", [(x["type"], x["name"], len(x["outline"])) for x in r.apply_map_user(_ud(), "m", "ko")["hazards"] if x["type"] == "zone"], [("zone", "", 4)])
-# 12-19 주말 점검 10차: 사용자가 한국어로 적은 새 위험 구역 이름('로그')은 한국어 화면에서만 — en·ru·zh 는 같은 종류 게임 이름의 종류 부분만.
+# 사용자가 한국어로 적은 새 위험 구역 이름('로그')은 한국어 화면에서만 — en·ru·zh 는 같은 종류 게임 이름의 종류 부분만.
 # 새 탈출구의 한국어 이름은 대신 쓸 이름이 없어 그대로
 def _ud_rogue():
     d = _ud(); d["hazards"].append({"name": "Rogue · Chalet 100%", "type": "rogue", "p": [1.0, 0.0, 1.0], "outline": []}); return d
@@ -295,7 +295,7 @@ eq("고침 기록: 한국어로 적은 새 위험 구역 이름은 한국어 화
    [["로그"], ["Rogue"]])
 eq("고침 기록: 새 탈출구 한국어 이름은 영어 화면에서도 그대로", [x["name"] for x in r.apply_map_user(_ud(), "m", "en")["extracts"] if x["k"].startswith("add:")], ["새 탈출구"])
 r._MAP_USER = {}
-# 11-30 맵 밖 저격 구역(hazard_border.json) — 표에서 border 인 sniper 구역은 'border'(위험 구역), 키는 원래 종류(sniper) 그대로,
+# 맵 밖 저격 구역(hazard_border.json) — 표에서 border 인 sniper 구역은 'border'(위험 구역), 키는 원래 종류(sniper) 그대로,
 # 사용자가 옮긴 것은 저격수로 돌아옴, 맵 밖 구역 옆 저격수 스폰은 지우지 않음
 r._HAZARD_BORDER = {"maps": {"hb": {"100,200": {"border": True}, "300,0": {"border": False}}}}
 _hb = r.compact_map_features({"normalizedName": "hb", "hazards": [
@@ -319,7 +319,7 @@ r._MAP_USER = {"maps": {"hb": {"hazards": {"patch": {"sniper:100,200": {"p": [50
 _hbm = r.apply_map_user(_hbd, "hb", "ko")["hazards"][0]
 eq("사용자가 옮긴 맵 밖 구역 = 저격수(윤곽 없이·저격수 이름)", (_hbm["type"], _hbm["outline"], _hbm["name"], _hbm["p"][0]), ("sniper", [], "저격수", 500.0))
 r._MAP_USER = {}
-# 11-30 같은 종류 위험 구역 합치기(사용자 '너무 많은 글씨 — 하나로')
+# 같은 종류 위험 구역 합치기(이름표가 너무 많아지지 않게 하나로)
 _sq = lambda x, z, s=10: [[x, z], [x + s, z], [x + s, z + s], [x, z + s]]
 _mz = r.merge_hazards({"hazards": [
     {"name": "지뢰", "type": "minefield", "p": [5, 1, 5], "outline": _sq(0, 0), "k": "minefield:5,5"},
@@ -333,7 +333,7 @@ eq("위험 구역 합치기: 겹친 지뢰 2 → 1(표시 하나), 떨어진 지
    sorted((h["type"], h.get("parts", 1)) for h in _mz), [("minefield", 1), ("minefield", 2), ("sniper", 1), ("zone", 1)])
 _mm = next(h for h in _mz if h.get("parts") == 2)
 eq("합친 지뢰: 키 = mz:종류:가장 작은 구성원 키 · 자리는 영역 안", (_mm["k"], 0 <= _mm["p"][0] <= 19 and 0 <= _mm["p"][2] <= 10), ("mz:minefield:minefield:14,5", True))
-# 11-30 지도 그림 경계에 맞추기(사용자 '지도 밖이면 지도까지 다 빨간색 — 튀어나간 건 들어가게, 모자란 건 채우고')
+# 지도 그림 경계에 맞추기(튀어나간 건 들어가게, 모자란 건 채운다)
 r._HAZARD_BORDER = {"limits": {"lm": [[[0, 0], [200, 0], [200, 200], [0, 200]]]}}
 r._MAP_LIMIT = {}
 _rect = lambda xa, za, xb, zb: [[xa, za], [xb, za], [xb, zb], [xa, zb]]
@@ -356,7 +356,7 @@ eq("그림 맞추기: 통째로 밖이면 가장자리 10 m 띠로 들여놓고(
    (min(_xs("c")) <= 1.0, 6 <= max(_xs("c")) <= 16, min(_zs("c")) >= 5, max(_zs("c")) <= 75, "d" in _fit), (True, True, True, True, False))
 eq("그림 맞추기: 그림 끝에서 먼 지뢰·빨간 박스는 그대로", (_fit["minefield:100,100"] is _mid, _fit["add:z"]["outline"]), (True, _rect(-50, -50, 10, 10)))
 eq("그림 맞추기: 표시 자리는 맞춘 영역 안·높이 그대로", [(0 <= _fit[k]["p"][0] <= 45, _fit[k]["p"][1]) for k in "abc"], [(True, 1)] * 3)
-# 12-01 QA(해안선): 합칠 땐 8 m 넘게 떨어진 지뢰 둘이 그림 끝까지 채워지며 겹침 → 한 영역으로
+# 해안선: 합칠 땐 8 m 넘게 떨어진 지뢰 둘이 그림 끝까지 채워지며 겹침 → 한 영역으로
 _rj = r.fit_hazards_to_map({"hazards": [
     {"name": "지뢰", "type": "minefield", "p": [130, 2, 185], "outline": _rect(120, 180, 140, 190), "k": "mz:minefield:minefield:130,185", "parts": 2},
     {"name": "지뢰", "type": "minefield", "p": [159, 4, 185], "outline": _rect(149, 180, 169, 190), "k": "minefield:159,185"},
@@ -369,21 +369,21 @@ r._HAZARD_BORDER = {}
 r._MAP_LIMIT = {}
 eq("그림 경계가 없는 맵은 그대로", r.fit_hazards_to_map({"hazards": [dict(_mid)]}, "lm")["hazards"][0]["outline"], _mid["outline"])
 eq("표에 맵 밖 판정이 없는 저격 구역은 빠짐(12-01)", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], [])
-# BTR 정류장(11-28): 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
+# BTR 정류장: 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],
    [{"name": "정류장", "p": [1.0, 2.0, 3.0]}, {"name": "Stop", "p": [5.0, 0.0, 6.0]}, {"name": "BTR", "p": [7.0, 0.0, 8.0]}])
-# 12-01 QA: ko 자료가 영어 그대로인 정류장·구역·보스 이름은 한국어로(영어 화면·한글 이름·사용자 이름표·OLI 는 그대로)
+# ko 자료가 영어 그대로인 정류장·구역·보스 이름은 한국어로(영어 화면·한글 이름·사용자 이름표·OLI 는 그대로)
 _fn = lambda lang: r.fallback_names({"btr": [{"name": "Pinewood Hotel"}, {"name": "정류장"}, {"name": "Stop"}],
                                      "bosses": [{"name": "Car Dealership", "bosses": [{"name": "Kaban"}]}, {"name": "OLI", "bosses": [{"name": "킬라"}]}],
                                      "cultists": [{"name": "Rundown Village", "label": "광신도 오두막", "bosses": [{"name": "Goons"}]}]}, lang)
 _fk = _fn("ko")
 eq("영어로 남은 지도 이름 → 한국어", ([b["name"] for b in _fk["btr"]], [(z["name"], z["bosses"][0]["name"]) for z in _fk["bosses"]], _fk["cultists"][0]["name"]),
-   (["Pinewood Hotel", "정류장", "Stop"], [("자동차 대리점", "카반"), ("OLI", "킬라")], "광신도 오두막"))  # 12-09 BTR 정류장은 게임 표기(영어) 그대로
+   (["Pinewood Hotel", "정류장", "Stop"], [("자동차 대리점", "카반"), ("OLI", "킬라")], "광신도 오두막"))  # BTR 정류장은 게임 표기(영어) 그대로
 _fe = _fn("en")
 eq("영어 화면은 그대로", ([b["name"] for b in _fe["btr"]][0], _fe["bosses"][0]["name"], _fe["bosses"][0]["bosses"][0]["name"], _fe["cultists"][0]["name"]),
    ("Pinewood Hotel", "Car Dealership", "Kaban", "Rundown Village"))
-# 12-02 사용자: 탈출구 이름은 게임 한국어판 표기(영어) 그대로 — 12-01 한국어 보충 표는 걷어냄. 게임 번역이 있는 것(조명탄)만 그 번역
+# 탈출구 이름은 게임 한국어판 표기(영어) 그대로. 게임 번역이 있는 것(조명탄)만 그 번역
 _xm = {"normalizedName": "x", "extracts": [
     {"name": "ex1", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}},
     {"name": "ex2", "faction": "scav", "position": {"x": 5, "y": 0, "z": 5}},
@@ -410,7 +410,7 @@ eq("군즈: 호위가 Big Pipe·Birdeye 면 'Goons'", [b["name"] for z in r.boss
 _gm["bosses"][0]["escorts"] = [{"mob": "ExUsec"}]
 eq("군즈: 호위가 다르면(쇄빙선) Knight 그대로", [b["name"] for z in r.boss_zones(_gm, {"bossKnight": "Knight"}, {}) for b in z["bosses"]], ["Knight"])
 eq("군즈: 한국어 이름", r.BOSS_NAME_FALLBACK["ko"]["Goons"], "군즈")
-# 사용자가 지도 QA 화면에서 찍은 구역(boss_user.json) — 그 맵은 게임 자료 계산 대신 이것만
+# 사용자가 직접 찍은 구역(boss_user.json) — 그 맵은 게임 자료 계산 대신 이것만
 r._BOSS_USER = {"maps": {"woods": [
     {"kind": "boss", "mobs": [{"mob": "bossBully", "chance": 0.3}, {"mob": "bossKnight", "chance": 0.5}], "zone": "ZoneDorm", "label": "기숙사 뒤",
      "pts": [[0, 0], [10, 0], [10, 10.04]], "shape": "poly", "main": True, "at": [5, 5]},
@@ -438,7 +438,7 @@ r._BOSS_USER = {}
 eq("먼 무리는 서로 안 섞임", sorted(sorted(p[0] for p in z["pts"]) for z in ws), [[-582, -575], [373, 459, 460]])
 eq("100m 안으로 이어진 220m 이하 사슬은 한 마을", [len(z["pts"]) for z in bz if z["name"] == "A"], [3])
 
-# 저격 스캐브 자리 — 스폰 목록의 'Snipe' 구역도 저격수 표시로(해안선 요양원 북쪽, 11-03)
+# 저격 스캐브 자리 — 스폰 목록의 'Snipe' 구역도 저격수 표시로(해안선 요양원 북쪽)
 sm = {"normalizedName": "", "hazards": [{"name": "ScavRole/Marksman", "hazardType": "sniper", "position": {"x": 0, "y": 0, "z": 0}, "outline": []}],
       "spawns": [
           {"zoneName": "ZoneBunkeSniper", "categories": ["bot"], "sides": ["scav"], "position": {"x": -153.3, "y": 10, "z": -269.4}},
@@ -448,19 +448,19 @@ sm = {"normalizedName": "", "hazards": [{"name": "ScavRole/Marksman", "hazardTyp
       ]}
 sf = r.compact_map_features(sm, {"ScavRole/Marksman": "저격수"}, {})
 sn = [h for h in sf["hazards"] if h["type"] == "sniper"]
-# 12-01: 맵 안 저격 구역(Marksman)은 아이콘도 영역도 없이 빠짐 — 저격수 아이콘은 스폰에서만(구역 근처 스폰도 그대로 남음)
+# 맵 안 저격 구역(Marksman)은 아이콘도 영역도 없이 빠짐 — 저격수 아이콘은 스폰에서만(구역 근처 스폰도 그대로 남음)
 eq("스폰 목록 저격 자리만 저격수(겹침은 하나로·맵 안 구역은 빠짐)", [(h["name"], h["p"][0], h["p"][2]) for h in sn], [("저격수", -153.3, -269.4), ("저격수", 10.0, 10.0)])
 eq("맵 안 저격 구역은 위험 구역으로도 안 남음", [h for h in sf["hazards"] if h.get("ktype") == "sniper"], [])
 
-# 메인(스토리) 퀘스트 — tarkov.dev 가 'story' 를 공개하면 상인 퀘스트와 함께 읽는다(11-03)
+# 메인(스토리) 퀘스트 — tarkov.dev 가 'story' 를 공개하면 상인 퀘스트와 함께 읽는다
 td = {"tasks": {"a": {"id": "a", "name": "trader"}}, "story": [{"id": "ch1", "tasks": [{"id": "s1", "name": "story1"}, {"id": "a", "name": "dup"}]}]}
 at = r.all_tasks(td)
-_sup = set(__import__("missing_tasks").tasks())  # 12-17 빠진 퀘스트 보충(피드백 #78)은 빼고 비교
+_sup = set(__import__("missing_tasks").tasks())  # 빠진 퀘스트 보충은 빼고 비교
 eq("스토리 퀘스트 합침", sorted(k for k in at if k not in _sup), ["a", "s1"])
 eq("id 겹치면 상인 퀘스트 우선", at["a"]["name"], "trader")
 eq("story 없으면 그대로", sorted(k for k in r.all_tasks({"tasks": {"a": {}}}) if k not in _sup), ["a"])
 
-# 스토리 챕터 목표(11-03) — 고른 챕터만, 맵 변형(ground-zero-21 등)은 대표 맵으로, 구역은 중심 하나, 이름은 번역표
+# 스토리 챕터 목표 — 고른 챕터만, 맵 변형(ground-zero-21 등)은 대표 맵으로, 구역은 중심 하나, 이름은 번역표
 _orig_story = r._STORY
 r._STORY = {"chapters": [{"id": "tour", "questId": "Q1", "name": "Tour", "order": 1}, {"id": "batya", "questId": "Q2", "name": "Batya", "order": 2}],
             "marks": [{"id": "o1", "chapter": "tour", "quest": "s1", "en": "Use the intercom", "points": [{"map": "shoreline", "kind": "pin", "floor": -1, "pts": [[-917.0, 265.6]]}]},
@@ -486,14 +486,14 @@ eq("맵 별칭 표 공유(infected-lab→the-lab)", r.MAP_BASE.get("infected-lab
 eq("지도 그림 별칭도 같은 표", r._IMG_ALIAS is r.MAP_BASE, True)
 r._STORY = _orig_story
 
-# 보스 구역 — '아무 스캐브 스폰'은 상자 대신 맵 전역 표식(점 하나), 코드형 구역 이름은 비움(11-03 전 맵 점검)
+# 보스 구역 — '아무 스캐브 스폰'은 상자 대신 맵 전역 표식(점 하나), 코드형 구역 이름은 비움
 am = {"bosses": [{"mob": "sectantPriest", "spawnChance": 0.2, "spawnLocations": [{"spawnKey": "ZoneSandbox", "name": "Any scav spawn", "chance": 1,
         "positions": [{"x": 0, "z": 0}, {"x": 400, "z": 0}, {"x": 0, "z": 400}, {"x": 400, "z": 400}]}]},
     {"mob": "bossKilla", "spawnChance": 0.8, "spawnLocations": [{"spawnKey": "2BDPort28", "name": "2BDPort28", "chance": 1, "positions": [{"x": 10, "z": 10}]}]}], "spawns": []}
 az = r.boss_zones(am, {}, {"Any scav spawn": "Any scav spawn", "2BDPort28": "2BDPort28"})
 eq("맵 전역은 점 하나·anywhere(광신도는 cultists 쪽)", [(z["anywhere"], z["pts"]) for z in r.boss_zones(am, {}, {"Any scav spawn": "Any scav spawn"}, cult=True)], [(True, [[200.0, 200.0]])])
 eq("코드형 구역 이름은 비움", [z["name"] for z in az if z["bosses"][0]["name"] == "bossKilla"], [""])  # 11-04: 블랙 디비전은 보스 구역에서 빠져 킬라로
-# 11-04: 원본에 없는 스폰 장소 보충(등대 군즈 정수장) — 같은 보스의 맵 확률, 정수장 스폰 구역 점들
+# 원본에 없는 스폰 장소 보충(등대 군즈 정수장) — 같은 보스의 맵 확률, 정수장 스폰 구역 점들
 lh = {"normalizedName": "lighthouse",
       "spawns": [{"zoneName": "Zone_TreatmentBeach", "position": {"x": 59, "y": 0, "z": -610}},
                  {"zoneName": "Zone_TreatmentRocks", "position": {"x": -40, "y": 0, "z": -640}},
@@ -504,12 +504,12 @@ eq("등대 군즈 = 별장 + 정수장(103m 떨어진 두 점 = 상자 2개, 묶
 eq("정수장 확률 = 보스 맵 확률", [z["bosses"][0]["chance"] for z in lz if z["name"] == "Water Treatment Plant"], [0.18, 0.18])
 eq("다른 맵엔 보충 안 함", [z["name"] for z in r.boss_zones({**lh, "normalizedName": "woods"}, {}, {})], ["Chalet"])
 eq("이벤트 맵은 일반 맵 데이터로", (r.EVENT_MAPS.get("infected-lab"), r.EVENT_MAPS.get("infected-factory")), ("the-lab", "factory"))
-# 11-04: 레이더(PmcBot)는 보스가 아니다 — 보스 구역에서 뺀다
+# 레이더(PmcBot)는 보스가 아니다 — 보스 구역에서 뺀다
 lab = {"normalizedName": "the-lab", "spawns": [],
        "bosses": [{"mob": "PmcBot", "spawnChance": 0.6, "spawnLocations": [{"spawnKey": "BotZoneFloor1", "name": "First Floor", "chance": 1, "positions": [{"x": -200, "y": 0, "z": -300}]}]},
                   {"mob": "bossTagilla", "spawnChance": 0.3, "spawnLocations": [{"spawnKey": "Z", "name": "Z", "chance": 1, "positions": [{"x": -210, "y": 0, "z": -310}]}]}]}
 eq("레이더는 보스 구역에서 제외", [b["name"] for z in r.boss_zones(lab, {}, {}) for b in z["bosses"]], ["bossTagilla"])
-# 11-04: 로그는 보스 구역에서 빼고 저격수처럼 조준점 — 40m 안 점은 한 표식, 확률 = 그 구역 최대
+# 로그는 보스 구역에서 빼고 저격수처럼 조준점 — 40m 안 점은 한 표식, 확률 = 그 구역 최대
 rg = {"normalizedName": "lighthouse", "spawns": [],
       "bosses": [{"mob": "exUsecFree", "spawnChance": 0.87, "spawnLocations": [{"spawnKey": "Zone_Chalet", "name": "Chalet", "chance": 1,
                    "positions": [{"x": 0, "y": 5, "z": 0}, {"x": 20, "y": 5, "z": 0}, {"x": 300, "y": 2, "z": 0}]}]},
@@ -520,7 +520,7 @@ eq("로그 조준점 = 무리마다 하나", [(h["type"], h["p"]) for h in rs], 
 eq("로그 이름·확률(최대) — 번역표 없으면 Rogue", rs[0]["name"], "Rogue · Chalet 87%")
 eq("지도 문서 위험 구역에 로그 포함", sum(1 for h in r.compact_map_features({**rg, "extracts": [], "transits": [], "hazards": []}, {}, {})["hazards"] if h["type"] == "rogue"), 2)
 
-# 내 탈출구(11-06): 탈출구 목록 사진 OCR 줄 → 이 맵 탈출구 영어 이름(실사진 OCR 그대로)
+# 내 탈출구: 탈출구 목록 사진 OCR 줄 → 이 맵 탈출구 영어 이름(실사진 OCR 그대로)
 names = ["Entrance to Catacombs", "Ventilation Shaft", "Sewer Manhole", "Klimov Shopping Mall Exfil",
          "Pinewood Basement (Co-Op)", "Damaged House", "Crash Site", "Primorsky Ave Taxi V-Ex"]
 ocr_lines = ["0.38.56", "7183201 Entrance to Catacombs", "7183202 Ventilation Shaft", "7183203 Sewer Manhole",
@@ -529,7 +529,7 @@ eq("목록 사진 → 다섯 개", sorted(r.match_exfils(ocr_lines, names)), sor
 eq("탈출구 안 '머무르십시오' 띠 → 하나(앱은 2개 미만이면 목록으로 안 봄)", sorted(r.match_exfils(["4270 422442", "0.23.37", "AT", "7183203 Sewer Manhole"], names)), ["Sewer Manhole"])
 eq("오독 한 글자는 비슷한 이름으로", sorted(r.match_exfils(["Ventllation Shaft"], names)), ["Ventilation Shaft"])
 eq("상관없는 글자는 안 맞춤", sorted(r.match_exfils(["0.12.00", "AT"], names)), [])
-# 12-18 주말 점검: 영어 공장 'Gate 0' 이 'Gate @' 로 읽혀 Gate 2 가 골라졌다(실제 O 목록 4장)
+# 영어 공장 'Gate 0' 이 'Gate @' 로 읽혀도 Gate 2 를 고르지 않는다
 _fac = ["Gate 2", "Gate 0", "Gate 3", "Cellars", "Med Tent Gate", "Courtyard Gate"]
 eq("'Gate @' → Gate 0 (전: Gate 2)", sorted(r.match_exfils(["42*/:03 Gate @"], _fac)), ["Gate 0"])
 eq("번호 없는 'Gate' 는 Gate 0·2·3 이 같은 점수라 안 고름", sorted(r.match_exfils(["Gate"], _fac)), [])
@@ -537,7 +537,7 @@ evs = [(100.0, "p1", "woods"), (5000.0, "p2", "customs"), (9000.0, "p3", "woods"
 eq("레이드 로딩 사건(시각=레이드 열쇠)", r.map_event_at(evs, 5600.0), (5000.0, "p2", "customs"))
 eq("map_at 은 그대로", r.map_at(evs, 9100.0), ("woods", "p3"))
 
-# 레이드 진영(11-07): 본 프로필(로그인) = 레이드 프로필이면 PMC, 다르면 스캐브 — 실제 로그 줄 모양(id 는 가짜)
+# 레이드 진영: 본 프로필(로그인) = 레이드 프로필이면 PMC, 다르면 스캐브 — 실제 로그 줄 모양(id 는 가짜)
 PMC, SCAV = "a" * 24, "b" * 24
 SL = (f"2026-11-06 22:46:50.100|1.3.0.1|Info|application|PrepareSelectedProfileLocally ProfileId:{PMC} AccountId:123\n"
       f"2026-11-06 22:56:11.020|1.3.0.1|Debug|application|TRACE-NetworkGameCreate profileStatus: 'Profileid: {SCAV}, Status: Busy, RaidMode: Online, Location: TarkovStreets'\n"
@@ -554,14 +554,14 @@ eq("레이드 기록 전 = 모름", r.raid_side_at(sev, T("2026-11-06 22:50:00")
 eq("레이드가 너무 오래 전 = 모름", r.raid_side_at(sev, T("2026-11-07 03:00:00")), None)
 eq("본 프로필 기록이 없으면 = 모름", r.raid_side_at([e for e in sev if e[1] == "raid"], T("2026-11-06 23:05:00")), None)
 
-# 11-07 피드백 #56: SVG 그림은 svgBounds 사각형에 깐다(리저브만 bounds 와 다름) — 타일 맵·svgBounds 없는 맵은 bounds
+# SVG 그림은 svgBounds 사각형에 깐다(리저브만 bounds 와 다름) — 타일 맵·svgBounds 없는 맵은 bounds
 import json as _json
 _td = _json.loads((_P(r.__file__).parent / "data" / "td_maps.json").read_text(encoding="utf-8"))["maps"]
 eq("리저브 그림 = svgBounds", r.map_image_meta("reserve")["bounds"] == _td["reserve"]["svgBounds"], True)
 eq("세관 그림 = bounds(svgBounds 없음)", r.map_image_meta("customs")["bounds"] == _td["customs"]["bounds"], True)
 eq("연구소(타일) 그림 = bounds", r.map_image_meta("the-lab")["bounds"] == _td["the-lab"]["bounds"], True)
 
-# 루팅 상자 종류·이름표(11-18): 지도 아이콘은 종류로 고르고, 이름표는 그 맵에 나온 종류만 붙인다
+# 루팅 상자 종류·이름표: 지도 아이콘은 종류로 고르고, 이름표는 그 맵에 나온 종류만 붙인다
 _orig_doc = r._doc
 r._doc = lambda path: {"lootContainers": {"c1": {"normalizedName": "safe", "name": "c1 Name"}, "c2": {"normalizedName": "drawer", "name": "c2 Name"}}} if path == "regular/maps" else {}
 _ld = r.compact_map_features({"normalizedName": "x", "lootContainers": [{"position": {"x": 1, "y": 0, "z": 1}, "lootContainer": "c1"}, {"position": {"x": 2, "y": 0, "z": 2}, "lootContainer": "zz"}]}, {})
@@ -572,7 +572,7 @@ eq("상자: 이 맵에 나온 종류만 이름표", _ld["loot_names"], {"safe": 
 r._doc = _orig_doc
 
 
-# ── 11-09 레버·전원 탈출구 → 스위치 표(extract_conditions.SWITCHES) — 지도에서 탈출구를 누르면 강조
+# ── 레버·전원 탈출구 → 스위치 표(extract_conditions.SWITCHES) — 지도에서 탈출구를 누르면 강조
 import extract_conditions as ec
 
 eq("스위치 표 10개 탈출구", len(ec.SWITCHES), 10)
@@ -593,13 +593,13 @@ _ex = {e["name"]: e for e in _doc["extracts"]}
 eq("D-2 에 스위치 2개(순서대로)", [w["kind"] for w in _ex["EXFIL_Bunker_D2"].get("sw") or []], ["power", "button"])
 eq("D-2 스위치 좌표", [round(w["p"][0]) for w in _ex["EXFIL_Bunker_D2"]["sw"]], [1, 2])
 eq("벙커 문은 스위치 좌표가 문서에 없으면 sw 없음", "sw" in _ex["EXFIL_Bunker"], False)
-# 12-12 피드백 #76 스위치 층: 이름 칸 + 여는 탈출구 번호(ex, 짝이 있을 때만)
+# 스위치 층: 이름 칸 + 여는 탈출구 번호(ex, 짝이 있을 때만)
 eq("switches 는 id·좌표·이름(+탈출구 번호)", all({"id", "p", "name"} <= set(w) <= {"id", "p", "name", "ex"} for w in _doc["switches"]), True)
 _sw_d2 = [w for w in _doc["switches"] if w["id"] in {x["id"] for x in _ex["EXFIL_Bunker_D2"]["sw"]}]
 eq("D-2 스위치는 D-2 탈출구를 가리킴", [_doc["extracts"][w["ex"]]["name"] for w in _sw_d2], ["EXFIL_Bunker_D2"] * len(_sw_d2))
 eq("D-2 스위치 2개 다 층에 있음", len(_sw_d2), 2)
 
-# 11-27 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저라 PMC 줄의 조명탄이 빠졌다
+# 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저여도 PMC 줄의 조명탄이 빠지지 않게
 _md = (r._doc("regular/maps") or {}).get("maps") or {}
 if _md:
     _men = r._doc("regular/maps_en") or {}
@@ -608,7 +608,7 @@ if _md:
     eq("옛 주유소 한 줄", len(_og), 1)
     eq("옛 주유소 조명탄 조건", "flare" in (_og[0].get("cond") or []) if _og else None, True)
 
-# 11-27 시즌 2 대비: 시즌은 pvp-season 문서를 먼저, 빠진 것은 일반 문서로(시즌 문서 실패 = 일반 그대로)
+# 시즌은 pvp-season 문서를 먼저, 빠진 것은 일반 문서로(시즌 문서 실패 = 일반 그대로)
 _real_doc = r._doc
 _fake = {"regular/tasks": {"tasks": {"a": {"n": "일반 a"}, "b": {"n": "일반 b"}}},
          "pvp-season/tasks": {"tasks": {"b": {"n": "시즌 b"}, "s": {"n": "시즌 전용"}}}}
@@ -623,7 +623,7 @@ eq("일반·PVE 는 그대로", (r._mode_doc("regular"), r._mode_doc("pve"), r._
 r._doc = _real_doc
 r._jdoc_cache.clear()
 
-# 11-27 스토리 목표·챕터 이름 번역(data/story_loc.json) — 번역표에 없는 키만 채우고, 있는 값은 그대로
+# 스토리 목표·챕터 이름 번역(data/story_loc.json) — 번역표에 없는 키만 채우고, 있는 값은 그대로
 _sm = r.story_doc()
 _mark = _sm["marks"][0]["id"]
 _chap = f"{_sm['chapters'][0]['questId']} name"
@@ -634,7 +634,7 @@ eq("번역표에 있는 값은 덮지 않음", r.with_story_loc({_mark: "원래 
 eq("영어는 그대로(같은 dict)", r.with_story_loc({"a": "b"}, "en"), {"a": "b"})
 eq("러시아어도 채움", _mark in r.with_story_loc({}, "ru"), True)
 
-# 12-14 레이드 시계 — output 로그 GameTimer 줄(이 PC 로그 모양 그대로)
+# 레이드 시계 — output 로그 GameTimer 줄(실제 로그 모양 그대로)
 _G = "{ts}|1.3.5.1|Info|output|GameTimer utcNow:{now} start:{st} escape:{esc} PastTime:{past} stop:01/01/0001 00:00:00 (startTime:{st2}, sessionTime:{ses})"
 _c, _b = r.parse_clock_lines(_G.format(ts="2026-12-14 01:09:23.273", now="12/13/2026 16:09:23", st="12/13/2026 16:09:23", esc="12/13/2026 16:49:23", past="00:00:00.0010000", st2="12/13/2026 16:09:23", ses="00:40:00"))
 eq("시계: 처음부터 들어간 판 = 40분", round(_c["end"] - _c["ts"]), 2400)
@@ -654,7 +654,7 @@ _now = time.time()
 eq("시계 보냄: 레이드 중·이번 레이드 줄", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), {"end": round(_now + 600)})
 eq("시계 안 보냄: 레이드 밖", r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "out", "ts": _now - 5}, _now), None)
 eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), None)
-# 12-17 피드백 #78 — tarkov.dev 문서에서 빠진 메카닉 퀘스트 17개 보충(받은 문서에 있으면 받은 것)
+# tarkov.dev 문서에서 빠진 메카닉 퀘스트 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
 eq("보충: 48개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19)", len(_mtt), 48)
@@ -680,13 +680,13 @@ _fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "factory")}
 eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 공장이면 공장에서 위로(here)", (_fc["669fa394e0c9f9fafa082897"]["here"], _fc["669fa3a1c26f13bd04030f37"]["here"]), (True, True))
 _cc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "customs")}
 eq("직접 추가: 공장 퀘스트는 세관에서 위로 안 옴", _cc["669fa394e0c9f9fafa082897"]["here"], False)
-# 12-16 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
+# 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
 _qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
        "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}
 eq("퀘스트 열쇠: 진행 중 T1 만", r.quest_key_ids(_qt, {"T1"}), ["K1", "K2", "K3", "K4"])
 eq("퀘스트 열쇠: 진행 중 없으면 빈 목록", r.quest_key_ids(_qt, set()), [])
 eq("퀘스트 열쇠: 없는 퀘스트 id 는 무시", r.quest_key_ids(_qt, {"T2", "없음"}), ["K9"])
-# 12-16 BTR 출발 신호 — 경고 줄 시각 + 스택 줄 OnReadyToDeparture(이 PC 로그 모양 그대로)
+# BTR 출발 신호 — 경고 줄 시각 + 스택 줄 OnReadyToDeparture(실제 로그 모양 그대로)
 _W = "{ts}|1.3.5.1.49322|Warn|output|Can not play a disabled audio source\nAudio.ReverbSubsystem.ReverbSimpleSource:StartScheduledPlayback(Double, AudioClip, AudioClip)\nBetterSource:PlayScheduled(Double, AudioClip, AudioClip, Single, Boolean)\nAudio.Vehicles.BTR.BtrSoundController:OnReadyToDeparture(BtrReadyToDepartureEvent)\nEFT.GlobalEvents.BaseEvent:Invoke()\n"
 _log = (_W.format(ts="2026-12-16 02:01:25.005") + "2026-12-16 02:02:00.000|1|Info|output|다른 줄\n" + _W.format(ts="2026-12-16 02:04:09.421")
         + _W.format(ts="2026-12-16 02:04:10.000")).encode()
@@ -699,7 +699,7 @@ eq("BTR 신호: 신호 없으면 빈 목록", r.btr_departures_in(b"2026-12-16 0
 _rc = r.raid_clock_for({"ts": _now - 900, "end": _now + 600, "total": 2400, "deps": [_now - 800, _now - 300]}, {"state": "raid", "ts": _now - 950}, _now)
 eq("시계에 출발 신호 실어 보냄", _rc.get("btr_dep"), [round(_now - 800, 1), round(_now - 300, 1)])
 eq("출발 신호 없으면 키 없음", "btr_dep" in r.raid_clock_for({"ts": _now - 10, "end": _now + 600, "total": None}, {"state": "raid", "ts": _now - 100}, _now), False)
-# 12-14 피드백 #75 BTR 노선 모델 — 삼림·시내·등대만, 노선 4개씩
+# BTR 노선 모델 — 삼림·시내·등대만, 노선 4개씩
 eq("BTR 모델: 삼림 노선 4개", len((r.btr_model_for("woods") or {}).get("routes") or []), 4)
 eq("BTR 모델: 등대 정차 60~80초(로그와 맞는 값)", (r.btr_model_for("lighthouse") or {}).get("pause"), [60, 80])
 eq("BTR 모델: 세관은 없음", r.btr_model_for("customs"), None)

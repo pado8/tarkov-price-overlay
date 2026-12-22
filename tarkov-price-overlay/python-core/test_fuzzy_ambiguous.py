@@ -1,5 +1,4 @@
-"""퍼지 매칭 애매함 시험(2026-12-18 주말 점검) — 애매하면 고르지 않고, 앞부분 일치·짧은 후보·ru 닮은꼴·미확인 문구를 바르게.
-숫자 한 자리를 뺀 시험에서 en 102·ko 89·ru 96개가 다른 아이템에 붙던 것(→ 6·5·26), ru 닮은꼴 라틴 122개(→ 0).
+"""퍼지 매칭 애매함 시험 — 애매하면 고르지 않고, 앞부분 일치·짧은 후보·ru 닮은꼴·미확인 문구를 바르게.
 실행: .venv/Scripts/python.exe test_fuzzy_ambiguous.py"""
 from __future__ import annotations
 
@@ -35,7 +34,7 @@ EN = [
     item("g36e2", "HK G36 5.56x45 assault rifle E2", "G36E2"),
     item("ukey", "Unknown key", "Key"),
     item("bolts", "Bolts", "Bolts"),
-    # 12-18 동점 가르기(진단 기록 재생에서 본 실제 OCR)
+    # 동점 가르기(실제 OCR 에서 본 꼴)
     item("m20", "30-round AK-74 5.45x39 6L20 magazine", "6L20"),
     item("m23", "30-round AK-74 5.45x39 6L23 magazine", "6L23"),
     item("sj9", "SJ9 TGLabs combat stimulant injector", "SJ9"),
@@ -44,7 +43,7 @@ EN = [
     item("orb3", "RB-ORB3 key", "ORB3"),
     item("gp25", "GP-25 attachment for the Kalashnikov system", "GP-25"),
     item("micron", "MDR Micron M-LOK handguard (FDE)", "Micron"),
-    # 12-18 숫자 덩어리 동점 가르기(1.4.0 대 dev 진단 기록 재생 — 진단 그림 = 게임 화면 'Dorm room 203 key')
+    # 숫자 덩어리 동점 가르기(게임 화면 'Dorm room 203 key')
     item("d203", "Dorm room 203 key", "203"),
     item("d204", "Dorm room 204 key", "204"),
 ]
@@ -53,7 +52,7 @@ RU = [
     item("ps", "5.45x39мм ПС гс", "ПС"),
     item("bt", "5.45x39мм БТ гс", "БТ"),
 ]
-# 12-18 한글 자모 동점 가르기(진단 그림 2장 = 게임 화면 '(블랙)')
+# 한글 자모 동점 가르기(게임 화면 '(블랙)')
 KO = [
     item("altb", "Altyn 헬멧피 (블랙)", "Altyn"),
     item("altr", "Altyn 헬멧피 (레토)", "Altyn"),
@@ -62,7 +61,7 @@ KO = [
     item("zhf", "AK Magpul Zhukov-U 총열덮개 (FDE)", "Zhukov-U"),
     item("mos1", "Mosin 7.62x54R 볼트액션 소총 (저격)", "Mosin"),
     item("mos2", "Mosin 7.62x54R 볼트액션 소총 (보병)", "Mosin"),
-    # 12-18 숫자 덩어리 동점 가르기(진단 그림 = 게임 화면 '10발, SVD 7.62x54R 탄창')
+    # 숫자 덩어리 동점 가르기(게임 화면 '10발, SVD 7.62x54R 탄창')
     item("sr30", "30발, SR-2M 9x21 탄창", "SR-2M"),
     item("sr20", "20발, SR-2M 9x21 탄창", "SR-2M"),
     item("svd10", "10발, SVD 7.62x54R 탄창", "SVD"),

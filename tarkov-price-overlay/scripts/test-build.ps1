@@ -88,7 +88,7 @@ try {
         -replace '("pubkey":\s*"[^"]+")', "`$1,`r`n      `"dangerousInsecureTransportProtocol`": true"
     [IO.File]::WriteAllText($tauriCfgPath, $newTauri, [Text.UTF8Encoding]::new($false))
 
-    # Official build check (11-20): derive this version's build key from the master key file
+    # Official build check: derive this version's build key from the master key file
     # (never printed or committed) and hand it to build.rs via TPO_BUILD_KEY; cleared after the build.
     $buildKeyFile = Join-Path $env:USERPROFILE ".tarkov-build\build_master.key"
     $hasBuildKey = Test-Path $buildKeyFile

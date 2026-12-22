@@ -1,6 +1,6 @@
-"""툴팁 판정이 화면 높이(UI 배율)가 달라도 버티는지(11-09). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_scale.py
-실제 게임 조각(test_data, 2560x1440)을 줄이고 키워 1080p·1200p·1620p·2160p 를 흉내 낸다. 통계: 1.2.7 뒤 1440p 가 아닌 화면에서
-판정이 늘 빗나가 조회마다 0.6초를 더 기다렸다(같은 설치 64곳 350→829ms)."""
+"""툴팁 판정이 화면 높이(UI 배율)가 달라도 버티는지. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_scale.py
+실제 게임 조각(test_data, 2560x1440)을 줄이고 키워 1080p·1200p·1620p·2160p 를 흉내 낸다. 문턱이 1440p 에만 맞으면 다른 화면에서
+판정이 늘 빗나가 조회마다 0.6초를 더 기다린다."""
 from pathlib import Path
 
 import cv2
@@ -56,7 +56,7 @@ eq("가는 획(글자 밝기 130) → 있음", td.has_tooltip(panel(87, text=130
 eq("테두리 없음(배경 22 그대로) → 없음", td.has_tooltip(panel(22)), False)
 eq("테두리가 너무 밝음(160, 흰 틀) → 없음", td.has_tooltip(panel(160)), False)
 eq("글자 없음(빈 검은 패널) → 없음", td.has_tooltip(panel(87, text=0)), False)
-# 12-04 짧은 이름(달러·유로): 정사각형에 가까운 패널(81x58)도 테두리가 네 면이면 툴팁, 테두리가 없으면 아님
+# 짧은 이름(달러·유로): 정사각형에 가까운 패널(81x58)도 테두리가 네 면이면 툴팁, 테두리가 없으면 아님
 def short_panel(border):
     im = np.full((93, 400), 22, np.uint8)
     im[28:88, 0:83] = border

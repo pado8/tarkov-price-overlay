@@ -1,6 +1,6 @@
-// 나란히 보기와 함께 띄우는 미니맵 창(index.html?window=minimap, 11-12 피드백 #61-5 '게임 위엔 작은 미니맵, 옆 모니터엔 큰 지도를 같이')
+// 나란히 보기와 함께 띄우는 미니맵 창(index.html?window=minimap) — 게임 위엔 작은 미니맵, 옆 모니터엔 큰 지도를 같이 본다
 // 지도 데이터는 본 창(App.tsx)이 받아 이벤트로 넘겨 준다 — 이 창은 사이드카를 따로 부르지 않고 그리기·끌기·크기만 한다.
-// 클릭 투과는 본 창과 같은 방식(set_click_through, 활성화 없이 스타일 비트만) — 커서가 올라와 있을 때만 마우스를 받는다(#55).
+// 클릭 투과는 본 창과 같은 방식(set_click_through, 활성화 없이 스타일 비트만) — 커서가 올라와 있을 때만 마우스를 받는다.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -21,14 +21,14 @@ export type MiniPayload = {
   fontSize: number;
   opacity: number; // %
   bgOpacity: number; // %
-  peek?: boolean; // 12-04 잠깐 가리기 — 지금 가려진 상태
+  peek?: boolean; // 잠깐 가리기 — 지금 가려진 상태
 };
 
 export function MiniWindow() {
   const [p, setP] = useState<MiniPayload | null>(null);
   const [miniSize, setMiniSize] = useState<number>(loadMiniSize);
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
-  // 12-05 본 창 설정에서 바꾼 지도 투명도를 바로 따른다 · 12-06 점검: 미니맵 크기도
+  // 본 창 설정에서 바꾼 지도 투명도·미니맵 크기를 바로 따른다
   useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()), [RADAR_MINI_SIZE_KEY]: () => setMiniSize(loadMiniSize()) });
   const [peek, setPeek] = useState(false);
   const peekRef = useRef(false);
@@ -88,7 +88,7 @@ export function MiniWindow() {
   }, []);
 
   // 클릭 투과 — 커서가 이 창 위일 때만 마우스를 받는다(0.1초마다 커서·창 자리 비교, 값이 바뀔 때 + 0.5초마다 다시 맞춤)
-  // 12-19 미니맵 창은 미리 만들어 숨겨 두므로 미니맵을 안 켜도 초당 약 32번 invoke 했다(쉴 때 웹뷰+앱 CPU 약 1.9%p, 다른 세션 실측).
+  // 미니맵 창은 미리 만들어 숨겨 두므로, 숨어 있는 동안에도 0.1초 감시를 돌리면 쉴 때 CPU 를 쓴다.
   // → 1초마다 보이는지만 보고, 보일 때만 0.1초 감시. 숨을 때 클릭 투과를 켜 두어 다시 보일 때 첫 확인(최대 1초) 전에도 게임 클릭을 막지 않는다.
   useEffect(() => {
     const win = getCurrentWindow();
@@ -143,7 +143,7 @@ export function MiniWindow() {
           lang={p.lang}
           showScav={p.showScav}
           onToggleScav={() => {}}
-          onPickMap={(id) => void emitTo("main", "mini-pick-map", id)} // 12-14 미니맵에서 맵 바꾸기 — 본 창이 다시 읽어 보낸다
+          onPickMap={(id) => void emitTo("main", "mini-pick-map", id)} // 미니맵에서 맵 바꾸기 — 본 창이 다시 읽어 보낸다
           onClose={() => {}}
           story=""
           onPickStory={() => {}}

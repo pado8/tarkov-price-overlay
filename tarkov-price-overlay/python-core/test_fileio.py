@@ -1,4 +1,4 @@
-"""12-19 주말 점검 app-077 — 원자적 쓰기·BOM 읽기 시험. 실행: .venv/Scripts/python.exe -X utf8 test_fileio.py"""
+"""원자적 쓰기·BOM 읽기 시험. 실행: .venv/Scripts/python.exe -X utf8 test_fileio.py"""
 import json
 import tempfile
 from pathlib import Path

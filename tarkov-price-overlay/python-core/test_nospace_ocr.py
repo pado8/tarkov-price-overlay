@@ -1,4 +1,4 @@
-"""가방이 가득 찼을 때 가운데 '공간 부족 (아이템)' 띠 글자 읽기(12-09).
+"""가방이 가득 찼을 때 가운데 '공간 부족 (아이템)' 띠 글자 읽기.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_nospace_ocr.py
 """
 import sys
@@ -22,7 +22,7 @@ def eq(name, got, want):
     print(("OK   " if ok else "FAIL ") + name + ("" if ok else f"\n     got  {got!r}\n     want {want!r}"))
 
 
-# 한국어(07-08 사용자 스크린샷으로 확인한 문구) + 바뀔 수 있는 표기
+# 한국어(실제 화면에서 확인한 문구) + 바뀔 수 있는 표기
 eq("KO 공간 부족", ocr.unwrap_nospace_item("공간 부족 (프로피탈)"), "프로피탈")
 eq("KO 공간이 부족", ocr.unwrap_nospace_item("공간이 부족 (프로피탈)"), "프로피탈")
 eq("KO 공간 없음", ocr.unwrap_nospace_item("공간 없음 (프로피탈)"), "프로피탈")
@@ -39,7 +39,7 @@ eq("RU Недостаточно места", ocr.unwrap_nospace_item("Недос
 eq("RU 띠는 상인 상태 줄로 지우지 않음", ocr.is_price_or_status_line("Недостаточно места (ЭСЛ)"), False)
 eq("RU 상인 상태 줄은 그대로 지움", ocr.is_price_or_status_line("Недостаточно денег"), True)
 eq("KO 상인 상태 줄은 그대로 지움", ocr.is_price_or_status_line("이 아이템을 판매할 수 없습니다"), True)
-# 진짜 이름은 건드리지 않음(전체 목록 ko·en·ru 14,489개로도 걸리는 이름 0 — 12-09 확인)
+# 진짜 이름은 건드리지 않음(전체 목록 ko·en·ru 에서 걸리는 이름 0)
 eq("괄호 든 진짜 이름", ocr.unwrap_nospace_item("9x19mm ammo pack (50 pcs)"), None)
 eq("앞머리만 있는 글자", ocr.unwrap_nospace_item("Места"), None)
 eq("빈 글자", ocr.unwrap_nospace_item(""), None)

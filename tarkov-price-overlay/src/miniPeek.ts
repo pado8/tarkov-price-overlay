@@ -1,11 +1,11 @@
-// 12-04 미니맵 잠깐 가리기 — 키 신호(Rust mini-peek) → 지금 가려야 하는가. 창은 그대로 두고 그림만 감춘다(포커스·자동 숨김과 안 얽히게).
+// 미니맵 잠깐 가리기 — 키 신호(Rust mini-peek) → 지금 가려야 하는가. 창은 그대로 두고 그림만 감춘다(포커스·자동 숨김과 안 얽히게).
 export type PeekMode = "hold" | "toggle"; // 누르고 있는 동안 · 누를 때마다
 export type PeekState = { hidden: boolean; at: number }; // at = 키가 아직 눌려 있다고 마지막으로 들은 시각(ms)
 export type PeekEvent = "press" | "held" | "release" | "reset" | "tick";
 
 export const PEEK_OFF: PeekState = { hidden: false, at: 0 };
 
-/** 12-06 가리기 키 칸에서 Ctrl·Alt 하나만 넣기 — 누르자마자 정하면 Ctrl+M 같은 조합을 못 넣으니, 수식 키만 눌렀다 **뗄 때** 정한다.
+/** 가리기 키 칸에서 Ctrl·Alt 하나만 넣기 — 누르자마자 정하면 Ctrl+M 같은 조합을 못 넣으니, 수식 키만 눌렀다 **뗄 때** 정한다.
  *  pending = 지금 눌려 있는 단독 후보. 키를 누를 때(down)·뗄 때(up) 부르면 [새 pending, 정할 키 또는 null]. */
 export function peekBareMod(code: string): "Ctrl" | "Alt" | null {
   if (code === "ControlLeft" || code === "ControlRight") return "Ctrl";

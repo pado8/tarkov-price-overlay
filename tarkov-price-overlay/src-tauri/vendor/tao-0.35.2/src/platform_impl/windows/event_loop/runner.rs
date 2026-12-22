@@ -24,7 +24,7 @@ use crate::{
   window::WindowId,
 };
 
-// tarkov-price-overlay 패치(2026-11-22): tauri#15408 — Tauri 는 AppHandle·창·웹뷰를 아무 스레드에서나 복제하고 그때마다
+// tarkov-price-overlay 패치: tauri#15408 — Tauri 는 AppHandle·창·웹뷰를 아무 스레드에서나 복제하고 그때마다
 // 이 공유 실행기도 복제된다. 원자적이지 않은 Rc 면 동시 복제가 개수를 잃어 실행기가 쓰이는 중에 해제되고
 // 0xc000001d·0xc0000374 로 죽는다. Arc 로 개수만 원자적으로 바꾼다(tao#1290 과 같은 변경, upstream 미반영).
 pub(crate) type EventLoopRunnerShared<T> = Arc<EventLoopRunner<T>>;

@@ -53,7 +53,7 @@ from typing import Literal, Optional
 
 # Quest event message type codes (from EFT push-notifications schema).
 MSG_STARTED = 10
-# 11-27 초기화 자동 감지(_apply_detected_restart): 완료 → 다시 시작이 6시간 안에 3개 이상이면
+# 초기화 자동 감지(_apply_detected_restart): 완료 → 다시 시작이 6시간 안에 3개 이상이면
 RESTART_MIN_QUESTS = 3
 RESTART_WINDOW_SEC = 6 * 3600
 RESTART_SLACK_SEC = 300
@@ -103,7 +103,7 @@ def _state_dir() -> Path:
 
 
 def _int0(v) -> int:
-    """깨진 ts(글자·None·목록)는 0 — 퀘스트 상태 파일 읽기가 예외로 엔진 시작을 막지 않게(12-18)."""
+    """깨진 ts(글자·None·목록)는 0 — 퀘스트 상태 파일 읽기가 예외로 엔진 시작을 막지 않게."""
     try:
         return int(v or 0)
     except (TypeError, ValueError, OverflowError):
@@ -267,7 +267,7 @@ def _list_log_folders(install_path: str) -> list[Path]:
     logs_root = _resolve_logs_root(install_path)
     if logs_root is None:
         return []
-    # 11-08: 지도 폴링(/radar, 0.4초마다)이 매번 불러 폴더 348개를 하나씩 is_dir(stat)로 확인 → 한 번 8ms, 대기 중 사이드카 CPU 의
+    # 지도 폴링(/radar, 0.4초마다)이 매번 불러 폴더 348개를 하나씩 is_dir(stat)로 확인 → 한 번 8ms, 대기 중 사이드카 CPU 의
     # 절반. 목록은 새 레이드 폴더가 생길 때만 바뀌므로 Logs 폴더 수정 시각이 같으면 직전 목록을 쓴다. scandir 는 윈도우에서
     # 목록과 함께 폴더 여부가 와서 추가 stat 이 없다.
     try:
@@ -319,17 +319,17 @@ SessionMode = Literal["pvp", "pve", "season", "unknown", "mixed", "pending"]
 
 # 막 시작된 세션 폴더에 모드 신호가 아직 없을 때 판정을 미루는 시간.
 # 게임은 폴더를 실행 즉시 만들지만 "Session mode: X" 줄은 로그인 뒤 12~20초에
-# 쓴다(2026-10-25 실측: 1.2.5 두 세션 12s·19s, 1.0.6 12s). 트래커는 2.5초마다
-# 훑으므로 그 틈에 폴더를 먼저 보고 "신호 없음 → pvp"로 캐시해 버렸고, 그 세션의
-# 퀘스트 이벤트가 전부 PVP 버킷으로 들어갔다(PVE 사용자 실사례). 로그인 대기열이
+# 쓴다. 트래커는 2.5초마다
+# 훑으므로 그 틈에 폴더를 먼저 보고 "신호 없음 → pvp"로 캐시하면 그 세션의
+# 퀘스트 이벤트가 전부 PVP 버킷으로 들어간다. 로그인 대기열이
 # 길어도 넉넉하도록 30분. 이보다 오래됐는데도 신호가 없으면 PVE 이전 시절 로그로
 # 보고 기존처럼 pvp로 확정한다.
 _MODE_PENDING_GRACE_SEC = 30 * 60
 
 
 def _classify_mode_word(word: str) -> SessionMode:
-    # 11-30 피드백 #66: backend 게이트웨이는 번호가 붙기도 한다(이 PC 2026-02 로그: gw-pve-02·gw-pve-04·gw-pvp-01). 전엔 'pve-02' 가
-    # unknown 이라 그 주소로 간 프레스티지 확정(prestige/obtain)을 버려, 프레스티지 전 퀘스트가 카드·지도에 계속 남았다.
+    # backend 게이트웨이는 번호가 붙기도 한다(gw-pve-02·gw-pve-04·gw-pvp-01). 번호를 떼지 않으면 'pve-02' 가
+    # unknown 이라 그 주소로 간 프레스티지 확정(prestige/obtain)을 버려, 프레스티지 전 퀘스트가 카드·지도에 계속 남는다.
     w = re.sub(r"-\d+$", "", word.lower())
     if w == "pve":
         return "pve"
@@ -341,8 +341,8 @@ def _classify_mode_word(word: str) -> SessionMode:
     # 0건) — 무해하여 동승. docs/SEASON_PHASE2.md 참조.
     if w in ("pvpseason", "pvp-season", "seasonal", "szn"):
         return "season"
-    # 11-27 시즌 2 대비: 새 시즌에 'PvpSeason2'·'pvp-season-2' 처럼 이름표가 바뀌면 그 세션을 통째로 건너뛰어 시즌 퀘스트 연동이
-    # 아무 표시 없이 멈췄다(시즌 1 출시 때 실제로 83일간 연동 0). 'season' 이 들어가면 시즌으로 — 단 'pve' 와 같이 있으면
+    # 새 시즌에 'PvpSeason2'·'pvp-season-2' 처럼 이름표가 바뀌면 그 세션을 통째로 건너뛰어 시즌 퀘스트 연동이
+    # 아무 표시 없이 멈춘다. 'season' 이 들어가면 시즌으로 — 단 'pve' 와 같이 있으면
     # (PvE 시즌 같은 새 모드일 수 있음) 단정하지 않는다. 모르는 이름표는 기억해 두고 상태 응답·계측(umw)으로 알린다.
     if "season" in w and "pve" not in w:
         return "season"
@@ -429,15 +429,15 @@ def _detect_mode_signal(folder: Path) -> Optional[SessionMode]:
 
 
 # 한 세션에서 캐릭터를 바꾸면(PVE ↔ 시즌 ↔ PVP, 게임 재시작 없이) application 로그에
-# "Session mode" 줄이 여러 번, 시각과 함께 남는다(2026-10-25 실측: 한 폴더에
-# Pve→PvpSeason→Regular→PvpSeason→Pve). 예전엔 이런 폴더를 통째로 건너뛰어 그 세션의
-# 퀘스트가 전부 사라졌다 → 각 이벤트를 그 시각에 유효했던 모드로 나눠 넣는다.
+# "Session mode" 줄이 여러 번, 시각과 함께 남는다(한 폴더에
+# Pve→PvpSeason→Regular→PvpSeason→Pve). 이런 폴더를 통째로 건너뛰면 그 세션의
+# 퀘스트가 전부 사라진다 → 각 이벤트를 그 시각에 유효했던 모드로 나눠 넣는다.
 _RE_MODE_LINE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\|[^\r\n]*?Session mode:\s*([^\s|]+)",
     re.MULTILINE,
 )
 _MODE_LOG_MAX_BYTES = 8 * 1024 * 1024
-# 프레스티지 확정 요청(1.2.0 PVE 프레스티지 실측: gw-pve.../client/prestige/obtain).
+# 프레스티지 확정 요청(gw-pve.../client/prestige/obtain).
 # 응답 줄의 시각이 "진행도가 초기화된 순간"이다.
 _RE_PRESTIGE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\|[^\r\n]*?<--- Response HTTPS"
@@ -496,10 +496,10 @@ def _mode_at(segs: list[tuple[int, SessionMode]], ts: int) -> SessionMode:
 
 
 def _consumable_end(chunk: bytes, finished: bool = False) -> int:
-    """12-19 알림 로그 조각에서 이번에 소비해도 되는 바이트 수.
+    """알림 로그 조각에서 이번에 소비해도 되는 바이트 수.
     블록 밖(깊이 0)의 줄 끝이나 바깥 블록이 닫힌 '}' 까지만 넘기고, 덜 쓰인 블록은 그 '{' 앞에 남긴다.
-    - 예전(마지막 '}' 까지)엔 ① '}' 없는 꼬리 줄(Ping·WebSocket 취소 등)을 2.5초마다 옛 로그 수백 개에서 다시 열었고(쉴 때 엔진 CPU 의
-      64%, 다른 세션 py-spy) ② 퀘스트 알림은 "message": {…} 가 겹친 블록이라 반쯤 쓰인 때 읽으면 안쪽 '}' 까지 넘겨 그 알림을 놓쳤다.
+    - 마지막 '}' 까지 넘기면 ① '}' 없는 꼬리 줄(Ping·WebSocket 취소 등)을 2.5초마다 옛 로그 수백 개에서 다시 열게 되고(쉴 때도 엔진이
+      CPU 를 많이 쓴다) ② 퀘스트 알림은 "message": {…} 가 겹친 블록이라 반쯤 쓰인 때 읽으면 안쪽 '}' 까지 넘겨 그 알림을 놓친다.
     - 바이트로 센다('{' '}' '"' '\\' '\\n' 은 UTF-8 여러 바이트 글자 안에 나오지 않는다). 글자 따옴표는 블록 안에서만 본다.
     - finished(12시간 지난 세션 — 더 자라지 않음)면 닫히지 않은 블록까지 전부 넘긴다."""
     if finished:
@@ -593,7 +593,7 @@ def _parse_quest_event(block: str) -> Optional[dict]:
         MSG_COMPLETED: "completed",
     }[msg_type]
     out = {"quest_id": quest_id, "status": status, "ts": msg.get("dt", 0)}
-    # 12-18 알림의 uid = 퀘스트를 준 상인 id(로그 실측: 메카닉 5a7c2eca…·펜스 579dc571…). tarkov.dev 에 없는 새 퀘스트를
+    # 알림의 uid = 퀘스트를 준 상인 id(메카닉 5a7c2eca…·펜스 579dc571…). tarkov.dev 에 없는 새 퀘스트를
     # 상인별로 짝지으려고 기록에 같이 남긴다(/quests/unknown). 24자리 16진수일 때만.
     uid = msg.get("uid")
     if isinstance(uid, str) and _HEX24_RE.match(uid):
@@ -644,12 +644,12 @@ class QuestTracker:
         self._backend_offsets: dict[str, int] = {}
         # 끝난 세션(12시간 경과)이고 backend 로그를 끝까지 읽은 폴더 — 폴링마다 다시 안 본다.
         self._backend_done: set[str] = set()
-        # 12-19 끝난 세션(12시간 경과)이고 알림 로그를 끝까지 읽은 폴더 — 폴링마다 glob·stat 을 다시 안 한다.
+        # 끝난 세션(12시간 경과)이고 알림 로그를 끝까지 읽은 폴더 — 폴링마다 glob·stat 을 다시 안 한다.
         # 읽은 위치(_file_offsets)를 비우는 곳에서 같이 비운다(처음부터 다시 읽어야 하므로).
         self._push_done: set[str] = set()
         # 모드별 마지막으로 감지한 프레스티지 시각(epoch). 0 = 없음.
         self._prestige: dict[GameMode, int] = {m: 0 for m in MODES}
-        # 11-27 모드별 마지막으로 감지한 초기화(와이프·새 시즌) 시각(epoch). 0 = 없음. '완료 → 다시 시작'이 몰려 오면 감지.
+        # 모드별 마지막으로 감지한 초기화(와이프·새 시즌) 시각(epoch). 0 = 없음. '완료 → 다시 시작'이 몰려 오면 감지.
         self._reset_detected: dict[GameMode, int] = {m: 0 for m in MODES}
         # 감지 후보: 모드 → {퀘스트 id: (완료였다가 다시 시작된 시각, 그 로그 폴더 시작 시각)}
         self._restart_hits: dict[GameMode, dict[str, tuple[int, int]]] = {m: {} for m in MODES}  # (재시작 시각, 그 세션 폴더 시작 시각)
@@ -665,9 +665,9 @@ class QuestTracker:
     # ---------- state persistence ----------
 
     def _load_state(self) -> None:
-        # 12-18 주말 점검 6차 ②: 잘못된 UTF-8(한글 게임 경로 저장 중 꺼짐)·최상위가 dict 가 아님·ts 가 글자면 여기서 예외가
-        # 났고, lifespan 의 get_tracker() 가 그대로 올려 엔진이 시작 못 함(uvicorn 종료 3) → 앱 재시작 5번 뒤 포기, 파일을
-        # 지울 때까지 조회 불가였다. 이제 어떤 내용이든 '빈 상태로 시작'하고 깨진 파일은 옆에 남긴다(다음 저장이 덮기 전에).
+        # 잘못된 UTF-8(한글 게임 경로 저장 중 꺼짐)·최상위가 dict 가 아님·ts 가 글자여도 여기서 예외를 내지 않는다 —
+        # 예외가 lifespan 의 get_tracker() 로 올라가면 엔진이 시작 못 하고(uvicorn 종료 3) 파일을
+        # 지울 때까지 조회 불가가 된다. 어떤 내용이든 '빈 상태로 시작'하고 깨진 파일은 옆에 남긴다(다음 저장이 덮기 전에).
         path = _state_file()
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))  # 메모장 저장의 BOM 도 받음
@@ -790,7 +790,7 @@ class QuestTracker:
                 "enabled": self._enabled,
             }
         try:
-            # 12-18 6차 ②: 같은 폴더 임시 파일 → os.replace(쓰다 꺼져도 반쯤 잘린 파일이 남지 않게)
+            # 같은 폴더 임시 파일 → os.replace(쓰다 꺼져도 반쯤 잘린 파일이 남지 않게)
             path = _state_file()
             tmp = path.with_name(path.name + ".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
@@ -855,7 +855,7 @@ class QuestTracker:
             # 모드별 마지막 프레스티지 감지 시각(epoch, 0=없음). 감지되면 그 모드의
             # 퀘스트 기록을 그 시각부터 새로 센다(자동 와이프 리셋).
             "prestige_by_mode": prestige_by_mode,
-            # 11-27 모드별 마지막으로 감지한 초기화(와이프·새 시즌, '완료 → 다시 시작' 몰림) 시각(epoch, 0=없음) — 화면이 손 달성 표시를 정리.
+            # 모드별 마지막으로 감지한 초기화(와이프·새 시즌, '완료 → 다시 시작' 몰림) 시각(epoch, 0=없음) — 화면이 손 달성 표시를 정리.
             "reset_by_mode": reset_by_mode,
             # Session folders whose game mode we couldn't classify (likely a
             # new mode after a game update). >0 = time to add mode support.
@@ -894,7 +894,7 @@ class QuestTracker:
             return entry.get("status") if isinstance(entry, dict) else entry
 
     def all_entries(self) -> dict[str, dict[str, dict]]:
-        """12-18 모드별 {퀘스트 id: {status, ts, tr?}} 복사본 — /quests/unknown(자료에 없는 퀘스트) 용."""
+        """모드별 {퀘스트 id: {status, ts, tr?}} 복사본 — /quests/unknown(자료에 없는 퀘스트) 용."""
         with self._lock:
             return {m: {q: dict(e) for q, e in self._status[m].items() if isinstance(e, dict)} for m in MODES}
 
@@ -1055,12 +1055,12 @@ class QuestTracker:
             self._save_state()
 
     def _apply_detected_restart(self) -> bool:
-        """11-27 시즌 2 대비 — 같은 모드에서 '완료였던 퀘스트가 다시 시작됨'이 RESTART_WINDOW_SEC 안에 RESTART_MIN_QUESTS 개 이상이면
+        """같은 모드에서 '완료였던 퀘스트가 다시 시작됨'이 RESTART_WINDOW_SEC 안에 RESTART_MIN_QUESTS 개 이상이면
         초기화(와이프·새 시즌·프로필 초기화)로 보고 그 모드 기록을 그 무렵부터 새로 센다(프레스티지 자동 처리와 같은 방식, 먼저 백업).
-        프레스티지는 backend 로그에 확정 줄이 있지만 와이프·새 시즌 캐릭터는 그런 줄이 없어 전엔 사용자가 '퀘스트 진행 새로 시작'을
-        눌러야 했다(안 누르면 지난 시즌 완료·진행 중 퀘스트가 카드·지도에 남음 — 피드백 #66 과 같은 증상). 한두 개는 로그 모드 판정
+        프레스티지는 backend 로그에 확정 줄이 있지만 와이프·새 시즌 캐릭터는 그런 줄이 없다 — 감지하지 않으면 사용자가 '퀘스트 진행 새로 시작'을
+        눌러야 한다(안 누르면 지난 시즌 완료·진행 중 퀘스트가 카드·지도에 남음). 한두 개는 로그 모드 판정
         잡음일 수 있어 3개부터. 기준선 = 가장 이른 재시작이 나온 게임 세션(로그 폴더) 시작과 재시작 RESTART_SLACK_SEC 전 중 이른 쪽 — 새 캐릭터가 첫 재시작 전에 받은 새
-        퀘스트도 살린다(이 PC 10-25 프레스티지 재현: 재시작 첫 줄 20:41 vs 실제 20:17). 폴더 시각을 모르면 재시작 RESTART_SLACK_SEC 전."""
+        퀘스트도 살린다(재시작 첫 줄이 실제 초기화보다 20분 넘게 늦을 수 있다). 폴더 시각을 모르면 재시작 RESTART_SLACK_SEC 전."""
         applied = False
         for mode in MODES:
             with self._lock:
@@ -1176,8 +1176,8 @@ class QuestTracker:
                 except OSError:
                     all_read = False
                     continue
-                # Don't half-parse a record that's still being written — 12-19 _consumable_end(블록 밖 줄 끝·바깥 블록 끝까지,
-                # 바이트 기준). 예전엔 마지막 '}' 까지를 글자→다시 인코딩한 길이로 셌다(깨진 바이트가 있으면 위치가 어긋남).
+                # Don't half-parse a record that's still being written — _consumable_end(블록 밖 줄 끝·바깥 블록 끝까지,
+                # 바이트 기준). 글자→다시 인코딩한 길이로 세면 깨진 바이트가 있을 때 위치가 어긋난다.
                 # 블록 해석은 {…} 만 보므로 앞 머리 줄은 필요 없다(_iter_json_blocks).
                 end = _consumable_end(chunk, finished)
                 if end <= 0:
@@ -1216,7 +1216,7 @@ class QuestTracker:
                         # ts=0 (legacy entries) gets overwritten by any real
                         # event, and ties (same-second events) prefer the
                         # later-read one in scan order.
-                        # 11-27 시즌 2 대비: 완료였던 퀘스트가 더 늦게 '시작'으로 오면 초기화(와이프·새 시즌·프로필 초기화) 신호 —
+                        # 완료였던 퀘스트가 더 늦게 '시작'으로 오면 초기화(와이프·새 시즌·프로필 초기화) 신호 —
                         # 보통 플레이에선 완료 퀘스트가 다시 시작되지 않는다(실패 → 재시작은 별개). 몰려 오면 _apply_detected_restart.
                         if (isinstance(prev, dict) and prev.get("status") == "completed"
                                 and new_status == "started" and new_ts > prev_ts):

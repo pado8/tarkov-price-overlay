@@ -1,4 +1,4 @@
-// 11-08 가격 알람 — 아이템마다 '플리가 N₽ 이상/이하면 알림'. 판정은 순수 함수(evaluate), 저장은 이 PC localStorage.
+// 가격 알람 — 아이템마다 '플리가 N₽ 이상/이하면 알림'. 판정은 순수 함수(evaluate), 저장은 이 PC localStorage.
 // 넘는 순간 한 번만 알리고(armed=false), 기준 반대쪽으로 돌아오면 다시 건다 — 10분마다 같은 알림이 반복되지 않게.
 
 export type Alarm = {
@@ -32,8 +32,8 @@ export function saveAlarms(list: Alarm[]) {
 }
 
 /** 같은 아이템·모드의 알람은 하나만(새로 정하면 바꾼다). 늘 켠 채로 시작한다.
- * 11-20 실기: 예전엔 지금 가격이 이미 기준을 넘었으면 꺼 둔 채로 시작해, 반대쪽으로 갔다 다시 넘을 때까지 안 울렸다
- * → '걸었는데 안 뜬다'. 이제 이미 넘었으면 첫 확인 때 한 번 울리고, 그 뒤로는 평소처럼 넘는 순간만. */
+ * 지금 가격이 이미 기준을 넘었으면 첫 확인 때 한 번 울리고, 그 뒤로는 평소처럼 넘는 순간만 —
+ * 꺼 둔 채로 시작하면 반대쪽으로 갔다 다시 넘을 때까지 안 울린다. */
 export function upsertAlarm(list: Alarm[], a: Omit<Alarm, "armed">, current?: number | null): Alarm[] {
   const rest = list.filter((x) => !(x.id === a.id && x.mode === a.mode));
   return [...rest, { ...a, armed: true, last: current ?? null }];

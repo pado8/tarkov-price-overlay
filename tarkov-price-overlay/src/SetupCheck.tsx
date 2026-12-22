@@ -1,4 +1,4 @@
-// 설치 점검 + 안전 안내(11-13). 점검은 사이드카 /diag/setup 이 이 PC 의 폴더·설정만 보고 돌려준다(밖으로 보내지 않음).
+// 설치 점검 + 안전 안내. 점검은 사이드카 /diag/setup 이 이 PC 의 폴더·설정만 보고 돌려준다(밖으로 보내지 않음).
 import { useState } from "react";
 import { PYTHON_API } from "./engine";
 import { stat } from "./statBus";

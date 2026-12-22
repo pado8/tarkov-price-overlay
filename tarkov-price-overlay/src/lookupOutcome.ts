@@ -6,10 +6,9 @@
 // 단축키
 //   · 따로: F2 = 시세, 게임 스크린샷 키 = 지도
 //   · 같은 키(passthrough, '조회 키를 게임에도 전달'): F2 한 번에 조회 + 게임 스크린샷이 같이 일어난다
-//     → 11-03 사용자 결정: 조회 결과가 화면을 정한다. 읽었으면 시세, 못 읽었거나 조회할 게 없으면 지도.
+//     → 조회 결과가 화면을 정한다. 읽었으면 시세, 못 읽었거나 조회할 게 없으면 지도.
 //       같은 누름이 만든 스크린샷은 지도 데이터만 조용히 갱신(시세 카드를 덮지 않음).
-// 11-03 고친 버그: 예전엔 같은 키 + 못 읽음이면 결과를 안 그리면서 상태를 "loading" 에 둬서 카드가 "조회 중…"에 멈췄고,
-//   보통 모드에선 스크린샷 감지가 늦으면 '못 찾음', 빠르면 지도 — 둘 중 먼저 끝난 쪽이 이겼다(시세가 떴다가 지도에 덮이기도).
+// 같은 키 + 못 읽음이어도 상태를 "loading" 에 두지 않는다 — 카드가 "조회 중…"에 멈추지 않게.
 
 export type LookupStatus = "idle" | "loading" | "success" | "error";
 
@@ -25,7 +24,7 @@ export type LookupView =
   | { kind: "keep"; status: LookupStatus } // 화면 그대로(나란히 모드: 지도는 오른쪽에 이미 있음), 상태만 되돌림
   | { kind: "map"; status: LookupStatus }; // 카드 자리에 지도(이미 열려 있으면 그대로), 상태만 되돌림
 
-// 11-04 인게임: 같은 키 + 못 읽음에서 직전 상태(마지막 시세 카드)로 되돌리면 '빈 칸인데 마지막 아이템이 나온다'로 보였다
+// 같은 키 + 못 읽음에서 직전 상태(마지막 시세 카드)로 되돌리면 '빈 칸인데 마지막 아이템이 나온다'로 보인다
 //   (나란히 모드 왼쪽 칸에 그대로 남음) → 카드는 대기 문구로. 지도·나란히 화면 결정은 그대로.
 export function viewAfterLookup(o: { passthrough: boolean; matched: boolean; wideMode: boolean; prev: LookupStatus; hasResult: boolean }): LookupView {
   if (o.matched || !o.passthrough) return { kind: "result" };
@@ -34,9 +33,8 @@ export function viewAfterLookup(o: { passthrough: boolean; matched: boolean; wid
 }
 
 /** 조회 키를 누른 순간 화면을 어떻게 할지.
- *  11-07 피드백 "인벤 끄고 스샷 찍어도 계속 아이템 인식만 하려 한다": 같은 키(엿듣기)면 누름 대부분이 인벤토리 밖
- *  스크린샷용인데, 예전엔 누르자마자 숨은 카드를 띄우고 '조회 중' 스피너(지도가 닫혀 있을 때)를 보였다 — OCR 이
- *  끝나 못 읽었다고 나온 뒤에야 지도로 바뀜(실앱 재현: 스피너 약 1.4~3.5초).
+ *  같은 키(엿듣기)면 누름 대부분이 인벤토리 밖 스크린샷용이라, 누르자마자 숨은 카드를 띄우고 '조회 중' 스피너를
+ *  보이면 OCR 이 끝나 못 읽었다고 나올 때까지(약 1.4~3.5초) 지도가 늦게 뜬다.
  *  → 같은 키면 '조회 중' 상태를 쓰지 않는다. 지금 카드 자리가 지도이거나 나란히 모드면 바로 드러내고(스크린샷이 지도를
  *    갱신하니 기다릴 이유가 없음), 아니면 결과가 나올 때까지 화면을 건드리지 않는다 — 읽었으면 그때 결과 카드,
  *    못 읽었으면 viewAfterLookup 대로 지도. 키가 따로면 예전 그대로(바로 드러내고 '조회 중'). */
@@ -49,7 +47,7 @@ export function pressView(o: { passthrough: boolean; mapShown: boolean; wideMode
 export const SHARED_SHOT_WINDOW_MS = 6000;
 
 /** 새 스크린샷이 감지됐을 때: 지도를 띄울지(popup), 데이터만 갱신할지(refresh), 화면은 건드리지 않고 데이터만(quiet).
- *  11-04 인게임: 같은 키면 Shift+F2(숨기기 토글)도 게임에 가서 스크린샷이 찍힌다 → 방금 숨긴 카드·지도가 다시 떴다.
+ *  같은 키면 Shift+F2(숨기기 토글)도 게임에 가서 스크린샷이 찍힌다 → 방금 숨긴 카드·지도가 다시 뜨지 않게
  *  토글 직후 스크린샷은 quiet — 숨겼으면 숨긴 채, 보였으면 보이던 화면 그대로. */
 export function shotAction(o: { wideMode: boolean; passthrough: boolean; lookupInFlight: boolean; msSincePress: number; msSinceToggle?: number }): "popup" | "refresh" | "quiet" {
   if (o.passthrough && (o.msSinceToggle ?? Infinity) < SHARED_SHOT_WINDOW_MS) return "quiet";
@@ -62,8 +60,8 @@ export function shotAction(o: { wideMode: boolean; passthrough: boolean; lookupI
  *   empty    = 아무 글자도 못 읽음(캡처 영역이 툴팁을 벗어남·툴팁 없는 곳에서 누름)
  *   junk     = 글자 조각만(3자 미만·문자 없음) — 캡처가 툴팁 가장자리만 스침
  *   no_match = 이름으로 보이는 글자를 읽었지만 카탈로그에 없음(오독·별칭 누락·새 아이템)
- * 11-07: 라틴·한글만 '글자'로 쳐서 러시아어 클라(키릴)·중국어 클라(한자)에서 읽은 이름이 전부 junk 로 떨어졌다 —
- *   RU 사용자의 진짜 오독이 '캡처 영역 문제'로 잘못 집계됨. 키릴(U+0400~04FF)·한자(U+4E00~9FFF)도 글자로 본다.
+ * 라틴·한글만 '글자'로 치면 러시아어 클라(키릴)·중국어 클라(한자)에서 읽은 이름이 전부 junk 로 떨어진다 —
+ *   진짜 오독이 '캡처 영역 문제'로 잘못 집계된다. 키릴(U+0400~04FF)·한자(U+4E00~9FFF)도 글자로 본다.
  *   한자 이름은 2자(钥匙 등)도 흔해 최소 길이를 2 로 둔다. */
 export function nomatchCategory(raw?: string | null): string {
   const t = (raw || "").trim();
@@ -74,10 +72,10 @@ export function nomatchCategory(raw?: string | null): string {
   return "no_match";
 }
 
-/** 11-30 조회 전수 점검: 게임에서 아직 검사하지 않은 아이템은 툴팁 이름이 '알 수 없는 아이템' 이라 찾을 수 없다
- *  (진단 기록 5건). 일반 '못 찾음' 안내 대신 '검사하면 이름이 보인다' 를 알린다. 한국어는 진단 기록에서 확인,
+/** 게임에서 아직 검사하지 않은 아이템은 툴팁 이름이 '알 수 없는 아이템' 이라 찾을 수 없다.
+ *  일반 '못 찾음' 안내 대신 '검사하면 이름이 보인다' 를 알린다. 한국어 문구만 확인된 것이고,
  *  영어 'Unknown item' 은 추정(틀려도 일반 안내가 뜰 뿐). */
 export function isUnexaminedText(raw?: string | null): boolean {
   const t = raw || "";
-  return t.includes("알 수 없는 아이템") || /\bunknown item\b/i.test(t) || /неизвестный предмет/i.test(t); // 12-18 ru 추가(추정)
+  return t.includes("알 수 없는 아이템") || /\bunknown item\b/i.test(t) || /неизвестный предмет/i.test(t); // ru 는 추정
 }

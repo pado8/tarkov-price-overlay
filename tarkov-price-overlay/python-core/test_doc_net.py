@@ -1,4 +1,4 @@
-"""12-19 주말 점검 app-079 — 지도 문서 받기 견고성 시험(네트워크 없이 흉내).
+"""지도 문서 받기 견고성 시험(네트워크 없이 흉내).
 실행: .venv/Scripts/python.exe -X utf8 test_doc_net.py"""
 import gzip
 import json
@@ -96,7 +96,7 @@ radar._note_missed()
 eq("_missed_since: 시작 뒤 미룸 있음", radar._missed_since(m0), True)
 m1 = radar._missed_mark()
 eq("_missed_since: 시작 전부터 미룸(이번 것 아님)", radar._missed_since(m1), False)
-radar._note_missed()  # 12-22: 전에 미룬 적이 있는 스레드에서도 이번에 또 미뤘으면 잡는다(전엔 늘 False)
+radar._note_missed()  # 전에 미룬 적이 있는 스레드에서도 이번에 또 미뤘으면 잡는다(전엔 늘 False)
 eq("_missed_since: 전에도 미뤘고 이번에도 미룸", radar._missed_since(m1), True)
 
 print("\n" + ("전부 통과" if not fails else f"실패 {fails}"))

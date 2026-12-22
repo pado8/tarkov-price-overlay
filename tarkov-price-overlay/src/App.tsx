@@ -44,15 +44,15 @@ import "./App.css";
 declare const __APP_VERSION__: string;
 const APP_VERSION = __APP_VERSION__;
 const UPDATE_CHECK_KEY = "tarkov.autoCheckUpdate";
-// 11-03 조용한 자동 업데이트(설치판): 새 버전을 뒤에서 받아 두고 앱을 닫을 때 설치.
-// 배너의 '지금 설치'를 안 누르는 사람(1.2.5 공개 8일째 보급 73%에서 정체)을 흡수한다.
+// 조용한 자동 업데이트(설치판): 새 버전을 뒤에서 받아 두고 앱을 닫을 때 설치.
+// 배너의 '지금 설치'를 안 누르는 사람도 업데이트되게 한다.
 const UPDATE_AUTO_INSTALL_KEY = "tarkov.autoInstallUpdate";
-// 11-04 첫 설정 도움: 한 번이라도 F2 로 아이템을 읽은 적 있음 / 도움 상자를 닫은 시각
+// 첫 설정 도움: 한 번이라도 F2 로 아이템을 읽은 적 있음 / 도움 상자를 닫은 시각
 const EVER_OK_KEY = "tarkov.everReadItem";
 const CAPTURE_HELP_DISMISS_KEY = "tarkov.captureHelpDismissedAt";
-// 11-19 도움 상자에서 누른 뒤 아직 회복 못 한 행동(설치 단위) — {"n":횟수,"last":"capture"|"autoscale"|"manual"}.
-// 통계: 캡처·배율 버튼 누름의 절반이 설치 3곳에서 나왔고 회복은 2~6회뿐(배율 자동 1인 평균 6.5회). 세션마다 0 으로 돌아가
-// 껐다 켜면 같은 버튼을 또 권했다 → 앱을 다시 켜도 기억하고, 3번이 넘으면 캡처 버튼 대신 툴팁 안내·설명서만 보인다
+// 도움 상자에서 누른 뒤 아직 회복 못 한 행동(설치 단위) — {"n":횟수,"last":"capture"|"autoscale"|"manual"}.
+// 실행마다 0 으로 돌아가면
+// 껐다 켠 뒤 같은 버튼을 또 권한다 → 앱을 다시 켜도 기억하고, 3번이 넘으면 캡처 버튼 대신 툴팁 안내·설명서만 보인다
 const HELP_ACTIONS_KEY = "tarkov.captureHelp.actions";
 function loadHelpActions(): { n: number; last: string } {
   try {
@@ -71,7 +71,7 @@ function saveHelpActions(v: { n: number; last: string }): void {
 // remember it forever per machine so users who already moved to elevated
 // shortcuts never see it again. Clearing localStorage brings it back.
 const ADMIN_BANNER_DISMISS_KEY = "tarkov.adminBannerDismissed";
-// 11-19 이번 실행에 조회 키(F2)가 한 번이라도 앱에 닿았나 — 게임이 관리자 권한으로 돌면 일반 권한 앱엔 키가 안 온다
+// 이번 실행에 조회 키(F2)가 한 번이라도 앱에 닿았나 — 게임이 관리자 권한으로 돌면 일반 권한 앱엔 키가 안 온다
 let f2Reached = false;
 // 게임이 앞에 있던 분(이번 실행) — 이만큼 지나도 F2 가 없으면 관리자 안내를 다른 배너보다 먼저 띄운다
 const ADMIN_FIRST_AFTER_GM_MIN = 2;
@@ -82,9 +82,9 @@ const ANNOUNCEMENT_ENDPOINT = "https://api.aquapado.com/priceoverlay/announcemen
 const ANNOUNCE_SEEN_KEY = "tarkov.announceSeen";
 // Hideout levels: {[stationId]: currentLevel}. Persisted across sessions.
 const HIDEOUT_LEVELS_KEY = "tarkov.hideoutLevels";
-// 카드에서 직접 '달성' 표시한 퀘스트 id — 서버(모드)별 (피드백 #49-②).
+// 카드에서 직접 '달성' 표시한 퀘스트 id — 서버(모드)별.
 const MANUAL_QUEST_DONE_KEY = "tarkov.manualQuestDone";
-// 12-18 주말 점검 6차 ②: 저장값이 "null"·목록·글자면 렌더 중 Object.keys(null)·manualQuestDone[mode] 에서 화면이 죽을 수 있었다
+// 저장값이 "null"·목록·글자면 렌더 중 Object.keys(null)·manualQuestDone[mode] 에서 화면이 죽을 수 있다
 // (백업 복원도 이 두 키를 검사 없이 씀) → 모양이 맞는 칸만 남긴다.
 function readNumMap(raw: string | null): Record<string, number> {
   try {
@@ -106,7 +106,7 @@ function readListMap(raw: string | null): Record<string, string[]> {
 }
 // 이미 안내한 프레스티지 시각(모드별) — 같은 프레스티지로 두 번 묻지 않도록.
 const PRESTIGE_SEEN_KEY = "tarkov.prestigeSeen";
-// 11-27 이미 처리한 퀘스트 초기화(와이프·새 시즌) 감지 시각(모드별) — 엔진 reset_by_mode
+// 이미 처리한 퀘스트 초기화(와이프·새 시즌) 감지 시각(모드별) — 엔진 reset_by_mode
 const RESET_SEEN_KEY = "tarkov.questResetSeen";
 
 function loadAutoCheckUpdate(): boolean {
@@ -171,7 +171,7 @@ type UpdateInfo = { version: string; notes: string | null; rollback?: boolean };
 //   ready      — download + signature verify done, installer is on disk;
 //                NSIS launches automatically on relaunch
 //   error      — download/verify/install threw; we surface the message
-//   downloaded — (11-03) 자동 업데이트가 뒤에서 받아 둔 상태. 앱을 닫을 때 설치하거나
+//   downloaded — 자동 업데이트가 뒤에서 받아 둔 상태. 앱을 닫을 때 설치하거나
 //                배너의 '지금 적용'으로 바로 설치
 type UpdatePhase = "idle" | "downloading" | "downloaded" | "ready" | "error";
 const FEEDBACK_EMAIL = "floe9235@gmail.com";
@@ -185,9 +185,9 @@ const PAYPAL_URL = "https://paypal.me/tarkovoverlay";
 const STATS_ENDPOINT = "https://api.aquapado.com/priceoverlay/events";
 const INSTALL_ID_KEY = "tarkov.installId";
 const STATS_CONSENT_KEY = "tarkov.statsConsent";
-// 11-07 시작 카드(처음 5분: F2·스크린샷 키·⚙ + 사용 설명서) — 첫 조회가 성공하거나 "알겠어요"를 누르면 끝. 이미 조회 기록이 있는 PC 는 안 띄움
+// 시작 카드(처음 5분: F2·스크린샷 키·⚙ + 사용 설명서) — 첫 조회가 성공하거나 "알겠어요"를 누르면 끝. 이미 조회 기록이 있는 PC 는 안 띄움
 const START_DONE_KEY = "tarkov.startCardDone";
-// 11-08 첫 사용자 둘러보기 — 머리글 버튼을 하나씩 짚는 단계 패널. 처음 PC 에서 자동, 설정에서 다시 보기.
+// 첫 사용자 둘러보기 — 머리글 버튼을 하나씩 짚는 단계 패널. 처음 PC 에서 자동, 설정에서 다시 보기.
 const TOUR_DONE_KEY = "tarkov.tourDone";
 // 단계: id(문구 키 tourT_<id>·tourB_<id>) · sel(반짝일 요소 — '||' 로 여럿이면 앞에서부터 있는 것, 없으면 null) · open(그 단계에서 둘러보기가 여는 화면).
 // 지도 안 버튼(칩·도구·파티)과 나란히 화면(오른쪽 패널·크기 조절)은 화면을 열어야 보여서 그 단계에서 열고, 둘러보기가 연 것만 닫는다.
@@ -198,7 +198,7 @@ const TOUR: TourStep[] = [
   { id: "drag", sel: '[data-tour="drag"]' },
   { id: "hist", sel: '[data-tour="hist"]' },
   { id: "map", sel: '[data-tour="map"]' },
-  // 11-19 통계: 15단계 중 지도 안 3단계(칩·내 탈출구·도구)와 나란히 3단계를 각각 하나로 — 끝까지 본 사람 42%
+  // 지도 안 3단계(칩·내 탈출구·도구)와 나란히 3단계는 각각 한 단계로 묶는다
   { id: "mapin", sel: ".radar-layers", open: "map" },
   { id: "party", sel: ".radar-party-btn", open: "map" },
   { id: "wideall", sel: ".wide-pane", open: "wide" },
@@ -207,14 +207,13 @@ const TOUR: TourStep[] = [
   { id: "end", sel: null },
 ];
 const FEEDBACK_DIAG_KEY = "tarkov.feedbackDiag";
-// 피드백 #58(11-07) '마우스를 올리면 비켜 주기' — 게임이 앞에 있을 때 커서가 카드·미니맵 위면 투명 + 클릭은 게임으로(기본 꺼짐).
-// 예전(1.3.0 전)엔 #55 버그로 카드에 마우스를 올리면 게임이 앞으로 와 오버레이를 덮었는데, 그걸 '장비창 위 미니맵 치우기'로 쓰던 사용자가 있었다.
-// 포커스를 뺏는 옛 방식은 전체 화면 최소화(#55)가 같이 오므로 쓰지 않고, 투명 + 클릭 투과로만 비켜 준다.
+// '마우스를 올리면 비켜 주기' — 게임이 앞에 있을 때 커서가 카드·미니맵 위면 투명 + 클릭은 게임으로(기본 꺼짐).
+// 포커스를 뺏으면 전체 화면 게임이 최소화되므로, 투명 + 클릭 투과로만 비켜 준다.
 const HOVER_DODGE_KEY = "tarkov.hoverDodge";
-// 11-08 비켜 주기 예외 키 — 누른 채 올리면 비키지 않고 평소처럼 누를 수 있다. ctrl|shift|alt|none(기본 ctrl, 사용자 제안)
+// 비켜 주기 예외 키 — 누른 채 올리면 비키지 않고 평소처럼 누를 수 있다. ctrl|shift|alt|none(기본 ctrl)
 const HOVER_DODGE_MOD_KEY = "tarkov.hoverDodgeMod";
 const DODGE_MOD_BIT: Record<string, number> = { ctrl: 1, shift: 2, alt: 4, none: 0 };
-// 11-08 피드백 개인 답장 — 공지 응답(6시간 공용 캐시)에 실린 암호문 중 내 설치 ID 로 풀리는 것만 '개발자 답장'으로.
+// 피드백 개인 답장 — 공지 응답(6시간 공용 캐시)에 실린 암호문 중 내 설치 ID 로 풀리는 것만 '개발자 답장'으로.
 // 꼬리표 = SHA-256("reply-id:"+설치ID) 앞 16자, 키 = SHA-256("reply-key:"+설치ID)(AES-GCM). 본 것(n = 답장 시각)은 기억.
 const REPLIES_SEEN_KEY = "tarkov.repliesSeen";
 type DevReply = { n: number; text: string; at: number; msg: string };
@@ -246,39 +245,39 @@ async function openDevReplies(list: unknown): Promise<DevReply[]> {
 // 1.3.1 자동 조회(F2 없이 툴팁이 뜨면) — 기본 꺼짐. 0.25초마다 커서를 보고, 멈춰 있을 때만 사이드카에 툴팁 여부를 묻는다
 const AUTO_LOOKUP_KEY = "tarkov.autoLookup";
 const AUTO_HOTKEY_KEY = "tarkov.autoHotkey";
-const MINI_HOTKEY_KEY = "tarkov.radar.miniHotkey"; // 12-05 미니맵만 숨기기·보이기 단축키(빈 값 = 없음, 기본) — 카드 토글과 따로 // 12-04 자동 조회 켜고 끄기 단축키(빈 값 = 없음, 기본)
+const MINI_HOTKEY_KEY = "tarkov.radar.miniHotkey"; // 미니맵만 숨기기·보이기 단축키(빈 값 = 없음, 기본) — 카드 토글과 따로
 const AUTO_TICK_MS = 250;
 const AUTO_REARM_PX = 24; // 직전에 조회한 자리에서 이만큼 벗어나야 다시 조회
-const AUTO_RETRY_MS = 400; // 11-09 못 읽었으면 같은 자리에서 이만큼 뒤 한 번 더(툴팁이 뜨기 직전 오탐으로 헛조회한 경우)
+const AUTO_RETRY_MS = 400; // 못 읽었으면 같은 자리에서 이만큼 뒤 한 번 더(툴팁이 뜨기 직전 오탐으로 헛조회한 경우)
 
 // Public downloads page. Portable users get sent here from the update
 // banner instead of going through `update.downloadAndInstall()`, which
 // silently installs a *second* copy at the default NSIS path and leaves
 // the portable folder's exe pinned at the old version.
-// 서비스 상태 페이지(피드백 #49-①) — 헬스 엔드포인트를 사람이 읽는 화면으로.
+// 서비스 상태 페이지 — 헬스 엔드포인트를 사람이 읽는 화면으로.
 const STATUS_PAGE_URL = "https://tarkov.aquapado.com/status/";
 const GUIDE_URL = "https://tarkov.aquapado.com/guide/";
-// 11-04 앱 → 가이드 연결. UI 언어별 가이드(ko=/guide/, 그 밖은 /guide/<lang>/ — en·ru·zh),
+// 앱 → 가이드 연결. UI 언어별 가이드(ko=/guide/, 그 밖은 /guide/<lang>/ — en·ru·zh),
 // src=app 은 GA4 에서 앱발 방문을 세려는 표식(페이지는 무시한다).
 function guideBase(lang: string): string {
   return GUIDE_URL + (lang === "ko" ? "" : `${lang}/`);
 }
-// 11-20 GA4 채널 분리: src=app(콘솔이 셈)은 그대로 두고 utm 을 더한다. utm_content = 버튼(경로 첫 부분: key·item·quest·hideout·manual…)
+// GA4 채널 분리: src=app 은 그대로 두고 utm 을 더한다. utm_content = 버튼(경로 첫 부분: key·item·quest·hideout·manual…)
 const appUtm = (content: string) => `utm_source=overlay&utm_medium=app&utm_content=${encodeURIComponent(content || "home")}`;
 function guideUrl(lang: string, path: string): string {
   const [p, hash] = path.split("#");
   return `${guideBase(lang)}${p}${p.includes("?") ? "&" : "?"}src=app&${appUtm(p.split(/[/?]/)[0])}${hash ? "#" + hash : ""}`;
 }
 // 사이드카 연결 실패 문구(F2·이름 조회 공통). 파일 없음(백신 격리 추정) > 복구 포기 > 켜지는 중(시작 45초 안) > 자동 복구 중(3번 연속이면 백신 한 줄 덧붙임)
-// 11-09 통계: 시세 엔진이 24초 안에 못 뜨는 PC(sidecar_fail probe_refused, 14일 16명)에선 첫 조회가 '연결 실패 — 자동 복구 중'으로
-// 보였다 — 고장이 아니라 첫 실행 OCR 모델 로딩(백신 검사까지 1분 가까이). 시작 직후엔 '켜지는 중'으로.
+// 시세 엔진이 늦게 뜨는 PC 에선 첫 조회가 '연결 실패 — 자동 복구 중'으로
+// 보일 수 있다 — 고장이 아니라 첫 실행 OCR 모델 로딩(백신 검사까지 1분 가까이). 시작 직후엔 '켜지는 중'으로.
 const APP_STARTED_AT = Date.now();
-// 11-11 받아 둔 업데이트 → 다음 실행 때 설치. 통계: 1.3.1 뒤 업데이트 안 한 70곳 중 34곳이 이미 받아 뒀는데 설치 안 됨 —
-// 받은 파일은 메모리에만 있고 설치는 트레이 '종료'·'지금 적용'에서만 됐다(창 X 는 트레이로 숨김, PC 종료는 설치 없이 끝).
+// 받아 둔 업데이트 → 다음 실행 때 설치.
+// 닫을 때 설치는 트레이 '종료'·'지금 적용'에서만 된다(창 X 는 트레이로 숨김, PC 종료는 설치 없이 끝).
 // 받기를 마치면 버전을 남겨 두고, 다음 실행 직후(게임이 꺼져 있을 때만) 같은 버전이면 받아서 바로 설치·재시작한다.
 const UPDATE_PENDING_KEY = "tarkov.update.pendingInstall"; // {"v":"1.3.2","at":ms,"from":"1.3.1"}
-// 11-19 받은 설치 파일은 이제 디스크(앱 데이터 updates\setup-<버전>.bin)에 두고 설치 직전 서명을 다시 검증한다(Rust update_cache.rs).
-// 예전엔 메모리에만 있어 다음 실행 설치가 291MB 를 처음부터 다시 받았다. from = 받을 때의 앱 버전 → 새 버전 첫 실행에
+// 받은 설치 파일은 디스크(앱 데이터 updates\setup-<버전>.bin)에 두고 설치 직전 서명을 다시 검증한다(Rust update_cache.rs).
+// 다음 실행 설치가 처음부터 다시 받지 않게 한다. from = 받을 때의 앱 버전 → 새 버전 첫 실행에
 // update_apply=installed_from:<옛 버전> 을 보낸다(업데이트가 실제로 깔렸는지).
 function updateErrorKind(msg: string): string {
   const m = msg.toLowerCase();
@@ -286,9 +285,9 @@ function updateErrorKind(msg: string): string {
   if (m.includes("timed out") || m.includes("timeout")) return "timeout";
   const http = /status:?\s*(\d{3})/.exec(m);
   if (http) return `http_${http[1]}`;
-  // 12-18 6차 ④: 아래가 전부 net 으로 뭉쳐 '네트워크 문제'로 잘못 읽혔다(기존 값 sig·timeout·http_N·net 은 그대로)
+  // 아래를 따로 가른다 — 전부 net 으로 뭉치면 '네트워크 문제'로 잘못 읽힌다(기존 값 sig·timeout·http_N·net 은 그대로)
   if (m.includes("valid release json")) return "no_release"; // latest.json 4xx·5xx·못 받음
-  // "error decoding response body" 는 받는 중 멈춤(read_timeout)도 같은 문구라 net 으로 둔다(12-18 가짜 서버 실측)
+  // "error decoding response body" 는 받는 중 멈춤(read_timeout)도 같은 문구라 net 으로 둔다
   if (m.includes("missing field") || m.includes("version number") || m.includes("expected value")) return "json";
   if (m.startsWith("version_changed")) return "vchanged";
   if (m.includes("os error 112") || m.includes("disk")) return "disk";
@@ -303,8 +302,8 @@ function readPendingUpdate(): string | null {
     return null;
   }
 }
-// 12-18 주말 점검: 다음 실행 설치를 이 버전으로 한 번 시도했는지 — 설치 프로그램이 백신·스마트 앱 컨트롤에 막혀도
-// 플러그인은 앱을 끝내 버려(updater.rs ShellExecuteW 반환값 안 봄) 켤 때마다 '꺼짐'이 반복됐다. 한 번 시도했으면 배너로만 둔다.
+// 다음 실행 설치를 이 버전으로 한 번 시도했는지 — 설치 프로그램이 백신·스마트 앱 컨트롤에 막혀도
+// 플러그인은 앱을 끝내 버려(updater.rs ShellExecuteW 반환값 안 봄) 켤 때마다 '꺼짐'이 반복된다. 한 번 시도했으면 배너로만 둔다.
 function pendingUpdateTried(v: string): boolean {
   try {
     const j = JSON.parse(localStorage.getItem(UPDATE_PENDING_KEY) || "null");
@@ -314,13 +313,13 @@ function pendingUpdateTried(v: string): boolean {
   }
 }
 const SIDECAR_STARTING_MS = 45_000;
-// 12-06 cpu = 엔진이 CPU 명령 오류(0xC000001D)로 포기했을 때 그 종류(old = 필요한 CPU 기능 없음, unstable = 기능은 있는데 죽음)
+// cpu = 엔진이 CPU 명령 오류(0xC000001D)로 포기했을 때 그 종류(old = 필요한 CPU 기능 없음, unstable = 기능은 있는데 죽음)
 function sidecarErrorText(s: (typeof T)[Lang], dead: boolean, missing: boolean, fails: number, blocked = false, portBusy = false, cpu = ""): string {
   if (blocked) return s.sidecarBlocked;
   if (missing) return s.sidecarMissing;
   if (portBusy) return s.sidecarPortBusy;
   if (dead) return cpu === "old" ? s.sidecarCpuOld : cpu === "unstable" ? s.sidecarCpuUnstable : s.sidecarDead;
-  // 12-14 이번 실행에 엔진이 CPU 명령 오류로 죽었고 조회가 연달아 안 되면 — 포기(dead)까지 안 가도(60초 넘게 살다 조회 때 죽음) CPU 안내.
+  // 이번 실행에 엔진이 CPU 명령 오류로 죽었고 조회가 연달아 안 되면 — 포기(dead)까지 안 가도(60초 넘게 살다 조회 때 죽음) CPU 안내.
   // '켜지는 중'보다 먼저 — 이미 한 번 떠서 죽은 뒤라 '켜지는 중'은 틀린 안내
   if (cpu && fails >= 2) return cpu === "old" ? s.sidecarCpuOld : s.sidecarCpuUnstable;
   if (Date.now() - APP_STARTED_AT < SIDECAR_STARTING_MS) return s.connStarting;
@@ -331,14 +330,14 @@ function relArrow(rel: number | null): string {
   return ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][Math.round((((rel % 360) + 360) % 360) / 45) % 8];
 }
 function openGuide(lang: string, path: string): void {
-  stat("gd"); // 11-09 하루 요약: 앱에서 가이드를 연 횟수
+  stat("gd"); // 하루 요약: 앱에서 가이드를 연 횟수
   openUrl(guideUrl(lang, path)).catch((e) => {
     console.warn("guide: openUrl failed", e);
   });
 }
 // 원격 공지(api.aquapado.com). 서버는 ko/en/ru 세 칸 — zh 칸이 없으면 영어로 폴백.
 type RemoteAnnouncement = { id: number; ko: string; en: string; ru: string; zh?: string };
-// 12-14 사용자 "이런 알람은 킬때마다 잠깐 뜨고 바로 사라지게 하는 10초 정도 … 팝업 느낌으로": 첫 글자가 🛠 인 공지(서버 점검·장애)는
+// 첫 글자가 🛠 인 공지(서버 점검·장애)는
 // 하루 한 번·카드 띠 대신 켤 때마다 위쪽 팝업으로 10초 보이고 사라진다. 서버(공지 칸)는 그대로 — 옛 앱은 지금처럼 띠로 보인다
 const SERVER_NOTICE_MS = 10_000;
 const isServerNotice = (a: { ko?: string; en?: string; ru?: string; zh?: string }): boolean =>
@@ -355,7 +354,7 @@ function getRemoteAnnouncementText(lang: Lang, a: RemoteAnnouncement): string {
       return a.en || a.ko;
   }
 }
-// 11-28 사용 통계 요청(사람들이 서비스 상태를 본 이유): where = 아래 줄(status_bar)·오류 안내(status_err) — GA4 utm_content.
+// 서비스 상태를 연 자리와 까닭: where = 아래 줄(status_bar)·오류 안내(status_err) — GA4 utm_content.
 // why = 오류 안내일 때 그 오류 종류 한 단어(개인정보 아님)
 const openStatusPage = (lang: Lang, where = "status", why = "") => {
   openUrl(`${STATUS_PAGE_URL}?lang=${lang}&src=app&${appUtm(where)}${why ? `&why=${encodeURIComponent(why)}` : ""}`).catch((e) => {
@@ -418,7 +417,7 @@ const initInstallId = async (): Promise<void> => {
 const STATS_NOTICE_KEY = "tarkov.statsNoticeShown";
 const loadStatsEnabled = (): boolean =>
   localStorage.getItem(STATS_CONSENT_KEY) !== "false";
-// 12-10 사용자 결정 "연동하면 꺼도 보냄" + "30일이라는 말을 굳이해야하나? 계속받을건데 빼줘": 가이드 사이트와 한 번이라도 연동한 PC 는
+// 가이드 사이트와 한 번이라도 연동한 PC 는
 // 설정에서 통계를 꺼 두었어도 기간 없이 같은 익명 통계를 보낸다(설정 설명·첫 실행 안내·README·처리방침에 같은 뜻). 마지막 연동 시각은 엔진이 기록하고(/app/site-link),
 // 화면은 시작 직후에도 쓰려고 localStorage 에 사본을 둔다.
 const SITE_LINK_KEY = "tarkov.siteLinkTs";
@@ -464,26 +463,26 @@ type StatsEvent =
   | "hotkey"
   | "hotkey_fail"
   // 지도 사용 횟수만(detail 없음). 좌표·맵·파일명은 절대 보내지 않는다
-  | "radar_open" // 11-19 스크린샷으로 뜬 지도(옛 radar_shot)는 하루 요약 rsh 로 옮김
-  // 11-03 업데이트 보급 계측 — 구버전 잔존이 '안 누름'인지 '포터블'인지 가르기 위해
+  | "radar_open" // 스크린샷으로 뜬 지도는 하루 요약 rsh 로 센다
+  // 업데이트 보급 계측 — 구버전 잔존이 '안 누름'인지 '포터블'인지 가르기 위해
   | "install_mode" // 세션당 1회. detail = portable | installer
-  | "backup_restore" // 11-20 데이터 백업 복원 수락. 11-22~ 번호를 이어받으면 새 번호로 detail = prev:<바꾸기 전 이 PC 번호>, 못 이어받으면 from:<백업한 PC 번호>
+  | "backup_restore" // 데이터 백업 복원 수락. 번호를 이어받으면 새 번호로 detail = prev:<바꾸기 전 이 PC 번호>, 못 이어받으면 from:<백업한 PC 번호>
   | "update_check" // 확인 결과. detail = available:<ver> | none | error (세션 안에서 결과가 바뀔 때만)
   | "update_apply" // detail = downloaded | install_now | install_quit | install_next_launch | banner_shown | banner_dismiss | error | blocked:<min>
-  // 11-03 2차 계측(v1.2.6). 전부 실행당 1회 또는 하루 1회라 행 수 영향은 하루 수백.
+  // 아래는 전부 실행당 1회 또는 하루 1회라 행 수 영향이 작다.
   | "sidecar_fail" // 사이드카가 끝내 안 뜸. detail = probe_refused|probe_timeout|probe_http_<n>|dead:<이유>
   | "display" // 실행당 1회. detail = <가로>x<세로>@<배율%> (물리 픽셀, 예 2560x1440@125)
   | "config" // 실행당 1~2회. detail = k=v;k=v (언어·모드·지도·나란히·단축키·공유·자동숨김·퀘스트표시 / 퀘스트연동)
-  | "help" // 11-04 첫 설정 도움 상자: shown:<연속실패수> | shown_tip:<연속실패수>(11-07 툴팁 안내) | capture | autoscale | dismiss | recovered(표시 뒤 첫 성공) · 11-19 관리자 안내 admin:shown | admin:first | admin:relaunch
-  //          11-07 시작 카드·사용 설명서: start:shown | start:manual | start:got_it | start:done(첫 조회 성공) | manual:settings
-  //          11-19 도움 상자의 설명서 manual:help · 회복 recovered:<capture|autoscale|manual|tip|none>(예전 recovered)
+  | "help" // 첫 설정 도움 상자: shown:<연속실패수> | shown_tip:<연속실패수>(툴팁 안내) | capture | autoscale | dismiss | recovered(표시 뒤 첫 성공) · 관리자 안내 admin:shown | admin:first | admin:relaunch
+  //          시작 카드·사용 설명서: start:shown | start:manual | start:got_it | start:done(첫 조회 성공) | manual:settings
+  //          도움 상자의 설명서 manual:help · 회복 recovered:<capture|autoscale|manual|tip|none>
   | "daily" // 사용자당 하루 1행(날짜 바뀐 뒤 첫 플러시). detail = hist=;man=;wide=;pin=;fb=;don=;lat=(중앙값ms);n=
-  | "donate" // 11-06 후원 창 사용: open:<탭> | tab:<탭> | paypal_open | copy:<탭> (탭 = kakao|paypal). 금액·결제 정보 없음
-  // 12-10 설정에서 익명 통계를 끈 수·다시 켠 수(사용자 지시 "끄는 수를 이제부터라도 집계"). detail 없음.
+  | "donate" // 후원 창 사용: open:<탭> | tab:<탭> | paypal_open | copy:<탭> (탭 = kakao|paypal). 금액·결제 정보 없음
+  // 설정에서 익명 통계를 끈 수·다시 켠 수. detail 없음.
   // stats_off 는 끄는 순간 대기열 없이 그 1건만 바로 보내고, 그 뒤로는 아무것도 안 보낸다(sendStatsOffNow)
   | "stats_off"
   | "stats_on"
-  // 12-18 자료(tarkov.dev·보충)에 없는 최근 퀘스트가 로그에 나오면 그 게임 id·상인 id·상태(s/c/f)를 한 번씩.
+  // 자료(tarkov.dev·보충)에 없는 최근 퀘스트가 로그에 나오면 그 게임 id·상인 id·상태(s/c/f)를 한 번씩.
   // detail = <퀘스트 id>:<상인 id 또는 빈칸>:<s|c|f> (최대 51자). 새 퀘스트의 진짜 id 를 모아 보충 자료의 임시 id 를 바꾸려고.
   | "quest_unknown";
 // Telemetry is BATCHED to spare the stats DB's serverless compute budget.
@@ -505,11 +504,11 @@ type EventPayload = {
 };
 
 // ── Durable, schedule-aligned telemetry queue ─────────────────────────────
-// 2026-07: the stats DB (Neon free tier) burned through its monthly compute
+// The stats DB (Neon free tier) burned through its monthly compute
 // twice. Two root causes, both fixed here:
 //
 //  1. LOSS — the old queue lived in memory and was cleared the moment a POST
-//     was fired. A failed request (DB down: the 07-21→07-28 outage returned
+//     was fired. A failed request (DB down: a week-long outage returned
 //     500 on every insert) silently dropped a whole batch, and closing the app
 //     dropped whatever hadn't flushed. Now the queue is persisted and entries
 //     are removed only after the server confirms the write.
@@ -524,7 +523,7 @@ type EventPayload = {
 // "immediate" send is exactly the isolated wake we're trying to avoid, and
 // delaying it costs nothing now that occurrence time travels with the event.
 const STATS_FLUSH_MS = 30 * 60 * 1000; // aligned window: :00 and :30
-// 11-27 시즌 2 대비(1.3.8): 공지 응답의 stats_flush_min(60·120)으로 칸을 늘릴 수 있다 — Cloudflare Workers 하루 10만·
+// 공지 응답의 stats_flush_min(60·120)으로 칸을 늘릴 수 있다 — Cloudflare Workers 하루 10만·
 // Vercel CDN 월 100만·Neon 을 앱 배포 없이 줄이는 레버. 칸이 길어져도 처리량은 30분 때와 같게 칸마다 묶음을 여러 개 보낸다.
 let statsFlushMs = STATS_FLUSH_MS;
 function setStatsFlushMin(min: unknown): void {
@@ -581,10 +580,10 @@ function persistStatsQueue(): void {
 
 /** POST a batch. Resolves true only when the server accepted it, so the caller
  *  knows whether the events may be dropped from the queue. */
-// 11-20 공식 빌드 확인 표식(bp) — 공식 빌드가 넣은 키로 Rust 가 만든 짧은 값(키는 웹뷰로 오지 않는다).
+// 공식 빌드 확인 표식(bp) — 공식 빌드가 넣은 키로 Rust 가 만든 짧은 값(키는 웹뷰로 오지 않는다).
 // UTC 날짜가 바뀔 때만 다시 계산한다. 빈 값이면(직접 빌드한 판 등) 묶음에 넣지 않는다. 헤더는 늘리지 않는다.
 async function buildProof(): Promise<string> {
-  return buildProofFor(ensureInstallId()); // 11-23 공용 모듈(buildIdent.ts) — 번호·UTC 날짜별로 캐시
+  return buildProofFor(ensureInstallId()); // 공용 모듈(buildIdent.ts) — 번호·UTC 날짜별로 캐시
 }
 
 async function postStats(events: EventPayload[]): Promise<boolean> {
@@ -592,12 +591,12 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
     const bp = await buildProof();
     const r = await fetch(STATS_ENDPOINT, {
       method: "POST",
-      // 11-27(1.3.8) text/plain = CORS '단순 요청' → 보내기 전 확인 요청(OPTIONS)이 안 나간다(Workers·CDN 요청 최대 ~20%↓).
+      // text/plain = CORS '단순 요청' → 보내기 전 확인 요청(OPTIONS)이 안 나간다(Workers·CDN 요청 최대 ~20%↓).
       // 통계 수신 서버는 Content-Type 을 보지 않고 req.json() 으로 읽는다.
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
       body: JSON.stringify(bp ? { events, bp } : { events }),
       keepalive: true,
-      signal: AbortSignal.timeout(30_000), // 12-19 app-079: 멈춘 요청이 그 실행 내내 통계를 막지 않게(실패 = 큐에 남아 다음 칸에)
+      signal: AbortSignal.timeout(30_000), // 멈춘 요청이 그 실행 내내 통계를 막지 않게(실패 = 큐에 남아 다음 칸에)
     });
     return r.ok;
   } catch {
@@ -606,7 +605,7 @@ async function postStats(events: EventPayload[]): Promise<boolean> {
 }
 
 async function flushStats(): Promise<void> {
-  // 12-10 끈 뒤엔 대기열에 남은 것도 보내지 않는다 — 전엔 끄기 전에 쌓인 기록이 끈 뒤 다음 전송 칸(30~120분)에 그대로 나갔다
+  // 끈 뒤엔 대기열에 남은 것도 보내지 않는다 — 끄기 전에 쌓인 기록이 다음 전송 칸에 나가지 않게
   // (사이트와 연동한 PC 는 꺼도 보냄 — statsActive)
   if (!statsActive()) {
     if (statsQueue.length) {
@@ -619,7 +618,7 @@ async function flushStats(): Promise<void> {
   statsFlushInFlight = true;
   try {
     // Snapshot the head of the queue; anything enqueued mid-flight stays put.
-    // 11-27: 칸이 60·120분이면 칸마다 2·4묶음까지 — 30분 칸과 같은 처리량(묶음이 남을 때만 더 보냄)
+    // 칸이 60·120분이면 칸마다 2·4묶음까지 — 30분 칸과 같은 처리량(묶음이 남을 때만 더 보냄)
     const rounds = Math.max(1, Math.round(statsFlushMs / STATS_FLUSH_MS));
     for (let i = 0; i < rounds && statsQueue.length; i++) {
       const batch = statsQueue.slice(0, STATS_MAX_BATCH);
@@ -653,7 +652,7 @@ function scheduleStatsFlush(): void {
   }, msToNextFlushWindow());
 }
 
-/** 12-10 설정에서 통계를 끌 때: 'stats_off' 1건만 대기열을 거치지 않고 바로 보내고(실패해도 다시 안 보냄),
+/** 설정에서 통계를 끌 때: 'stats_off' 1건만 대기열을 거치지 않고 바로 보내고(실패해도 다시 안 보냄),
  *  남은 대기열·예약 전송·오늘 하루 요약을 버린다. 그 뒤로는 flushStats·reportEvent 가 동의를 보고 아무것도 안 보낸다. */
 function sendStatsOffNow(): void {
   void postStats([{ install_id: ensureInstallId(), event_type: "stats_off", version: APP_VERSION, ts: Date.now() }]);
@@ -674,7 +673,7 @@ function dropLocalStats(): void {
 const IS_MAIN_WINDOW = typeof window === "undefined" || !new URLSearchParams(window.location.search).get("window");
 
 const reportEvent = (eventType: StatsEvent, detail?: string, ts?: number) => {
-  if (!IS_MAIN_WINDOW || !statsActive()) return; // 미리보기 창은 통계를 쌓지 않는다(11-07 중복 원인) · 12-10 연동 PC 는 꺼도 보냄
+  if (!IS_MAIN_WINDOW || !statsActive()) return; // 미리보기 창은 통계를 쌓지 않는다(중복 방지) · 연동 PC 는 꺼도 보냄
   statsQueue.push({
     install_id: ensureInstallId(),
     event_type: eventType,
@@ -690,11 +689,11 @@ const reportEvent = (eventType: StatsEvent, detail?: string, ts?: number) => {
   scheduleStatsFlush();
 };
 
-// ── 11-03 하루 요약 누적기 ─────────────────────────────────────────────
+// ── 하루 요약 누적기 ─────────────────────────────────────────────
 // 기능마다 이벤트를 따로 보내지 않고 사용자당 하루 한 행에 횟수를 묶는다(행 수 하루 ~80).
 // KST 날짜가 바뀐 뒤 처음 손댈 때(또는 플러시 창·다음 실행 때) 전날 치를 전날 23:59 시각으로 보낸다.
 const DAILY_KEY = "tarkov.stats.daily";
-// st = 11-09 성공 조회 단계별 시간(ms) 배열 — lw 툴팁 대기·lc 캡처·lo OCR·lm 매칭·la 읽은 상자 수(하루 중앙값만 보낸다)
+// st = 성공 조회 단계별 시간(ms) 배열 — lw 툴팁 대기·lc 캡처·lo OCR·lm 매칭·la 읽은 상자 수(하루 중앙값만 보낸다)
 type DailyAcc = { d: string; c: Record<string, number>; lat: number[]; st?: Record<string, number[]> };
 type LookupTiming = { w?: number; c?: number; o?: number; m?: number; a?: number };
 const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -706,7 +705,7 @@ try {
     if (p && typeof p.d === "string" && p.c && Array.isArray(p.lat)) dailyAcc = p;
   }
 } catch {}
-// 11-20 본 창이 아닌 창(미니맵·미리보기)도 main.tsx 가 App 모듈을 불러와 옛 사본(dailyAcc)을 쥔다 — 거기서 저장하면
+// 본 창이 아닌 창(미니맵·미리보기)도 main.tsx 가 App 모듈을 불러와 옛 사본(dailyAcc)을 쥔다 — 거기서 저장하면
 // 본 창이 그 사이 센 값을 덮어쓴다(그 반대도). 그런 창은 저장하지 않고 dailyAdd 를 본 창으로 넘긴다(mini-snapped 와 같은 길).
 const isOtherWindow = () => typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("window");
 const persistDaily = () => {
@@ -715,13 +714,13 @@ const persistDaily = () => {
     localStorage.setItem(DAILY_KEY, JSON.stringify(dailyAcc));
   } catch {}
 };
-/** 12-10 오늘 하루 요약을 비운다(통계를 끄거나 다시 켤 때 — dropLocalStats) */
+/** 오늘 하루 요약을 비운다(통계를 끄거나 다시 켤 때 — dropLocalStats) */
 function resetDailyAcc(): void {
   dailyAcc = { d: kstDay(), c: {}, lat: [], st: {} };
   persistDaily();
 }
 function dailyRollover(): void {
-  if (!IS_MAIN_WINDOW) return; // 전날 요약은 본 창만 보내고 비운다(미리보기 창이 같은 저장소를 읽어 또 보내던 것, 11-07)
+  if (!IS_MAIN_WINDOW) return; // 전날 요약은 본 창만 보내고 비운다(미리보기 창이 같은 저장소를 읽어 또 보내지 않게)
   const today = kstDay();
   if (dailyAcc.d === today) return;
   const parts = Object.entries(dailyAcc.c)
@@ -737,8 +736,8 @@ function dailyRollover(): void {
     parts.push(`${k}=${s2[Math.floor(s2.length / 2)]}`);
   }
   if (parts.length && /^\d{4}-\d{2}-\d{2}$/.test(dailyAcc.d)) {
-    // 서버 detail 한도 64자 — 예전엔 64자에서 그냥 잘라 마지막 키가 'pr=12'→'pr=1'처럼 틀린 숫자로 갔다.
-    // 키 단위로 64자까지 담고 넘치면 같은 날짜의 다음 행으로(콘솔은 행마다 키별로 더하므로 합계가 그대로 맞다, 11-05 파티 키 추가 때)
+    // 서버 detail 한도 64자 — 64자에서 그냥 자르면 마지막 키가 'pr=12'→'pr=1'처럼 틀린 숫자로 간다.
+    // 키 단위로 64자까지 담고 넘치면 같은 날짜의 다음 행으로(콘솔은 행마다 키별로 더하므로 합계가 그대로 맞다)
     const ts = Date.parse(`${dailyAcc.d}T23:59:00+09:00`);
     let cur = "";
     for (const p of parts) {
@@ -755,7 +754,7 @@ function dailyRollover(): void {
   persistDaily();
 }
 /** 기능 사용 1회. key 는 짧게(hist·man·wide·pin·fb·don). */
-const sellAdvSeen = new WeakSet<object>(); // 12-16 판매 조언 노출을 조회 결과마다 한 번만 세려고
+const sellAdvSeen = new WeakSet<object>(); // 판매 조언 노출을 조회 결과마다 한 번만 세려고
 
 function dailyAdd(key: string, n = 1): void {
   if (isOtherWindow()) {
@@ -766,33 +765,33 @@ function dailyAdd(key: string, n = 1): void {
   dailyAcc.c[key] = (dailyAcc.c[key] ?? 0) + n;
   persistDaily();
 }
-/** 11-20 하루 요약(계측 빈틈): 조회 실패 종류 — AbortError=120·30초 시간 초과, TypeError=엔진 연결 안 됨, 그 밖=엔진 HTTP 오류 */
+/** 하루 요약: 조회 실패 종류 — AbortError=120·30초 시간 초과, TypeError=엔진 연결 안 됨, 그 밖=엔진 HTTP 오류 */
 function lookupFailKey(e: unknown): string {
   return e instanceof Error && e.name === "AbortError" ? "fto" : e instanceof TypeError ? "fcr" : "fhe";
 }
-/** 11-20 하루 요약: 조회 응답의 매칭 방식(mqc 정확·mqf 정규화·mqp 퍼지·mqk 앞부분) · 3시간 넘은 시세 pst · 디스크 시세 pdk · 시세 목록 없음 nct */
+/** 하루 요약: 조회 응답의 매칭 방식(mqc 정확·mqf 정규화·mqp 퍼지·mqk 앞부분) · 3시간 넘은 시세 pst · 디스크 시세 pdk · 시세 목록 없음 nct */
 function countLookupMeta(d: { match_kind?: string | null; price_age_sec?: number | null; price_source?: string | null; catalog_ready?: boolean | null; gunsmith?: { kind?: string }[] | null }): void {
-  if (d.gunsmith?.some((g) => g.kind === "weapon")) dailyAdd("gsw"); // 12-05 하루 요약: 조회 결과에 '건스미스 무기' 블록(1.3.9)
+  if (d.gunsmith?.some((g) => g.kind === "weapon")) dailyAdd("gsw"); // 하루 요약: 조회 결과에 '건스미스 무기' 블록
   const mk = { c: "mqc", f: "mqf", p: "mqp", k: "mqk" }[d.match_kind ?? ""];
   if (mk) dailyAdd(mk);
   if (typeof d.price_age_sec === "number" && d.price_age_sec >= 3 * 3600) dailyAdd("pst");
   if (d.price_source === "disk") dailyAdd("pdk");
   if (d.catalog_ready === false) dailyAdd("nct");
 }
-/** 11-20 하루 요약 syh·syc·syw: 엔진이 센 가이드 사이트 연동 요청 수(지도 상태·조회 응답에 실려 온다, 받으면 엔진은 0 으로). */
+/** 하루 요약 syh·syc·syw: 엔진이 센 가이드 사이트 연동 요청 수(지도 상태·조회 응답에 실려 온다, 받으면 엔진은 0 으로). */
 function takeSiteCounts(s?: Record<string, number> | null): void {
   if (!s) return;
   for (const k of ["syh", "syc", "syw"] as const) {
     const n = s[k];
     if (typeof n === "number" && n > 0 && n < 100000) dailyAdd(k, Math.round(n));
   }
-  // 11-20 데이터 백업: bkx 사이트에 내보냄 · bki 복원 요청 받음(엔진이 사이트 요청을 세어 같은 길로 넘긴다)
+  // 데이터 백업: bkx 사이트에 내보냄 · bki 복원 요청 받음(엔진이 사이트 요청을 세어 같은 길로 넘긴다)
   for (const k of ["bkx", "bki"] as const) {
     const n = s[k];
     if (typeof n === "number" && n > 0 && n < 100000) dailyAdd(k, Math.round(n));
   }
 }
-/** 11-20 하루 요약 dop: 카드의 접힌 패널(구입처·교환·제작·은신처 필요)을 펼칠 때만. <details> 의 toggle 은 처음부터
+/** 하루 요약 dop: 카드의 접힌 패널(구입처·교환·제작·은신처 필요)을 펼칠 때만. <details> 의 toggle 은 처음부터
  * 열린 채 그려질 때도 울려 제목 줄(summary) 클릭으로 센다 — 누르기 전에 닫혀 있었으면 펼치는 것. */
 function countDetailsOpen(e: { currentTarget: HTMLElement }): void {
   if (!(e.currentTarget.parentElement as HTMLDetailsElement | null)?.open) dailyAdd("dop");
@@ -803,7 +802,7 @@ function dailyLat(ms: number): void {
   if (dailyAcc.lat.length < 500 && Number.isFinite(ms) && ms >= 0) dailyAcc.lat.push(Math.round(ms));
   persistDaily();
 }
-/** 11-09 성공 조회의 단계별 시간(사이드카 timing) — 응답 시간이 어디서 늘었는지 가르는 근거(1.2.7 툴팁 대기 회귀) */
+/** 성공 조회의 단계별 시간(사이드카 timing) — 응답 시간이 어디서 늘었는지 가르는 근거 */
 function dailyStages(tm?: LookupTiming | null): void {
   if (!tm) return;
   dailyRollover();
@@ -821,7 +820,7 @@ function dailyStages(tm?: LookupTiming | null): void {
   put("la", tm.a);
   persistDaily();
 }
-/** 11-10 하루 중앙값으로 보낼 표본 하나(st 배열, 하루 500개까지) — rdy 시작 시간·자원 사용량 등 */
+/** 하루 중앙값으로 보낼 표본 하나(st 배열, 하루 500개까지) — rdy 시작 시간·자원 사용량 등 */
 function dailySample(key: string, v: number): void {
   if (!IS_MAIN_WINDOW || !Number.isFinite(v) || v < 0) return;
   dailyRollover();
@@ -831,9 +830,9 @@ function dailySample(key: string, v: number): void {
   persistDaily();
 }
 setStatSink(dailyAdd); // Radar 등 App 밖 컴포넌트가 하루 요약에 더할 수 있게(statBus.ts)
-let lastGameBuild = 0; // 11-25 하루 요약 gvb 를 같은 빌드로 되풀이해 넣지 않게
+let lastGameBuild = 0; // 하루 요약 gvb 를 같은 빌드로 되풀이해 넣지 않게
 
-// 11-09 화면 오류 횟수(하루 요약 err, 하루 50번까지) — 오류 내용은 보내지 않는다. 조용한 고장을 늦게 알던 것
+// 화면 오류 횟수(하루 요약 err, 하루 50번까지) — 오류 내용은 보내지 않는다. 조용한 고장을 일찍 알려고
 if (typeof window !== "undefined" && IS_MAIN_WINDOW) {
   const onErr = () => {
     if ((dailyAcc.c.err ?? 0) < 50) dailyAdd("err");
@@ -842,7 +841,7 @@ if (typeof window !== "undefined" && IS_MAIN_WINDOW) {
   window.addEventListener("unhandledrejection", onErr);
 }
 
-// 11-09 새 설치의 첫 조회 성공까지 걸린 시간(하루 요약 fok = 초, fokf = 그 전 실패 수) — 처음 켠 PC(시작 카드 조건)만 잰다
+// 새 설치의 첫 조회 성공까지 걸린 시간(하루 요약 fok = 초, fokf = 그 전 실패 수) — 처음 켠 PC(시작 카드 조건)만 잰다
 const FIRST_RUN_KEY = "tarkov.stats.firstRun";
 const FOK_DONE_KEY = "tarkov.stats.fokDone";
 const PREFOK_FAILS_KEY = "tarkov.stats.preFokFails";
@@ -869,8 +868,8 @@ function noteFirstOutcome(ok: boolean): void {
 
 // Startup: adopt anything a previous session couldn't deliver (app closed
 // before a window, or the DB was down) and put it on the next window.
-// 11-07: 본 창에서만 — 캡처 미리보기 창 3개(?window=preview-*)도 같은 번들을 불러 이 모듈 최상위 코드를 실행한다.
-// 예전엔 4개 창이 같은 localStorage 의 전날 하루 요약·못 보낸 큐를 각자 읽어 보내 daily 가 같은 날 4줄씩 쌓였다.
+// 본 창에서만 — 캡처 미리보기 창 3개(?window=preview-*)도 같은 번들을 불러 이 모듈 최상위 코드를 실행한다.
+// 창마다 같은 localStorage 의 전날 하루 요약·못 보낸 큐를 각자 읽어 보내면 daily 가 같은 날 여러 줄 쌓인다.
 if (typeof window !== "undefined" && IS_MAIN_WINDOW) {
   loadStatsQueue();
   dailyRollover(); // 전날 요약이 남아 있으면 지금 큐에 싣는다
@@ -948,7 +947,7 @@ const submitFeedback = async (
 ): Promise<void> => {
   const res = await fetch(FEEDBACK_ENDPOINT, {
     method: "POST",
-    signal: AbortSignal.timeout(60_000), // 12-19 app-079: 사진이 붙어도 1분이면 끝 — 멈추면 '보내는 중'에서 안 풀리던 것
+    signal: AbortSignal.timeout(60_000), // 사진이 붙어도 1분이면 끝 — 멈춘 요청이 '보내는 중'에 머물지 않게
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       install_id: ensureInstallId(),
@@ -962,10 +961,10 @@ const submitFeedback = async (
 
 
 
-// 11-23 공식 빌드 확인 표식(bp)을 서버 기능에 붙인다(사용 통계 분석 — 지금은 서버가 기록만, 막기는 나중 판).
+// 공식 빌드 확인 표식(bp)을 서버 기능에 붙인다.
 // 파티 = 입장 주소 · 엔진 = 사이트 연동(/health)·백업 내보내기·지도 자료 보내기. 키는 Rust 에만 있어 엔진(Python)은 직접 못 만든다 →
 // 시작 때와 30분마다 앱이 계산해 넘긴다(같은 PC 안 요청). 지도 자료는 설치 번호를 보내지 않으므로 익명 ID 로 계산한 값을 따로 준다.
-/** 12-05 사용 통계 요청: 엔진이 게임 로그로 센 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz)를 하루 요약에 — 같은 PC 안 요청만 */
+/** 엔진이 게임 로그로 센 레이드 수(맵별 rq<맵>·모드별 rmp/rmv/rmz)를 하루 요약에 — 같은 PC 안 요청만 */
 async function takeRaidCounts(): Promise<void> {
   if (!IS_MAIN_WINDOW) return;
   try {
@@ -983,7 +982,7 @@ async function refreshBuildIdent(): Promise<void> {
   try {
     const anon = ((await (await fetch(`${PYTHON_API}/mapshare/anon`)).json()) as { anon_id?: string }).anon_id ?? "";
     const bpAnon = anon ? await buildProofFor(anon) : "";
-    const lp = await licenseProofFor(iid); // 12-21 sec-010 후원 확인 처음 묶기 전용(엔진이 /check 에만)
+    const lp = await licenseProofFor(iid); // 후원 확인 처음 묶기 전용(엔진이 /check 에만)
     await fetch(`${PYTHON_API}/app/ident`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -995,7 +994,7 @@ async function refreshBuildIdent(): Promise<void> {
   void tellEngineStats(loadStatsEnabled());
   void syncSiteLink();
 }
-/** 12-10 엔진이 기록한 마지막 사이트 연동 시각(초)을 화면 사본(localStorage, ms)으로 — mark=true 면 '지금 연동함'을 먼저 알린다 */
+/** 엔진이 기록한 마지막 사이트 연동 시각(초)을 화면 사본(localStorage, ms)으로 — mark=true 면 '지금 연동함'을 먼저 알린다 */
 async function syncSiteLink(mark = false): Promise<void> {
   if (!IS_MAIN_WINDOW) return;
   try {
@@ -1007,8 +1006,8 @@ async function syncSiteLink(mark = false): Promise<void> {
     // 엔진이 아직 안 떴으면 다음 차례(refreshBuildIdent)에
   }
 }
-/** 12-10 익명 통계 켜짐 여부를 엔진에 알린다(시작·30분마다·엔진 재시작 뒤·설정 바꿀 때) — 가이드 사이트가 /health 의 stats 로
- *  판별만 한다(사용자 지시 "일단 판별할수있게"). 같은 PC 안 요청이고 엔진은 이 값을 밖으로 보내지 않는다. */
+/** 익명 통계 켜짐 여부를 엔진에 알린다(시작·30분마다·엔진 재시작 뒤·설정 바꿀 때) — 가이드 사이트가 /health 의 stats 로
+ *  판별만 한다. 같은 PC 안 요청이고 엔진은 이 값을 밖으로 보내지 않는다. */
 async function tellEngineStats(on: boolean): Promise<void> {
   if (!IS_MAIN_WINDOW) return;
   try {
@@ -1021,8 +1020,8 @@ async function tellEngineStats(on: boolean): Promise<void> {
     // 엔진이 아직 안 떴으면 다음 차례(refreshBuildIdent)에
   }
 }
-// 11-23 점검: 엔진은 표식·손 '진행 중' 표시를 메모리에만 들고 있어, 엔진만 다시 뜨면(충돌 뒤 재시작·포트를 바꿔 다시 뜸·
-// 포트가 풀려 늦게 뜸) 다음 주기(표식 30분·손 표시 3분)까지 비었다 → 그런 알림을 받으면 엔진이 뜰 즈음 두 번 다시 보낸다(같은 PC 안 요청).
+// 엔진은 표식·손 '진행 중' 표시를 메모리에만 들고 있어, 엔진만 다시 뜨면(충돌 뒤 재시작·포트를 바꿔 다시 뜸·
+// 포트가 풀려 늦게 뜸) 다음 주기(표식 30분·손 표시 3분)까지 빈다 → 그런 알림을 받으면 엔진이 뜰 즈음 두 번 다시 보낸다(같은 PC 안 요청).
 function resendEngineState(): void {
   for (const ms of [12000, 35000]) {
     window.setTimeout(() => {
@@ -1031,14 +1030,14 @@ function resendEngineState(): void {
     }, ms);
   }
 }
-const RADAR_POLL_MS = 400; // 새 스크린샷(지도·파티 위치) 확인 주기 — 피드백 #56
+const RADAR_POLL_MS = 400; // 새 스크린샷(지도·파티 위치) 확인 주기
 
 // 시세 나이 배지 — 사이드카가 네트워크 대신 디스크 스냅샷을 쓰고 있거나(패치 당일 등) 카탈로그가 3시간 넘게 못 갱신됐을 때만
 const STALE_PRICE_SEC = 3 * 3600;
-// 11-28 시장 가격 자체가 이만큼 멈춰 있으면(원본 updated 최댓값 기준 — tarkov.dev 장애·시즌 모드 닫힘) 받은 시각이 새로워도 표시
-const MARKET_STALE_SEC = 24 * 3600; // 11-30 6→24시간: 시장 나이를 lastScan 중앙값으로 바꿈(시즌은 평소에도 중앙 ~9시간)
-// 11-28 시즌 설정인데 시즌 시장이 이만큼 멈췄으면 'PVP·PVE 로 바꾸기' 안내(12-07 시즌 1 종료 대비 — 시즌 모드가 닫힌 뒤 시즌 2 전까지)
-const SEASON_FROZEN_SEC = 48 * 3600; // 11-30 12→48시간: 위와 같은 이유 — 정상인 날 '모드 바꾸기' 안내가 잘못 뜨지 않게
+// 시장 가격 자체가 이만큼 멈춰 있으면(원본 updated 최댓값 기준 — tarkov.dev 장애·시즌 모드 닫힘) 받은 시각이 새로워도 표시
+const MARKET_STALE_SEC = 24 * 3600; // 시장 나이는 lastScan 중앙값(시즌은 평소에도 중앙 ~9시간)
+// 시즌 설정인데 시즌 시장이 이만큼 멈췄으면 'PVP·PVE 로 바꾸기' 안내(시즌 모드가 닫힌 뒤 다음 시즌 전까지)
+const SEASON_FROZEN_SEC = 48 * 3600; // 위와 같은 이유로 넉넉하게 — 정상인 날 '모드 바꾸기' 안내가 잘못 뜨지 않게
 
 function staleNote(result: { price_age_sec?: number | null; price_source?: string | null; market_age_sec?: number | null }, t: { priceStaleHours: string; priceStaleMinutes: string; priceStaleHint: string; marketStaleHours: string }) {
   const age = result.price_age_sec;
@@ -1080,7 +1079,7 @@ async function fetchWithRetryOnce(
     if (e instanceof Error && e.name === "AbortError") throw e;
     log(`fetch failed, retrying once in 1.5s: ${String(e)}`);
     await new Promise((r) => setTimeout(r, 1500));
-    // 11-23 점검: 엔진이 그 사이 다른 포트로 다시 떴을 수 있다 — 엔진 주소면 지금 포트로 바꿔 다시
+    // 엔진이 그 사이 다른 포트로 다시 떴을 수 있다 — 엔진 주소면 지금 포트로 바꿔 다시
     return fetch(url.replace(/^http:\/\/127\.0\.0\.1:\d+/, PYTHON_API), init);
   }
 }
@@ -1121,7 +1120,7 @@ type Barter = {
 type TaskRef = {
   id: string | null;
   name: string;
-  slug?: string | null; // 11-04 가이드 퀘스트 페이지 슬러그
+  slug?: string | null; // 가이드 퀘스트 페이지 슬러그
   trader: string;
   min_level: number;
   count: number | null;
@@ -1129,9 +1128,9 @@ type TaskRef = {
   // Whether this task is on the Kappa progression. Used by the loot-tier
   // tier function — Kappa items get boosted to A even at low ₽/slot.
   kappa_required: boolean;
-  // 11-05 택일 후보 수(1 = 이 아이템을 콕 집은 목표). 옛 사이드카는 없음
+  // 택일 후보 수(1 = 이 아이템을 콕 집은 목표). 옛 사이드카는 없음
   alternatives?: number | null;
-  // 11-06 진영 전용 퀘스트면 'BEAR'|'USEC'(factionQuests.ts 가 내 진영으로 거른다). 옛 사이드카는 없음
+  // 진영 전용 퀘스트면 'BEAR'|'USEC'(factionQuests.ts 가 내 진영으로 거른다). 옛 사이드카는 없음
   faction?: string | null;
   // Filled by the backend quest tracker if it found this quest in the
   // player's EFT logs. null when the tracker is off or the quest is unseen.
@@ -1154,10 +1153,10 @@ type QuestModeCounts = {
 
 type QuestStatus = {
   enabled: boolean;
-  game_build?: number | null; // 11-25 가장 최근 게임 로그 폴더의 빌드 번호(하루 요약 gvb)
-  unknown_mode_folders?: number; // 11-27 모드 이름표를 모르는 로그 폴더 수(하루 요약 umf)
-  unknown_mode_words?: string[]; // 11-27 그 이름표 원문(최대 4개)
-  faction_by_mode?: Record<string, string | null>; // 11-06 설정 '진영: 자동 (USEC)' 표시용
+  game_build?: number | null; // 가장 최근 게임 로그 폴더의 빌드 번호(하루 요약 gvb)
+  unknown_mode_folders?: number; // 모드 이름표를 모르는 로그 폴더 수(하루 요약 umf)
+  unknown_mode_words?: string[]; // 그 이름표 원문(최대 4개)
+  faction_by_mode?: Record<string, string | null>; // 설정 '진영: 자동 (USEC)' 표시용
   install_path: string | null;
   auto_detected_path: string | null;
   effective_path: string | null;
@@ -1173,8 +1172,8 @@ type QuestStatus = {
   // 모드별 마지막 프레스티지 감지 시각(epoch 초, 0=없음). 사이드카가 감지하면
   // 그 모드 퀘스트 기록을 그 시각부터 새로 센다(자동 와이프 리셋).
   prestige_by_mode?: Record<string, number>;
-  reset_by_mode?: Record<string, number>; // 11-27 엔진이 감지한 퀘스트 초기화(와이프·새 시즌) 시각
-  ignore_before_by_mode?: Record<string, number>; // 11-26 피드백 진단 한 줄(프레스티지·와이프 리셋 기준 시각)
+  reset_by_mode?: Record<string, number>; // 엔진이 감지한 퀘스트 초기화(와이프·새 시즌) 시각
+  ignore_before_by_mode?: Record<string, number>; // 피드백 진단 한 줄(프레스티지·와이프 리셋 기준 시각)
 };
 
 type HideoutCraft = {
@@ -1187,7 +1186,7 @@ type HideoutCraft = {
   items: BarterRequiredItem[];
 };
 
-// 이 아이템을 재료로 쓰는 은신처 제작(피드백 #46 B). need_count는 이 아이템이
+// 이 아이템을 재료로 쓰는 은신처 제작. need_count는 이 아이템이
 // 몇 개 들어가는지 — 제작 소수(물 필터 0.66 = 내구도 소모)는 실제 값.
 type HideoutCraftUsing = {
   station: string;
@@ -1201,7 +1200,7 @@ type HideoutCraftUsing = {
 type HideoutNeed = {
   station: string;
   station_id: string;
-  station_slug?: string; // 11-04 가이드 시설 페이지 슬러그
+  station_slug?: string; // 가이드 시설 페이지 슬러그
   level: number;
   count: number;
   fir?: boolean;
@@ -1234,15 +1233,15 @@ type BuyOffer = {
 };
 
 type LookupResult = {
-  site?: Record<string, number> | null; // 11-20 사이트 연동 횟수(takeSiteCounts)
-  match_kind?: string | null; // 11-20 c 정확 · f 정규화 · p 퍼지 · k 앞부분(countLookupMeta)
-  catalog_ready?: boolean | null; // 11-20 조회 때 시세 목록이 있었는지
+  site?: Record<string, number> | null; // 사이트 연동 횟수(takeSiteCounts)
+  match_kind?: string | null; // c 정확 · f 정규화 · p 퍼지 · k 앞부분(countLookupMeta)
+  catalog_ready?: boolean | null; // 조회 때 시세 목록이 있었는지
   raw_text: string;
   item_id: string | null;
-  timing?: LookupTiming | null; // 11-09 단계별 시간(ms): w 툴팁 대기·c 캡처·o OCR·m 매칭·a 읽은 상자 수
-  tooltip_wait?: string | null; // 11-08 F2 툴팁 대기 결과(사이드카) — 'waited_none' 인데 성공 = 판정이 놓쳐 0.6초 손해
-  mon?: number[] | null; // 11-10 조회 때 커서가 있는 모니터 [가로, 세로](물리 픽셀) — 상자 어긋남 통계(bxm·bxf)
-  scan?: { found: number; dx?: number; dy?: number; w?: number; h?: number; blk?: number; wm?: string; over?: number } | null; // 11-19 상자가 빗나갔을 때 커서 주변에서 툴팁을 찾은 결과·실패 원인
+  timing?: LookupTiming | null; // 단계별 시간(ms): w 툴팁 대기·c 캡처·o OCR·m 매칭·a 읽은 상자 수
+  tooltip_wait?: string | null; // F2 툴팁 대기 결과(사이드카) — 'waited_none' 인데 성공 = 판정이 놓쳐 0.6초 손해
+  mon?: number[] | null; // 조회 때 커서가 있는 모니터 [가로, 세로](물리 픽셀) — 상자 어긋남 통계(bxm·bxf)
+  scan?: { found: number; dx?: number; dy?: number; w?: number; h?: number; blk?: number; wm?: string; over?: number } | null; // 상자가 빗나갔을 때 커서 주변에서 툴팁을 찾은 결과·실패 원인
   item_name: string | null;
   short_name: string | null;
   width: number | null;
@@ -1251,10 +1250,10 @@ type LookupResult = {
   icon: string | null;
   /** Fandom wiki page. Null for items the catalog has no page for. 가이드가 다루지 않는 아이템의 대체 링크 */
   wiki: string | null;
-  is_key?: boolean; // 11-04 열쇠 → 가이드 열쇠 페이지
-  slug?: string | null; // 11-19 tarkov.dev normalizedName — 가이드 열쇠 상세 주소
-  guide_page?: "keys" | "items" | "usage" | null; // 11-04 가이드 목록 페이지에 이 아이템 행이 있음(사이드카 guide_index) · 11-06 usage=/guide/untradeable/
-  // 11-06 거래 불가 아이템 쓰임새(사이드카 data/item_usage.json) — 한 줄마다 네 언어, 화면 언어로 고른다
+  is_key?: boolean; // 열쇠 → 가이드 열쇠 페이지
+  slug?: string | null; // tarkov.dev normalizedName — 가이드 열쇠 상세 주소
+  guide_page?: "keys" | "items" | "usage" | null; // 가이드 목록 페이지에 이 아이템 행이 있음(사이드카 guide_index) · usage=/guide/untradeable/
+  // 거래 불가 아이템 쓰임새(사이드카 data/item_usage.json) — 한 줄마다 네 언어, 화면 언어로 고른다
   usage?: { ko: string; en: string; ru: string; zh: string }[];
   is_event?: boolean;
   flea_price: number | null;
@@ -1269,7 +1268,7 @@ type LookupResult = {
   barters_using: BarterUsing[];
   buy_for: BuyOffer[];
   used_in_tasks: TaskRef[];
-  faction_by_mode?: Record<string, string | null>; // 11-06 모드별 추정 진영(진영 전용 퀘스트 기록)
+  faction_by_mode?: Record<string, string | null>; // 모드별 추정 진영(진영 전용 퀘스트 기록)
   crafts_for: HideoutCraft[];
   crafts_using?: HideoutCraftUsing[];
   needed_for_hideout: HideoutNeed[];
@@ -1277,15 +1276,15 @@ type LookupResult = {
   gunsmith?: { quest: string; kind: "req" | "ex" | "weapon"; weapon: string | null }[];
   // 이 시세가 몇 초 전 카탈로그인지 · 출처(json/graphql/disk). 디스크 복원이거나 3시간 넘으면 "N시간 전 시세" 배지
   price_age_sec?: number | null;
-  // 11-04 새 아이템 대응: 플리 금지 여부(시세 없음이 '거래 불가'인지 '아직 시세 없음'인지) · 목록 재갱신 중 · 게임 업데이트 뒤 시간
+  // 새 아이템 대응: 플리 금지 여부(시세 없음이 '거래 불가'인지 '아직 시세 없음'인지) · 목록 재갱신 중 · 게임 업데이트 뒤 시간
   no_flea?: boolean | null;
-  // 11-05 플리 수수료 계산용 — 옛 사이드카·옛 스냅샷은 없음
+  // 플리 수수료 계산용 — 옛 사이드카·옛 스냅샷은 없음
   base_price?: number | null;
   flea_fee_rates?: [number, number] | null;
   catalog_refreshing?: boolean;
   game_updated_hours?: number | null;
-  live_game_mode?: GameMode | null; // 11-26 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
-  market_age_sec?: number | null; // 11-28 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
+  live_game_mode?: GameMode | null; // 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
+  market_age_sec?: number | null; // 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
   price_source?: string | null;
   // Caliber for ammo / weapons. Drives auto-expansion of the Ammo Matrix
   // panel and pre-selects the relevant caliber. null for everything else.
@@ -1355,7 +1354,7 @@ type Region = {
   // only flea / trader / slot price are shown.
   show24hRange: boolean;
   showLastTrade: boolean;
-  // 직전 거래 가격을 플리·상인과 같은 본 가격 스타일로 강조(피드백 #50).
+  // 직전 거래 가격을 플리·상인과 같은 본 가격 스타일로 강조.
   // 기본 꺼짐 — 다른 사용자의 카드 모양은 그대로 둔다.
   highlightLastTrade: boolean;
   showWeight: boolean;
@@ -1363,7 +1362,7 @@ type Region = {
   showBartersFor: boolean;
   showBartersUsing: boolean;
   showCraftsFor: boolean;
-  // 이 아이템을 재료로 쓰는 제작 패널(피드백 #46 B)
+  // 이 아이템을 재료로 쓰는 제작 패널
   showCraftsUsing: boolean;
   showHideoutNeeds: boolean;
   showQuests: boolean;
@@ -1371,7 +1370,7 @@ type Region = {
   // EFT log watcher). "dim" greys them out so they're still visible but
   // de-emphasized; "hide" filters them out entirely.
   completedQuestDisplay: "dim" | "hide";
-  // 11-06 PMC 진영 — "auto" = 진영 전용 퀘스트 기록으로 추정(사이드카), 직접 고르면 그 값. 반대 진영 전용 퀘스트를 카드에서 뺀다
+  // PMC 진영 — "auto" = 진영 전용 퀘스트 기록으로 추정(사이드카), 직접 고르면 그 값. 반대 진영 전용 퀘스트를 카드에서 뺀다
   faction: FactionSetting;
   // Whether the optional <details> panels start expanded.
   detailsOpenDefault: boolean;
@@ -1388,12 +1387,12 @@ type Region = {
   // Loot-tier letter badge (D/C/B/A/S) next to ₽/slot. When off, the
   // slot price renders bare. Tier rules live in computeLootTier().
   showLootTier: boolean;
-  // 11-05 플리 실수령(수수료 차감)·보관/판매 판정 줄
+  // 플리 실수령(수수료 차감)·보관/판매 판정 줄
   showSellAdvice: boolean;
   // Ammo Matrix panel: auto-expands on the card when the lookup result is
   // a weapon or a round. Off entirely hides the panel even on ammo/weapon.
   showAmmoMatrix: boolean;
-  // 피드백 #51: 카드 안 블록의 표시 순서. .prices 가 세로 flex 라 각 블록에
+  // 카드 안 블록의 표시 순서. .prices 가 세로 flex 라 각 블록에
   // CSS order 를 주면 JSX 순서를 안 바꾸고도 재배치된다. 시세 줄(플리·상인)은
   // 항상 맨 위(order 0). 없는 키는 loadRegion 이 기본 순서로 채운다.
   sectionOrder: SectionKey[];
@@ -1414,11 +1413,11 @@ const SECTION_KEYS = [
 ] as const;
 type SectionKey = (typeof SECTION_KEYS)[number];
 
-const BACKUP_DONE_KEY = "tarkov.backup.justRestored"; // 11-20 복원 뒤 다시 불러온 화면에 보여 줄 한 줄(보여 주면 지움, 백업 대상 아님)
-const ALARM_ON_KEY = "tarkov.priceAlarmOn"; // 11-08 가격 알람(기본 꺼짐) — 알람 목록은 priceAlarm.ts
-// 11-20 사용자: 이 판에서는 가격 알람을 뺀다(설정 줄·카드 🔔·판정 모두 숨김, 코드는 그대로). 다른 판에서 이 값을 켜서 쓴다.
+const BACKUP_DONE_KEY = "tarkov.backup.justRestored"; // 복원 뒤 다시 불러온 화면에 보여 줄 한 줄(보여 주면 지움, 백업 대상 아님)
+const ALARM_ON_KEY = "tarkov.priceAlarmOn"; // 가격 알람(기본 꺼짐) — 알람 목록은 priceAlarm.ts
+// 이 판에서는 가격 알람을 꺼 둔다(설정 줄·카드 🔔·판정 모두 숨김, 코드는 그대로).
 const PRICE_ALARM_ON = false;
-// 11-19 넓은 범위 찾기로 자동 조정한 상자의 값 — 지금 상자가 이것과 같으면 사용자가 손댄 상자가 아니므로 다시 조정해도 된다
+// 넓은 범위 찾기로 자동 조정한 상자의 값 — 지금 상자가 이것과 같으면 사용자가 손댄 상자가 아니므로 다시 조정해도 된다
 const SCAN_FIT_KEY = "tarkov.capture.scanFit";
 const scanFitText = (b: PrimaryBox) => `${b.offsetX},${b.offsetY},${b.width},${b.height}`;
 function loadScanFit(): string | null {
@@ -1427,13 +1426,13 @@ function loadScanFit(): string | null {
 function saveScanFit(b: PrimaryBox): void {
   try { localStorage.setItem(SCAN_FIT_KEY, scanFitText(b)); } catch { /* 저장 못 해도 이번 조정은 유지 */ }
 }
-// 11-19 '되돌리기'로 돌아간 상자 — 이 상자 그대로면 다시 자동으로 옮기지 않는다(사용자가 고른 것)
+// '되돌리기'로 돌아간 상자 — 이 상자 그대로면 다시 자동으로 옮기지 않는다(사용자가 고른 것)
 const SCAN_FIT_OFF_KEY = "tarkov.capture.scanFitOff";
-const BOX_SMALL_KEY = "tarkov.capture.smallBoxDay"; // 12-19 직접 줄인 상자로 실패한 날짜·횟수·안내 띄움(app-107)
+const BOX_SMALL_KEY = "tarkov.capture.smallBoxDay"; // 직접 줄인 상자로 실패한 날짜·횟수·안내 띄움
 function loadScanFitOff(): string | null {
   try { return localStorage.getItem(SCAN_FIT_OFF_KEY); } catch { return null; }
 }
-// 11-19 마지막 조회 때 게임 모니터 크기 — '초기화' 버튼이 이 모니터 배율의 기본값으로 되돌린다
+// 마지막 조회 때 게임 모니터 크기 — '초기화' 버튼이 이 모니터 배율의 기본값으로 되돌린다
 const LAST_MON_KEY = "tarkov.capture.lastMon";
 function saveLastMon(w: number, h: number): void {
   try { localStorage.setItem(LAST_MON_KEY, `${w}x${h}`); } catch { /* 없으면 주 모니터로 */ }
@@ -1487,7 +1486,7 @@ const DEFAULT_REGION: Region = {
 };
 
 const STORAGE_KEY = "tarkov.captureRegion";
-const LANG_AUTO_KEY = "tarkov.langAuto"; // 12-21 처음 화면 언어 자동 선택 지표를 보냈음
+const LANG_AUTO_KEY = "tarkov.langAuto"; // 처음 화면 언어 자동 선택 지표를 보냈음
 const POSITION_KEY = "tarkov.windowPosition";
 const RADAR_ENABLED_KEY = "tarkov.radar.enabled";
 const KEY_SPAWNS_ON_KEY = "tarkov.keySpawns.on"; // 열쇠 나오는 곳 지도 표시(켜고 끄기)
@@ -1502,14 +1501,14 @@ const RADAR_POPUP_MAX_AGE_SEC = 60;
 const RADAR_MIN_OPACITY = 90;
 // 지도 나란히 모드: 창을 지금 있는 모니터에 꽉 채우고 왼쪽 카드 + 오른쪽 전체 지도. 끄면 저장해 둔 위치·원래 크기로
 const WIDE_KEY = "tarkov.wideMode";
-const MINI_WITH_WIDE_KEY = "tarkov.radar.miniWithWide"; // "1" = 나란히 보기 중에 게임 화면에도 미니맵 창(11-12 피드백 #61-5, 기본 끔)
-const MINI_SNAP_KEY = "tarkov.radar.miniSnap"; // "0" = 미니맵 자석 끔(기본 켬, 11-12 피드백 #61)
-// 11-28 피드백 #67: "0" = 레이드가 끝나도 미니맵 그대로(기본 = 레이드 끝에 숨기고 다음 레이드 로딩 때 다시 띄움)
+const MINI_WITH_WIDE_KEY = "tarkov.radar.miniWithWide"; // "1" = 나란히 보기 중에 게임 화면에도 미니맵 창(기본 끔)
+const MINI_SNAP_KEY = "tarkov.radar.miniSnap"; // "0" = 미니맵 자석 끔(기본 켬)
+// "0" = 레이드가 끝나도 미니맵 그대로(기본 = 레이드 끝에 숨기고 다음 레이드 로딩 때 다시 띄움)
 const MINI_AUTO_HIDE_KEY = "tarkov.radar.miniAutoHide";
-const PEEK_KEY_KEY = "tarkov.radar.peekKey"; // 12-04 미니맵 잠깐 가리기 키(빈 값 = 없음, 기본)
+const PEEK_KEY_KEY = "tarkov.radar.peekKey"; // 미니맵 잠깐 가리기 키(빈 값 = 없음, 기본)
 const PEEK_MODE_KEY = "tarkov.radar.peekMode"; // hold(기본) · toggle
 const WIDE_PREV_POS_KEY = "tarkov.wideMode.prevPos";
-// 12-18 주말 점검(6차 ③): 나란히·미니맵을 끌 때 돌아갈 자리를 검사 없이 썼다 — 그 사이 모니터를 빼면 카드가 화면 밖에 남았다.
+// 나란히·미니맵을 끌 때 돌아갈 자리를 검사한다 — 그 사이 모니터를 빼면 카드가 화면 밖에 남는다.
 // 켤 때 카드 복원(아래 'position recover')과 같은 기준: 왼쪽 위 점이 어느 모니터 안(32px 여유)이면 그대로, 아니면 주 모니터 (+40,+40).
 // 모니터 목록을 못 읽으면 저장값을 믿는다(사용자 자리를 지우는 것보다 낫다).
 async function onScreenOrPrimary(x: number, y: number): Promise<{ x: number; y: number }> {
@@ -1523,8 +1522,8 @@ async function onScreenOrPrimary(x: number, y: number): Promise<{ x: number; y: 
     return { x, y };
   }
 }
-// 12-19 주말 점검 app-072(사용자 '판단 항목 추천대로'): 왼쪽 위 점만 보고 '화면 안'이라 해서, 해상도를 낮추면 미니맵 오른쪽·아래가
-// 잘린 채 남았다(경계값 시험: 오른쪽 140px·아래 80px). 창 전체가 한 모니터 작업 영역 안에 들도록 위치만 옮긴다(크기 그대로).
+// 왼쪽 위 점만 보고 '화면 안'이라 하면, 해상도를 낮췄을 때 미니맵 오른쪽·아래가
+// 잘린 채 남는다. 창 전체가 한 모니터 작업 영역 안에 들도록 위치만 옮긴다(크기 그대로).
 async function clampRectOnScreen(x: number, y: number, w: number, h: number): Promise<{ x: number; y: number }> {
   try {
     const mons = await availableMonitors();
@@ -1538,7 +1537,7 @@ async function clampRectOnScreen(x: number, y: number, w: number, h: number): Pr
     return { x, y };
   }
 }
-// 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다(12-18 6차 ③)
+// 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다
 async function showMiniOnScreen(label: string): Promise<void> {
   try {
     const mw = await TauriWindow.getByLabel(label);
@@ -1551,14 +1550,14 @@ async function showMiniOnScreen(label: string): Promise<void> {
         const t = pm ? { x: pm.position.x + pm.size.width - sz.width - Math.round(16 * pm.scaleFactor), y: pm.position.y + Math.round(pm.size.height * 0.12) } : back;
         await mw.setPosition(new PhysicalPosition(t.x, t.y));
       } else {
-        const c = await clampRectOnScreen(p.x, p.y, sz.width, sz.height); // 12-19 app-072 일부만 잘린 자리
+        const c = await clampRectOnScreen(p.x, p.y, sz.width, sz.height); // 일부만 잘린 자리도 화면 안으로
         if (c.x !== p.x || c.y !== p.y) await mw.setPosition(new PhysicalPosition(c.x, c.y));
       }
     }
   } catch {}
   await invoke("show_overlay_passive", { label });
 }
-// 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체(11-04 피드백 #54)
+// 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
 const HOTKEY_KEY = "tarkov.hotkey";
 const TOGGLE_HOTKEY_KEY = "tarkov.toggleHotkey";
@@ -1566,15 +1565,15 @@ const TOGGLE_HOTKEY_KEY = "tarkov.toggleHotkey";
 const HOTKEY_PASSTHROUGH_KEY = "tarkov.hotkeyPassthrough";
 const SOUND_KEY = "tarkov.soundOn";
 const PIN_KEY = "tarkov.pinned";
-// 11-07 사용자: "트레이로만 있으니 사람들이 찾기 어렵다" → 기본은 작업표시줄에 보이고, 설정에서 끄면 트레이로만(tauri.conf skipTaskbar=false)
+// 트레이로만 있으면 찾기 어렵다 → 기본은 작업표시줄에 보이고, 설정에서 끄면 트레이로만(tauri.conf skipTaskbar=false)
 const TASKBAR_KEY = "tarkov.showInTaskbar";
-const ALWAYS_TOP_KEY = "tarkov.alwaysTop"; // "0" = 끔(12-22 피드백 #80, 기본 켬)
+const ALWAYS_TOP_KEY = "tarkov.alwaysTop"; // "0" = 끔(기본 켬)
 const HISTORY_KEY = "tarkov.history";
 const SETTINGS_HEIGHT_KEY = "tarkov.settingsHeight";
-// 12-05 설정창 정리(1.3.9): 한 줄로 4.5장이던 설정을 탭 6개로. 마지막에 본 탭을 기억한다
+// 설정창은 탭 6개. 마지막에 본 탭을 기억한다
 const SETTINGS_TAB_KEY = "tarkov.settingsTab";
-const AUTO_HINT_SHOWN_KEY = "tarkov.autoHint.shown"; // 12-16 자동 조회 안내를 이 PC 에서 이미 띄움
-const AUTO_HINT_F2_KEY = "tarkov.autoHint.f2"; // 12-16 오늘 누른 F2 수 {d: 날짜, n}
+const AUTO_HINT_SHOWN_KEY = "tarkov.autoHint.shown"; // 자동 조회 안내를 이 PC 에서 이미 띄움
+const AUTO_HINT_F2_KEY = "tarkov.autoHint.f2"; // 오늘 누른 F2 수 {d: 날짜, n}
 const AUTO_HINT_F2_MIN = 50;
 const SETTINGS_TABS = ["general", "lookup", "map", "card", "quest", "etc"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -1615,8 +1614,8 @@ function loadCardHeight(): number | null {
   return Math.max(CARD_H_MIN, n);
 }
 
-// 퀘스트 표시 서버. "follow" = 위 '게임 모드' 설정을 그대로 따른다(11-02 설정 재편: 게임 모드와 퀘스트 표시가
-// 따로 있어 헷갈린다는 점검 결과). 저장값이 없으면 follow — 전엔 PVE 고정 기본값이었다.
+// 퀘스트 표시 서버. "follow" = 위 '게임 모드' 설정을 그대로 따른다(게임 모드와 퀘스트 표시가
+// 따로 놀면 헷갈린다). 저장값이 없으면 follow.
 type QuestModeSetting = "follow" | "pvp" | "pve" | "season";
 function loadQuestDisplayMode(): QuestModeSetting {
   const v = localStorage.getItem(QUEST_DISPLAY_MODE_KEY);
@@ -1651,7 +1650,7 @@ const screenMaxH = (): number => {
 
 const DEFAULT_HOTKEY = "F2";
 const DEFAULT_TOGGLE_HOTKEY = "Shift+F2";
-// 11-29 지도 층 단축키(사용 통계 분석 — 게임 중 층 칩을 마우스로만 바꿨다). 기본 끔: 전역 단축키는 앱이 켜진 동안 다른
+// 지도 층 단축키. 기본 끔: 전역 단축키는 앱이 켜진 동안 다른
 // 프로그램에서 그 키를 가로채므로(Ctrl+PageUp = 브라우저 탭 이동·Ctrl+숫자패드 +/- = 브라우저 확대) 고른 사람만. 값 = 아래 표의 id
 const FLOOR_HOTKEY_KEY = "tarkov.floorHotkey";
 const FLOOR_HOTKEYS: Record<string, { up: string; down: string; label: string }> = {
@@ -1704,7 +1703,7 @@ function clearHistory() {
 // in their smaller hover boxes. Primary monitor (not the window's current
 // monitor) so dual-monitor setups where the overlay sits on a secondary
 // screen still get sensible defaults for the gameplay monitor.
-// 11-07: the tooltip follows the screen's vertical size, so ultrawide screens
+// the tooltip follows the screen's vertical size, so ultrawide screens
 // (3440×1440, 2560×1080) used to get oversized boxes from a width-only ratio
 // (1.79 / 1.33 instead of 1.33 / 1.0) that picked up neighbouring text — use
 // the smaller of the two ratios (captureScale). 16:9 screens get exactly the same scale as before.
@@ -1759,7 +1758,7 @@ async function applyMonitorScaling(force: boolean): Promise<Region | null> {
 
 const getGameLang = (r: Region): GameLang => r.gameLang ?? dataLang(r.lang);
 
-// 12-21 처음 켠 PC 의 화면 언어를 윈도우 언어로(firstLang.ts) — 고른 값은 본 창이 지표(help lang:auto:…)로 한 번만 보낸다
+// 처음 켠 PC 의 화면 언어를 윈도우 언어로(firstLang.ts) — 고른 값은 본 창이 지표(help lang:auto:…)로 한 번만 보낸다
 let firstLangPick: { lang: UiLang; os: string } | null = null;
 function loadRegion(): Region {
   let raw: string | null = null;
@@ -1767,7 +1766,7 @@ function loadRegion(): Region {
     raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const merged: Region = { ...DEFAULT_REGION, ...JSON.parse(raw) };
-      // Clamp fontSize to the supported select range (12-20).
+      // Clamp fontSize to the supported select range.
       merged.fontSize = Math.max(12, Math.min(20, merged.fontSize));
       // Clamp opacity to safe range (20-100). 0% would hide the card with
       // no way for the user to bring it back via the settings panel.
@@ -1993,7 +1992,7 @@ function App() {
   const toggleAtRef = useRef(-1e12); // 마지막 Shift+F2(숨기기 토글) 시각 — 같은 키면 그 누름도 게임 스크린샷을 만든다
   const [error, setError] = useState<string>("");
   const [region, setRegion] = useState<Region>(loadRegion);
-  // 11-26 시세 카드 '설정 모드 ≠ 지금 하는 게임 모드' 안내 — 닫으면 이번 실행 동안 안 보임, 바꾸면 '바꿨어요' 한 줄
+  // 시세 카드 '설정 모드 ≠ 지금 하는 게임 모드' 안내 — 닫으면 이번 실행 동안 안 보임, 바꾸면 '바꿨어요' 한 줄
   const [modeHintClosed, setModeHintClosed] = useState(false);
   const [modeHintSwitched, setModeHintSwitched] = useState<GameMode | null>(null);
   const modeHintCountedRef = useRef(false);
@@ -2004,11 +2003,11 @@ function App() {
       dailyAdd("gmh"); // 하루 요약: 모드 다름 안내를 본 세션
     }
   }, [modeMismatch]);
-  // 11-28 12-07 시즌 1 종료 대비: 시즌 설정인데 시즌 시장이 멈춤 → PVP·PVE 로 바꾸기 안내(모드 다름 안내가 떠 있으면 그쪽이 우선)
+  // 시즌 설정인데 시즌 시장이 멈춤 → PVP·PVE 로 바꾸기 안내(모드 다름 안내가 떠 있으면 그쪽이 우선)
   const [seasonHintClosed, setSeasonHintClosed] = useState(false);
   const seasonHintCountedRef = useRef(false);
-  // 11-30: 목록을 방금(3시간 안) 받았을 때만 — 오래된 디스크 목록으로 시작한 첫 조회는 시장 나이가 그 목록만큼 늙어 보여
-  // (이 PC 실측: 11-27 에 저장된 시즌 목록 → 첫 조회 49시간, 새로 받은 뒤 9.3시간) 정상인 시즌에 '모드 바꾸기'를 잘못 권했다
+  // 목록을 방금(3시간 안) 받았을 때만 — 오래된 디스크 목록으로 시작한 첫 조회는 시장 나이가 그 목록만큼 늙어 보여
+  // 정상인 시즌에 '모드 바꾸기'를 잘못 권한다
   const seasonFrozen =
     region.gameMode === "pvp-season" && (result?.market_age_sec ?? 0) >= SEASON_FROZEN_SEC &&
     result?.price_age_sec != null && result.price_age_sec < STALE_PRICE_SEC && !modeMismatch && !seasonHintClosed;
@@ -2018,8 +2017,8 @@ function App() {
       dailyAdd("ssf"); // 하루 요약: 시즌 시세 멈춤 안내를 본 세션
     }
   }, [seasonFrozen]);
-  // 12-02 시즌 대비 점검: tarkov.dev 가 시즌 자료를 아예 내리면(12-07 시즌 1 종료) 시즌 목록을 못 받아 목록 나이·출처가 없는 채
-  // 못 찾음만 나온다 — 위 안내는 찾은 카드에만 있어 아무 설명이 없었다(11-28 '알려진 빈틈'). 그 못 찾음 카드에 일반 안내 대신 이것.
+  // tarkov.dev 가 시즌 자료를 아예 내리면(시즌 종료 뒤) 시즌 목록을 못 받아 목록 나이·출처가 없는 채
+  // 못 찾음만 나온다 — 위 안내는 찾은 카드에만 있어 여기엔 설명이 없다. 그 못 찾음 카드에 일반 안내 대신 이것.
   const seasonMissing =
     region.gameMode === "pvp-season" && !!result && !result.item_name && result.price_age_sec == null &&
     !result.price_source && !modeMismatch && !seasonHintClosed;
@@ -2030,8 +2029,8 @@ function App() {
       dailyAdd("ssm"); // 하루 요약: 시즌 목록을 못 받아 안내를 본 세션
     }
   }, [seasonMissing]);
-  const scanStreakRef = useRef<ScanStreak | null>(null); // 11-19 넓은 범위 찾기로 연달아 읽은 툴팁 위치
-  // 11-19 사용자: '내 탈출구만' 인식이 잘 안 됨 → 게임에서 O(탈출구 목록)를 누른 시각을 받아 그 뒤 스크린샷을 목록으로 읽게 한다
+  const scanStreakRef = useRef<ScanStreak | null>(null); // 넓은 범위 찾기로 연달아 읽은 툴팁 위치
+  // '내 탈출구만' 인식을 돕는다 — 게임에서 O(탈출구 목록)를 누른 시각을 받아 그 뒤 스크린샷을 목록으로 읽게 한다
   const gameKeyOAtRef = useRef(0);
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -2043,9 +2042,9 @@ function App() {
       un.then((f) => f()).catch(() => {});
     };
   }, []);
-  const [boxSmallHint, setBoxSmallHint] = useState(false); // 12-19 직접 줄인 상자에 '초기화' 권하는 한 줄
-  const [scanMoved, setScanMoved] = useState<PrimaryBox | null>(null); // 11-19 자동으로 옮기기 전 상자 — 카드의 '되돌리기'
-  // 11-08 가격 알람(기본 꺼짐) — 켜져 있고 지금 모드 알람이 있으면 5분마다 사이드카의 메모리 시세로 판정, 넘는 순간 윈도우 알림 한 번
+  const [boxSmallHint, setBoxSmallHint] = useState(false); // 직접 줄인 상자에 '초기화' 권하는 한 줄
+  const [scanMoved, setScanMoved] = useState<PrimaryBox | null>(null); // 자동으로 옮기기 전 상자 — 카드의 '되돌리기'
+  // 가격 알람(기본 꺼짐) — 켜져 있고 지금 모드 알람이 있으면 5분마다 사이드카의 메모리 시세로 판정, 넘는 순간 윈도우 알림 한 번
   // (사이드카 /prices 는 이미 받아 둔 시세 목록만 본다 — 네트워크 호출 없음)
   const [alarmOn, setAlarmOn] = useState<boolean>(() => {
     if (!PRICE_ALARM_ON) return false;
@@ -2056,7 +2055,7 @@ function App() {
     }
   });
   const [alarms, setAlarms] = useState<Alarm[]>(loadAlarms);
-  const alarmBandTimerRef = useRef(0); // 11-20 가격 알람 화면 띠를 내리는 타이머(띠는 재입고 알림과 같은 rstToast)
+  const alarmBandTimerRef = useRef(0); // 가격 알람 화면 띠를 내리는 타이머(띠는 재입고 알림과 같은 rstToast)
   const alarmsRef = useRef(alarms);
   alarmsRef.current = alarms;
   const putAlarms = (list: Alarm[]) => {
@@ -2065,7 +2064,7 @@ function App() {
   };
   const modeAlarmIds = alarms.filter((a) => a.mode === region.gameMode).map((a) => a.id).sort().join(",");
   useEffect(() => {
-    if (!PRICE_ALARM_ON) return; // 꺼진 판에서는 저장값도 건드리지 않는다(같은 PC 의 다른 판과 저장소를 같이 쓴다)
+    if (!PRICE_ALARM_ON) return; // 꺼져 있으면 저장값도 건드리지 않는다(저장소를 다른 빌드와 같이 쓸 수 있다)
     try {
       localStorage.setItem(ALARM_ON_KEY, alarmOn ? "1" : "0");
     } catch {}
@@ -2102,7 +2101,7 @@ function App() {
           bodies.push(body);
           if (ok) sendNotification({ title: T[region.lang].alarmFiredTitle, body });
         }
-        // 11-20 실기: 윈도우 알림만 쓰면 게임 중엔 윈도우 '방해 금지'에 가려 안 보인다 → 재입고 알림처럼 화면 띠도 띄운다
+        // 윈도우 알림만 쓰면 게임 중엔 윈도우 '방해 금지'에 가려 안 보인다 → 재입고 알림처럼 화면 띠도 띄운다
         if (!dead) {
           setRstToast(`🔔 ${bodies.join(" · ")}`);
           window.clearTimeout(alarmBandTimerRef.current);
@@ -2119,7 +2118,7 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alarmOn, modeAlarmIds, region.gameMode]);
-  // 11-16 상인 재입고 알림(기본 꺼짐) — 고른 상인의 초기화 n분 전에 윈도우 알림 + (창이 보이면) 화면 띠.
+  // 상인 재입고 알림(기본 꺼짐) — 고른 상인의 초기화 n분 전에 윈도우 알림 + (창이 보이면) 화면 띠.
   // 시각은 사이드카가 tarkov.dev 에서 받는다. 주기 폴링 없음: 시작 때 한 번 + 가장 이른 초기화 1분 뒤, 값이 그대로면 2·4·8·10분(traderReset.ts)
   const [rstOn, setRstOn] = useState<boolean>(() => {
     try {
@@ -2140,7 +2139,7 @@ function App() {
       localStorage.setItem(RST_LEAD_KEY, String(rstLead));
       localStorage.setItem(RST_TRADERS_KEY, JSON.stringify(rstTraders));
     } catch {}
-    // 11-19 실기: 상인을 전부 끄면 목록도 안 받아 칩이 하나도 안 보였다(다시 켤 길이 없음) → 전부 꺼도 목록은 받는다(알림은 없음)
+    // 상인을 전부 꺼도 목록은 받는다(알림은 없음) — 안 받으면 칩이 안 보여 다시 켤 길이 없다
     if (!rstOn) return;
     let dead = false;
     let alertTimer = 0;
@@ -2156,7 +2155,7 @@ function App() {
       dailyAdd("rst"); // 하루 요약: 재입고 알림이 뜬 횟수
       setRstToast(body);
       window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => setRstToast(null), 15000); // 11-19 실기: 8초는 짧고 작아 놓쳤다
+      toastTimer = window.setTimeout(() => setRstToast(null), 15000); // 8초는 짧아 놓치기 쉽다
       let ok = await isPermissionGranted().catch(() => false);
       if (!ok) ok = (await requestPermission().catch(() => "denied")) === "granted";
       if (ok) sendNotification({ title: T[lang].traderRstTitle, body });
@@ -2201,8 +2200,8 @@ function App() {
     const s = await gameMonitorScale();
     setRegion((r) => ({ ...r, ...resetGeo(r, DEFAULT_REGION, s, part) }));
   };
-  const refitPrevRef = useRef<string | null>(null); // 11-17 캡처 상자 다시 맞추기 — 직전 조회가 어긋났던 모니터("가로x세로")
-  // 피드백 #51: 카드 블록 CSS order (시세 줄은 order 0으로 항상 위)
+  const refitPrevRef = useRef<string | null>(null); // 캡처 상자 다시 맞추기 — 직전 조회가 어긋났던 모니터("가로x세로")
+  // 카드 블록 CSS order (시세 줄은 order 0으로 항상 위)
   const secStyle = (k: SectionKey) => ({ order: Math.max(0, region.sectionOrder.indexOf(k)) + 1 });
   const moveSection = (k: SectionKey, dir: -1 | 1) =>
     setRegion((r) => {
@@ -2240,16 +2239,16 @@ function App() {
   // an absolute-positioned dialog over the card content and shows the
   // preview rectangles at a stable anchor (see PREVIEW_ANCHOR_KEY).
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
-  // 11-04 첫 설정 도움: F2 가 연달아 못 읽으면 못 찾음 카드 아래에 캡처 영역 맞추기 안내.
-  // 통계상 신규 사용자 실패율 13~27%(기존 4~7%) — 대부분 캡처 영역이 아이템 이름을 못 덮는 경우.
-  // mode "tip" (11-07): 평소엔 잘 읽히는데 빈 화면만 이어지면 캡처 영역이 아니라 툴팁 없는 곳(빈 칸·인벤토리 밖·툴팁 뜨기 전)에서
-  // 누른 것 — 통계상 이런 사람이 '캡처 맞추기'를 수십 번 눌러도 회복 0이었다 → 그땐 툴팁 안내를 먼저 보인다
+  // 첫 설정 도움: F2 가 연달아 못 읽으면 못 찾음 카드 아래에 캡처 영역 맞추기 안내.
+  // 신규 사용자의 실패는 대부분 캡처 영역이 아이템 이름을 못 덮는 경우다.
+  // mode "tip": 평소엔 잘 읽히는데 빈 화면만 이어지면 캡처 영역이 아니라 툴팁 없는 곳(빈 칸·인벤토리 밖·툴팁 뜨기 전)에서
+  // 누른 것 — '캡처 맞추기'로는 회복되지 않는다 → 그땐 툴팁 안내를 먼저 보인다
   const [captureHelp, setCaptureHelp] = useState<{ streak: number; scaled: boolean; mode: HelpMode } | null>(null);
   const failStreakRef = useRef(0);
   const recentF2Ref = useRef<boolean[]>([]); // 최근 F2 결과(true = 읽음), 최대 10개
   const recentFailKindsRef = useRef<string[]>([]); // 최근 실패 종류(empty/junk/no_match), 최대 10개
   const sessionOkRef = useRef(0); // 이번 세션 성공 수
-  const helpActionsRef = useRef(loadHelpActions().n); // 상자의 캡처 맞추기·자동 조정을 누른 뒤 아직 회복 못 한 횟수(11-19 설치 단위로 기억)
+  const helpActionsRef = useRef(loadHelpActions().n); // 상자의 캡처 맞추기·자동 조정을 누른 뒤 아직 회복 못 한 횟수(설치 단위로 기억)
   const helpLastRef = useRef(loadHelpActions().last); // 그중 마지막 행동 — 회복 이벤트 recovered:<행동>
   const helpModeRef = useRef<HelpMode | null>(null); // 지금 떠 있는 도움 상자 모드(행동 없이 회복하면 tip/none 구분)
   const noteHelpAction = (what: "capture" | "autoscale" | "manual") => {
@@ -2267,7 +2266,7 @@ function App() {
       sessionOkRef.current += 1;
       if (adminShownRef.current && !adminOkSentRef.current) {
         adminOkSentRef.current = true;
-        reportEvent("help", "admin:ok_user"); // 12-16 사용 통계: 관리자 안내를 보고도 그대로 둔 실행의 첫 성공(일반 권한으로도 되는 PC)
+        reportEvent("help", "admin:ok_user"); // 관리자 안내를 보고도 그대로 둔 실행의 첫 성공(일반 권한으로도 되는 PC)
       }
       helpActionsRef.current = 0;
       try {
@@ -2275,7 +2274,7 @@ function App() {
       } catch {}
       if (helpShownRef.current) {
         helpShownRef.current = false;
-        // 11-19 회복 직전 행동: capture·autoscale·manual(상자에서 누른 것) · tip(툴팁 안내만 보고) · none(캡처 안내만 보고 아무것도 안 누름)
+        // 회복 직전 행동: capture·autoscale·manual(상자에서 누른 것) · tip(툴팁 안내만 보고) · none(캡처 안내만 보고 아무것도 안 누름)
         const how = helpLastRef.current || (helpModeRef.current === "tip" ? "tip" : "none");
         reportEvent("help", `recovered:${how}`);
       }
@@ -2318,7 +2317,7 @@ function App() {
   // height across sessions. The initial height is applied via ref on
   // mount (avoids fighting React state on every drag event).
   const settingsRef = useRef<HTMLDivElement | null>(null);
-  // 12-16 지도 층 칩 옆 '⌨ 단축키 정하기' 등 — 앱 밖 컴포넌트가 설정의 탭을 열어 달라고 할 때(window 이벤트 tpo-open-settings)
+  // 지도 층 칩 옆 '⌨ 단축키 정하기' 등 — 앱 밖 컴포넌트가 설정의 탭을 열어 달라고 할 때(window 이벤트 tpo-open-settings)
   useEffect(() => {
     const on = (e: Event) => {
       const k = (e as CustomEvent<string>).detail as SettingsTab;
@@ -2335,7 +2334,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pickSettingsTab = (k: SettingsTab) => {
-    // 12-05 하루 요약 sx1~sx6: 탭 누름(일반·조회·지도·카드·퀘스트·기타 순서 고정, 이미 열린 탭은 안 셈)
+    // 하루 요약 sx1~sx6: 탭 누름(일반·조회·지도·카드·퀘스트·기타 순서 고정, 이미 열린 탭은 안 셈)
     if (k !== settingsTab) dailyAdd(`sx${SETTINGS_TABS.indexOf(k) + 1}`);
     setSettingsTab(k);
     try {
@@ -2344,7 +2343,7 @@ function App() {
     if (settingsRef.current) settingsRef.current.scrollTop = 0;
   };
   // 설명 글은 항목 옆 ⓘ 를 눌렀을 때만 그 자리에 펼친다(한 번에 하나). 항목 바로 뒤에 이어진 설명 글 전부가 대상
-  // 12-05 하루 요약 sxa: 탭 안 '고급' 펼침(카드 블록 접기 칸은 빼고)
+  // 하루 요약 sxa: 탭 안 '고급' 펼침(카드 블록 접기 칸은 빼고)
   const onAdvToggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
     if (e.currentTarget.open) dailyAdd("sxa");
   };
@@ -2358,7 +2357,7 @@ function App() {
     root.querySelectorAll(".info-open").forEach((x) => x.classList.remove("info-open"));
     root.querySelectorAll(".info-shown").forEach((x) => x.classList.remove("info-shown"));
     if (was) return;
-    dailyAdd("sxi"); // 12-05 하루 요약: 설명 글 ⓘ 펼침
+    dailyAdd("sxi"); // 하루 요약: 설명 글 ⓘ 펼침
     row.classList.add("info-open");
     for (let n = row.nextElementSibling; n && (n.classList.contains("settings-sub") || n.classList.contains("settings-hint")); n = n.nextElementSibling) n.classList.add("info-shown");
   };
@@ -2385,21 +2384,21 @@ function App() {
   const [adminDismissed, setAdminDismissed] = useState<boolean>(
     () => localStorage.getItem(ADMIN_BANNER_DISMISS_KEY) === "true"
   );
-  // 11-19 통계: 첫날 인식 성공 = 일반 권한만 77% · 관리자로 다시 켠 사람 93%. 관리자 안내는 통계 안내·업데이트 뒤 순서라
-  // 첫 실행에 늦게 보였다 → 게임이 앞에 있었는데 F2 가 한 번도 안 왔으면(키가 앱에 안 닿는 정황) 맨 앞으로
+  // 관리자 안내는 통계 안내·업데이트 뒤 순서라
+  // 첫 실행에 늦게 보인다 → 게임이 앞에 있었는데 F2 가 한 번도 안 왔으면(키가 앱에 안 닿는 정황) 맨 앞으로
   const [adminFirst, setAdminFirst] = useState(false);
   const adminShownRef = useRef(false);
-  const adminOkSentRef = useRef(false); // 12-16 관리자 안내가 뜬 실행에서 다시 켜지 않고 첫 조회 성공(admin:ok_user, 실행당 1번)
-  const [startingFail, setStartingFail] = useState(false); // 12-16 엔진 첫 응답 전에 누른 F2 — 오류 대신 '준비 중' 안내
-  const announceShownRef = useRef(false); // 11-20 하루 요약 ans: 공지 배너가 실제로 보임(anl·anx 의 분모)
+  const adminOkSentRef = useRef(false); // 관리자 안내가 뜬 실행에서 다시 켜지 않고 첫 조회 성공(admin:ok_user, 실행당 1번)
+  const [startingFail, setStartingFail] = useState(false); // 엔진 첫 응답 전에 누른 F2 — 오류 대신 '준비 중' 안내
+  const announceShownRef = useRef(false); // 하루 요약 ans: 공지 배너가 실제로 보임(anl·anx 의 분모)
   // Server-driven announcement to show on launch (null = nothing to show).
   const [remoteAnnounce, setRemoteAnnounce] =
     useState<RemoteAnnouncement | null>(null);
-  const [serverNotice, setServerNotice] = useState<RemoteAnnouncement | null>(null); // 12-14 🛠 공지 팝업(10초)
+  const [serverNotice, setServerNotice] = useState<RemoteAnnouncement | null>(null); // 🛠 공지 팝업(10초)
   // Anonymous stats are opt-out: enabled by default, with a one-time
   // informational notice (not a blocking consent gate).
   const [statsEnabled, setStatsEnabled] = useState<boolean>(loadStatsEnabled);
-  // 11-07 시작 카드 — 처음 켠 PC(기록 없음·끝낸 적 없음)에만. 기록이 있으면 조용히 끝난 것으로 적어 둔다(업데이트한 기존 사용자에게 안 뜨게)
+  // 시작 카드 — 처음 켠 PC(기록 없음·끝낸 적 없음)에만. 기록이 있으면 조용히 끝난 것으로 적어 둔다(업데이트한 기존 사용자에게 안 뜨게)
   const [startCard, setStartCard] = useState<boolean>(() => {
     try {
       if (localStorage.getItem(START_DONE_KEY) === "1") return false;
@@ -2446,7 +2445,7 @@ function App() {
   };
   const endTourRef = useRef(endTour);
   endTourRef.current = endTour;
-  // 11-19 통계: 둘러보기 35% 가 첫 조회 성공으로 닫혀(tour:lookup) 지도·파티·나란히 단계를 못 봤다 → 닫지 않고 멈춘 뒤
+  // 둘러보기가 첫 조회 성공으로 닫히면 지도·파티·나란히 단계를 못 본다 → 닫지 않고 멈춘 뒤
   // 결과 카드 위에 '잘 읽었어요 — 이어서 볼까요?'를 둔다. 값 = 멈춘 단계(이어 보기는 F2 단계 다음부터)
   const [tourPaused, setTourPaused] = useState<number | null>(null);
   const pauseTour = () => {
@@ -2494,7 +2493,7 @@ function App() {
   const [hideoutLevels, setHideoutLevels] = useState<Record<string, number>>(
     () => readNumMap(localStorage.getItem(HIDEOUT_LEVELS_KEY))
   );
-  // 11-05 은신처 관리 스킬 레벨(0~51) — 정보 센터 3단계의 플리 수수료 할인(-30%)을 레벨당 1%씩 키운다
+  // 은신처 관리 스킬 레벨(0~51) — 정보 센터 3단계의 플리 수수료 할인(-30%)을 레벨당 1%씩 키운다
   const [hideoutMgmtLevel, setHideoutMgmtLevel] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem(HIDEOUT_MGMT_LEVEL_KEY) ?? "0");
@@ -2540,7 +2539,7 @@ function App() {
     } catch {}
     invoke("set_show_in_taskbar", { show: showInTaskbar }).catch((e) => log(`set_show_in_taskbar failed: ${String(e)}`));
   }, [showInTaskbar]);
-  // 12-22 피드백 #80 '항상 맨 위에 두기' — 끄면 다른 창이 카드 위로 올 수 있다(게임과 같은 모니터에서 게임 중일 때만 위, topmost.rs)
+  // '항상 맨 위에 두기' — 끄면 다른 창이 카드 위로 올 수 있다(게임과 같은 모니터에서 게임 중일 때만 위, topmost.rs)
   const [alwaysTop, setAlwaysTop] = useState<boolean>(() => localStorage.getItem(ALWAYS_TOP_KEY) !== "0");
   useEffect(() => {
     if (!alwaysTop) dailyAdd("aos"); // 하루 요약: 꺼 둔 채 쓴 실행
@@ -2598,9 +2597,9 @@ function App() {
   const [historyVisible, setHistoryVisible] = useState(false);
   // ── 지도(미니맵) — 게임 스크린샷을 찍으면 그 위치 기준으로 띄운다(Radar.tsx, radar.py)
   const [radarActive, setRadarActive] = useState(false);
-  // 지도 자료 보내기 — 12-10 사용자 결정(1번 '거절한 사람만 빼고 합치기'): 익명 사용 통계에 합침. 통계를 보내는 PC(설정 켬 또는
+  // 지도 자료 보내기 — 익명 사용 통계에 합쳐져 있다. 통계를 보내는 PC(설정 켬 또는
   // 사이트와 연동 — statsActive 와 같은 조건)는 스크린샷 좌표 숫자도 하루 한 번쯤 보낸다(MapShare.tsx·map_share.py).
-  // 예전에 묻는 창·설정에서 직접 끈 PC(답함 + 켬 아님)는 빼고, 따로 켜고 끄던 설정 줄은 없앴다(통계 설정 하나로).
+  // 예전에 묻는 창·설정에서 직접 끈 PC(답함 + 켬 아님)는 뺀다. 켜고 끄는 것은 통계 설정 하나로 한다.
   const [mapShareOn] = useState<boolean>(loadMapShareOn);
   const [mapShareAsked] = useState<boolean>(loadMapShareAsked);
   const mapShareDeclined = mapShareAsked && !mapShareOn;
@@ -2621,7 +2620,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapShareActive]);
   useMapShareAuto(mapShareActive, (_closed, first) => {
-    if (first) reportEvent("help", "mapshare:closed_seen"); // 11-11 통계: 닫힘 응답을 이 PC 가 처음 받음
+    if (first) reportEvent("help", "mapshare:closed_seen"); // 통계: 닫힘 응답을 이 PC 가 처음 받음
   });
   const radarActiveRef = useRef(false); // 창 크기 계산 클로저용(아래 cardHeightOverrideForResize)
   radarActiveRef.current = radarActive;
@@ -2632,7 +2631,7 @@ function App() {
     sendShotRef.current(false);
   }, [radarData?.shot?.id, radarData?.map?.id]);
   const [radarLoading, setRadarLoading] = useState(false);
-  // ── 파티 방(친구 위치 공유, 11-05) — 스크린샷을 찍을 때마다 내 위치를 방으로(party.ts) ──
+  // ── 파티 방(친구 위치 공유) — 스크린샷을 찍을 때마다 내 위치를 방으로(party.ts) ──
   const sendShotRef = useRef<(force: boolean) => void>(() => {});
   const party = useParty({ onCount: (k) => dailyAdd(k), onHello: () => sendShotRef.current(true) });
   const partyRef = useRef(party);
@@ -2672,10 +2671,10 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, result?.item_id, radarEnabled]);
-  // 11-08 열쇠가 바닥에 나올 수 있는 자리(사이드카 /radar/keyspawns, 맵 문서 lootLoose) — 카드 한 줄 + 지도 표시(켜고 끄기)
+  // 열쇠가 바닥에 나올 수 있는 자리(사이드카 /radar/keyspawns, 맵 문서 lootLoose) — 카드 한 줄 + 지도 표시(켜고 끄기)
   type KeySpawns = {
     map: { id: string; name: string } | null;
-    spawns: { p: [number, number, number]; dist: number | null; rel: number | null; dy: number | null; floor?: string | null }[]; // floor = 직접 확인한 층(12-05, 없으면 지도 층 범위로)
+    spawns: { p: [number, number, number]; dist: number | null; rel: number | null; dy: number | null; floor?: string | null }[]; // floor = 직접 확인한 층(없으면 지도 층 범위로)
     others: { id: string; name: string; n: number }[];
     total: number;
     reason: string | null;
@@ -2697,7 +2696,7 @@ function App() {
   };
   // 레이드 밖(지금 맵 없음)이거나 지금 맵에 자리가 없을 때 '지도에서 보기'·사이트 요청으로 고른 맵 — 그 열쇠에만 쓴다
   const keySpawnMapRef = useRef<{ id: string; map: string } | null>(null);
-  // 12-07 '바닥에 나오는 자리'로 지도를 옮기는 것은 직접 고른 때만('지도에서 보기'·사이트 요청) — F2·기록으로 조회만 했으면
+  // '바닥에 나오는 자리'로 지도를 옮기는 것은 직접 고른 때만('지도에서 보기'·사이트 요청) — F2·기록으로 조회만 했으면
   // 점만 찍고 지도는 그대로(문이 이 맵에 있으면 지도는 문으로 간다). 그 열쇠 id
   const keySpawnFitRef = useRef<string | null>(null);
   const [keySpawnTick, setKeySpawnTick] = useState(0);
@@ -2735,7 +2734,7 @@ function App() {
     if (wideModeRef.current) void loadRadar();
     else void openRadar(false, false);
   };
-  // 11-08 열쇠 지도에 고정: 카드가 바뀌어도·앱을 다시 켜도 지금 보는 맵에 그 열쇠가 나오는 자리를 계속 그린다(여러 개)
+  // 열쇠 지도에 고정: 카드가 바뀌어도·앱을 다시 켜도 지금 보는 맵에 그 열쇠가 나오는 자리를 계속 그린다(여러 개)
   type KeyPin = { id: string; name: string; short?: string | null };
   const [keyPins, setKeyPins] = useState<KeyPin[]>(() => {
     try {
@@ -2780,7 +2779,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radarMapId, keyPins, radarEnabled, region.lang, region.gameMode]);
   const keySpawnPts =
-    keySpawns && keySpawnsOn && keySpawns.map && keySpawns.spawns.length && !keyPins.some((p) => p.id === result?.item_id) // 11-22 고정한 열쇠는 고정 묶음만
+    keySpawns && keySpawnsOn && keySpawns.map && keySpawns.spawns.length && !keyPins.some((p) => p.id === result?.item_id) // 고정한 열쇠는 고정 묶음만
       ? { map: keySpawns.map.id, pts: keySpawns.spawns.map((s) => s.p), floors: keySpawns.spawns.map((s) => s.floor ?? null), fit: keySpawnFitRef.current === result?.item_id }
       : null;
   // 지도가 보는 스크린샷 폴더(사이드카가 기억; 자동 탐색 또는 사용자 지정)
@@ -2792,20 +2791,20 @@ function App() {
   const [radarShowScav, setRadarShowScav] = useState<boolean>(() => localStorage.getItem(RADAR_SCAV_KEY) === "true");
   // 지도 높이(px). 패널 슬라이더로 바꾸고, 열려 있는 동안 카드 폭을 여기에 맞춘다(Radar.tsx)
   const [radarSize, setRadarSize] = useState<number>(loadRadarSize);
-  const [radarWidth, setRadarWidth] = useState<number>(loadRadarWidth); // 11-17 카드 지도 가로(0 = 카드 폭)
-  // 미니맵 모드(11-05 피드백): 카드 머리글·목록·칩 없이 정사각형 지도만 — 크기·지도 불투명도는 따로 저장
+  const [radarWidth, setRadarWidth] = useState<number>(loadRadarWidth); // 카드 지도 가로(0 = 카드 폭)
+  // 미니맵 모드: 카드 머리글·목록·칩 없이 정사각형 지도만 — 크기·지도 불투명도는 따로 저장
   const [radarMini, setRadarMini] = useState<boolean>(() => localStorage.getItem(RADAR_MINI_KEY) === "1");
   const [miniSize, setMiniSize] = useState<number>(loadMiniSize);
   const [mapAlpha, setMapAlpha] = useState<number>(loadMapAlpha);
-  // 12-05 미니맵 창에서 바꾼 지도 투명도를 본 창도 바로 따른다 · 12-06 점검: 미니맵 창에서 바꾼 크기도(전엔 나란히 보기를 끄면 옛 크기로 돌아감)
+  // 미니맵 창에서 바꾼 지도 투명도·크기를 본 창도 바로 따른다(안 따르면 나란히 보기를 끌 때 옛 크기로 돌아간다)
   useStorageSync({ [RADAR_MAP_ALPHA_KEY]: () => setMapAlpha(loadMapAlpha()), [RADAR_MINI_SIZE_KEY]: () => setMiniSize(loadMiniSize()) });
-  // 11-12 피드백 #61: 미니맵을 끌어 화면 모서리·가장자리 가까이 놓으면 자석처럼 붙는다(기본 켬, 설정에서 끄면 자유 이동)
+  // 미니맵을 끌어 화면 모서리·가장자리 가까이 놓으면 자석처럼 붙는다(기본 켬, 설정에서 끄면 자유 이동)
   const [miniSnap, setMiniSnap] = useState<boolean>(() => localStorage.getItem(MINI_SNAP_KEY) !== "0");
   const miniSnapRef = useRef(miniSnap);
   miniSnapRef.current = miniSnap;
-  // 11-12 피드백 #61-5: 나란히 보기(옆 모니터 큰 지도)를 켠 채 게임 화면 위에도 작은 미니맵 — 따로 띄운 창(MiniWindow.tsx)
+  // 나란히 보기(옆 모니터 큰 지도)를 켠 채 게임 화면 위에도 작은 미니맵 — 따로 띄운 창(MiniWindow.tsx)
   const [miniWithWide, setMiniWithWide] = useState<boolean>(() => localStorage.getItem(MINI_WITH_WIDE_KEY) === "1");
-  // 11-29 지도 층 단축키(설정 › 단축키) — 본 창만 등록한다(전역 단축키는 앱에 하나)
+  // 지도 층 단축키(설정 › 단축키) — 본 창만 등록한다(전역 단축키는 앱에 하나)
   const [floorHotkey, setFloorHotkey] = useState<string>(() => {
     const v = localStorage.getItem(FLOOR_HOTKEY_KEY) || "";
     return FLOOR_HOTKEYS[v] ? v : "";
@@ -2828,22 +2827,22 @@ function App() {
     registerFloorHotkeys(floorHotkey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorHotkey]);
-  // 11-28 피드백 #67 레이드가 끝나면 미니맵 숨기기(기본 켬) · miniAutoHiddenRef = 지금 미니맵이 '우리가 숨긴' 상태(다음 레이드에 다시 띄움)
+  // 레이드가 끝나면 미니맵 숨기기(기본 켬) · miniAutoHiddenRef = 지금 미니맵이 '우리가 숨긴' 상태(다음 레이드에 다시 띄움)
   const [miniAutoHide, setMiniAutoHide] = useState<boolean>(() => localStorage.getItem(MINI_AUTO_HIDE_KEY) !== "0");
   const miniAutoHideRef = useRef(miniAutoHide);
   miniAutoHideRef.current = miniAutoHide;
   const miniAutoHiddenRef = useRef(false);
-  // 11-29 나란히 보기 창을 레이드 끝에 '우리가 내린' 상태 — 다음 레이드 로딩·첫 스크린샷에 다시 띄운다
+  // 나란히 보기 창을 레이드 끝에 '우리가 내린' 상태 — 다음 레이드 로딩·첫 스크린샷에 다시 띄운다
   const wideAutoHiddenRef = useRef(false);
-  // 12-04 사용자 '나란히+미니맵이면 레이드가 끝나도 미니맵이 남음': 나란히 창만 내리고 따로 띄운 미니맵 창(MINI_LABEL)은 안 숨겼다.
+  // 나란히 창을 내릴 때 따로 띄운 미니맵 창(MINI_LABEL)도 숨긴다.
   // true = 레이드가 끝나 우리가 숨긴 상태 — 아래 1.5초 확인이 본 창이 보인다고 다시 띄우지 않게, 다음 레이드 로딩·첫 스크린샷에 푼다
   const companionAutoHiddenRef = useRef(false);
   const wideAutoShow = async (why: string) => {
     wideAutoHiddenRef.current = false;
     try {
       const win = getCurrentWindow();
-      // 12-04 사용자 '게임이 시작되면 다시 떠야 하는데 내려가 있음': 최소화한 창도 isVisible 은 true 이고, 내리기 단추(작업 표시줄)·토글로
-      // 내린 것은 창은 보이는 채 카드만 숨은 상태라 '이미 떠 있음'으로 알고 아무 일도 안 했다 → 셋 다 되살린다
+      // 최소화한 창도 isVisible 은 true 이고, 내리기 단추(작업 표시줄)·토글로
+      // 내린 것은 창은 보이는 채 카드만 숨은 상태라 '이미 떠 있음'으로 보인다 → 셋 다 되살린다
       const gone = !(await win.isVisible()) || (await win.isMinimized().catch(() => false));
       if (gone || !cardVisibleRef.current) {
         log(`radar: wide auto-show (${why})`);
@@ -2868,7 +2867,7 @@ function App() {
     } catch {}
   };
   const pickRadarMini = (v: boolean) => {
-    dailyAdd(v ? "mmn" : "mmf"); // 11-10 통계: 미니 지도로 줄임·다시 펼침
+    dailyAdd(v ? "mmn" : "mmf"); // 통계: 미니 지도로 줄임·다시 펼침
     if (!v) miniReturnRef.current = false;
     setRadarMini(v);
     try {
@@ -2881,7 +2880,7 @@ function App() {
       localStorage.setItem(RADAR_MINI_SIZE_KEY, String(px));
     } catch {}
   };
-  // 11-22 지도 글자 크기(피드백 #65-1). 끌면 onChange 가 연달아 오므로 하루 요약 mtz 는 1.5초 묶음당 한 번만 센다
+  // 지도 글자 크기. 끌면 onChange 가 연달아 오므로 하루 요약 mtz 는 1.5초 묶음당 한 번만 센다
   const [mapTextScale, setMapTextScale] = useState<number>(loadMapTextScale);
   const mtzTimerRef = useRef<number | null>(null);
   const pickMapTextScale = (v: number) => {
@@ -2901,8 +2900,8 @@ function App() {
     } catch {}
   };
   const [wideMode, setWideMode] = useState<boolean>(() => localStorage.getItem(WIDE_KEY) === "1");
-  // 11-18 나란히 보기를 켜고 끌 때(앱을 나란히로 시작할 때 포함) 창 크기가 바뀔 때까지 내용을 감춘다 — 감추지 않으면 창이 아직
-  // 작은 카드 크기(세로가 더 김)일 때 한 프레임이 '세로 모니터용 위아래 배치'로 그려졌다가 바뀌어 번쩍였다(사용자 지적·감시 기록).
+  // 나란히 보기를 켜고 끌 때(앱을 나란히로 시작할 때 포함) 창 크기가 바뀔 때까지 내용을 감춘다 — 감추지 않으면 창이 아직
+  // 작은 카드 크기(세로가 더 김)일 때 한 프레임이 '세로 모니터용 위아래 배치'로 그려졌다가 바뀌어 번쩍인다.
   const [wideSettling, setWideSettling] = useState<boolean>(() => localStorage.getItem(WIDE_KEY) === "1");
   useEffect(() => {
     if (!wideSettling) return;
@@ -2912,10 +2911,10 @@ function App() {
   const [wideMapSide, setWideMapSide] = useState<WideMapSide>(() => loadWideMapSide(localStorage));
   const wideModeRef = useRef(wideMode);
   wideModeRef.current = wideMode;
-  // PiP(11-05 피드백 '진짜 아무것도 안 뜨고 미니맵만 게임 위에'): 미니맵일 때 창 자체를 지도 크기로 줄여 화면 오른쪽에.
+  // PiP: 미니맵일 때 창 자체를 지도 크기로 줄여 화면 오른쪽에.
   // 창은 평소 폭 800 고정(높이만 카드에 맞춤)이라 카드만 줄여서는 '창이 안 줄어든다'. F2 조회로 지도가 닫히면 저절로 풀리고
   // 원래 자리에 시세 카드가 뜬다(다음 스크린샷으로 지도가 다시 열리면 다시 PiP).
-  // 11-06 사용자 결정: 미니맵 모드와 PiP 를 하나로 — 미니맵 모드를 켜면 늘 이 방식(창 = 지도 크기, 따로 둔 자리, 자동으로 안 숨김).
+  // 미니맵 모드와 PiP 는 하나다 — 미니맵 모드를 켜면 늘 이 방식(창 = 지도 크기, 따로 둔 자리, 자동으로 안 숨김).
   // F2 조회 땐 원래 카드 자리·크기로 시세를 보여 주고, 카드 숨김 시간이 지나면 작은 지도로 돌아온다(miniReturnRef).
   const pipActive = radarMini && radarActive && !showSettings && !wideMode;
   const pipActiveRef = useRef(pipActive);
@@ -2928,17 +2927,17 @@ function App() {
   const miniReturnRef = useRef(false);
   useEffect(() => {
     if (pipActive) miniReturnRef.current = false; // 작은 지도로 돌아옴(또는 스크린샷으로 다시 열림)
-    if (pipActive) miniAutoHiddenRef.current = false; // 11-28 #67 어떤 길로든 미니맵이 다시 떴으면 '우리가 숨긴 것' 표시를 푼다
+    if (pipActive) miniAutoHiddenRef.current = false; // 어떤 길로든 미니맵이 다시 떴으면 '우리가 숨긴 것' 표시를 푼다
   }, [pipActive]);
   const paneRef = useRef<HTMLDivElement>(null);
   const wideResizeRef = useRef<HTMLDivElement>(null);
-  // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑(11-04 피드백 "세로 서브모니터에서 공간 활용이 아쉽다")
+  // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑
   const [portrait, setPortrait] = useState(false);
   const [sideH, setSideH] = useState(0); // 세로 배치에서 대상 목록에 주는 높이(px)
   const [paneSize, setPaneSize] = useState(400); // 오른쪽 지도 패널의 지도 높이(패널 높이에서 머리글·칩·안내 줄을 뺀 값)
   // 맵 수동 선택은 이번 실행 동안만(다음 레이드는 로그로 다시 감지)
   const radarMapRef = useRef<string | null>(null);
-  const radarManualFallbackRef = useRef<string | null>(null); // 11-17 새 스크린샷이 풀어 버린 수동 맵 — 로그로 맵을 못 찾으면 되돌린다
+  const radarManualFallbackRef = useRef<string | null>(null); // 새 스크린샷이 풀어 버린 수동 맵 — 로그로 맵을 못 찾으면 되돌린다
   const [radarStory, setRadarStory] = useState<string>(() => {
     try {
       return localStorage.getItem(RADAR_STORY_KEY) ?? "auto"; // 기본 = 로그 추정(자동)
@@ -2948,7 +2947,7 @@ function App() {
   });
   const radarStoryRef = useRef<string>(radarStory);
   const radarLastShotRef = useRef<string | null | undefined>(undefined); // undefined = 아직 첫 확인 전
-  const radarLoadingTsRef = useRef<number | null>(null); // 11-08 마지막으로 본 맵 로딩 시각(로그) — 바뀌면 새 레이드
+  const radarLoadingTsRef = useRef<number | null>(null); // 마지막으로 본 맵 로딩 시각(로그) — 바뀌면 새 레이드
   const radarPollBusyRef = useRef(false);
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
   const [autoCheckUpdate, setAutoCheckUpdate] = useState<boolean>(
@@ -2960,10 +2959,10 @@ function App() {
   useEffect(() => {
     autoInstallRef.current = autoInstallUpdate;
   }, [autoInstallUpdate]);
-  // 서버 공지의 min_version 보다 낮은 버전이면 차단 화면(11-03 최소 버전 레버)
+  // 서버 공지의 min_version 보다 낮은 버전이면 차단 화면
   const [forcedMinVersion, setForcedMinVersion] = useState<string | null>(null);
   const forcedMinRef = useRef<string | null>(null);
-  // 11-20 옛 버전 안내 칸: 공지 응답의 notice_below {version, ko, en, ru, zh} — 내 버전이 더 낮으면 조회 카드에 한 줄.
+  // 옛 버전 안내 칸: 공지 응답의 notice_below {version, ko, en, ru, zh} — 내 버전이 더 낮으면 조회 카드에 한 줄.
   // 닫으면 그 조회에서만 숨고 다음 조회에 다시 보인다. 칸이 없으면 아무것도 안 한다(서버 쪽은 필요할 때 추가)
   const [noticeBelow, setNoticeBelow] = useState<Partial<Record<Lang, string>> | null>(null);
   const [noticeBelowClosed, setNoticeBelowClosed] = useState(false);
@@ -2974,12 +2973,12 @@ function App() {
   }, [result, noticeBelow]);
   // update_check 텔레메트리 중복 방지 — 같은 결과는 세션에 한 번만
   const updateCheckReportedRef = useRef<string | null>(null);
-  const updateBannerSeenRef = useRef<string | null>(null); // 11-11 banner_shown 은 버전당 세션 1번
-  // 11-11 받아 둔 업데이트 표시: 이미 그 버전(이상)으로 켜졌으면 지운다 — 다음 실행 설치가 끝났거나 다른 길로 업데이트됨
+  const updateBannerSeenRef = useRef<string | null>(null); // banner_shown 은 버전당 세션 1번
+  // 받아 둔 업데이트 표시: 이미 그 버전(이상)으로 켜졌으면 지운다 — 다음 실행 설치가 끝났거나 다른 길로 업데이트됨
   useEffect(() => {
     const v = readPendingUpdate();
     if (v && cmpVersion(APP_VERSION, v) >= 0) {
-      // 11-19 통계: 받아 둔 업데이트가 실제로 깔렸는지 — 받을 때의 앱 버전(from)과 함께 한 번
+      // 통계: 받아 둔 업데이트가 실제로 깔렸는지 — 받을 때의 앱 버전(from)과 함께 한 번
       let from = "";
       try {
         const j = JSON.parse(localStorage.getItem(UPDATE_PENDING_KEY) || "null");
@@ -3001,17 +3000,17 @@ function App() {
   // 실제로 카드·배지가 쓰는 서버 — follow 면 게임 모드에서 파생
   const questDisplayMode: "pvp" | "pve" | "season" =
     questDisplayModeSetting === "follow" ? questModeOfGameMode(region.gameMode) : questDisplayModeSetting;
-  // 와이프 리셋 대상(설정 › 퀘스트). 버튼 4개 나열 대신 선택 + 버튼 하나(11-02 설정 재편)
+  // 와이프 리셋 대상(설정 › 퀘스트). 버튼 4개 나열 대신 선택 + 버튼 하나
   const [wipeScope, setWipeScope] = useState<"pvp" | "pve" | "season" | "all">(() => questDisplayMode);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
-  // 11-04 포터블은 스스로 업데이트되지 않아 배너가 유일한 통로다. 닫아도(메모리에만 기억 — 재시작하면 다시 뜸)
-  // 트레이에 며칠씩 켜 두면 계속 숨어 있었다 → 포터블에 한해 닫은 지 5일이 지나면 다시 띄운다.
+  // 포터블은 스스로 업데이트되지 않아 배너가 유일한 통로다. 닫아도(메모리에만 기억 — 재시작하면 다시 뜸)
+  // 트레이에 며칠씩 켜 두면 계속 숨어 있다 → 포터블에 한해 닫은 지 5일이 지나면 다시 띄운다.
   const dismissedAtRef = useRef(0);
   const dismissUpdate = (version: string) => {
     dismissedAtRef.current = Date.now();
     setDismissedUpdate(version);
-    reportEvent("update_apply", "banner_dismiss"); // 11-11 계측: 배너를 닫은 횟수
+    reportEvent("update_apply", "banner_dismiss"); // 계측: 배너를 닫은 횟수
   };
   useEffect(() => {
     const iv = window.setInterval(() => {
@@ -3054,7 +3053,7 @@ function App() {
   useEffect(() => {
     let dead = false;
     (async () => {
-      // 11-09 검토: 첫 실행은 OCR 모델 로딩+백신 검사로 시세 엔진이 1분 넘게 걸릴 수 있어 60초 상한이면 알림이 유실됐다 → 5분
+      // 첫 실행은 OCR 모델 로딩+백신 검사로 시세 엔진이 1분 넘게 걸릴 수 있어 60초 상한이면 알림이 유실된다 → 5분
       for (let i = 0; i < 150 && !dead; i++) {
         try {
           const r = await fetch(`${PYTHON_API}/catalog/active`, {
@@ -3071,7 +3070,7 @@ function App() {
       dead = true;
     };
   }, [activeLang, region.gameMode]);
-  // 11-16 파티원 진행 퀘스트 공유 → 같이 할 맵 추천. 내 목록(진행 중 + 지도 목표 있는 퀘스트)은 사이드카가 만든다 —
+  // 파티원 진행 퀘스트 공유 → 같이 할 맵 추천. 내 목록(진행 중 + 지도 목표 있는 퀘스트)은 사이드카가 만든다 —
   // 방에 있을 때만, 방에 들어갈 때와 새 스크린샷·진행 퀘스트 수가 바뀔 때 다시 읽어 넘긴다(바뀐 게 없으면 party 가 안 보낸다).
   const partyOn = party.status === "on";
   useEffect(() => {
@@ -3127,7 +3126,7 @@ function App() {
       return false;
     }
   });
-  // 12-16 통계(자동 조회 켠 사람 7일 14% · 켠 사람 성공 80%·거슬림 0%, 존재를 모르는 쪽이 큼 — 추정): 자동 조회를 안 켠 채
+  // 자동 조회를 안 켠 채
   // F2 를 하루 50번 넘게 누르면 한 번만 카드에 안내(aqs 보임 · aqo 켬 · aqx 닫음). 이 PC 에서 한 번 보이면 다시 안 띄움
   const [autoHint, setAutoHint] = useState(false);
   const noteF2ForAutoHint = () => {
@@ -3147,7 +3146,7 @@ function App() {
   const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
   const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
   const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
-  // 12-02 하루 요약: alo 켠 채 시작한 세션 · alx 설정에서 끔(12-04 단축키로 끈 것은 alx 에 안 셈) · alb 단축키를 정해 둔 세션 · alh 단축키로 켜고 끔
+  // 하루 요약: alo 켠 채 시작한 세션 · alx 설정에서 끔(단축키로 끈 것은 alx 에 안 셈) · alb 단축키를 정해 둔 세션 · alh 단축키로 켜고 끔
   const [autoHotkey, setAutoHotkey] = useState<string>(() => {
     try {
       return localStorage.getItem(AUTO_HOTKEY_KEY) || "";
@@ -3159,7 +3158,7 @@ function App() {
   const autoLookupRef = useRef(autoLookup);
   autoLookupRef.current = autoLookup;
   const autoByKeyRef = useRef(false); // 이번 바뀜이 단축키 때문인가(alx 에서 뺌)
-  // 12-04 사용자 '시세 오버레이가 내려가 있을 때는 자동 조회 안 되게': 사용자가 카드를 직접 내린 상태(토글 단축키·내리기 단추).
+  // 카드가 내려가 있을 때는 자동 조회를 멈춘다: 사용자가 카드를 직접 내린 상태(토글 단축키·내리기 단추).
   // 시간이 지나 저절로 숨은 카드는 '내린 것'이 아니다 — 그때도 멈추면 자동 조회가 한 번 뜨고 다시는 안 뜬다
   const userLoweredRef = useRef(false);
   const loweredInRaidRef = useRef(false); // 레이드 중에 직접 내렸나 — 그때는 다음 레이드에도 저절로 안 띄운다(게임을 가리지 않게)
@@ -3191,7 +3190,7 @@ function App() {
     registerAutoHotkey(autoHotkey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoHotkey]);
-  // 12-05 사용자 '조회의 카드 토글과 미니맵 숨기기는 따로 — 미니맵 숨기기는 미니맵만 숨기는 단축키'
+  // 미니맵 숨기기 단축키는 조회의 카드 토글과 따로 — 미니맵만 숨긴다
   const [miniHotkey, setMiniHotkey] = useState<string>(() => {
     try {
       return localStorage.getItem(MINI_HOTKEY_KEY) || "";
@@ -3221,7 +3220,7 @@ function App() {
     registerMiniHotkey(miniHotkey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [miniHotkey]);
-  // 12-04 사용자 '단축키로 온오프': 창·카드는 그대로 두고 자동 조회만 켜고 끈다. 창이 보이면 위쪽 띠로, 숨어 있으면 윈도우 알림으로 알린다
+  // 단축키로 켜고 끄기: 창·카드는 그대로 두고 자동 조회만 켜고 끈다. 창이 보이면 위쪽 띠로, 숨어 있으면 윈도우 알림으로 알린다
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     const un = listen("hotkey-auto", async () => {
@@ -3318,8 +3317,8 @@ function App() {
           armed = true;
           retried = false; // 새 자리면 재시도 기회도 새로
         }
-        // 11-09 같은 자리에서 조회했는데 못 읽었다(툴팁이 뜨기 직전 오탐 등) → 0.4초 뒤 한 번만 다시 무장(예전엔 24px 움직이기 전까지 잠김).
-        // 12-02: 처음 판은 performance.now 와 Date.now 를 빼서 이 재시도가 안 돌았다 — 둘 다 Date.now
+        // 같은 자리에서 조회했는데 못 읽었으면(툴팁이 뜨기 직전 오탐 등) 0.4초 뒤 한 번만 다시 무장한다.
+        // 시각 비교는 둘 다 Date.now 로 한다(performance.now 와 섞으면 이 재시도가 돌지 않는다)
         if (!armed && !retried && autoMissAtRef.current > missSeen && Date.now() - autoMissAtRef.current >= AUTO_RETRY_MS) {
           missSeen = autoMissAtRef.current;
           retried = true;
@@ -3359,7 +3358,7 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoLookup]);
-  // 11-06 진단 정보 함께 보내기 — 11-07 인게임 메모: "기본으로 체크돼 있는 건 별로" → 기본 꺼짐, 마지막 선택 기억
+  // 진단 정보 함께 보내기 — 기본 꺼짐, 마지막 선택 기억
   const [feedbackDiag, setFeedbackDiag] = useState<boolean>(() => {
     try {
       return localStorage.getItem(FEEDBACK_DIAG_KEY) === "1";
@@ -3391,7 +3390,7 @@ function App() {
     } catch {
       head.push("게임 화면 설정: 사이드카 응답 없음");
     }
-    // 11-26 피드백 #66(프레스티지 뒤 옛 퀘스트가 지도에 남음): 모드별 프레스티지 감지 시각·옛 기록 무시 기준 시각
+    // 모드별 프레스티지 감지 시각·옛 기록 무시 기준 시각(프레스티지 뒤 옛 퀘스트가 지도에 남는 문제 진단용)
     // — 감지가 됐는지(못 됐는지)를 제보만 보고 가르려고. 0 = 없음
     try {
       const day = (s?: number) => (s ? new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ") : "0");
@@ -3399,7 +3398,7 @@ function App() {
       const ib = questStatus?.ignore_before_by_mode ?? {};
       head.push("퀘스트 " + (["pvp", "pve", "season"] as const).map((m) => `${m}:프레스티지=${day(pr[m])},무시기준=${day(ib[m])}`).join(" "));
     } catch {}
-    // 12-14 CPU 명령 오류 PC(설치 2aae312a: 피드백 #71·#74 진단에 CPU·종료 코드가 없어 원인을 못 가름) — 엔진이 죽어 있어도 셸이 대답한다
+    // 엔진·CPU 오류·종료 코드 진단 한 줄 — 엔진이 죽어 있어도 셸이 대답한다
     try {
       const eng = await Promise.race([invoke<string>("engine_diag"), new Promise<string>((r) => window.setTimeout(() => r("?"), 1000))]);
       head.push(`엔진 ${eng} · 이번 실행 재시작=${restartCountRef.current} CPU오류=${illinsCountRef.current}${sidecarCpuRef.current ? "(" + sidecarCpuRef.current + ")" : ""} 마지막=${lastRestartWhyRef.current || "-"} 연속실패=${connFailRef.current} 포기=${sidecarDeadRef.current ? 1 : 0}`);
@@ -3417,10 +3416,10 @@ function App() {
     region.lang === "ko" ? "kakao" : "paypal"
   );
   const [donateCopied, setDonateCopied] = useState(false);
-  // 12-08 송금 메모용 코드(이 PC 의 짧은 코드 — 누가 후원했는지 알아보는 용도, 화면 안 계산)
+  // 송금 메모용 코드(이 PC 의 짧은 코드 — 누가 후원했는지 알아보는 용도, 화면 안 계산)
   const [donateCode, setDonateCode] = useState<string | null>(null);
   const [donateCodeCopied, setDonateCodeCopied] = useState(false);
-  // 12-10 후원 확인: 후원 창을 열면 확인 코드를 확인 서버에 한 번 등록하고 이 PC 의 확인을 시작한다(안 연 설치는 서버 요청 0).
+  // 후원 확인: 후원 창을 열면 확인 코드를 확인 서버에 한 번 등록하고 이 PC 의 확인을 시작한다(안 연 설치는 서버 요청 0).
   // 승인돼 있으면 창에 '후원이 확인됐어요' 한 줄
   const [donorApproved, setDonorApproved] = useState(false);
   useEffect(() => {
@@ -3449,8 +3448,8 @@ function App() {
   // retry could overwrite a fresher result. The flag keeps auto-hide from
   // firing mid-lookup (a settings-close used to schedule a hide DURING a
   // slow OCR fetch and the result arrived on a hidden card).
-  // 11-21 실기: 앱 화면이 새로고침되면(F5·백업 복원 뒤 다시 불러오기 등) 0 부터 다시 세어, 엔진이 기억하는 더 큰 번호보다
-  // 작아진 뒤의 조회가 전부 '밀린 조회'(superseded)로 버려졌다 → F2 를 눌러도 아무 반응 없음. 지금 시각(ms)에서 시작해
+  // 번호를 0 부터 세면 앱 화면이 새로고침될 때(F5·백업 복원 뒤 다시 불러오기 등) 엔진이 기억하는 더 큰 번호보다
+  // 작아져 그 뒤 조회가 전부 '밀린 조회'(superseded)로 버려진다(F2 를 눌러도 아무 반응 없음). 지금 시각(ms)에서 시작해
   // 다시 불러와도 번호가 늘 앞의 것보다 크게 한다(엔진은 큰 정수를 그대로 비교).
   const lookupSeqRef = useRef(Date.now());
   const lookupInFlightRef = useRef(false);
@@ -3464,20 +3463,20 @@ function App() {
   // then on "auto-recovering, try again" would be a LIE — connection errors
   // switch to an honest "restart the app" instruction instead.
   const sidecarDeadRef = useRef(false);
-  // 11-08 통계 후속: 사이드카 실행 파일이 없음(백신 격리 추정) — 다시 실행해도 소용없으니 복원·예외·재설치 안내
+  // 사이드카 실행 파일이 없음(백신 격리 추정) — 다시 실행해도 소용없으니 복원·예외·재설치 안내
   const sidecarMissingRef = useRef(false);
-  // 11-15 releases 이슈 #5: Windows 스마트 앱 컨트롤이 서명 없는 새 시세 엔진을 막음(os error 4551) — 다시 실행해도 같으니 바로 알린다
+  // Windows 스마트 앱 컨트롤이 서명 없는 새 시세 엔진을 막음(os error 4551, releases 이슈 #5) — 다시 실행해도 같으니 바로 알린다
   const sidecarBlockedRef = useRef(false);
-  const sidecarCpuRef = useRef(""); // 12-06 엔진이 CPU 명령 오류로 포기 — "old"·"unstable"(sidecarErrorText)
-  const sidecarPortBusyRef = useRef(false); // 11-19 다른 프로그램이 포트 8765 를 잡아 엔진을 못 띄움
+  const sidecarCpuRef = useRef(""); // 엔진이 CPU 명령 오류로 포기 — "old"·"unstable"(sidecarErrorText)
+  const sidecarPortBusyRef = useRef(false); // 다른 프로그램이 포트 8765 를 잡아 엔진을 못 띄움
   const connFailRef = useRef(0); // 연결 실패 연속 횟수(조회 성공하면 0)
-  const illinsSentRef = useRef(false); // 12-14 이번 실행에 illins 를 이미 보냄
-  const connHelpSentRef = useRef(false); // 12-14 이번 실행에 연속 연결 실패 안내를 이미 셈
-  const restartCountRef = useRef(0); // 12-14 이번 실행의 조용한 재시작 수(피드백 진단 첨부)
-  const illinsCountRef = useRef(0); // 12-14 이번 실행의 CPU 명령 오류 수(피드백 진단 첨부)
-  const lastRestartWhyRef = useRef(""); // 12-14 마지막 조용한 재시작의 종료 코드·꼬리표(c-1073741795|ILLINS_cpuok_safe 꼴)
-  // 12-14 조회 연결 실패(엔진이 안 받음) 한 번 — 연달아 3번째면 실행당 1번 help engine_fail:3:<cpu 안내 old|unstable|없으면 av> 로 셈
-  // (1.3.9 에서 조회 24번이 전부 fetch_error 인데 안내·기록이 없던 PC). 엔진이 첫 대답 전이면 세지 않는다(그땐 '켜지는 중')
+  const illinsSentRef = useRef(false); // 이번 실행에 illins 를 이미 보냄
+  const connHelpSentRef = useRef(false); // 이번 실행에 연속 연결 실패 안내를 이미 셈
+  const restartCountRef = useRef(0); // 이번 실행의 조용한 재시작 수(피드백 진단 첨부)
+  const illinsCountRef = useRef(0); // 이번 실행의 CPU 명령 오류 수(피드백 진단 첨부)
+  const lastRestartWhyRef = useRef(""); // 마지막 조용한 재시작의 종료 코드·꼬리표(c-1073741795|ILLINS_cpuok_safe 꼴)
+  // 조회 연결 실패(엔진이 안 받음) 한 번 — 연달아 3번째면 실행당 1번 help engine_fail:3:<cpu 안내 old|unstable|없으면 av> 로 셈
+  // (조회가 전부 실패하는데 안내·기록이 없는 일을 막는다). 엔진이 첫 대답 전이면 세지 않는다(그땐 '켜지는 중')
   const noteConnFail = () => {
     connFailRef.current++;
     if (connFailRef.current >= 3 && !connHelpSentRef.current && sidecarReadyReportedRef.current && !sidecarDeadRef.current) {
@@ -3491,14 +3490,14 @@ function App() {
       log("React: sidecar-dead received — restart budget exhausted");
       sidecarDeadRef.current = true;
       // 이유(spawn failed: … / unexpected exit code=…)를 짧은 태그로. 경로·개인정보 없음.
-      // 11-18 셸이 엔진의 마지막 오류 이름·번호를 '|' 뒤에 붙인다(예: unexpected exit code=1|OSError_10048) — 그 부분도 담는다
+      // 셸이 엔진의 마지막 오류 이름·번호를 '|' 뒤에 붙인다(예: unexpected exit code=1|OSError_10048) — 그 부분도 담는다
       const [head, tag] = String(e.payload ?? "").split("|");
-      // 12-06 셸이 CPU 명령 오류(0xC000001D)면 ILLINS_no_<없는 기능>·ILLINS_cpuok 를 붙인다 → 안내를 그에 맞게
+      // 셸이 CPU 명령 오류(0xC000001D)면 ILLINS_no_<없는 기능>·ILLINS_cpuok 를 붙인다 → 안내를 그에 맞게
       if (tag?.startsWith("ILLINS_no_")) sidecarCpuRef.current = "old";
       else if (tag?.startsWith("ILLINS_cpuok")) sidecarCpuRef.current = "unstable";
-      // 11-20 서버는 64자를 넘는 detail 을 통째로 버린다 → 'dead:' + 앞부분 + '|태그' 를 64자 안에. 꼬리 태그를 살리고 앞부분을 줄인다
+      // 서버는 64자를 넘는 detail 을 통째로 버린다 → 'dead:' + 앞부분 + '|태그' 를 64자 안에. 꼬리 태그를 살리고 앞부분을 줄인다
       const tagPart = tag ? "|" + tag.replace(/[^A-Za-z0-9_]+/g, "").slice(0, 40) : "";
-      // 12-18 주말 점검(통계 값 전수): 자유 문장을 다듬던 것을 정해진 값으로 — 영문 경로·사용자 이름('spawn failed: C:\\Users\\John…')은
+      // 자유 문장을 다듬지 않고 정해진 값으로 보낸다 — 영문 경로·사용자 이름('spawn failed: C:\\Users\\John…')은
       // 정규식 다듬기로는 안 지워진다. 지금 셸이 보내는 문구(lib.rs schedule_sidecar_restart 호출 네 곳)만 알아보고 나머지는 other.
       // 'unexpected_exit_code=N'·'event_channel_closed_without_terminated' 는 예전과 같은 글자(통계 집계 유지)
       const h = head.trim().toLowerCase();
@@ -3543,7 +3542,7 @@ function App() {
       setStatus("error");
     };
     const unBlocked = listen("sidecar-blocked", () => void onBlocked());
-    // 11-19 다른 프로그램이 포트를 잡으면 엔진은 재시도하지 않고 포트가 빌 때까지 기다린다(lib.rs wait_port_then_spawn).
+    // 다른 프로그램이 포트를 잡으면 엔진은 재시도하지 않고 포트가 빌 때까지 기다린다(lib.rs wait_port_then_spawn).
     // 하루 요약 spw = 포트 대기에 들어간 세션(엔진이 못 뜬 원인 중 '다른 프로그램' 몫)
     let portWaitCounted = false;
     const onPortBusy = () => {
@@ -3561,19 +3560,19 @@ function App() {
       resendEngineState();
     });
     const unRestart = listen<string>("sidecar-restart", (e) => {
-      // 12-14 '다음 번호|이유' — 종료 코드(c<번호>)와 셸이 붙인 꼬리표(ILLINS_…·오류 이름)만 짧게 남김(경로·문장 없음)
+      // '다음 번호|이유' — 종료 코드(c<번호>)와 셸이 붙인 꼬리표(ILLINS_…·오류 이름)만 짧게 남김(경로·문장 없음)
       const [, ...rest] = String(e.payload ?? "").split("|");
       const code = /code=(-?\d+)/.exec(rest[0] ?? "")?.[1];
       const tail = (rest[1] ?? "").replace(/[^A-Za-z0-9_]+/g, "").slice(0, 30);
       lastRestartWhyRef.current = [code != null ? `c${code}` : "", tail].filter(Boolean).join("|");
       restartCountRef.current++;
-      dailyAdd("sr"); // 11-09 조용한 재시작 횟수(하루 요약 sr)
+      dailyAdd("sr"); // 조용한 재시작 횟수(하루 요약 sr)
       resendEngineState();
     });
-    const unEnginePort = listen("engine-port", () => resendEngineState()); // 11-23 다른 포트로 다시 뜸
-    // 12-06 엔진이 CPU 명령 오류(0xC000001D)로 죽은 횟수(하루 요약 eil) — 셸이 그 뒤부터 안전 CPU 모드로 띄운다.
+    const unEnginePort = listen("engine-port", () => resendEngineState()); // 다른 포트로 다시 뜸
+    // 엔진이 CPU 명령 오류(0xC000001D)로 죽은 횟수(하루 요약 eil) — 셸이 그 뒤부터 안전 CPU 모드로 띄운다.
     // eil 이 있는데 sidecar_fail dead 가 없으면 안전 모드로 살아난 것
-    // 12-14 실행당 1번 바로 sidecar_fail illins:<ILLINS_cpuok|ILLINS_no_…>[_safe] — 하루 요약을 안 보내는 PC 도 보이게.
+    // 실행당 1번 바로 sidecar_fail illins:<ILLINS_cpuok|ILLINS_no_…>[_safe] — 하루 요약을 안 보내는 PC 도 보이게.
     // 안내(sidecarErrorText)도 포기 전부터 CPU 쪽으로 — 이 실행에서 오류가 났을 때만
     const unIllins = listen<string>("sidecar-illins", (e) => {
       illinsCountRef.current++;
@@ -3649,7 +3648,7 @@ function App() {
     const cardEl = cardRef.current;
     if (!el || !cardEl) return;
     // 저장된 높이는 '원하는 높이'일 뿐 — 지금 화면에 들어가는 높이로 잘라 넣는다. 넓은 모니터·나란히 모드에서
-    // 키워 둔 값(예: 1,600px)을 작은 창에서 그대로 쓰면 카드도 스크롤되고 패널도 스크롤돼 막대가 둘 보였다(11-02 제보)
+    // 키워 둔 값(예: 1,600px)을 작은 창에서 그대로 쓰면 카드도 스크롤되고 패널도 스크롤돼 막대가 둘 보인다
     const stored = localStorage.getItem(SETTINGS_HEIGHT_KEY);
     const n = stored ? parseInt(stored) : NaN;
     const want = !isNaN(n) && n >= 200 && n <= 2000 ? n : el.offsetHeight;
@@ -3659,8 +3658,8 @@ function App() {
       // 잘린 값이 '원하는 높이'를 덮어써 큰 화면으로 돌아가도 작은 패널로 남는다
       // 지도 나란히 모드: 창은 모니터 크기 그대로(여기서 800×내용 높이로 되돌리면 패널이 카드를 눌러 버린다)
       if (wideModeRef.current) return;
-      // 카드 크기 맞춤과 같은 함수로(11-07 2차: 여기서 따로 LogicalSize 로 setSize 하던 것이 카드 쪽 apply 와 다른 값을 넣어
-      // 125% 에서 732↔734 무한 왕복 — 1px 넘침 → 카드 스크롤 막대 → 패널 폭 변화 → 이 감시 → 다른 높이 요청)
+      // 카드 크기 맞춤과 같은 함수로 — 여기서 따로 LogicalSize 로 setSize 하면 카드 쪽 apply 와 다른 값이 들어가
+      // 125% 에서 732↔734 무한 왕복이 난다(1px 넘침 → 카드 스크롤 막대 → 패널 폭 변화 → 이 감시 → 다른 높이 요청)
       applySizeRef.current?.();
     });
     ro.observe(el);
@@ -3705,11 +3704,11 @@ function App() {
     void (async () => {
       await initInstallId();
       reportEvent("launch");
-      // 11-22 앞 실행이 비정상으로 끝났으면(충돌·강제 종료 — 그사이 재부팅은 제외) 하루 요약 ucx 로 한 번 센다(run_marker.rs, 서버 호출 없음)
+      // 앞 실행이 비정상으로 끝났으면(충돌·강제 종료 — 그사이 재부팅은 제외) 하루 요약 ucx 로 한 번 센다(run_marker.rs, 서버 호출 없음)
       invoke<string | null>("take_unclean_exit")
         .then((d) => {
           if (d) {
-            // 12-06 앞 실행 버전(표시 끝의 "v<버전>")이 지금과 다르면 업데이트로 닫힌 것 — 플러그인이 설치 프로그램을 띄우고
+            // 앞 실행 버전(표시 끝의 "v<버전>")이 지금과 다르면 업데이트로 닫힌 것 — 플러그인이 설치 프로그램을 띄우고
             // process::exit 로 끝내는 길(runInstall)이나 설치 프로그램의 taskkill 은 종료 표시를 못 지운다. ucu 로 따로 센다.
             const prevVer = /\bv(\S+)$/.exec(d)?.[1];
             dailyAdd(prevVer && prevVer !== "?" && prevVer !== APP_VERSION ? "ucu" : "ucx");
@@ -3717,18 +3716,18 @@ function App() {
           }
         })
         .catch(() => {});
-      // 11-23 엔진이 기본 포트가 아닌 포트로 떴다(8765 를 다른 프로그램이 씀 — 깃허브 이슈 #3) → 하루 요약 epo
+      // 엔진이 기본 포트가 아닌 포트로 떴다(8765 를 다른 프로그램이 씀 — 깃허브 이슈 #3) → 하루 요약 epo
       if (enginePort !== DEFAULT_ENGINE_PORT) dailyAdd("epo");
-      // 11-23 공식 빌드 확인 표식: 지금 · 엔진이 늦게 뜰 때를 위해 15초 뒤 · 그 뒤 30분마다(UTC 날짜가 바뀌면 새 값)
+      // 공식 빌드 확인 표식: 지금 · 엔진이 늦게 뜰 때를 위해 15초 뒤 · 그 뒤 30분마다(UTC 날짜가 바뀌면 새 값)
       void refreshBuildIdent();
       window.setTimeout(() => void refreshBuildIdent(), 15000);
-      // 11-23 손으로 '진행 중' 표시한 퀘스트를 엔진에(엔진은 메모리에만 들고 있어 다시 켜지면 비므로 3분마다도)
+      // 손으로 '진행 중' 표시한 퀘스트를 엔진에(엔진은 메모리에만 들고 있어 다시 켜지면 비므로 3분마다도)
       void syncManualStarted();
       window.setTimeout(() => void syncManualStarted(), 15000);
       window.setInterval(() => void syncManualStarted(), 3 * 60 * 1000);
-      // 12-05 레이드 수(하루 요약 rq·rm): 5분마다 엔진에서 가져온다(같은 PC 안 요청 — 서버·외부 사용량 영향 없음)
+      // 레이드 수(하루 요약 rq·rm): 5분마다 엔진에서 가져온다(같은 PC 안 요청 — 서버·외부 사용량 영향 없음)
       window.setInterval(() => void takeRaidCounts(), 5 * 60 * 1000);
-      // 11-23 점검: 30분 → 5분 — bp 는 UTC 날짜별 값이라 자정(한국 09:00) 뒤 최대 30분 동안 엔진이 어제 값을 들고 있었다
+      // 5분마다 — bp 는 UTC 날짜별 값이라 간격이 길면 자정(한국 09:00) 뒤 그만큼 엔진이 어제 값을 들고 있다
       // (같은 PC 안 요청 두 번, 계산은 날짜별 캐시라 서버·외부 사용량 영향 없음)
       window.setInterval(() => void refreshBuildIdent(), 5 * 60 * 1000);
       // Hotkey binding at session start (default / custom_key / custom_mouse).
@@ -3736,14 +3735,14 @@ function App() {
       // mid-session edit. Lets the dashboard split the "never looked up" cohort
       // into "rebound the key" vs. a true activation gap.
       reportEvent("hotkey", hotkeyKind(loadHotkey()));
-      // 11-03 화면 해상도·배율(물리 픽셀): 빈 캡처·오독 실패가 특정 환경에 몰리는지 보기 위해
+      // 화면 해상도·배율(물리 픽셀): 빈 캡처·오독 실패가 특정 환경에 몰리는지 보기 위해
       try {
         const dpr = window.devicePixelRatio || 1;
         const w = Math.round((window.screen?.width ?? 0) * dpr);
         const h = Math.round((window.screen?.height ?? 0) * dpr);
         if (w > 0 && h > 0) reportEvent("display", `${w}x${h}@${Math.round(dpr * 100)}`);
       } catch {}
-      // 11-03 설정 한 줄: 언어·게임 언어·모드·지도·나란히·단축키·키 공유·자동 숨김·퀘스트 표시(≤64자)
+      // 설정 한 줄: 언어·게임 언어·모드·지도·나란히·단축키·키 공유·자동 숨김·퀘스트 표시(≤64자)
       try {
         const r = loadRegion();
         reportEvent(
@@ -3760,7 +3759,7 @@ function App() {
             `q=${r.showQuests ? 1 : 0}`,
           ].join(";").slice(0, 64)
         );
-        // 12-16 사용 통계: 카드 표시 설정 11개를 한 글자씩(1 켬·0 끔) — 마지막 거래·무게·구매처·교환 얻기·교환 쓰임·제작 얻기·
+        // 사용 통계: 카드 표시 설정 11개를 한 글자씩(1 켬·0 끔) — 마지막 거래·무게·구매처·교환 얻기·교환 쓰임·제작 얻기·
         // 제작 쓰임·은신처 필요·루팅 등급·판매 조언·탄약표 순. 위 줄이 64자를 채워 따로 보낸다
         reportEvent(
           "config",
@@ -3782,7 +3781,7 @@ function App() {
         log(`portable: ${v}`);
         if (!v) reportEvent("install_mode", "installer");
         if (v) {
-          // 11-20 포터블인데 설치판도 있는 PC 는 portable_dup(세션당 1회 그대로 — 설치판 찾기가 끝난 뒤 한 번만 보낸다)
+          // 포터블인데 설치판도 있는 PC 는 portable_dup(세션당 1회 그대로 — 설치판 찾기가 끝난 뒤 한 번만 보낸다)
           invoke<string | null>("find_installed_copy")
             .then((p) => {
               reportEvent("install_mode", p ? "portable_dup" : "portable");
@@ -3820,7 +3819,7 @@ function App() {
   // local day, and again whenever the content (id = updated_at) changes —
   // even same day. Marking it seen the moment we decide to show it means a
   // same-day relaunch won't repeat it. Silent on any failure.
-  // 12-19 주말 점검 app-079: 받기 실패면 그 실행에서 원격 스위치(min_version·통계 칸·파티 끄기)가 안 먹었다 → 20초 제한 + 5분 뒤 한 번 더
+  // 받기 실패면 그 실행에서 원격 스위치(min_version·통계 칸·파티 끄기)가 안 먹는다 → 20초 제한 + 5분 뒤 한 번 더
   // (하루 요약 anf = 첫 실패, anr = 다시 받기 성공)
   useEffect(() => {
     let retryTimer = 0;
@@ -3829,14 +3828,14 @@ function App() {
       .then((a) => {
         if (attempt) dailyAdd("anr");
         if (!a) return;
-        // 11-03 최소 버전 레버: 공지가 꺼져 있어도 min_version 은 내려온다.
+        // 최소 버전 레버: 공지가 꺼져 있어도 min_version 은 내려온다.
         if (typeof a.min_version === "string" && /^\d+(\.\d+)*$/.test(a.min_version)
             && cmpVersion(APP_VERSION, a.min_version) < 0) {
           setForcedMinVersion(a.min_version);
           log(`update: forced — ${APP_VERSION} < min ${a.min_version}`);
           reportEvent("update_apply", `blocked:${a.min_version.slice(0, 16)}`);
         }
-        // 11-27 시즌 2 대비 레버(1.3.8): 서버가 통계 칸 간격·파티 방 끄기를 내려 줄 수 있다(없으면 기본 30분·켜짐)
+        // 서버가 통계 칸 간격·파티 방 끄기를 내려 줄 수 있다(없으면 기본 30분·켜짐)
         setStatsFlushMin(a.stats_flush_min);
         setPartyRemoteOff(a.party_off === true);
         dailySample("sfm", statsFlushMin()); // 하루 요약: 적용 중인 통계 칸(분)
@@ -3851,7 +3850,7 @@ function App() {
             log(`update: notice_below ${nb.version} (> ${APP_VERSION})`);
           }
         }
-        // 11-08 개인 답장은 공지가 꺼져 있어도 온다
+        // 개인 답장은 공지가 꺼져 있어도 온다
         if (a.replies) {
           openDevReplies(a.replies)
             .then((rs) => {
@@ -3875,26 +3874,26 @@ function App() {
           seen = JSON.parse(localStorage.getItem(ANNOUNCE_SEEN_KEY) || "{}");
         } catch {}
         if (seen.id === a.id && seen.date === today) return; // already shown today
-        // 12-18 주말 점검: '오늘 봄' 기록은 배너가 실제로 공지를 보여 줄 때 쓴다(아래 banner === "announce") —
+        // '오늘 봄' 기록은 배너가 실제로 공지를 보여 줄 때 쓴다(아래 banner === "announce") —
         // 여기서 쓰면 관리자 권한·업데이트 배너에 밀려 못 본 공지도 본 것으로 남아 그날 다시 안 뜸
         setRemoteAnnounce({ id: a.id, ko: a.ko ?? "", en: a.en ?? "", ru: a.ru ?? "", zh: a.zh ?? "" });
       })
       .catch(() => {
         if (attempt) return;
-        dailyAdd("anf"); // 11-20 하루 요약: 공지 받기 실패
+        dailyAdd("anf"); // 하루 요약: 공지 받기 실패
         retryTimer = window.setTimeout(() => void load(1), 5 * 60_000);
       });
     void load(0);
     return () => window.clearTimeout(retryTimer);
   }, []);
 
-  // 11-20 데이터 백업(1.3.6): 백업 대상(src/backup.ts 허용 목록)이 바뀌면 5초 안에 엔진에 스냅샷을 올리고(로컬, 외부 요청 0),
+  // 데이터 백업: 백업 대상(src/backup.ts 허용 목록)이 바뀌면 5초 안에 엔진에 스냅샷을 올리고(로컬, 외부 요청 0),
   // 사이트가 보낸 복원이 기다리고 있으면 확인 창을 띄운다. 수락 = 허용 키만 덮어쓰고 다시 불러오기(설치 번호는 그대로).
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     let last = "";
     let asking = false;
-    // 11-20 사용자 시험 '앱에선 반응이 없어 된 건지 모르겠다' → 결과를 화면 띠(재입고 알림과 같은 자리)로 한 줄 알린다.
+    // 복원 결과를 화면 띠(재입고 알림과 같은 자리)로 한 줄 알린다 — 앱 안에서도 됐는지 보이게.
     // 수락은 다시 불러온 뒤에 보여야 하므로 바뀐 것 요약을 잠깐 저장해 두고(백업 대상 아님), 켜질 때 꺼내 보여 주고 지운다.
     const showBackupBand = (text: string) => {
       setRstToast(text);
@@ -3937,7 +3936,7 @@ function App() {
         const manualNow = readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY));
         const plan = planProgress(pending.progress, own, manualNow);
         const nSet = restorableCount(pending.data);
-        // 11-22 설치 번호 이어받기: 백업에 형식이 맞는 번호가 있고 이 PC 번호와 다를 때만
+        // 설치 번호 이어받기: 백업에 형식이 맞는 번호가 있고 이 PC 번호와 다를 때만
         const from = typeof pending.install_id === "string" && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(pending.install_id) ? pending.install_id.toLowerCase() : "";
         const takeId = !!from && from !== ensureInstallId().toLowerCase();
         const parts = [
@@ -3990,7 +3989,7 @@ function App() {
           await fetch(`${PYTHON_API}/progress/promo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ used }) }).catch(() => {});
         }
         dailyAdd("bka"); // 하루 요약: 복원 수락
-        // 11-22 설치 번호 이어받기(사용자 결정): 파일(%PROGRAMDATA%)과 localStorage 를 백업의 번호로 바꾸고, 복원 이벤트는
+        // 설치 번호 이어받기: 파일(%PROGRAMDATA%)과 localStorage 를 백업의 번호로 바꾸고, 복원 이벤트는
         // 바뀐 번호로 보내며 detail 에 바꾸기 전 번호를 남긴다(prev:, 통계가 복원 전 며칠치를 같은 사람으로 묶음). 큐에 이미 쌓인
         // 이벤트는 옛 번호 그대로 나간다(쌓을 때 번호가 박힘). 못 바꾸면(형식·파일 쓰기 실패) 예전처럼 from: 만 보낸다.
         let took = false;
@@ -4025,7 +4024,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region.lang]);
 
-  // 12-18 주말 점검: 트레이 메뉴(표시·설정·창 위치 복구·종료)도 화면 언어로 — 전엔 '표시 / Show' 고정이라 ru·zh 에서 섞여 보였다
+  // 트레이 메뉴(표시·설정·창 위치 복구·종료)도 화면 언어로 보인다
   useEffect(() => {
     invoke("set_tray_lang", { lang: region.lang }).catch(() => {});
   }, [region.lang]);
@@ -4221,11 +4220,11 @@ function App() {
   // the window is dragged (see the window-resize effect + id20 fix).
   const maxWinHRef = useRef<number>(screenMaxH());
   const applyRef = useRef<(() => void) | null>(null);
-  // 11-07 창 높이 맞춤 함수(apply) 자체 — 설정 패널 쪽도 같은 규칙(3px 여유·실제 픽셀 올림)을 쓰게. 따로 setSize 하면 두 경로가 732/733/916px 로 싸웠다
+  // 창 높이 맞춤 함수(apply) 자체 — 설정 패널 쪽도 같은 규칙(3px 여유·실제 픽셀 올림)을 쓰게. 따로 setSize 하면 두 경로가 서로 다른 높이로 싸운다
   const applySizeRef = useRef<(() => void) | null>(null);
-  // 11-09 창을 옮기는 중·배율이 바뀌는 중(마지막 이벤트 뒤 0.2초까지)엔 창 크기를 맞추지 않는다 — 아래 move/배율 감시가 켜고 끈다
+  // 창을 옮기는 중·배율이 바뀌는 중(마지막 이벤트 뒤 0.2초까지)엔 창 크기를 맞추지 않는다 — 아래 move/배율 감시가 켜고 끈다
   const windowSettlingRef = useRef(false);
-  // 11-09 배율이 다른 두 모니터에 걸친 창: 폭 800(논리)을 맞추면 덮는 넓이가 뒤집혀 배율이 또 바뀌는 무한 왕복 → 감지하면 멈춤(옮기면 풀림)
+  // 배율이 다른 두 모니터에 걸친 창: 폭 800(논리)을 맞추면 덮는 넓이가 뒤집혀 배율이 또 바뀌는 무한 왕복 → 감지하면 멈춤(옮기면 풀림)
   const dprFlipsRef = useRef<number[]>([]);
   const lastDprRef = useRef<number>(window.devicePixelRatio || 1);
   const dprHoldRef = useRef<{ x: number; y: number } | null>(null);
@@ -4279,7 +4278,7 @@ function App() {
   // CSS→물리 변환은 창의 scaleFactor(카드가 실제로 있는 모니터 배율)로 한다 — devicePixelRatio 는 모니터를 옮기면
   // 늦게 바뀌거나 주 모니터 값을 돌려줘 카드 위 커서를 '밖'으로 읽었다(id20). EDGE_PAD 는 125% 같은 분수 배율에서
   // 테두리에 걸친 커서가 안/밖을 오가지 않게 하는 여유. 카드가 없거나 크기가 0 이면 false.
-  // 11-08: 클릭 투과 폴링(40ms)용 창 위치·배율 캐시 — 매 틱 IPC 2번을 줄인다. 창이 움직이거나 배율이 바뀌면 비워서 바로 새로 읽고,
+  // 클릭 투과 폴링(40ms)용 창 위치·배율 캐시 — 매 틱 IPC 2번을 줄인다. 창이 움직이거나 배율이 바뀌면 비워서 바로 새로 읽고,
   // 그 밖엔 1초마다 새로. 숨김 직전 확인(armHide)은 캐시를 안 쓴다.
   const winGeomRef = useRef<{ x: number; y: number; sf: number; at: number } | null>(null);
   const cursorOverCard = async (cached = false): Promise<boolean> => {
@@ -4314,7 +4313,7 @@ function App() {
     const over = hit(rect) ||
       (!!paneRect && paneRect.width > 0 && hit(paneRect)) ||
       (!!resizeRect && resizeRect.width > 0 && hit(resizeRect));
-    // 카드 위에서 누른 채 끄는 중이면 판정이 잠깐 '밖'으로 흔들려도 카드 위로 본다(11-05 모니터 넘겨 끌 때 창이 사라지던 것)
+    // 카드 위에서 누른 채 끄는 중이면 판정이 잠깐 '밖'으로 흔들려도 카드 위로 본다(모니터 넘겨 끌 때 창이 사라지지 않게)
     holdRef.current = holdStep(holdRef.current, over, !!cursor.left);
     return holdRef.current.over;
   };
@@ -4354,7 +4353,7 @@ function App() {
     if (pipActiveRef.current) return; // 미니맵(작은 지도)은 계속 떠 있어야 한다
     // Don't auto-hide while settings is open — the user is mid-interaction.
     if (settingsOpenRef.current) return;
-    if (tourStepRef.current !== null) return; // 11-08 둘러보기를 읽는 중(처음 사용자) — 카드가 사라지면 안 된다
+    if (tourStepRef.current !== null) return; // 둘러보기를 읽는 중(처음 사용자) — 카드가 사라지면 안 된다
     // Cursor parked on the card keeps it alive. Without this, any
     // scheduleHide fired while the user is ALREADY hovering (lookup
     // finally, tray-show, hotkey-recording end) starts a countdown that
@@ -4371,8 +4370,7 @@ function App() {
   };
   scheduleHideRef.current = scheduleHide;
   // 숨김 타이머. 숨기기 **직전에 커서를 직접 다시 본다** — 커서가 카드(·나란히 패널) 위면 숨기지 않고 같은 간격으로
-  // 다시 잰다. 2026-11-04 제보 'Shift+F2 로 숨겼다 띄운 뒤 마우스를 올리면 카드가 사라짐': 실제 앱에서 토글로 띄울 때
-  // 걸린 타이머를 커서 폴링이 끝내 취소하지 못하고 커서 아래에서 카드가 사라지는 것을 재현했다(폴링의 진입 판정이
+  // 다시 잰다. 토글(Shift+F2)로 띄울 때 걸린 타이머를 커서 폴링이 취소하지 못하면 커서 아래에서 카드가 사라진다.
   // 놓친 정확한 경로는 못 박지 못함). 어느 경로로 타이머가 남든 '커서 아래에서 사라짐'은 여기서 막는다.
   const armHide = (ms: number) => {
     const handle = window.setTimeout(async () => {
@@ -4411,7 +4409,7 @@ function App() {
   // ── 지도 ───────────────────────────────────────────────────────────
   const radarUrl = (full: boolean) => {
     const q = new URLSearchParams({ lang: dataLang(region.lang), game_mode: region.gameMode, glang: getGameLang(region) });
-    if (gameKeyOAtRef.current) q.set("oat", gameKeyOAtRef.current.toFixed(1)); // 11-19 O 키 뒤 스크린샷 = 탈출구 목록 // glang = 탈출구 목록 OCR 언어(11-09)
+    if (gameKeyOAtRef.current) q.set("oat", gameKeyOAtRef.current.toFixed(1)); // O 키 뒤 스크린샷 = 탈출구 목록 // glang = 탈출구 목록 OCR 언어
     if (full) q.set("full", "true");
     if (radarMapRef.current) q.set("map", radarMapRef.current);
     if (radarStoryRef.current) q.set("story", radarStoryRef.current);
@@ -4473,8 +4471,8 @@ function App() {
     if (showSettings) void loadRadarFolder();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSettings]);
-  // 11-23 손으로 '진행 중' 표시가 바뀌면 엔진에 넘긴 뒤 지도를 다시 받아 바로 보이게.
-  // 리스너는 한 번만 거는데 loadRadar 는 그때의 언어·게임 모드를 붙잡으므로 ref 로 최신 것을 부른다(점검: 설정을 바꾼 뒤 표시하면 옛 언어·모드로 덮었다)
+  // 손으로 '진행 중' 표시가 바뀌면 엔진에 넘긴 뒤 지도를 다시 받아 바로 보이게.
+  // 리스너는 한 번만 거는데 loadRadar 는 그때의 언어·게임 모드를 붙잡으므로 ref 로 최신 것을 부른다(안 그러면 설정을 바꾼 뒤 표시할 때 옛 언어·모드로 덮는다)
   const loadRadarRef = useRef<() => Promise<void>>(async () => {});
   useEffect(
     () =>
@@ -4488,9 +4486,9 @@ function App() {
     try {
       let res = await fetch(radarUrl(true));
       let data = res.ok ? ((await res.json()) as RadarState) : null;
-      // 11-17 게임 폴더·로그를 못 읽는 PC(통계: 설치의 3.7%)는 맵을 로그로 알 수 없어 직접 골라야 하는데, 새 스크린샷마다
-      // 수동 선택을 풀어 버려 찍을 때마다 다시 골라야 했다 → 풀고 받았는데 맵이 없으면 방금 풀었던 맵으로 한 번 다시 받는다.
-      // 로그로 맵이 잡히는 PC 는 예전 그대로(새 스크린샷 = 로그 맵).
+      // 게임 폴더·로그를 못 읽는 PC 는 맵을 로그로 알 수 없어 직접 골라야 하는데, 새 스크린샷마다
+      // 수동 선택을 풀면 찍을 때마다 다시 골라야 한다 → 풀고 받았는데 맵이 없으면 방금 풀었던 맵으로 한 번 다시 받는다.
+      // 로그로 맵이 잡히는 PC 는 새 스크린샷 = 로그 맵.
       if (data && !radarMapRef.current && radarManualFallbackRef.current) {
         if (data.map) radarManualFallbackRef.current = null;
         else {
@@ -4509,7 +4507,7 @@ function App() {
   loadRadarRef.current = loadRadar;
   // 카드 위에 지도를 띄운다 — F2 카드와 같은 방식(포커스 안 뺏기, 자동 숨김)
   // report=false: 같은 키 + 못 읽음으로 여는 경우 — 그 누름의 스크린샷이 감지될 때 rsh 가 한 번 따로 집계되므로 중복 보고하지 않는다
-  // 11-19 스크린샷으로 지도가 뜬 횟수는 이벤트(radar_shot, 30일 이벤트 행의 약 24%) 대신 하루 요약 rsh 로 — Neon 저장 한도
+  // 스크린샷으로 지도가 뜬 횟수는 이벤트(radar_shot) 대신 하루 요약 rsh 로 센다(이벤트 저장량을 줄이려고)
   const openRadar = async (fromScreenshot: boolean, report = true) => {
     try {
       const win = getCurrentWindow();
@@ -4537,7 +4535,7 @@ function App() {
     const opened = tourOpenedRef.current;
     if (st?.open !== "wide" && opened.wide) {
       opened.wide = false;
-      if (wideModeRef.current) setWideMode(false); // 11-09 검토: 둘러보기가 연 것은 저장(WIDE_KEY)하지 않는다 — 중간에 끄면 다음 실행이 나란히로 시작하던 것
+      if (wideModeRef.current) setWideMode(false); // 둘러보기가 연 것은 저장(WIDE_KEY)하지 않는다 — 중간에 끄면 다음 실행이 나란히로 시작하지 않게
     }
     if (st?.open !== "map" && opened.map) {
       opened.map = false;
@@ -4598,7 +4596,7 @@ function App() {
               const r = JSON.parse(localStorage.getItem(RADAR_PIP_POS_KEY) || "null");
               const mons = await availableMonitors();
               if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) {
-                target = await clampRectOnScreen(r.x, r.y, wpx, wpx); // 12-19 app-072 오른쪽·아래가 잘리지 않게
+                target = await clampRectOnScreen(r.x, r.y, wpx, wpx); // 오른쪽·아래가 잘리지 않게
               }
             } catch {}
             if (!target) {
@@ -4617,9 +4615,9 @@ function App() {
           pipMoveArmedAtRef.current = Date.now() + 800;
           dprHoldRef.current = null; // 배율 왕복 멈춤이 남아 있으면 내용 크기로 못 돌아간다
           dprFlipsRef.current = [];
-          // 12-13 피드백 #77 '미니맵만 띄우다 F2 하면 시세 카드가 잘림': 높이 한계(recompute)를 원래 자리로 옮기기 전에 재면
-          // 미니맵이 있던 자리(화면 아래쪽이면 남은 공간이 작음) 기준으로 한계가 잡혀 카드가 잘렸다. 옮긴 뒤의 이동 이벤트는
-          // pipMoveArmedAt 로 무시되니 다시 재지도 않았다 → 먼저 원래 자리로 옮기고 그 자리 기준으로 잰다.
+          // 높이 한계(recompute)를 원래 자리로 옮기기 전에 재면
+          // 미니맵이 있던 자리(화면 아래쪽이면 남은 공간이 작음) 기준으로 한계가 잡혀 카드가 잘린다. 옮긴 뒤의 이동 이벤트는
+          // pipMoveArmedAt 로 무시되어 다시 재지도 않는다 → 먼저 원래 자리로 옮기고 그 자리 기준으로 잰다.
           const back = await onScreenOrPrimary(p.x, p.y); // 미니맵을 켠 사이 그 모니터를 뺐으면 주 모니터로
           await win.setPosition(new PhysicalPosition(back.x, back.y));
           applyRef.current?.(); // 원래 자리 기준 높이 한계 → 폭 800·내용 높이로
@@ -4639,7 +4637,7 @@ function App() {
   const companionOn = IS_MAIN_WINDOW && wideMode && miniWithWide && radarEnabled;
   const companionOnRef = useRef(companionOn);
   companionOnRef.current = companionOn;
-  // 12-04 사용자 '인게임 중 미니맵을 가릴 단축키': 본 창 미니맵·나란히와 함께 띄운 미니맵 창의 그림만 감춘다(창·자동 숨김 상태는 그대로).
+  // 미니맵을 잠깐 가리는 단축키: 본 창 미니맵·나란히와 함께 띄운 미니맵 창의 그림만 감춘다(창·자동 숨김 상태는 그대로).
   // 키는 Rust 가 엿듣기만 한다(게임이 맨 앞일 때만). 레이드 로딩·끝, 설정 열기, 숨긴 창을 다시 띄울 때, 키·방식을 바꿀 때 풀린다.
   const [peekKey, setPeekKey] = useState<string>(() => localStorage.getItem(PEEK_KEY_KEY) || "");
   const [peekMode, setPeekMode] = useState<PeekMode>(() => (localStorage.getItem(PEEK_MODE_KEY) === "toggle" ? "toggle" : "hold"));
@@ -4652,7 +4650,7 @@ function App() {
   const stepPeek = (ev: PeekEvent) => {
     const was = peekRef.current;
     const visible = (companionOnRef.current && !companionAutoHiddenRef.current) || (pipActiveRef.current && cardVisibleRef.current); // 레이드 끝에 숨긴 미니맵은 떠 있는 것이 아니다
-    if (ev === "press" && !visible) dailyAdd("mpn"); // 12-16 키는 눌렀는데 미니맵이 안 떠 있어 안 가림 — mpq 0 이 '안 씀'인지 '눌러도 안 됨'인지 가르려고
+    if (ev === "press" && !visible) dailyAdd("mpn"); // 키는 눌렀는데 미니맵이 안 떠 있어 안 가림 — mpq 0 이 '안 씀'인지 '눌러도 안 됨'인지 가르려고
     const now = peekStep(was, ev, peekModeRef.current, visible, Date.now());
     if (now === was) return;
     peekRef.current = now;
@@ -4745,14 +4743,14 @@ function App() {
         if (target) await mw.setPosition(new PhysicalPosition(target.x, target.y));
         await invoke("show_overlay_passive", { label: MINI_LABEL });
         sendMini();
-        dailyAdd("mww"); // 11-12 통계: 나란히 보기와 함께 미니맵을 띄운 횟수
+        dailyAdd("mww"); // 통계: 나란히 보기와 함께 미니맵을 띄운 횟수
         log(`mini window: on @ ${target?.x},${target?.y}`);
       } catch (e) {
         log(`mini window: failed ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
     // 트레이로 숨겼다(미니맵 창도 같이 숨음) 다시 띄우는 길이 여럿(트레이 메뉴·아이콘·F2) — 켜져 있는 동안 1.5초마다
-    // '본 창은 보이는데 미니맵 창은 숨음'이면 그 자리에 다시 띄운다(11-12 QA: 트레이에서 돌아오면 미니맵이 안 돌아오던 것)
+    // '본 창은 보이는데 미니맵 창은 숨음'이면 그 자리에 다시 띄운다(트레이에서 돌아올 때 미니맵도 같이 돌아오게)
     const watch = window.setInterval(async () => {
       try {
         const mw = await TauriWindow.getByLabel(MINI_LABEL);
@@ -4781,21 +4779,21 @@ function App() {
       if (companionOnRef.current) sendMini();
     });
     const close = listen("mini-close", () => {
-      dailyAdd("mwx"); // 11-12 통계: 미니맵 창의 ✕ 로 끔
+      dailyAdd("mwx"); // 통계: 미니맵 창의 ✕ 로 끔
       setMiniWithWide(false);
       try {
         localStorage.setItem(MINI_WITH_WIDE_KEY, "0");
       } catch {}
     });
     const snapped = listen("mini-snapped", () => dailyAdd("msn")); // 미니맵 창이 모서리에 붙음(본 창 미니맵과 같은 키)
-    // 12-14 미니맵 창에서 맵을 고름 — 미니맵 창은 본 창 지도 자료를 받아 그리기만 하므로 본 창이 고른 맵으로 다시 읽어 보낸다(나란히 큰 지도도 같이 바뀜)
+    // 미니맵 창에서 맵을 고름 — 미니맵 창은 본 창 지도 자료를 받아 그리기만 하므로 본 창이 고른 맵으로 다시 읽어 보낸다(나란히 큰 지도도 같이 바뀜)
     const pickMap = listen<string | null>("mini-pick-map", (e) => {
       const id = e.payload;
       if (id != null && (typeof id !== "string" || !/^[a-z0-9-]{1,40}$/.test(id))) return;
       radarMapRef.current = id || null;
       void loadRadarRef.current();
     });
-    // 11-20 미니맵 창(RadarMap 의 stat 등)이 센 하루 요약 — 본 창의 dailyAcc 에 더한다
+    // 미니맵 창(RadarMap 의 stat 등)이 센 하루 요약 — 본 창의 dailyAcc 에 더한다
     const dadd = listen<{ k: string; n?: number }>("daily-add", (e) => {
       const k = e.payload?.k;
       const n = e.payload?.n ?? 1;
@@ -4865,9 +4863,9 @@ function App() {
           if (dead) return;
           wideSaveArmedAtRef.current = Date.now() + 1500; // 켜는 순간의 이동·크기 변경은 '사용자가 바꾼 크기'가 아니다
           await win.setMinSize(new LogicalSize(WIDE_MIN_W, WIDE_MIN_H)).catch(() => {});
-          // 11-07 나란히에서만 최대화 허용 — 모니터 위로 끌어 올리는 Windows 스냅이 '모니터 채우기'가 된다(아래 save 가 받음).
+          // 나란히에서만 최대화 허용 — 모니터 위로 끌어 올리는 Windows 스냅이 '모니터 채우기'가 된다(아래 save 가 받음).
           // 보통 모드는 tauri.conf maximizable=false(최대화되면 내용 높이 로직이 되돌려 커졌다 줄어드는 현상)
-          await invoke("set_maximizable_keep_visible", { maximizable: true }).catch(() => {}); // 11-17 F2 로 띄운 창이 숨던 것 — 셸이 다시 보이게 한다
+          await invoke("set_maximizable_keep_visible", { maximizable: true }).catch(() => {}); // F2 로 띄운 창이 숨지 않게 셸이 다시 보이게 한다
           const saved = await savedWideRect();
           if (dead) return;
           if (saved) {
@@ -4911,7 +4909,7 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wideMode]);
-  // ── 나란히 모드 창 크기·위치(피드백 #54) ─────────────────────────────
+  // ── 나란히 모드 창 크기·위치 ─────────────────────────────
   // 모니터 전체가 기본. 패널 오른쪽 아래 모서리를 끌면 크기, 시세 카드 머리글을 끌면 위치가 바뀌고 그 값을 기억한다
   // (다음에 켤 때 그대로). 모서리를 두 번 누르면 지금 모니터 전체로 되돌리고 기억도 지운다.
   // 저장값의 왼쪽 위가 지금 연결된 어느 모니터에도 없으면(모니터를 뺐을 때) 무시하고 모니터 전체로.
@@ -4921,8 +4919,8 @@ function App() {
       const r = JSON.parse(localStorage.getItem(WIDE_RECT_KEY) || "null");
       if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite) || r.w < 200 || r.h < 150) return null;
       const mons = await availableMonitors();
-      // 모니터 작업 영역(작업표시줄 제외) 안으로 맞춘다 — 창을 모니터 끝 너머로 끌어 저장하면(11-05 실측: 1920 모니터에 폭 1951)
-      // 오른쪽 아래 크기 손잡이가 화면 밖으로 나가 다시 줄일 방법이 없었다. 기준 모니터·맞추는 법은 fitWideRect(11-18)
+      // 모니터 작업 영역(작업표시줄 제외) 안으로 맞춘다 — 창을 모니터 끝 너머로 끌어 저장하면(예: 1920 모니터에 폭 1951)
+      // 오른쪽 아래 크기 손잡이가 화면 밖으로 나가 다시 줄일 방법이 없다. 기준 모니터·맞추는 법은 fitWideRect
       const areas = mons.map((m) => {
         const wa = m.workArea ?? { position: m.position, size: m.size };
         return { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
@@ -4950,10 +4948,10 @@ function App() {
         resizingRef.current = false; // 모서리 끌기가 끝났다(크기 변경 이벤트가 0.4초 멈춤)
         if (!wideModeRef.current || Date.now() < wideSaveArmedAtRef.current) return;
         try {
-          // 11-07 사용자: 모니터 맨 위로 끌어 최대화하면 커졌다 바로 줄어듦 → 최대화는 '이 모니터 채우기'로 받고 최대화 상태는 푼다
+          // 모니터 맨 위로 끌어 최대화하면 커졌다 바로 줄어든다 → 최대화는 '이 모니터 채우기'로 받고 최대화 상태는 푼다
           if (await win.isMaximized().catch(() => false)) {
             log("wide: maximized → fill monitor");
-            await invoke("unmaximize_keep_visible").catch(() => {}); // 11-17 F2 로 띄운 창이 숨지 않게(셸이 다시 보이게 한다)
+            await invoke("unmaximize_keep_visible").catch(() => {}); // F2 로 띄운 창이 숨지 않게(셸이 다시 보이게 한다)
             await resetWideRect();
             return;
           }
@@ -4971,8 +4969,8 @@ function App() {
     };
     const unMoved = win.onMoved(save);
     const unResized = win.onResized(save);
-    // 12-19 주말 점검 app-071(사용자 '판단 항목 추천대로'): 나란히 보기 중 윈도우 배율을 바꾸면(125%→100%) 창이 논리 크기를 지키려
-    // 물리 크기가 줄고, 그 크기가 위 save 로 저장돼 모니터보다 작은 창이 남았다(모서리 두 번 클릭으로만 복구). 배율 바뀜 직후 저장을
+    // 나란히 보기 중 윈도우 배율을 바꾸면(125%→100%) 창이 논리 크기를 지키려
+    // 물리 크기가 줄고, 그 크기가 위 save 로 저장되면 모니터보다 작은 창이 남는다(모서리 두 번 클릭으로만 복구). 배율 바뀜 직후 저장을
     // 막고 — 꽉 채워 쓰던 창(저장값 없음 포함)이면 다시 채우고, 사용자가 정한 크기면 그 물리 크기로 되돌린다.
     let scaleTimer = 0;
     const unScale = win.onScaleChanged(() => {
@@ -5044,12 +5042,12 @@ function App() {
     if (!wideMode || !el) return;
     const read = () => {
       const p = window.innerHeight > window.innerWidth * 1.05;
-      // 세로: 오른쪽 열(조작부+목록)이 지도 밑으로 — 11-05 조작부를 이 열로 옮겨 목록 몫이 줄어 0.28·360 → 0.33·520
+      // 세로: 오른쪽 열(조작부+목록)이 지도 밑으로 — 조작부도 이 열에 있어 목록 몫이 줄므로 0.33·520
       const side = p ? Math.round(Math.min(window.innerHeight * 0.33, 520)) : 0;
       setPortrait(p);
       setSideH(side);
-      // 210 → 150(11-05): 맵 선택·고정·불투명도·파티 등 조작부를 오른쪽 열로 옮겨 지도 아래엔 칩·층 줄만 남았다.
-      // 실측(2048×1152): 머리글+경고 1줄 65px + 칩·층 34px + 여백 ≈ 110px → 경고 줄 2개가 더 생겨도 넘치지 않게 150
+      // 150: 맵 선택·고정·불투명도·파티 등 조작부는 오른쪽 열에 있어 지도 아래엔 칩·층 줄만 남는다.
+      // 머리글+경고 1줄 65px + 칩·층 34px + 여백 ≈ 110px → 경고 줄 2개가 더 생겨도 넘치지 않게 150
       setPaneSize(Math.max(200, el.clientHeight - 150 - (p ? side + 12 : 0))); // 세로면 목록 몫(+간격)을 지도 높이에서 뺀다
     };
     const ro = new ResizeObserver(read);
@@ -5068,8 +5066,8 @@ function App() {
     });
   };
   // 새 스크린샷 감지: 0.4초마다 가벼운 확인(사이드카가 폴더 수정 시각이 같으면 다시 훑지 않음).
-  // 11-07 피드백 #56 '스크린샷 → 지도 업데이트가 살짝 느림': 실측 가벼운 확인 0.015초·전체 지도 0.02~0.045초라 지연은 거의
-  // 이 주기(1초 → 평균 0.5초 대기)였다 → 0.4초(평균 0.2초). 나머지는 게임이 PNG 를 쓰는 시간이라 앱이 줄일 수 없다.
+  // 가벼운 확인은 0.015초·전체 지도는 0.02~0.045초라 스크린샷 → 지도 지연은 거의
+  // 이 주기다 → 0.4초(평균 0.2초 대기). 나머지는 게임이 PNG 를 쓰는 시간이라 앱이 줄일 수 없다.
   useEffect(() => {
     if (!radarEnabled) return;
     const iv = window.setInterval(async () => {
@@ -5080,17 +5078,17 @@ function App() {
         if (!res.ok) return;
         const d = (await res.json()) as RadarState;
         takeSiteCounts(d.site);
-        // 12-14 레이드 시계: 전체 지도는 새 스크린샷 때만 다시 받으므로, 시계 끝 시각이 바뀌면(레이드 시작·서버가 끝을 당김·레이드 끝) 여기서 바로 합친다
+        // 레이드 시계: 전체 지도는 새 스크린샷 때만 다시 받으므로, 시계 끝 시각이 바뀌면(레이드 시작·서버가 끝을 당김·레이드 끝) 여기서 바로 합친다
         const rcEnd = d.raid_clock?.end ?? null;
         const curData = radarDataRef.current;
         if (curData && (curData.raid_clock?.end ?? null) !== rcEnd) setRadarData((p) => (p ? { ...p, raid_clock: d.raid_clock } : p));
-        // 12-18 주말 점검: 레이드 상태(레이드 중/끝)도 바뀌면 합친다 — 전엔 레이드가 끝나도 화면 data.raid 가 마지막 스크린샷 때 값이라
-        // PMC 어림 시계(로딩 시각 + 맵 레이드 길이)와 BTR 예상 위치가 은신처에서도 계속 돌았다
+        // 레이드 상태(레이드 중/끝)도 바뀌면 합친다 — 안 그러면 레이드가 끝나도 화면 data.raid 가 마지막 스크린샷 때 값이라
+        // PMC 어림 시계(로딩 시각 + 맵 레이드 길이)와 BTR 예상 위치가 은신처에서도 계속 돈다
         const rsState = d.raid?.state ?? null;
         if (curData && (curData.raid?.state ?? null) !== rsState && d.raid) setRadarData((p) => (p ? { ...p, raid: d.raid } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if (wideModeRef.current && !radarDataRef.current && !radarLoading) void loadRadar();
-        // 11-08 사용자 '맵 로딩할 때 어떤 맵인지 알아서 미리': 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
+        // 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
         // 마지막 스크린샷 뒤의 새 로딩이 보이면 그 맵 지도를 미리 받아 그려 두고 지도 데이터만 조용히 바꾼다(창은 안 띄움).
         // 첫 스크린샷 전엔 사이드카가 지난 레이드 스크린샷을 빼고 맵·탈출구·퀘스트 위치만 준다(pre_raid).
         const lt = d.loading?.ts ?? null;
@@ -5101,12 +5099,12 @@ function App() {
           log(`radar: map loading ${d.loading!.map}`);
           stepPeekRef.current("reset"); // 새 레이드 — 가려 둔 미니맵은 다시 보이게
           prefetchMap(d.loading!.map, region.lang, region.gameMode);
-          dailyAdd("lp"); // 11-10 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠(1.3.1 기능)
-          // 12-04 우리가 내린 창뿐 아니라, 레이드 밖에서 사용자가 내려 둔 창도 새 레이드에 다시(설정 '레이드가 끝나면 숨기기'를 켠 사람만)
+          dailyAdd("lp"); // 통계: 로딩 화면에서 맵을 미리 알아내 지도를 받아 둠
+          // 우리가 내린 창뿐 아니라, 레이드 밖에서 사용자가 내려 둔 창도 새 레이드에 다시(설정 '레이드가 끝나면 숨기기'를 켠 사람만)
           if (wideModeRef.current && (wideAutoHiddenRef.current || (miniAutoHideRef.current && !loweredInRaidRef.current))) void wideAutoShow("loading");
           companionAutoShow("loading");
           if (miniAutoHiddenRef.current && radarMiniRef.current && !wideModeRef.current) {
-            // 11-28 #67 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
+            // 지난 레이드 끝에 우리가 숨긴 미니맵 → 새 레이드 로딩에 같은 자리로 다시
             miniAutoHiddenRef.current = false;
             log("radar: mini auto-show (raid loading)");
             dailyAdd("mas"); // 하루 요약: 다음 레이드에 미니맵을 다시 띄움
@@ -5115,7 +5113,7 @@ function App() {
             void loadRadar();
           }
         }
-        // 11-28 #67 레이드 중 → 끝(은신처·메뉴로 돌아옴)으로 바뀌는 순간에만 — 미니맵이 떠 있으면 숨긴다(앱을 켠 직후 첫 값은 기준만)
+        // 레이드 중 → 끝(은신처·메뉴로 돌아옴)으로 바뀌는 순간에만 — 미니맵이 떠 있으면 숨긴다(앱을 켠 직후 첫 값은 기준만)
         const rst = d.raid?.state ?? null;
         const prevRst = raidStateRef.current;
         raidStateRef.current = rst;
@@ -5129,7 +5127,7 @@ function App() {
           setRadarActive(false);
           setCardVisible(false);
         }
-        // 11-29 사용자 '나란히 모드에서 게임이 끝나면 자동으로 최소화': 같은 설정·같은 순간에 나란히 보기 창을 내린다(창 숨김 —
+        // 같은 설정·같은 순간에 나란히 보기 창도 내린다(창 숨김 —
         // 최소화는 작업 표시줄에 안 보이게 한 사람이 되살릴 길이 없고, 최소화 창은 '보이는 창'이라 다음 스크린샷이 다시 못 띄움).
         // 다음 레이드 로딩·첫 스크린샷에 포커스를 뺏지 않고 다시 띄운다. 트레이·단축키로도 되살아난다. 이미 숨긴 창은 안 건드림
         if (prevRst === "raid" && rst === "out" && miniAutoHideRef.current && wideModeRef.current && cardVisibleRef.current) {
@@ -5139,8 +5137,8 @@ function App() {
               log("radar: wide auto-hide (raid ended)");
               dailyAdd("wah"); // 하루 요약: 레이드 끝에 나란히 보기 창을 자동으로 내림
               wideAutoHiddenRef.current = true;
-              // 12-04 win.hide() 는 포커스 없이 다시 띄운(show_overlay_passive) 창을 '이미 숨김'으로 알아 아무 일도 안 한다(11-17 트레이와 같은 원인)
-              // — 두 번째 레이드부터 안 내려가던 것. Windows 에 직접 숨기는 명령을 쓴다
+              // win.hide() 는 포커스 없이 다시 띄운(show_overlay_passive) 창을 '이미 숨김'으로 알아 아무 일도 안 한다
+              // (두 번째 레이드부터 안 내려간다). Windows 에 직접 숨기는 명령을 쓴다
               await invoke("hide_preview_rect", { label: "main" });
             }
           } catch (e) {
@@ -5160,8 +5158,8 @@ function App() {
             log(`mini window: auto-hide failed ${String(e)}`);
           }
         }
-        // 12-04 사용자 '탈출구 목록을 3번쯤 찍어야 바뀜': 목록 읽기는 스크린샷보다 몇 초 늦게 끝나는데 지도는 새 스크린샷 때만 다시 받아,
-        // 다음 장을 찍어야 반영됐다 → 읽은 결과가 바뀌면 바로 한 번 다시 받는다
+        // 목록 읽기는 스크린샷보다 몇 초 늦게 끝나는데 지도는 새 스크린샷 때만 다시 받아,
+        // 다음 장을 찍어야 반영된다 → 읽은 결과가 바뀌면 바로 한 번 다시 받는다
         const exits = (d.my_exits ?? []).join("|");
         if (exits !== radarExitsRef.current) {
           radarExitsRef.current = exits;
@@ -5192,10 +5190,10 @@ function App() {
               void loadRadar();
             } else if (act === "refresh") {
               // 나란히 모드(지도가 오른쪽에 늘 있음) 또는 같은 키로 방금 누른 스크린샷(조회 결과가 화면을 정함) — 데이터만 갱신
-              if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("screenshot"); // 11-29 로딩을 놓쳤어도 첫 스크린샷에
+              if (wideAutoHiddenRef.current && wideModeRef.current) void wideAutoShow("screenshot"); // 로딩을 놓쳤어도 첫 스크린샷에
               companionAutoShow("screenshot");
               if (wideModeRef.current) showCard();
-              dailyAdd("rsh"); // 11-19 이벤트 radar_shot 대신 하루 요약
+              dailyAdd("rsh"); // 이벤트 radar_shot 대신 하루 요약
               void loadRadar();
             } else {
               void openRadar(true);
@@ -5212,14 +5210,14 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radarEnabled, region.lang, region.gameMode]);
 
-  // 11-06 진단 기록(diagLog.ts): 카드 보임/숨김 · 오버레이 포커스 · 앞 창 종류(game/overlay/other) 바뀜
+  // 진단 기록(diagLog.ts): 카드 보임/숨김 · 오버레이 포커스 · 앞 창 종류(game/overlay/other) 바뀜
   useEffect(() => {
     if (cardVisible) userLoweredRef.current = loweredInRaidRef.current = false; // 어떤 길로든 다시 떴으면 '내린 상태'가 아니다
     diag(cardVisible ? "card:show" : "card:hide");
   }, [cardVisible]);
   useEffect(() => {
     const win = getCurrentWindow();
-    // 11-18 숨겨진 카드를 작업 표시줄 클릭으로 다시 띄운다. 창이 앞에 있었으면 클릭이 최소화로 들어오므로 그 경우도 본다.
+    // 숨겨진 카드를 작업 표시줄 클릭으로 다시 띄운다. 창이 앞에 있었으면 클릭이 최소화로 들어오므로 그 경우도 본다.
     // 커서 위치까지 확인한다 — 다른 창이 닫힐 때 Windows 가 넘겨 준 포커스로 카드가 튀어나오면 안 된다.
     // 미리보기 창은 누르는 순간 닫혀 포커스가 올 때 커서 아래에 없다 — 숨겨진 동안 커서가 작업 표시줄 쪽에 있던 시각을 기억해 둔다.
     // 미리보기를 누를 때는 포커스 신호가 안 올 때도 있어 이 앱이 앞 창이 되는 순간도 함께 본다.
@@ -5278,7 +5276,7 @@ function App() {
       unMinimized.then((f) => f()).catch(() => {});
     };
   }, []);
-  // 11-09 사용 시간(하루 요약 up = 앱이 켜져 있던 분, gm = 그중 게임이 맨 앞이던 분) — 본 창만, 1분마다 1
+  // 사용 시간(하루 요약 up = 앱이 켜져 있던 분, gm = 그중 게임이 맨 앞이던 분) — 본 창만, 1분마다 1
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     let gmMin = 0;
@@ -5292,7 +5290,7 @@ function App() {
     }, 60_000);
     return () => window.clearInterval(iv);
   }, []);
-  // 11-10 통계: 가만히 있을 때(카드 숨김) 자원 사용량 — 1분 간격 두 번 읽어 CPU(코어 하나 = 1000)·메모리(MB) 표본.
+  // 통계: 가만히 있을 때(카드 숨김) 자원 사용량 — 1분 간격 두 번 읽어 CPU(코어 하나 = 1000)·메모리(MB) 표본.
   // cpa·mma = 화면(앱+웹뷰), cps·mms = 시세 엔진. 켠 지 10분 뒤 한 번, 이후 30분마다. 숫자만(프로세스 이름·경로 안 보냄)
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -5324,7 +5322,7 @@ function App() {
       if (pending) window.clearTimeout(pending);
     };
   }, []);
-  // 11-09 기능 사용: 설정·캡처 영역 설정을 연 횟수(set·cap)
+  // 기능 사용: 설정·캡처 영역 설정을 연 횟수(set·cap)
   useEffect(() => {
     if (showSettings) dailyAdd("set");
   }, [showSettings]);
@@ -5336,8 +5334,8 @@ function App() {
   // screen rect. Outside the card (rest of the 800x600 invisible window)
   // clicks pass through to whatever's underneath (the game).
   useEffect(() => {
-    // 11-06: 클릭 투과는 tao 의 setIgnoreCursorEvents 대신 Rust set_click_through(활성화 없이 스타일 비트만) — 마우스를
-    // 카드에 올리면 오버레이가 활성 창이 돼 게임이 포커스를 잃던 것(#55). tao 가 다른 일로 스타일을 다시 계산하면 비트가
+    // 클릭 투과는 tao 의 setIgnoreCursorEvents 대신 Rust set_click_through(활성화 없이 스타일 비트만) — 마우스를
+    // 카드에 올리면 오버레이가 활성 창이 돼 게임이 포커스를 잃던 것. tao 가 다른 일로 스타일을 다시 계산하면 비트가
     // 되돌려질 수 있어 매번 다시 맞춘다(Rust 쪽은 이미 같으면 아무것도 안 함).
     const clickThrough = (v: boolean) => invoke("set_click_through", { ignore: v }).catch(() => {});
     if (!cardVisible) {
@@ -5358,7 +5356,7 @@ function App() {
     }
 
     let cancelled = false;
-    // 11-08: 예전엔 폴링(40ms)마다 불렀다(같은 값이면 Rust 가 아무것도 안 함). 값이 바뀔 때 + 0.2초(5틱)마다만 — tao 가 비트를
+    // 예전엔 폴링(40ms)마다 불렀다(같은 값이면 Rust 가 아무것도 안 함). 값이 바뀔 때 + 0.2초(5틱)마다만 — tao 가 비트를
     // 되돌린 경우도 0.2초 안에 다시 맞춘다. 창 위치·배율은 cursorOverCard(true) 의 캐시를 쓰고, 움직이면 비운다.
     let lastIgnore: boolean | null = null;
     let sinceAssert = 0;
@@ -5397,7 +5395,7 @@ function App() {
       try {
         const inside = await cursorOverCard(true);
         // 이 폴링이 속한 효과가 끝났으면(카드를 숨김 등) 여기서 멈춘다. 늦게 돌아온 이전 폴링이 숨김 효과 뒤에
-        // 클릭 투과를 끄거나(숨긴 창이 게임 마우스를 가로챔) 커서 상태를 덮어쓰던 경쟁을 막는다(11-04).
+        // 클릭 투과를 끄거나(숨긴 창이 게임 마우스를 가로챔) 커서 상태를 덮어쓰는 경쟁을 막는다.
         if (cancelled) return;
         // #58 비켜 주기: 게임이 앞일 때만(오버레이·다른 창이 앞이면 평소대로 만질 수 있게). 설정 중·크기 조절 중·나란히 모드(보통 다른 모니터)는 제외
         const dodge =
@@ -5454,8 +5452,8 @@ function App() {
     const tm = window.setTimeout(() => setServerNotice(null), SERVER_NOTICE_MS);
     return () => window.clearTimeout(tm);
   }, [serverNotice]);
-  // 12-14 사용자 '나란히 모드 말고 시세창처럼 작은화면일때도 확인해줘': 창이 카드보다 넓어(작은 모드 창 800·카드 313, 나란히 1920)
-  // 창 폭 그대로면 카드 밖 투명한 곳(게임 위)까지 덮었다 → 뜰 때 카드 자리를 재 왼쪽·위·폭을 카드에 맞춘다(최소 280).
+  // 창이 카드보다 넓어(작은 모드 창 800·카드 313, 나란히 1920)
+  // 창 폭 그대로면 카드 밖 투명한 곳(게임 위)까지 덮는다 → 뜰 때 카드 자리를 재 왼쪽·위·폭을 카드에 맞춘다(최소 280).
   // 카드 안에 넣지 않는 것은 카드가 자동 숨김(기본 7초)으로 사라져도 팝업은 10초를 채우게 하려고
   const [noticeBox, setNoticeBox] = useState<{ left: number; top: number; width: number } | null>(null);
   useEffect(() => {
@@ -5480,7 +5478,7 @@ function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(region));
   }, [region]);
 
-  // 12-21 처음 화면 언어를 윈도우 언어로 고른 결과(고른 말·OS 언어 앞 2글자) — 설치마다 한 번. 그 뒤 바꾼 것은 config l= 로 보인다.
+  // 처음 화면 언어를 윈도우 언어로 고른 결과(고른 말·OS 언어 앞 2글자) — 설치마다 한 번. 그 뒤 바꾼 것은 config l= 로 보인다.
   useEffect(() => {
     if (!IS_MAIN_WINDOW || !firstLangPick) return;
     try {
@@ -5492,7 +5490,7 @@ function App() {
     reportEvent("help", `lang:auto:${firstLangPick.lang}:${firstLangPick.os || "none"}`);
   }, []);
 
-  // 11-09 통계 hotkey_fail(14일 4명): 다른 프로그램이 같은 키를 쥐고 있으면 등록이 조용히 실패해 F2 를 눌러도 아무 일이 없었다
+  // 다른 프로그램이 같은 키를 쥐고 있으면 등록이 조용히 실패해 F2 를 눌러도 아무 일이 없다
   // (기록·통계에만 남음). 카드에 알려 설정에서 다른 키로 바꾸게 한다.
   const notifyHotkeyFail = (key: string, which: "lookup" | "toggle" = "lookup") => {
     void (async () => {
@@ -5567,7 +5565,7 @@ function App() {
         .then(() => log(`React: toggle hotkey = ${toggleHotkey}`))
         .catch((e) => {
           log(`React: toggle hotkey FAILED (${toggleHotkey}): ${e}`);
-          // 12-18 주말 점검: 전엔 기록에만 남아 조용했다 — 조회 단축키처럼 카드에 알린다(Rust 가 옛 키를 되돌려 둠)
+          // 조회 단축키처럼 카드에 알린다(Rust 가 옛 키를 되돌려 둠)
           notifyHotkeyFail(toggleHotkey, "toggle");
         });
     }
@@ -5598,9 +5596,9 @@ function App() {
       const info = await fetchDiagnostics();
       if (!mounted) return;
       if (info) {
-        // 11-26 하루 요약 rdl: 24초(예전 '실패' 기준)를 넘겨 늦게라도 뜬 실행 — 시작이 느린 PC 수
+        // 하루 요약 rdl: 24초를 넘겨 늦게라도 뜬 실행 — 시작이 느린 PC 수
         if (tries >= 12) dailyAdd("rdl");
-        // 11-10 통계: 앱 실행부터 시세 엔진 첫 응답까지(ms) — 1.3.0 에서 늘어난 사이드카 시작 실패(14.6%)가 '늦게 뜸'인지 가르기
+        // 통계: 앱 실행부터 시세 엔진 첫 응답까지(ms) — 사이드카 시작 실패가 '늦게 뜸'인지 가르기
         if (!sidecarReadyReportedRef.current) {
           sidecarReadyReportedRef.current = true;
           dailySample("rdy", Date.now() - APP_STARTED_AT);
@@ -5621,9 +5619,9 @@ function App() {
       // Sidecar not ready yet: a cold start loads the OCR models first and can
       // take well over 3s. Retry (every 2s, ~24s cap) so the admin-rights
       // banner and the elevation telemetry don't silently miss on cold boots.
-      // 11-26 통계(원본 11-19~26): '24초 안에 못 뜸' 63건 중 76% 는 엔진이 조금 늦게 떠서 조회가 정상이었다 — 평소 시작이
-      // 18~22초인 PC 가 가끔 24초를 넘긴 것. 예전엔 여기서 묻기를 멈춰 '실패'로 기록되고, 그 실행의 관리자 권한 안내·권한 통계·
-      // rdy 가 빠졌다. 이제 24초 뒤에도 5초마다 계속 묻고, 2분까지 안 뜰 때만 실패로 기록한다.
+      // 평소 시작이 18~22초인 PC 는 가끔 24초를 넘긴다 — 조금 늦게 떴을 뿐 조회는 정상이다.
+      // 여기서 묻기를 멈추면 '실패'로 기록되고, 그 실행의 관리자 권한 안내·권한 통계·
+      // rdy 가 빠진다. 그래서 24초 뒤에도 5초마다 계속 묻고, 2분까지 안 뜰 때만 실패로 기록한다.
       tries++;
       if (Date.now() - probeStartedAt < 120_000) timer = window.setTimeout(probe, tries < 12 ? 2000 : 5000);
       else reportEvent("sidecar_fail", `probe_${lastDiagErr || "unknown"}`); // 2분 안에 못 뜸
@@ -5684,8 +5682,8 @@ function App() {
     // Block only while an install is genuinely in progress. "error" must
     // NOT block: otherwise one failed download froze update checks forever
     // (4h ticks + the manual button all silently no-oped until restart).
-    // 11-19 받아 둔(downloaded) 상태에서도 확인한다 — 같은 날 새 버전이 또 나오면(1.3.3·1.3.4) 옛 버전을 깔고 다시
-    // 업데이트하던 이중 업데이트를 막는다. 같은 버전이면 아래에서 아무것도 하지 않는다.
+    // 받아 둔(downloaded) 상태에서도 확인한다 — 그사이 새 버전이 또 나오면 옛 버전을 깔고 다시
+    // 업데이트하는 이중 업데이트를 막는다. 같은 버전이면 아래에서 아무것도 하지 않는다.
     if (
       updateCheckingRef.current ||
       updatePhaseRef.current === "downloading" ||
@@ -5701,7 +5699,7 @@ function App() {
     // round-trip, since we just cleared updateError but not the phase.
     if (updatePhaseRef.current === "error") setUpdatePhase("idle");
     try {
-      // 12-18 6차 ④: 시간 제한이 없어 연결만 잡고 응답을 안 주는 서버(프록시·백신)면 그 실행 동안 확인·설치가 전부 멈췄다.
+      // 시간 제한이 없으면 연결만 잡고 응답을 안 주는 서버(프록시·백신)에서 그 실행 동안 확인·설치가 전부 멈춘다.
       // latest.json 은 작으니 요청 전체 30초. (설치 파일 받기의 제한은 Rust update_cache.rs — 연결 15초·무응답 60초)
       // 1.4.3 allowDowngrades: 되돌리기 안내를 위해 낮은 버전도 받아 본다 — 서명된 허가가 없으면 아래에서 '없음'으로 친다(updatePolicy.ts)
       const offered = await checkForAppUpdate({ timeout: 30000, allowDowngrades: true });
@@ -5763,7 +5761,7 @@ function App() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       log(`update: check failed — ${msg}`);
-      reportUpdateCheck(`error:${updateErrorKind(msg)}`); // 11-19 error → error:<net|timeout|http_N|sig>
+      reportUpdateCheck(`error:${updateErrorKind(msg)}`); // error:<net|timeout|http_N|sig>
       setUpdateError(msg);
       // Keep any previously-seen updateInfo: a transient network failure on
       // a periodic re-check must not erase a valid update banner for 4h.
@@ -5789,13 +5787,13 @@ function App() {
     reportEvent("update_check", detail);
   };
 
-  // 11-03 조용한 자동 업데이트 1단계: 서명 검증까지 끝낸 설치 파일을 받아만 둔다.
+  // 조용한 자동 업데이트 1단계: 서명 검증까지 끝낸 설치 파일을 받아만 둔다.
   // 설치는 트레이 '종료' 때(아래 tray-exit 리스너) 또는 배너 '지금 적용'.
   const downloadUpdateQuietly = async (update: Update) => {
     setUpdatePhase("downloading");
     setUpdateProgress(0);
     setUpdateError(null);
-    // 11-19 받기는 Rust(update_download)가 디스크에 저장까지 한다. 진행률은 update-progress 이벤트
+    // 받기는 Rust(update_download)가 디스크에 저장까지 한다. 진행률은 update-progress 이벤트
     const unProgress = listen<{ d: number; t: number | null }>("update-progress", (e) => {
       const { d, t: total } = e.payload;
       if (total && total > 0) setUpdateProgress(Math.min(100, Math.round((d / total) * 100)));
@@ -5807,7 +5805,7 @@ function App() {
       log(`update: ${update.version} ${fresh ? "downloaded" : "already on disk"} — installs on tray quit, Apply now, or next launch`);
       reportEvent("update_apply", fresh ? "downloaded" : "downloaded_reuse");
       try {
-        // 12-18 같은 버전을 이미 한 번 다음 실행 설치로 시도했으면 그 표시(tried)를 지우지 않는다 — 지우면 켤 때마다 다시 시도
+        // 같은 버전을 이미 한 번 다음 실행 설치로 시도했으면 그 표시(tried)를 지우지 않는다 — 지우면 켤 때마다 다시 시도
         const tried = pendingUpdateTried(update.version);
         localStorage.setItem(UPDATE_PENDING_KEY, JSON.stringify({ v: update.version, at: Date.now(), from: APP_VERSION, ...(tried ? { tried: true } : {}) }));
       } catch {}
@@ -5816,13 +5814,13 @@ function App() {
       log(`update: background download failed — ${msg}`);
       setUpdateError(msg);
       setUpdatePhase("error");
-      reportEvent("update_apply", `error:dl:${updateErrorKind(msg)}`); // 11-20 단계(dl 받기·inst 설치)·종류
+      reportEvent("update_apply", `error:dl:${updateErrorKind(msg)}`); // 단계(dl 받기·inst 설치)·종류
     } finally {
       unProgress.then((f) => f()).catch(() => {});
     }
   };
 
-  // 11-19 다음 실행 설치: 디스크에 받아 둔 파일이 있으면 다시 받지 않고(서명 재검증) 바로 설치한다. 없으면 예전처럼 받아서 설치.
+  // 다음 실행 설치: 디스크에 받아 둔 파일이 있으면 다시 받지 않고(서명 재검증) 바로 설치한다. 없으면 받아서 설치.
   const installSavedOnLaunch = async (update: Update) => {
     const saved = await invoke<string | null>("update_saved_version").catch(() => null);
     if (saved !== update.version) return runInstall(false, true);
@@ -5847,7 +5845,7 @@ function App() {
       try {
         localStorage.removeItem(UPDATE_PENDING_KEY);
       } catch {}
-      // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유). 12-18: 확인 단계에서 실패했으면 엔진이 살아 있어 다시 켤 필요 없음
+      // prepare_quit 뒤라 엔진이 꺼졌다 — 새로 켠다(applyDownloadedUpdate 와 같은 이유). 확인 단계에서 실패했으면 엔진이 살아 있어 다시 켤 필요 없음
       if (quitPrepared) await relaunch().catch(() => {});
     }
   };
@@ -5861,7 +5859,7 @@ function App() {
     reportEvent("update_apply", "install_now");
     try {
       await invoke("prepare_quit").catch(() => {});
-      await invoke("update_install_saved"); // 11-19 디스크 파일·서명 재검증(update_cache.rs)
+      await invoke("update_install_saved"); // 디스크 파일·서명 재검증(update_cache.rs)
       await relaunch();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -5869,7 +5867,7 @@ function App() {
       setUpdateError(msg);
       setUpdatePhase("error");
       reportEvent("update_apply", `error:inst:${updateErrorKind(msg)}`);
-      // 11-17 여기까지 오면 prepare_quit 이 이미 엔진을 끄고 종료 표시·단축키 감시를 멈춘 상태다 — 그대로 두면 조회가 안 되고
+      // 여기까지 오면 prepare_quit 이 이미 엔진을 끄고 종료 표시·단축키 감시를 멈춘 상태다 — 그대로 두면 조회가 안 되고
       // 창 닫기가 트레이로 숨지 않고 진짜 종료가 된다(되돌리는 길이 없음). 실패를 알리고 앱을 새로 켠다.
       await message(`${t.updateError}: ${msg}`, { title: t.updateStartTitle, kind: "error" }).catch(() => {});
       await relaunch().catch(() => {});
@@ -5897,9 +5895,9 @@ function App() {
     setUpdatePhase("downloading");
     setUpdateProgress(0);
     setUpdateError(null);
-    // 12-19 주말 점검 app-074(사용자 '판단 항목 추천대로'): 배너 '설치'·포터블 전환도 자동 받기·다음 실행 설치와 같은 Rust 경로로 —
-    // 플러그인 downloadAndInstall 은 무응답 시간 제한을 JS 에서 걸 수 없었고, 서명 trusted comment 의 버전 대조(update_cache.rs)도
-    // 이 길만 빠졌다. 받기(update_download: 연결 15초·무응답 60초·서명·버전 대조) → 엔진 끄기 → 설치(update_install_saved: 다시 검증).
+    // 배너 '설치'·포터블 전환도 자동 받기·다음 실행 설치와 같은 Rust 경로로 —
+    // 플러그인 downloadAndInstall 은 무응답 시간 제한을 JS 에서 걸 수 없고, 서명 trusted comment 의 버전 대조(update_cache.rs)도
+    // 하지 않는다. 받기(update_download: 연결 15초·무응답 60초·서명·버전 대조) → 엔진 끄기 → 설치(update_install_saved: 다시 검증).
     const unProgress = listen<{ d: number; t: number | null }>("update-progress", (e) => {
       const { d, t: total } = e.payload;
       if (total && total > 0) setUpdateProgress(Math.min(100, Math.round((d / total) * 100)));
@@ -5947,7 +5945,7 @@ function App() {
     }).catch(() => false);
     if (!yes) {
       log("portable switch: cancelled");
-      reportEvent("update_apply", "portable_switch_cancel"); // 11-20 확인 창에서 취소
+      reportEvent("update_apply", "portable_switch_cancel"); // 확인 창에서 취소
       return;
     }
     reportEvent("update_apply", "portable_switch_click");
@@ -5973,7 +5971,7 @@ function App() {
         reportEvent("update_apply", "install_quit");
         try {
           await invoke("prepare_quit").catch(() => {});
-          await invoke("update_install_saved"); // 11-19 디스크 파일·서명 재검증
+          await invoke("update_install_saved"); // 디스크 파일·서명 재검증
         } catch (e) {
           log(`update: install on quit failed — ${String(e)}`);
         }
@@ -6010,27 +6008,27 @@ function App() {
   // 가이드 사이트를 진행도와 함께 연다. 사이트의 sync.js 가 주소 해시(#sync=base64 JSON)를 읽어 완료 퀘스트를
   // 반영하므로, 브라우저가 127.0.0.1 접근을 막는 환경에서도 연동이 된다. 실패하면 그냥 가이드만 연다.
   const openGuideWithProgress = async () => {
-    // 11-04: 진행도를 못 읽으면 #sync-fail=<이유> 로 열어 사이트가 GA4(sync_fail_hash)로 센다 — 전엔 그냥 열려 실패가 안 보였다
+    // 진행도를 못 읽으면 #sync-fail=<이유> 로 열어 사이트가 GA4(sync_fail_hash)로 센다 — 전엔 그냥 열려 실패가 안 보였다
     let hash = "#sync-fail=sidecar";
     try {
       const r = await fetch(`${PYTHON_API}/progress?game_mode=${encodeURIComponent(questDisplayMode)}`);
       if (r.ok) {
         const p = await r.json();
-        // 11-06: 진영(faction·faction_source)도 넘긴다 — 사이트 필요 아이템·'받을 수 있는 것만'이 반대 진영 판을 뺀다
-        // 11-23 공식 빌드 확인(iid·ver·bp) — 사이트가 /health 처럼 서버 /v1/verify 에 묻는다. 해시는 서버로 가지 않고 사이트가 읽은 뒤
+        // 진영(faction·faction_source)도 넘긴다 — 사이트 필요 아이템·'받을 수 있는 것만'이 반대 진영 판을 뺀다
+        // 공식 빌드 확인(iid·ver·bp) — 사이트가 /health 처럼 서버 /v1/verify 에 묻는다. 해시는 서버로 가지 않고 사이트가 읽은 뒤
         // history.replaceState 로 주소에서 지운다(방문 기록에 안 남음)
         const payload = { iid: ensureInstallId(), ver: APP_VERSION, bp: await buildProof(), mode: p.mode, completed: p.completed ?? [], started: p.started ?? [], hideout: p.hideout ?? {}, quest_count: p.quest_count ?? 0, log_ok: p.log_ok, faction: p.faction ?? null, faction_source: p.faction_source ?? null };
         const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
         // 윈도우 명령줄(브라우저 실행) 한도 32,767자 아래로 — 넘으면 사이트의 직접 읽기(버튼)로 연동하게 둔다
         hash = b64.length < 30000 ? `#sync=${encodeURIComponent(b64)}` : "#sync-fail=too_long";
-        if (b64.length < 30000) void syncSiteLink(true); // 12-10 사이트 연동함(통계를 꺼 두었어도 보냄의 근거)
+        if (b64.length < 30000) void syncSiteLink(true); // 사이트 연동함(통계를 꺼 두었어도 보냄의 근거)
       } else {
         hash = `#sync-fail=http_${r.status}`;
       }
     } catch {
       // 사이드카가 없으면 진행도 없이 연다(hash = sidecar)
     }
-    // UI 언어별 가이드(en/ru 앱이 한국어 가이드를 열던 것, 11-04) + src=app 표식
+    // UI 언어별 가이드(en/ru 앱도 제 언어 가이드를 연다) + src=app 표식
     stat("gd");
     openUrl(`${guideBase(region.lang)}items/?src=app&${appUtm("sync")}${hash}`).catch((e) => {
       log(`guide: openUrl failed — ${String(e)}`);
@@ -6071,14 +6069,14 @@ function App() {
     localStorage.removeItem(HIDEOUT_LEVELS_KEY);
     setHideoutLevels({});
   };
-  // 피드백 #49-②: 카드의 은신처 줄을 눌러 그 레벨 달성/해제. 설정의 은신처
+  // 카드의 은신처 줄을 눌러 그 레벨 달성/해제. 설정의 은신처
   // 레벨과 같은 값을 고치므로 두 화면이 항상 일치한다.
   const toggleHideoutNeedDone = (stationId: string, level: number, done: boolean) => {
     if (!stationId) return;
-    dailyAdd("hdt"); // 12-16 카드 은신처 줄 '완료' 토글
+    dailyAdd("hdt"); // 카드 은신처 줄 '완료' 토글
     updateHideoutLevel(stationId, done ? Math.max(0, level - 1) : level);
   };
-  // 피드백 #49-②: 퀘스트를 카드에서 직접 '달성' 표시(로그 동기화와 별개, 서버별).
+  // 퀘스트를 카드에서 직접 '달성' 표시(로그 동기화와 별개, 서버별).
   // 깰 생각이 없는 퀘스트를 목록에서 정리하는 용도.
   const toggleManualQuestDone = (mode: "pvp" | "pve" | "season", questId: string) => {
     setManualQuestDone((prev) => {
@@ -6095,7 +6093,7 @@ function App() {
     });
   };
   const clearManualQuestDone = (mode?: "pvp" | "pve" | "season") => {
-    clearManualStarted(mode); // 11-30 #66: 손 '진행 중' 표시도 같이(프레스티지·초기화·와이프 리셋 모두 여기를 지난다)
+    clearManualStarted(mode); // 손 '진행 중' 표시도 같이(프레스티지·초기화·와이프 리셋 모두 여기를 지난다)
     setManualQuestDone((prev) => {
       const next = mode ? { ...prev, [mode]: [] } : {};
       try {
@@ -6136,7 +6134,7 @@ function App() {
       // ignore
     }
     fresh.forEach((m) => clearManualQuestDone(m));
-    dailyAdd("prd", fresh.length); // 11-26 하루 요약: 게임 로그에서 프레스티지를 새로 감지(피드백 #66 — 감지가 실제 PC 에서 되는지)
+    dailyAdd("prd", fresh.length); // 하루 요약: 게임 로그에서 프레스티지를 새로 감지
     const recent = fresh.some(
       (m) => Date.now() / 1000 - (pres[m] ?? 0) < 3 * 86400
     );
@@ -6157,9 +6155,9 @@ function App() {
     }
   };
 
-  // 11-27 시즌 2 대비: 엔진이 '완료였던 퀘스트가 다시 시작됨' 몰림으로 초기화(와이프·새 시즌)를 감지해 그 모드 기록을 새로 셌다.
+  // 엔진은 '완료였던 퀘스트가 다시 시작됨' 몰림으로 초기화(와이프·새 시즌)를 감지해 그 모드 기록을 새로 센다.
   // 최근(3일 안) 것만 손 달성 표시를 정리하고, PVP·PVE 면 은신처 초기화를 묻는다(은신처 레벨은 PVP·PVE 공용 — 시즌은 묻지 않음).
-  // 1.3.8 을 처음 켠 날 몇 달 전 초기화가 잡혀도 아무것도 지우지 않게 '최근'만. 하루 요약 rsd = 새로 감지한 모드 수.
+  // 몇 달 전 초기화가 뒤늦게 잡혀도 아무것도 지우지 않게 '최근'만. 하루 요약 rsd = 새로 감지한 모드 수.
   const handleQuestReset = async (rs?: Record<string, number>) => {
     if (!rs) return;
     let seen: Record<string, number> = {};
@@ -6222,25 +6220,25 @@ function App() {
       if (!res.ok) return false;
       const data: QuestStatus = await res.json();
       setQuestStatus(data);
-      // 11-25 하루 요약 gvb: 게임 빌드 번호 — 처음 보일 때·바뀔 때만 한 번(하루 중앙값). 게임 패치 전후를 통계에서 나눠 보려고
+      // 하루 요약 gvb: 게임 빌드 번호 — 처음 보일 때·바뀔 때만 한 번(하루 중앙값). 게임 패치 전후를 통계에서 나눠 보려고
       const gb = data.game_build;
       if (typeof gb === "number" && gb > 0 && gb < 10_000_000 && gb !== lastGameBuild) {
         lastGameBuild = gb;
         dailySample("gvb", gb);
       }
-      // 11-03 퀘스트 연동 켬 여부·경로 유효·퀘스트 수(세션당 1회) — 실제로 켜는 사람 수를 처음 재는 것
+      // 퀘스트 연동 켬 여부·경로 유효·퀘스트 수(세션당 1회)
       if (!questCfgReportedRef.current) {
         questCfgReportedRef.current = true;
-        // 11-11 ac=업데이트 자동 확인·ai=자동 설치(받아 두기) — 받아 둔 업데이트가 설치 안 되는 원인이 설정 탓인지 가르려고
-        // 11-12 ws=지도 나란히 보기 0(꺼짐)·L/R(지도 왼쪽/오른쪽, 외부 PR #2) — 켠 사람 수와 왼쪽을 고르는 비율
-        // 11-15 T/B(지도 위/아래, 피드백 #62) 추가 — 고른 값 그대로(왼쪽·오른쪽인데 세로 창이라 쌓인 경우는 L/R)
+        // ac=업데이트 자동 확인·ai=자동 설치(받아 두기) — 받아 둔 업데이트가 설치 안 되는 원인이 설정 탓인지 가르려고
+        // ws=지도 나란히 보기 0(꺼짐)·L/R(지도 왼쪽/오른쪽, 외부 PR #2) — 켠 사람 수와 왼쪽을 고르는 비율
+        // T/B(지도 위/아래) — 고른 값 그대로(왼쪽·오른쪽인데 세로 창이라 쌓인 경우는 L/R)
         const ws = localStorage.getItem(WIDE_KEY) === "1" ? wideSideCode(loadWideMapSide(localStorage)) : "0";
         reportEvent("config", `qs=${data.enabled ? 1 : 0};qp=${data.effective_path_valid ? 1 : 0};qn=${Number(data.quest_count) || 0};ac=${loadAutoCheckUpdate() ? 1 : 0};ai=${autoInstallRef.current ? 1 : 0};ws=${ws};msn=${localStorage.getItem(MINI_SNAP_KEY) === "0" ? 0 : 1};mww=${localStorage.getItem(MINI_WITH_WIDE_KEY) === "1" ? 1 : 0};mts=${loadMapTextScale()}`);
-        // 11-27 시즌 2 대비: 모드를 모르는 로그 폴더 수(하루 요약 umf, 있을 때만) — 새 시즌·새 모드 이름표를 당일 알려고.
+        // 모드를 모르는 로그 폴더 수(하루 요약 umf, 있을 때만) — 새 시즌·새 모드 이름표를 당일 알려고.
         // config 상세는 서버가 64자에서 자르므로(넘으면 통째로 버림) 거기 붙이지 않는다. 이름표 원문은 엔진 /quests/status unknown_mode_words.
         const umf = Number(data.unknown_mode_folders) || 0;
         if (umf > 0) dailySample("umf", umf);
-        // 12-18 자료에 없는 퀘스트(실행당 1번, 엔진이 로그를 읽을 시간 3분 뒤) — (id, 상태) 조합마다 평생 한 번만
+        // 자료에 없는 퀘스트(실행당 1번, 엔진이 로그를 읽을 시간 3분 뒤) — (id, 상태) 조합마다 평생 한 번만
         if (data.enabled) window.setTimeout(() => void reportUnknownQuests(), 3 * 60_000);
       }
       // Keep the user-set path field in sync with the server's view.
@@ -6295,7 +6293,7 @@ function App() {
       });
       if (res.ok) {
         setQuestStatus(await res.json());
-        // 11-26 하루 요약: qwr 와이프 리셋(지금 이전 기록 무시) · qrs 수동 동기화(되돌리기 포함) — 프레스티지를 자동으로 못 잡아 손으로 고치는지(피드백 #66)
+        // 하루 요약: qwr 와이프 리셋(지금 이전 기록 무시) · qrs 수동 동기화(되돌리기 포함) — 프레스티지를 자동으로 못 잡아 손으로 고치는지
         dailyAdd(fromNow ? "qwr" : "qrs");
       }
     } catch (e) {
@@ -6384,9 +6382,9 @@ function App() {
     )
       .filter(([slot, k]) => slot !== recordingTarget && !!k)
       .map(([, k]) => k as string);
-    let pendingMod: string | null = null; // 12-06 가리기 칸: Ctrl·Alt 단독 후보(뗄 때 정함, 그 사이 다른 키가 오면 조합)
+    let pendingMod: string | null = null; // 가리기 칸: Ctrl·Alt 단독 후보(뗄 때 정함, 그 사이 다른 키가 오면 조합)
     const onKey = (e: KeyboardEvent) => {
-      // 12-18 주말 점검: 녹화 중 입력칸(퀘스트 경로·피드백 등)에 친 글자를 단축키로 잡지 않는다 — 녹화만 끝냄
+      // 녹화 중 입력칸(퀘스트 경로·피드백 등)에 친 글자를 단축키로 잡지 않는다 — 녹화만 끝냄
       const tg = e.target as HTMLElement | null;
       if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) {
         setRecordingTarget(null);
@@ -6493,11 +6491,11 @@ function App() {
       }
       registerAutoHotkey(autoHotkey);
       registerMiniHotkey(miniHotkey);
-      // 12-04 unregister_all 은 층 단축키도 푸는데 다시 걸지 않아, 키를 한 번 바꾸면 앱을 다시 켤 때까지 층 단축키가 먹통이었다
+      // unregister_all 은 층 단축키도 풀므로 다시 건다 — 안 그러면 키를 한 번 바꾼 뒤 앱을 다시 켤 때까지 층 단축키가 먹통
       registerFloorHotkeys(floorHotkey);
     };
   }, [recordingTarget]);
-  // 12-18 주말 점검: 녹화 중 설정을 닫거나(⚙·✕ 숨기기 둘 다 showSettings=false) 탭을 바꾸면 녹화를 끝낸다 —
+  // 녹화 중 설정을 닫거나(⚙·✕ 숨기기 둘 다 showSettings=false) 탭을 바꾸면 녹화를 끝낸다 —
   // 안 그러면 unregister_all_hotkeys 상태가 남아 F2·토글·층 단축키가 앱을 다시 켤 때까지 먹통
   useEffect(() => {
     if (!showSettings) setRecordingTarget(null);
@@ -6581,7 +6579,7 @@ function App() {
         if (p.x !== pos.x || p.y !== pos.y) {
           pipMoveArmedAtRef.current = Date.now() + 400; // 붙이는 이동은 다시 받지 않는다
           await win.setPosition(new PhysicalPosition(p.x, p.y));
-          dailyAdd("msn"); // 11-12 통계: 미니맵이 모서리·가장자리에 붙은 횟수
+          dailyAdd("msn"); // 통계: 미니맵이 모서리·가장자리에 붙은 횟수
         }
         localStorage.setItem(RADAR_PIP_POS_KEY, JSON.stringify(p));
       } catch {}
@@ -6596,14 +6594,14 @@ function App() {
         return;
       }
       if (Date.now() < pipMoveArmedAtRef.current) return; // PiP 를 끄며 원래 자리로 되돌린 이동
-      // 11-07 '설정을 연 채 창을 끌면 글자가 엄청 떨린다': 이동 이벤트마다 높이 한계를 다시 재고 창 크기·설정 패널 높이를
-      // 맞췄더니 실측 3초 끌기에 창 크기 설정 153회·창 높이 89번 변경(931→936→930…, 엇갈린 setSize 가 커졌다 작아졌다)이 났다.
+      // 이동 이벤트마다 높이 한계를 다시 재고 창 크기·설정 패널 높이를
+      // 맞추면 엇갈린 setSize 로 창이 커졌다 작아졌다 하며 글자가 떨린다(설정을 연 채 창을 끌 때).
       // → 끄는 동안엔 손대지 않고 이동이 멈춘 뒤 0.2초에 한 번만 위치 저장 + 높이 한계 다시 계산.
       settleAfterMove(true);
     });
-    // 11-09 '창을 옮기니 앱이 왔다갔다·글자가 떨어졌다 붙으며 흔들렸다'(125%↔100% 모니터): 경계를 넘는 순간 Windows 가 창을 새 배율
+    // 배율이 다른 모니터(125%↔100%) 경계를 넘는 순간 Windows 가 창을 새 배율
     // 크기로 바꾸는데 devicePixelRatio 는 아직 옛 값이라, 카드 감시 → apply 가 옛 배율로 setSize(100% 모니터에 1000px 폭)를 끼워 넣어
-    // Windows 와 반대로 당겼다(실측: 640x438@1.25 → setSize 1000x682 → 800x546 두 번). 이동 중 억제가 위치 저장에만 걸려 있었던 것.
+    // Windows 와 반대로 당긴다(창이 왔다갔다 흔들림).
     // → 옮기는 중·배율 바뀌는 중엔 apply 를 통째로 쉬고, 마지막 이벤트 0.2초 뒤 한계 재계산 + 크기 맞춤을 한 번만
     const settleAfterMove = (savePos: boolean) => {
       windowSettlingRef.current = true;
@@ -6661,7 +6659,7 @@ function App() {
       // 창을 옮기는 중·배율이 바뀌는 중엔 쉰다 — 멈춘 뒤 0.2초에 move/배율 감시가 recompute → apply 를 한 번 부른다
       if (windowSettlingRef.current) return;
       // 배율 왕복 차단: 2초 안에 배율이 3번 바뀌면(크기를 맞출 때마다 Windows 가 창을 다른 모니터 것으로 본다) 그 자리에선 더 맞추지 않는다.
-      // 실측(경계에 걸친 x=2110): 3초에 setSize 390회, 1000x562@1 ↔ 800x450@1.25 왕복. 사용자가 창을 옮기면 move 감시가 푼다
+      // (경계에 걸치면 setSize 가 1000x562@1 ↔ 800x450@1.25 로 끝없이 왕복한다.) 사용자가 창을 옮기면 move 감시가 푼다
       const dpr = window.devicePixelRatio || 1;
       if (dpr !== lastDprRef.current) {
         lastDprRef.current = dpr;
@@ -6681,7 +6679,7 @@ function App() {
       const se = settingsRef.current;
       if (se && showSettingsRef.current && !resizingRef.current) {
         // 목표 = min(저장된 선호 높이, 지금 들어가는 높이). 줄이기만 하면 작은 창에서 잘린 높이가 나란히 모드로
-        // 커진 뒤에도 그대로 남는다(11-02 확인) — 공간이 생기면 선호 높이까지 다시 편다. 끄는 중엔 손잡이가 우선
+        // 커진 뒤에도 그대로 남는다 — 공간이 생기면 선호 높이까지 다시 편다. 끄는 중엔 손잡이가 우선
         const m = settingsMaxH();
         const pref = parseInt(localStorage.getItem(SETTINGS_HEIGHT_KEY) ?? "", 10) || se.offsetHeight;
         const target = Math.max(200, Math.min(pref, m));
@@ -6696,18 +6694,18 @@ function App() {
       // resize appear to do nothing.
       const override = cardHeightOverrideForResize();
       // scrollHeight 엔 카드 테두리(위아래 1px씩)가 빠져 있다 — 그대로 쓰면 창이 늘 2px 모자라 내용이 꽉 찰 때마다
-      // 카드에 스크롤 막대가 생겼다(11-02 '스크롤이 두 개' 제보의 나머지 절반). offsetHeight−clientHeight = 테두리
+      // 카드에 스크롤 막대가 생긴다. offsetHeight−clientHeight = 테두리
       const contentH =
         override != null ? override : Math.ceil(el.scrollHeight + (el.offsetHeight - el.clientHeight));
       const h = contentH + WIN_VPAD;
       const clamped = Math.min(Math.max(h, 100), maxWinHRef.current);
-      // 11-07 '설정창 글자가 계속 떨린다'(멈춘 상태): 125% 배율에서 요청한 높이(929)가 물리 픽셀 반올림으로 928/930 이 되고,
-      // 카드 scrollHeight(내용이 칸보다 작으면 칸 높이)가 따라 바뀌어 setSize 가 초당 60번 928↔930 을 왕복했다(실측 3초 193회).
+      // 125% 배율에서 요청한 높이(929)가 물리 픽셀 반올림으로 928/930 이 되고,
+      // 카드 scrollHeight(내용이 칸보다 작으면 칸 높이)가 따라 바뀌어 setSize 가 928↔930 을 끝없이 왕복한다(글자 떨림).
       // 창이 필요한 것보다 3px 이내로만 크면 그대로 둔다(조금 큰 건 스크롤 막대도 안 생겨 무해). 모자라거나 크게 줄 때만 맞춘다.
       const cur = window.innerHeight;
       if (clamped <= cur && cur - clamped <= 3) return;
-      // 11-07 2차: 논리 높이로 요청하면 125% 에서 733 → 916.25px 처럼 만들 수 없는 높이가 되어 반올림으로 732 가 되고,
-      // '1px 모자람' → 다시 요청을 끝없이 반복했다(실측 멈춘 상태 3초 123회, 732↔734). 실제 픽셀로 올림해 요청하면
+      // 논리 높이로 요청하면 125% 에서 733 → 916.25px 처럼 만들 수 없는 높이가 되어 반올림으로 732 가 되고,
+      // '1px 모자람' → 다시 요청을 끝없이 반복한다(732↔734). 실제 픽셀로 올림해 요청하면
       // 요청한 높이 이상이 항상 만들어져 다음 계산에서 멈춘다.
       const sf = window.devicePixelRatio || 1;
       getCurrentWindow()
@@ -6775,7 +6773,7 @@ function App() {
   useEffect(() => {
     const unlistenShow = listen("tray-show", () => {
       log("React: tray-show event");
-      dailyAdd("wrt"); // 12-16 트레이로 창 보이기(창을 잃었을 때도 이 길)
+      dailyAdd("wrt"); // 트레이로 창 보이기(창을 잃었을 때도 이 길)
       showCard();
       setShowDonate(false);
       // Window size is driven by the ResizeObserver on the card; just trigger
@@ -6825,11 +6823,11 @@ function App() {
         };
         // F2는 시세 카드로. 단, 게임 스크린샷 키와 공유 중이면 지도를 띄워 둔 채 조회한다 —
         // 인벤토리 밖에서 누른 F2는 '스크린샷+지도 갱신'이 목적이라 빈 조회로 지도를 덮지 않게.
-        // 11-07: 공유 중이면 누르는 순간 '조회 중'·숨은 카드 띄우기도 안 한다(lookupOutcome.pressView) — 읽었을 때만 카드
+        // 공유 중이면 누르는 순간 '조회 중'·숨은 카드 띄우기도 안 한다(lookupOutcome.pressView) — 읽었을 때만 카드
         const atPress = auto ? { reveal: false, loading: false } : pressView({ passthrough: hotkeyPassthroughRef.current, mapShown: radarActiveRef.current, wideMode: wideModeRef.current });
         if (atPress.reveal) await reveal();
         diag(auto ? "auto lookup" : "f2");
-        // 12-02 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
+        // 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
         if (auto) dailyAdd("als");
         else if (Date.now() - autoShownAtRef.current < 5000) dailyAdd("alf");
         if (!auto) noteF2ForAutoHint();
@@ -6870,9 +6868,9 @@ function App() {
           // if a newer F2 arrives mid-flight (server keys ordering on this,
           // not a ticket it assigns after its own cursor/clamp work).
           client_seq: seq,
-          // 11-08 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 사이드카가 OCR 을 건너뛴다(레이드 중 프레임 드랍)
+          // 스크린샷 키와 공유 중인 누름 — 툴팁·바닥 이름표가 없으면 사이드카가 OCR 을 건너뛴다(레이드 중 프레임 드랍)
           shared: hotkeyPassthroughRef.current,
-          auto, // 11-09 자동 조회 — 사이드카가 툴팁 상자 둘만 읽는다
+          auto, // 자동 조회 — 사이드카가 툴팁 상자 둘만 읽는다
         });
         // Abort the previous in-flight request so its catch sees AbortError +
         // stale seq → no-op (frees the client-side wait). Aborting alone does
@@ -6899,7 +6897,7 @@ function App() {
           connFailRef.current = 0;
           sidecarPortBusyRef.current = false;
           sidecarBlockedRef.current = false;
-          sidecarMissingRef.current = false; // 11-09 검토: 첫 시도만 '파일 없음'(백신 검사 중)이고 재시도로 뜬 경우 안내가 영구히 남던 것
+          sidecarMissingRef.current = false; // 첫 시도만 '파일 없음'(백신 검사 중)이고 재시도로 뜬 경우 안내가 남지 않게
           if (seq !== lookupSeqRef.current) {
             log("React: stale lookup result discarded (newer press in flight)");
             return;
@@ -6907,7 +6905,7 @@ function App() {
           log(`React: result item_name=${data.item_name} raw="${data.raw_text}"`);
           if (auto && data.item_name == null) {
             quiet = true;
-            // 12-02 자동 조회는 조회 이벤트를 보내지 않고 하루 요약으로만(alm 못 읽음) — 조회 이벤트가 저장 줄 수의 대부분이라
+            // 자동 조회는 조회 이벤트를 보내지 않고 하루 요약으로만(alm 못 읽음) — 조회 이벤트가 저장 줄 수의 대부분이라
             dailyAdd("alm");
             autoMissAtRef.current = Date.now(); // 그 자리에서 0.4초 뒤 한 번 더(자동 조회 루프가 본다)
             return;
@@ -6915,7 +6913,7 @@ function App() {
           if (auto && pipActiveRef.current) miniReturnRef.current = true;
           // 화면 결정(lookupOutcome.viewAfterLookup): 읽었거나 키가 따로면 결과 카드. 같은 키 + 못 읽음(인벤토리 밖
           // 스크린샷용 누름)이면 보통 모드는 지도, 나란히 모드는 화면 그대로 — 둘 다 상태는 조회 직전으로 되돌린다
-          // (11-03: 예전엔 "loading" 에 남아 '조회 중…'이 멈췄고, 보통 모드는 스크린샷 감지 속도에 따라 지도·못 찾음이 갈렸다).
+          // (예전엔 "loading" 에 남아 '조회 중…'이 멈췄고, 보통 모드는 스크린샷 감지 속도에 따라 지도·못 찾음이 갈렸다).
           if (data.item_name != null) {
             if (!atPress.reveal) {
               await reveal(); // 공유 키로 읽은 아이템 — 이제 카드를 띄운다
@@ -6952,7 +6950,7 @@ function App() {
           // 공유 키로 못 읽은 누름(인벤토리 밖 스크린샷)은 실패음도 안 낸다 — 스크린샷마다 '실패' 소리가 났다
           if (loadSoundOn() && (data.item_name != null || !hotkeyPassthroughRef.current)) playDing(data.item_name != null);
           if (auto) {
-            // 12-02 자동 조회는 하루 요약으로만(alk 카드가 뜸) — 조회 이벤트·F2 성공률·상자 계측에는 섞지 않는다
+            // 자동 조회는 하루 요약으로만(alk 카드가 뜸) — 조회 이벤트·F2 성공률·상자 계측에는 섞지 않는다
             dailyAdd("alk");
             autoShownAtRef.current = Date.now();
             return;
@@ -6962,7 +6960,7 @@ function App() {
           // it, rescue-read text silently migrates capture-miss events from
           // "empty" into "no_match" and the misread-vs-misaligned split on
           // the dashboard stops meaning anything.
-          // 11-10 상자 어긋남(하루 요약): 저장된 캡처 상자가 지금 게임 모니터에 맞는지 · 어긋난 조회의 실패 수 — 4K@150 실패 가설
+          // 상자 어긋남(하루 요약): 저장된 캡처 상자가 지금 게임 모니터에 맞는지 · 어긋난 조회의 실패 수 — 4K@150 같은 환경의 실패
           // 판정용(상자는 첫 실행 때 주 모니터 바탕화면 기준). 공유 키 누름은 인벤토리 밖이 대부분이라 뺀다.
           if (!hotkeyPassthroughRef.current && Array.isArray(data.mon) && data.mon.length === 2) {
             const fail = data.item_name == null;
@@ -6974,7 +6972,7 @@ function App() {
             }
             dailySample("mh", data.mon[1]);
             dailySample("bxh", r.height);
-            // 12-19 app-107: 직접 줄인 위 상자(이 모니터 기본 높이의 0.6배 미만)로 같은 날 3번 넘게 못 읽으면 그날 한 번 '초기화' 권하기
+            // 직접 줄인 위 상자(이 모니터 기본 높이의 0.6배 미만)로 같은 날 3번 넘게 못 읽으면 그날 한 번 '초기화' 권하기
             if (fail && boxTooSmall(r, DEFAULT_REGION, data.mon[0], data.mon[1])) {
               let prevDay: SmallBoxDay | null = null;
               try {
@@ -6992,11 +6990,11 @@ function App() {
               }
             }
           }
-          // 11-19 공유 키(스크린샷 키와 같은 키) 사용자도 상자를 다시 맞춘다 — 예전엔 위 통계와 같은 조건에 묶여 빠져 있었다.
+          // 공유 키(스크린샷 키와 같은 키) 사용자도 상자를 다시 맞춘다.
           // 다시 맞출지는 상자와 게임 모니터 크기만 보므로 인벤토리 밖 누름이어도 판단이 같다.
           if (Array.isArray(data.mon) && data.mon.length === 2) {
             saveLastMon(data.mon[0], data.mon[1]);
-            // 11-17 손대지 않은 기본 상자인데 이 게임 모니터의 기본값과 다르면 다시 맞춘다(captureHelp.refitBox — 울트라와이드 옛 상자·
+            // 손대지 않은 기본 상자인데 이 게임 모니터의 기본값과 다르면 다시 맞춘다(captureHelp.refitBox — 울트라와이드 옛 상자·
             // 주 모니터가 아닌 모니터·전체 화면 낮은 해상도). 같은 모니터에서 두 번 연속일 때만. 다음 조회부터 새 상자를 쓴다.
             const fit = refitBox(r, DEFAULT_REGION, data.mon[0], data.mon[1]);
             const [apply, next] = refitStreak(refitPrevRef.current, data.mon[0], data.mon[1], fit != null);
@@ -7007,7 +7005,7 @@ function App() {
               setRegion((prev) => ({ ...prev, ...fit }));
             }
           }
-          // 11-19 넓은 범위 찾기(하루 요약): scn 실행 · scp 툴팁을 찾음 · sch 찾아서 읽음 · sca 상자 자동 조정.
+          // 넓은 범위 찾기(하루 요약): scn 실행 · scp 툴팁을 찾음 · sch 찾아서 읽음 · sca 상자 자동 조정.
           // scn 과 scp 의 차이 = 커서 근처에 툴팁이 없던 실패(툴팁 없는 곳에서 누름·검은 화면 캡처), scp 와 sch 의 차이 = 툴팁은 있는데 못 읽음.
           if (data.scan) {
             dailyAdd("scn");
@@ -7020,9 +7018,9 @@ function App() {
             const hit = s && s.dx != null && s.dy != null && s.w != null && s.h != null ? { dx: s.dx, dy: s.dy, w: s.w, h: s.h } : null;
             const streak = nextScanStreak(scanStreakRef.current, `${data.mon[0]}x${data.mon[1]}`, hit);
             scanStreakRef.current = streak;
-            // 12-19 옮기는 것은 위 상자뿐이라 위 상자만 본다 — 아래 상자 배율이 다른(옛 '초기화') 기본 상자를 '직접 바꾼 상자'로 세던 것
+            // 옮기는 것은 위 상자뿐이라 위 상자만 본다 — 아래 상자 배율만 다른 기본 상자를 '직접 바꾼 상자'로 세지 않게
             const untouched = partScaleOf(r, DEFAULT_REGION, "primary") != null || loadScanFit() === scanFitText(r);
-            // 11-19 사용자 결정: 직접 바꾼 상자도 툴팁을 칸 밖에서 5번 연속 찾으면 옮긴다(기본 상자는 3번). '되돌리기'로 돌아간 상자는 그대로 둔다
+            // 직접 바꾼 상자도 툴팁을 칸 밖에서 5번 연속 찾으면 옮긴다(기본 상자는 3번). '되돌리기'로 돌아간 상자는 그대로 둔다
             const kept = loadScanFitOff() === scanFitText(r);
             const box = streak && !kept ? scanFitBox(r, streak.hits, untouched ? SCAN_STREAK_N : SCAN_STREAK_USER) : null;
             if (box) {
@@ -7042,14 +7040,14 @@ function App() {
             reportEvent("lookup_nomatch", pfx + nomatchCategory(data.raw_text));
             // 스크린샷 키 공유 중엔 인벤토리 밖 누름이 대부분이라 도움 판단에서 뺀다
             if (!hotkeyPassthroughRef.current) trackF2Outcome(false, nomatchCategory(data.raw_text));
-            // 11-19 실패 원인(하루 요약): 툴팁 판정 fwp 있음 · fwn 끝내 없음 · fwo 판정 꺼짐 / fbk 넓은 캡처가 새까맣다 /
+            // 실패 원인(하루 요약): 툴팁 판정 fwp 있음 · fwn 끝내 없음 · fwo 판정 꺼짐 / fbk 넓은 캡처가 새까맣다 /
             // fwm 게임이 창 모드 · ffm 모니터를 꽉 채운 창. 빈 화면 반복 실패가 '툴팁 없는 곳에서 누름'인지 '화면을 못 찍음'인지 가른다.
             if (!hotkeyPassthroughRef.current) {
               const tw = data.tooltip_wait;
               if (tw === "present" || tw === "waited_ok") dailyAdd("fwp");
               else if (tw === "waited_none") dailyAdd("fwn");
               else if (tw === "off") dailyAdd("fwo");
-              else if (tw === "nospace") dailyAdd("fns"); // 12-09 가방 가득 참 '공간 부족' 띠를 봤는데 실패
+              else if (tw === "nospace") dailyAdd("fns"); // 가방 가득 참 '공간 부족' 띠를 봤는데 실패
               if (data.scan?.blk) dailyAdd("fbk");
               if (data.scan?.wm === "win") dailyAdd("fwm");
               else if (data.scan?.wm === "full") dailyAdd("ffm");
@@ -7065,7 +7063,7 @@ function App() {
             // Tag wide-rescue successes too: without it the rescue's hit
             // rate (and its false positives) hide inside plain "lookup" and
             // the rescue's precision can never be measured post-release.
-            // 11-03: 성공 조회에 공개 카탈로그 아이템 id 를 붙인다 → 콘솔 '가장 많이 찾는 아이템'.
+            // 성공 조회에 공개 카탈로그 아이템 id 를 붙인다 → 콘솔 '가장 많이 찾는 아이템'.
             // OCR 원문은 여전히 안 보낸다. 확대 재시도 성공은 "wide:<id>" 로 구분 유지.
             const okId = typeof data.item_id === "string" ? data.item_id.slice(0, 32) : "";
             reportEvent(
@@ -7075,8 +7073,8 @@ function App() {
             dailyLat(performance.now() - t0);
             dailyStages(data.timing);
             if (data.tooltip_wait === "waited_none") dailyAdd("twn"); // 툴팁이 떠 있었는데 판정이 놓쳐 끝까지 기다린 성공 조회
-            if (data.tooltip_wait === "off") dailyAdd("two"); // 11-09 이 PC 에선 판정이 계속 빗나가 대기를 끈 상태의 성공 조회(자가 보정)
-            if (data.tooltip_wait === "nospace") dailyAdd("tns"); // 12-09 '공간 부족 (아이템)' 띠에서 바로 찾은 조회(툴팁 대기 없이)
+            if (data.tooltip_wait === "off") dailyAdd("two"); // 이 PC 에선 판정이 계속 빗나가 대기를 끈 상태의 성공 조회(자가 보정)
+            if (data.tooltip_wait === "nospace") dailyAdd("tns"); // '공간 부족 (아이템)' 띠에서 바로 찾은 조회(툴팁 대기 없이)
           }
         } catch (e) {
           const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
@@ -7097,7 +7095,7 @@ function App() {
               : e instanceof TypeError
                 ? sidecarErrorText(T[r.lang], sidecarDeadRef.current, sidecarMissingRef.current, connFailRef.current, sidecarBlockedRef.current, sidecarPortBusyRef.current, sidecarCpuRef.current)
                 : msg;
-          // 12-16 통계(7일 하루 요약 308명 중 88명이 엔진 첫 응답 전에 F2): 오류 모양·실패음·'서비스 상태 확인' 대신
+          // 엔진 첫 응답 전에 누른 F2 는 오류 모양·실패음·'서비스 상태 확인' 대신
           // '준비 중' 안내 — 엔진이 대답하면 '준비됐어요, 다시 눌러 주세요'로 바뀐다(진단 응답 adminInfo 가 채워짐)
           const starting = errText === T[r.lang].connStarting && !sidecarReadyReportedRef.current;
           setStartingFail(starting);
@@ -7107,12 +7105,12 @@ function App() {
           // Tag transport failures so they don't inflate the SUCCESS count:
           // before this, cp949-500s and connection errors were reported as
           // plain "lookup" and the dashboard's ok/fail split was wrong.
-          // 11-26 통계(원본 11-19~26): 전송 실패 174건 중 152건은 엔진이 처음 대답하기 전(앱 켠 뒤 중앙 7초)에 누른 F2 —
+          // 전송 실패의 대부분은 엔진이 처음 대답하기 전에 누른 F2 다 —
           // 화면엔 '켜지는 중'이 나가고 곧 성공한다. 진짜 끊김이 묻히지 않게 그건 하루 요약 fbt 로만 센다.
           if (!sidecarReadyReportedRef.current) dailyAdd("fbt");
           else {
             reportEvent("lookup", "fetch_error");
-            dailyAdd(lookupFailKey(e)); // 11-20 하루 요약: fto 시간 초과 · fcr 엔진 연결 안 됨 · fhe 엔진 HTTP 오류
+            dailyAdd(lookupFailKey(e)); // 하루 요약: fto 시간 초과 · fcr 엔진 연결 안 됨 · fhe 엔진 HTTP 오류
           }
         } finally {
           clearTimeout(timeoutId);
@@ -7140,7 +7138,7 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // 12-05 미니맵 단축키 → 12-07 사용자 '미니맵 옵션이 꺼져 있더라도 단축키를 누르면 켜져야지 — 아예 숨기기가 아니라 ON/OFF':
+  // 미니맵 단축키는 숨기기가 아니라 ON/OFF 다:
   // 미니맵이 보이면 끄고(옵션 자체를 끔), 안 보이면 켠다(옵션이 꺼져 있었어도 켜고 바로 띄움). 지도 기능이 꺼져 있었으면 같이 켠다.
   // · 나란히 보기 중 = '나란히 보기 중에 게임 화면에도 미니맵 띄우기' 옵션을 켜고 끈다(켜면 그 창이 바로 뜨고, 끄면 바로 숨는다)
   // · 나란히 보기가 아니면 = 본 창 미니맵 모드. 보이면 창을 숨기고, 아니면 미니맵 모드로 지도를 연다
@@ -7210,7 +7208,7 @@ function App() {
   const toggleCardRef = useRef<() => Promise<void>>(async () => {});
   toggleCardRef.current = async () => {
       log("React: hotkey-toggle");
-      dailyAdd("tgl"); // 11-20 하루 요약: 카드 토글 단축키(마지막 결과 보이기·숨기기)
+      dailyAdd("tgl"); // 하루 요약: 카드 토글 단축키(마지막 결과 보이기·숨기기)
       toggleAtRef.current = performance.now();
       const win = getCurrentWindow();
       try {
@@ -7224,7 +7222,7 @@ function App() {
       // 있어 부작용이 두 번 날 수 있다) — 거울 ref 로 다음 값을 정하고 ref 도 바로 바꿔 연타도 한 번씩 뒤집힌다.
       const show = !cardVisibleRef.current;
       diag(show ? "toggle:show" : "toggle:hide");
-      if (!show && Date.now() - autoShownAtRef.current < 3000) dailyAdd("alq"); // 12-02 자동 카드가 뜨고 3초 안에 숨김(거슬림 신호)
+      if (!show && Date.now() - autoShownAtRef.current < 3000) dailyAdd("alq"); // 자동 카드가 뜨고 3초 안에 숨김(거슬림 신호)
       cardVisibleRef.current = show;
       userLoweredRef.current = !show;
       loweredInRaidRef.current = !show && raidStateRef.current === "raid";
@@ -7285,7 +7283,7 @@ function App() {
       lang: getGameLang(r),
       game_mode: r.gameMode,
       override_text: name,
-      // 11-08: 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
+      // 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
       item_id: itemId ?? null,
       // Bump the server's seen-seq too, so a manual/history re-lookup
       // supersedes any F2 capture still running in the sidecar.
@@ -7303,7 +7301,7 @@ function App() {
       connFailRef.current = 0;
       sidecarPortBusyRef.current = false;
       sidecarBlockedRef.current = false;
-      sidecarMissingRef.current = false; // 11-09 검토: 첫 시도만 '파일 없음'(백신 검사 중)이고 재시도로 뜬 경우 안내가 영구히 남던 것
+      sidecarMissingRef.current = false; // 첫 시도만 '파일 없음'(백신 검사 중)이고 재시도로 뜬 경우 안내가 남지 않게
       const data: LookupResult = await res.json();
       takeSiteCounts(data.site);
       countLookupMeta(data);
@@ -7343,7 +7341,7 @@ function App() {
       );
       setStatus("error");
       if (loadSoundOn()) playDing(false);
-      if (!sidecarReadyReportedRef.current) dailyAdd("fbt"); // 11-26 엔진이 처음 대답하기 전 — 위 F2 조회와 같은 규칙
+      if (!sidecarReadyReportedRef.current) dailyAdd("fbt"); // 엔진이 처음 대답하기 전 — 위 F2 조회와 같은 규칙
       else {
         reportEvent("lookup", "fetch_error");
         dailyAdd(lookupFailKey(e));
@@ -7444,7 +7442,7 @@ function App() {
     window.addEventListener("pointerup", onUp);
   };
 
-  // 11-07 머리글 끌기를 직접 처리. Tauri 의 data-tauri-drag-region(drag.js)은 mousedown detail===2(더블클릭)에
+  // 머리글 끌기를 직접 처리. Tauri 의 data-tauri-drag-region(drag.js)은 mousedown detail===2(더블클릭)에
   // internal_toggle_maximize 를 걸고, 그 명령은 resizable 이면 maximizable 과 무관하게 창을 최대화한다 → 나란히 모드에서
   // 머리글을 두 번 누르면 창이 모니터 크기로 커졌다가(최대화) 크기 기억 로직·복원에 되돌아와 '커졌다 바로 줄어드는' 현상.
   // 첫 클릭(detail 1)만 끌기, 더블클릭은 아무것도 안 함. 머리글 안 버튼·입력칸은 제외.
@@ -7514,18 +7512,18 @@ function App() {
 
   const miniOn = radarMini && radarActive && !showSettings && !wideMode; // 미니맵 모드가 실제로 보이는 조건(나란히·설정 중엔 아님)
   // 지도가 열려 있으면 카드 폭을 지도 크기 + 카드 안쪽 여백(14×2 + 테두리 2)에 맞춰 넓힌다(사용자가 더 넓혔으면 그대로)
-  // 설정이 열려 있으면 최소 360px — 긴 라벨·셀렉트·버튼 묶음이 좁은 카드에서 서로 밀어내지 않게(11-02 점검)
-  // 미니맵 모드는 지도 크기 그대로(카드 기본 폭·사용자가 넓힌 폭 무시 — '어느 선 이하로 안 줄어든다' 피드백)
+  // 설정이 열려 있으면 최소 360px — 긴 라벨·셀렉트·버튼 묶음이 좁은 카드에서 서로 밀어내지 않게
+  // 미니맵 모드는 지도 크기 그대로(카드 기본 폭·사용자가 넓힌 폭 무시 — 카드 최소 폭에 막혀 미니맵이 안 줄어들지 않게)
   const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
   const stacked = wideMode && wideStacked(wideMapSide, portrait);
   return (
     <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
-      // 세로 창 + 지도 위(피드백 #62): 카드를 대상 목록 띠 왼쪽에 놓는 데 쓰는 값(App.css .map-top.portrait)
+      // 세로 창 + 지도 위: 카드를 대상 목록 띠 왼쪽에 놓는 데 쓰는 값(App.css .map-top.portrait)
       style={wideMode ? ({ ["--wide-card-w" as string]: cardW, ["--side-h" as string]: sideH ? `${sideH}px` : undefined } as React.CSSProperties) : undefined}
     >
-      {/* 11-16 상인 재입고 알림 띠 — 창이 보일 때만 의미가 있다(숨겨져 있으면 윈도우 알림만). 클릭은 통과 */}
+      {/* 상인 재입고 알림 띠 — 창이 보일 때만 의미가 있다(숨겨져 있으면 윈도우 알림만). 클릭은 통과 */}
       {rstToast && <div className="rst-toast">{rstToast}</div>}
-      {/* 12-14 🛠 공지(서버 점검) 팝업 — 10초 뒤 저절로 닫힘(아래 줄이 줄어드는 막대). 우리 사이트 주소만 버튼으로 연다(공지 띠와 같은 규칙) */}
+      {/* 🛠 공지(서버 점검) 팝업 — 10초 뒤 저절로 닫힘(아래 줄이 줄어드는 막대). 우리 사이트 주소만 버튼으로 연다(공지 띠와 같은 규칙) */}
       {serverNoticeText && (
         <div
           className="server-notice"
@@ -7587,8 +7585,8 @@ function App() {
           // still drop to 0 without fighting the user's preference.
           // 지도가 열려 있으면 최소 90% — 점·이름표가 게임 화면에 묻히지 않게(사용자 설정은 그대로 둔다)
           // 미니맵 모드는 하한 없이 사용자 설정 그대로(게임 화면 위에 얹는 용도) — 지도 그림만 따로 '지도 불투명도'로 조절
-          // 11-05: 카드 전체 opacity 대신 줄마다(--card-op, App.css) — 부모가 투명하면 자식을 더 진하게 못 해서,
-          // 설정 버튼·설정의 두 불투명도 줄은 최소 50% 로 남겨 다시 찾을 수 있게(사용자 요청). 숨김(.card-hidden)은 카드 전체 opacity 0 그대로
+          // 카드 전체 opacity 대신 줄마다(--card-op, App.css) — 부모가 투명하면 자식을 더 진하게 못 해서,
+          // 설정 버튼·설정의 두 불투명도 줄은 최소 50% 로 남겨 다시 찾을 수 있게. 숨김(.card-hidden)은 카드 전체 opacity 0 그대로
           ["--card-op" as string]: String((radarActive && !miniOn ? Math.max(region.opacity, RADAR_MIN_OPACITY) : region.opacity) / 100),
           // Background-only opacity: fades the dark panel behind the text
           // (consumed by .card's background rgba), text/icons stay opaque.
@@ -7606,7 +7604,7 @@ function App() {
           if (!recordingHotkey) scheduleHide();
         }}
       >
-        {/* 머리글 끌기 = onHeaderDown(첫 클릭만). 고정이면 안 끌림. data-tauri-drag-region 은 더블클릭 최대화 때문에 안 쓴다(11-07) */}
+        {/* 머리글 끌기 = onHeaderDown(첫 클릭만). 고정이면 안 끌림. data-tauri-drag-region 은 더블클릭 최대화 때문에 안 쓴다 */}
         <div className={`header${startCard ? " header-labels" : ""}`} onMouseDown={onHeaderDown}>
           <span className="title" data-tour="drag">{t.title}</span>
           <div className="header-actions">
@@ -7638,7 +7636,7 @@ function App() {
               {startCard && <span className="hdr-lbl">{t.hdrHistory}</span>}
             </button>
             {/* 지도 나란히 모드에선 오른쪽 패널이 이미 지도라 카드 안 지도 버튼은 뺀다
-                (눌리면 왼쪽 시세 카드까지 지도로 덮였다 — 11-02 제보) */}
+                (눌리면 왼쪽 시세 카드까지 지도로 덮인다) */}
             {!wideMode && (
               <button
                 className={`settings-btn${radarActive ? " active" : ""}`}
@@ -7707,7 +7705,7 @@ function App() {
                   loweredInRaidRef.current = raidStateRef.current === "raid";
                   setShowSettings(false);
                   setCaptureModalOpen(false);
-                  // 11-18 '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
+                  // '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
                   if (showInTaskbar) {
                     dailyAdd("tbm");
                     window.setTimeout(() => invoke("hide_to_taskbar").catch(() => {}), 180); // 카드가 투명해진 뒤에
@@ -7718,14 +7716,14 @@ function App() {
                 title={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
                 data-tour="hide"
               >
-                {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로(11-02 사용자 요청) */}
+                {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로 */}
                 <Icon name="minimize" />
               </button>
             )}
           </div>
         </div>
 
-        {/* 11-03 최소 버전 레버: 공지 API 의 min_version 보다 낮으면 카드 전체를 덮는다(닫기 없음).
+        {/* 최소 버전 레버: 공지 API 의 min_version 보다 낮으면 카드 전체를 덮는다(닫기 없음).
             시세 API 가 바뀌어 구버전이 깨졌을 때만 서버에서 올리는 용도 */}
         {forcedMinVersion && (
           <div className="forced-update" role="dialog" aria-modal="true">
@@ -7764,8 +7762,8 @@ function App() {
           </div>
         )}
 
-        {/* 배너는 한 번에 하나만(11-02 점검): 통계 안내 > 업데이트 > 관리자 권한 > 서버 공지.
-            첫 실행에 넷이 같이 떠 카드가 배너로 가득 차던 것 — 하나를 닫으면 다음 것이 보인다 */}
+        {/* 배너는 한 번에 하나만: 통계 안내 > 업데이트 > 관리자 권한 > 서버 공지.
+            첫 실행에 넷이 같이 뜨면 카드가 배너로 가득 찬다 — 하나를 닫으면 다음 것이 보인다 */}
         {(() => {
           const adminNeeded = !!adminInfo && adminInfo.is_admin === false && !adminDismissed;
           const banner = adminFirst && adminNeeded
@@ -7816,7 +7814,7 @@ function App() {
               >
                 {t.statsConsentAccept}
               </button>
-              {/* 11-04: 안내에서 바로 끄는 버튼은 뺌(사용자 결정) — 끄기는 설정의 스위치로만. 안내 자체는 유지 */}
+              {/* 안내에서 바로 끄는 버튼은 없다 — 끄기는 설정의 스위치로만 */}
             </div>
           </div>
         )}
@@ -7872,7 +7870,7 @@ function App() {
           <div
             className="update-banner"
             ref={(el) => {
-              // 11-11 계측: 카드가 보일 때 업데이트 배너가 떠 있었나(버전당 세션 1번) — 노출 → 닫기(banner_dismiss)·설치로 이어지는지
+              // 계측: 카드가 보일 때 업데이트 배너가 떠 있었나(버전당 세션 1번) — 노출 → 닫기(banner_dismiss)·설치로 이어지는지
               if (el && cardVisible && updateBannerSeenRef.current !== updateInfo.version) {
                 updateBannerSeenRef.current = updateInfo.version;
                 reportEvent("update_apply", "banner_shown");
@@ -8019,7 +8017,7 @@ function App() {
               onClick={() => {
                 localStorage.setItem(ADMIN_BANNER_DISMISS_KEY, "true");
                 setAdminDismissed(true);
-                dailyAdd("abx"); // 12-16 관리자 배너 닫음
+                dailyAdd("abx"); // 관리자 배너 닫음
               }}
               title={t.adminDismiss}
             >
@@ -8043,7 +8041,7 @@ function App() {
         {banner === "announce" && announcementText && (
             <div className="announce-banner">
               <span className="announce-text">
-                {/* 11-07 공지 안의 우리 사이트 주소(tarkov.aquapado.com)만 누르면 기본 브라우저로 연다 — 패치 날 '바뀐 퀘스트 공략' 링크용.
+                {/* 공지 안의 우리 사이트 주소(tarkov.aquapado.com)만 누르면 기본 브라우저로 연다 — 패치 날 '바뀐 퀘스트 공략' 링크용.
                     다른 주소는 글자 그대로(원격 문구로 아무 사이트나 열리지 않게) */}
                 {announcementText.split(/(https:\/\/tarkov\.aquapado\.com\/[^\s]*)/).map((part, i) =>
                   /^https:\/\/tarkov\.aquapado\.com\//.test(part) ? (
@@ -8125,7 +8123,7 @@ function App() {
 
         {showSettings && !captureModalOpen && (
           <div className="settings" ref={settingsRef}>
-            {/* 12-09 사용자: '아래 후원 버튼으로…' 문구는 후원 버튼 위에 — 기타 탭 맨 아래에 있던 걸 버튼 줄 위로(기타 탭에서만) */}
+            {/* '아래 후원 버튼으로…' 문구는 후원 버튼 줄 위에(기타 탭에서만) */}
             {settingsTab === "etc" && <div className="support-note">{t.supportNote}</div>}
             <div className="settings-row settings-feedback-row">
               <button
@@ -8133,7 +8131,7 @@ function App() {
                 onClick={() => {
                   if (!showFeedback) dailyAdd("fb");
                   setShowFeedback((s) => !s);
-                  // 12-18 보내는 중에 패널을 닫았다 열면 보내기 버튼이 다시 켜져 같은 글이 두 번 가던 것 — 보내는 중이면 그대로
+                  // 보내는 중에 패널을 닫았다 열어도 보내기 버튼이 다시 켜지지 않게(같은 글이 두 번 간다) — 보내는 중이면 그대로
                   setFeedbackStatus((s) => (s === "sending" ? s : "idle"));
                   setShowDonate(false);
                 }}
@@ -8155,7 +8153,7 @@ function App() {
                 onClick={() => {
                   if (!showDonate) {
                     dailyAdd("don");
-                    // 11-06 후원 창 사용 횟수: 열 때 기본 탭까지(금액·결제 정보는 없음)
+                    // 후원 창 사용 횟수: 열 때 기본 탭까지(금액·결제 정보는 없음)
                     reportEvent("donate", `open:${donateTab}`);
                   }
                   setShowDonate((s) => !s);
@@ -8185,7 +8183,7 @@ function App() {
                         .then(setFeedbackImage)
                         .catch((err) => {
                           log(`feedback: image paste failed — ${String(err)}`);
-                          dailyAdd("fbf"); // 11-20 하루 요약: 사진 첨부 실패
+                          dailyAdd("fbf"); // 하루 요약: 사진 첨부 실패
                         });
                     }
                   }}
@@ -8260,16 +8258,16 @@ function App() {
                       const msg = feedbackText.trim();
                       if (!msg) {
                         setFeedbackStatus("empty");
-                        dailyAdd("fbz"); // 11-20 하루 요약: 빈 글로 보내기를 누름
+                        dailyAdd("fbz"); // 하루 요약: 빈 글로 보내기를 누름
                         return;
                       }
                       setFeedbackStatus("sending");
                       try {
-                        // 12-18 주말 점검: 서버 상한 4000자(feedback.ts MAX_MESSAGE_LEN) — buildDiag 는 최소 200자를 붙이므로
+                        // 서버 상한 4000자(feedback.ts MAX_MESSAGE_LEN) — buildDiag 는 최소 200자를 붙이므로
                         // 남은 자리가 200 미만이면 진단을 빼고 본문만(안 그러면 긴 글은 항상 message_too_long 으로 실패)
                         const diagRoom = 3990 - msg.length;
                         await submitFeedback(feedbackDiag && diagRoom >= 200 ? msg + "\n\n" + (await buildDiag(diagRoom)) : msg, feedbackImage);
-                        // 11-10 통계: 보낸 피드백 중 진단 정보·스크린샷을 붙인 비율(fbs 보냄 · fbd 진단 · fbi 사진)
+                        // 통계: 보낸 피드백 중 진단 정보·스크린샷을 붙인 비율(fbs 보냄 · fbd 진단 · fbi 사진)
                         dailyAdd("fbs");
                         if (feedbackDiag) dailyAdd("fbd");
                         if (feedbackImage) dailyAdd("fbi");
@@ -8284,7 +8282,7 @@ function App() {
                       } catch (err) {
                         log(`feedback: submit failed — ${String(err)}`);
                         setFeedbackStatus("error");
-                        dailyAdd("fbe"); // 11-20 하루 요약: 피드백 보내기 실패
+                        dailyAdd("fbe"); // 하루 요약: 피드백 보내기 실패
                       }
                     }}
                   >
@@ -8369,7 +8367,7 @@ function App() {
                     </div>
                   )}
                   {donateCode && <div className="donate-code-hint donate-noads-hint">{donorApproved ? t.donateVerified : t.donateNoadsHint}</div>}
-                  {/* 12-21 보안 점검 sec-028·app-097: 후원 창을 연 PC 는 후원 확인 때 기기 값 해시를 보낸다는 사실 고지 */}
+                  {/* 후원 창을 연 PC 는 후원 확인 때 기기 값 해시를 보낸다는 사실 고지 */}
                   {donateCode && <div className="donate-code-hint donate-noads-hint">{t.donateDeviceNote}</div>}
                   <div className="donate-actions">
                     {donateTab === "paypal" && (
@@ -8497,7 +8495,7 @@ function App() {
                     ))}
                   </select>
                 </div>
-                {/* 11-19 실기: 꺼진 칩이 흐리기만 해서 사라진 것처럼 보였다 → 🔔 받음 / 🔕 안 받음으로 켜짐·꺼짐이 보이게 */}
+                {/* 꺼진 칩이 흐리기만 하면 사라진 것처럼 보인다 → 🔔 받음 / 🔕 안 받음으로 켜짐·꺼짐이 보이게 */}
                 <div className="settings-sub">{t.traderRstPickHint}</div>
                 <div className="rst-traders">
                   {(rstList.length ? rstList : rstTraders.map((k) => ({ key: k, name: k, reset: 0 })))
@@ -8606,7 +8604,7 @@ function App() {
               </button>
             </div>
             {(() => {
-              // 12-18 주말 점검: 글자·숫자·Tab·Space·Enter 하나만 쓴 전역 단축키는 게임 입력을 빼앗는다 — 막지는 않고(일부러 쓰는 사람도 있음) 경고만
+              // 글자·숫자·Tab·Space·Enter 하나만 쓴 전역 단축키는 게임 입력을 빼앗는다 — 막지는 않고(일부러 쓰는 사람도 있음) 경고만
               const bare = [hotkey, toggleHotkey, autoHotkey, miniHotkey].filter(
                 (k): k is string => !!k && !k.includes("+") && /^([A-Z0-9]|Tab|Space|Enter)$/.test(k)
               );
@@ -8641,7 +8639,7 @@ function App() {
               </span>
             </div>
             <div className="settings-sub">{autoHotkeyFailed ? t.floorHotkeyFail : t.autoHotkeyHint}</div>
-            {/* 11-09 사용자: '켜기만 하고 왜 안 뜨는지 모르겠다' → 동작 방식 세 줄 + 이 PC 에서 판정이 꺼졌으면 경고 */}
+            {/* 동작 방식 세 줄 + 이 PC 에서 판정이 꺼졌으면 경고 */}
             <ul className="settings-sub auto-how">
               <li>{t.autoHow1}</li>
               <li>{t.autoHow2}</li>
@@ -8696,7 +8694,7 @@ function App() {
                   // Snap the overlay to the primary monitor's top-left
                   // area. Works as a panic-button when a previously-saved
                   // position lands on a disconnected secondary display.
-                  dailyAdd("wrs"); // 12-16 창 위치 복구(불편 신호)
+                  dailyAdd("wrs"); // 창 위치 복구(불편 신호)
                   try {
                     const mon = await primaryMonitor();
                     if (!mon) return;
@@ -8806,7 +8804,7 @@ function App() {
               </select>
             </div>
             <div className="settings-sub">{floorHotkeyFailed ? t.floorHotkeyFail : t.floorHotkeyHint}</div>
-            {/* 12-06 사용자 '설정창을 하나로 합쳐 키는 따로 — 잠깐 가리기와 아예 숨기기': 두 기능을 한 묶음에 나란히 */}
+            {/* 잠깐 가리기와 아예 숨기기: 두 기능을 한 묶음에 나란히(키는 따로) */}
             <div className="settings-section-header">{t.setGrpMiniHide}</div>
             <div className="settings-row" title={t.peekKeyHint}>
               <label>{t.peekKey}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
@@ -8918,7 +8916,7 @@ function App() {
               </select>
             </div>
             <div className="settings-hint">{t.radarPruneHint}</div>
-            {/* 12-10 '지도 자료 보내기' 설정 줄 없앰 — 익명 사용 통계에 합침(위 mapShareActive) */}
+            {/* '지도 자료 보내기' 설정 줄은 따로 없다 — 익명 사용 통계에 합침(위 mapShareActive) */}
             </details>
             </>)}
             {settingsTab === "card" && (<>
@@ -9039,7 +9037,7 @@ function App() {
             ))}
             <details className="settings-adv settings-fold">
               <summary>{t.setCardBlocks}</summary>
-            {/* 카드 블록: 체크(표시 여부) + ▲▼(순서)를 한 목록으로 — 전엔 체크 13줄 + 순서 10줄이 같은 대상을 두 번 나열했다(11-02 설정 재편).
+            {/* 카드 블록: 체크(표시 여부) + ▲▼(순서)를 한 목록으로.
                 건스미스는 '퀘스트에 필요'와 같이 켜지고(showQuests), 칸당 가격 줄은 위 루팅 등급·무게 체크가 정한다 → 체크 없음 */}
             {(() => {
               const secLabel: Record<SectionKey, string> = {
@@ -9135,7 +9133,7 @@ function App() {
               />
             </div>
             <div className="settings-sub">{t.subQuestSync}</div>
-            {/* 11-06 진영은 퀘스트 로그 연동을 꺼도 직접 고를 수 있어야 해서 연동 상태(questStatus)와 상관없이 보인다 */}
+            {/* 진영은 퀘스트 로그 연동을 꺼도 직접 고를 수 있어야 해서 연동 상태(questStatus)와 상관없이 보인다 */}
             <div className="settings-row">
               <label title={t.factionHint}>{t.factionLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
               <select
@@ -9171,7 +9169,7 @@ function App() {
                     }
                   >
                     <Icon name={questStatus.effective_path_valid ? "check" : "warn"} />{" "}
-                    {/* 모드별 덩어리('PVE 161완·77진')는 중간에서 꺾지 않고, 모자라면 ' / ' 자리에서만 줄을 바꾼다(12-05) */}
+                    {/* 모드별 덩어리('PVE 161완·77진')는 중간에서 꺾지 않고, 모자라면 ' / ' 자리에서만 줄을 바꾼다 */}
                     {questStatus.effective_path_valid
                       ? questStatus.counts_by_mode
                         ? (() => {
@@ -9422,7 +9420,7 @@ function App() {
                 {updateChecking
                   ? t.updateChecking
                   : updateError && !updateInfo
-                    ? <>⚠ {t.updateCheckFailed}</> // 12-18 6차 ④: 확인이 실패해도 '최신'으로 보이던 것(앞선 성공의 updateCheckedAt 이 남아서)
+                    ? <>⚠ {t.updateCheckFailed}</> // 확인이 실패하면 '최신'으로 보이지 않게(앞선 성공의 updateCheckedAt 이 남아 있어도)
                   : updateCheckedAt && !updateInfo
                     ? <><Icon name="check" /> {t.updateUpToDate}</>
                     : t.updateCheckNow}
@@ -9457,7 +9455,7 @@ function App() {
                 checked={statsEnabled}
                 onChange={(e) => {
                   const enabled = e.target.checked;
-                  // 12-10 끄는 수·켜는 수 집계: 끌 때는 'stats_off' 1건만 바로 보내고 남은 기록은 버림(그 뒤 전송 없음),
+                  // 끄는 수·켜는 수 집계: 끌 때는 'stats_off' 1건만 바로 보내고 남은 기록은 버림(그 뒤 전송 없음),
                   // 켤 때는 꺼 둔 동안 센 하루 요약을 버린 뒤 'stats_on' 1건을 평소처럼 대기열로
                   if (!enabled) sendStatsOffNow();
                   localStorage.setItem(
@@ -9465,7 +9463,7 @@ function App() {
                     enabled ? "true" : "false"
                   );
                   setStatsEnabled(enabled);
-                  void tellEngineStats(enabled); // 12-10 사이트 판별용(엔진 /health stats)
+                  void tellEngineStats(enabled); // 사이트 판별용(엔진 /health stats)
                   if (enabled) {
                     dropLocalStats();
                     reportEvent("stats_on");
@@ -9847,7 +9845,7 @@ function App() {
             <div className="hint-sub">{t.hintFirstLoad}</div>
           </div>
         )}
-        {/* 11-17: 오류는 둘러보기 중에도 보인다 — 첫 실행(둘러보기가 떠 있는 때)에 엔진 파일 없음·차단이 나면 화면에 아무것도 안 떴다 */}
+        {/* 오류는 둘러보기 중에도 보인다 — 첫 실행(둘러보기가 떠 있는 때)에 엔진 파일 없음·차단이 나면 화면에 아무것도 안 떴다 */}
         {!showSettings && !radarActive && autoHint && !autoLookup && (
           <div className="auto-hint" data-tool="auto-hint">
             <span>💡 {t.autoHintText}</span>
@@ -9859,7 +9857,7 @@ function App() {
             </button>
           </div>
         )}
-        {/* 12-18 주말 점검: 그 뒤에 난 다른 오류(엔진 차단·단축키 등록 실패 등)가 error 를 바꾸면 '준비 중' 대신 실제 오류를 보인다 */}
+        {/* 그 뒤에 난 다른 오류(엔진 차단·단축키 등록 실패 등)가 error 를 바꾸면 '준비 중' 대신 실제 오류를 보인다 */}
         {!showSettings && !radarActive && status === "error" && startingFail && error === t.connStarting && (
           <div className="starting-note" data-tool="engine-starting">
             {adminInfo ? "✅" : "⏳"} {adminInfo ? t.connReadyNow : t.connStarting}
@@ -9886,7 +9884,7 @@ function App() {
             </button>
           </div>
         )}
-        {/* 11-17: 못 찾은 조회는 둘러보기 중에도 보인다(찾으면 둘러보기가 끝난다) — 처음 눌러 본 조회가 실패하면 아무 반응이 없었다 */}
+        {/* 못 찾은 조회는 둘러보기 중에도 보인다(찾으면 둘러보기가 끝난다) — 처음 눌러 본 조회가 실패하면 아무 반응이 없었다 */}
         {!showSettings && !radarActive && (tourStep === null || result?.item_name == null) && status === "success" && result && (
           <div className="result">
             <div className="item-row">
@@ -9913,17 +9911,17 @@ function App() {
                   transparent always-on-top window. Only rendered when the
                   catalog actually has a page for this item. */}
               {(() => {
-                // 11-04: 위키 대신 우리 가이드로. 가이드에 아이템별 페이지는 없으므로 아이템을 다루는 목록
+                // 위키 대신 우리 가이드로. 가이드에 아이템별 페이지는 없으므로 아이템을 다루는 목록
                 // 페이지로 보내고 검색칸을 채운다(?q= — 한글·영문 이름 모두 걸림). 가이드가 다루지 않는
                 // 아이템만 위키로 남긴다.
-                // 11-16: 가이드에 아이템 사전(/guide/item/?id=)이 생겨, 목록 페이지에 없는 아이템은 위키 대신 사전으로.
+                // 가이드에 아이템 사전(/guide/item/?id=)이 생겨, 목록 페이지에 없는 아이템은 위키 대신 사전으로.
                 // 위키는 아이템 id 를 모를 때만 남는다(사전은 id 로 찾는다).
                 if (!result.item_name) return null;
                 // 원본 번역에 제어 문자가 섞인 이름이 있다(예: "CPU \bfan 쿨러") — 가이드 검색이 안 걸리므로 빼고 넘긴다
                 const q = encodeURIComponent(result.item_name.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim());
                 // 가이드가 빌드 때 내보낸 '행이 있는 아이템' 목록(item-pages.json)으로만 판단한다 —
-                // 필요 아이템 페이지는 택일 목표를 빼고 모으므로 퀘스트에 쓰인다고 다 있지 않다(11-04 실측: 이스크라)
-                // 11-19 통계: 앱에서 가이드로 가는 사람이 가장 많이 찾는 것이 열쇠 → 목록 검색(?q=) 대신 상세로 바로.
+                // 필요 아이템 페이지는 택일 목표를 빼고 모으므로 퀘스트에 쓰인다고 다 있지 않다(예: 이스크라)
+                // 앱에서 가이드로 가는 사람이 가장 많이 찾는 것이 열쇠 → 목록 검색(?q=) 대신 상세로 바로.
                 // 열쇠는 열쇠 상세(/guide/key/<slug>/ — 여는 곳·퀘스트·구하는 곳), 목록 행이 있는 아이템은 아이템 사전 상세.
                 // 슬러그를 모르면(옛 시세 목록) 예전처럼 목록 검색. ?q= 가 사이트 검색 통계에 섞이던 것도 줄어든다.
                 const slug = result.slug && /^[a-z0-9-]{1,120}$/.test(result.slug) ? result.slug : null;
@@ -9940,7 +9938,7 @@ function App() {
                       title={t.guideLink}
                       aria-label={t.guideLink}
                       onClick={() => {
-                        if (guidePath.startsWith("key/")) stat("gdk"); // 11-19 하루 요약: 카드에서 열쇠 상세를 연 횟수
+                        if (guidePath.startsWith("key/")) stat("gdk"); // 하루 요약: 카드에서 열쇠 상세를 연 횟수
                         openGuide(region.lang, guidePath);
                       }}
                     >
@@ -9957,7 +9955,7 @@ function App() {
                       title={t.dictLink}
                       aria-label={t.dictLink}
                       onClick={() => {
-                        stat("dic"); // 11-16 하루 요약: 아이템 사전을 연 횟수(가이드 전체 gd 에도 같이 센다)
+                        stat("dic"); // 하루 요약: 아이템 사전을 연 횟수(가이드 전체 gd 에도 같이 센다)
                         openGuide(region.lang, dictPath);
                       }}
                     >
@@ -9999,8 +9997,8 @@ function App() {
               result.attempt === "wide" && (
                 <div className="hint">{t.wideCaptureHint}</div>
               )}
-            {/* 11-06 인게임: 글자는 읽었는데 못 찾으면(「183/218」처럼) 안내가 하나도 없거나, 아무 글자에나 '목록 받는 중'만 떴다
-                → 흔한 원인(이름이 뜨기 전·빈 곳)을 먼저 알리고, 목록 재갱신 중이면 '처음·새 아이템이면 목록 받는 중'을 덧붙인다 */}
+            {/* 글자는 읽었는데 못 찾았을 때(「183/218」처럼)의 안내:
+                흔한 원인(이름이 뜨기 전·빈 곳)을 먼저 알리고, 목록 재갱신 중이면 '처음·새 아이템이면 목록 받는 중'을 덧붙인다 */}
             {seasonMissing && (
               <div className="price-modehint">
                 {t.seasonMissingHint}{" "}
@@ -10012,7 +10010,7 @@ function App() {
                     onClick={() => {
                       updateRegion("gameMode", g);
                       setModeHintSwitched(g);
-                      dailyAdd(g === "pve" ? "snv" : "snp"); // 12-16 시즌 목록 없음 안내(전엔 시즌 멈춤 안내 ssp·ssv 와 같은 키)
+                      dailyAdd(g === "pve" ? "snv" : "snp"); // 시즌 목록 없음 안내(시즌 멈춤 안내 ssp·ssv 와 다른 키)
                     }}
                   >
                     {t.modeMismatchSwitch.replace("{mode}", g === "pve" ? t.gameModePve : t.gameModePvp)}
@@ -10034,14 +10032,14 @@ function App() {
             {!seasonMissing && !result.item_name && result.raw_text.trim() && result.attempt !== "wide" && (
               <div className="hint">{isUnexaminedText(result.raw_text) ? t.unexaminedHint : t.noMatchHint}</div>
             )}
-            {/* 11-04 새 아이템: 못 찾으면 사이드카가 목록을 바로 다시 받는다 · 게임 업데이트 직후면 그 사실을 알린다 */}
+            {/* 새 아이템: 못 찾으면 사이드카가 목록을 바로 다시 받는다 · 게임 업데이트 직후면 그 사실을 알린다 */}
             {!result.item_name && result.catalog_refreshing && (
               <div className="hint">{t.catalogRefreshingHint}</div>
             )}
             {!result.item_name && result.raw_text.trim() && result.game_updated_hours != null && (
               <div className="hint">{t.recentPatchHint.replace("{h}", String(result.game_updated_hours))}</div>
             )}
-            {/* 11-04 첫 설정 도움 — 연달아 못 읽을 때만(조건은 trackF2Outcome) */}
+            {/* 첫 설정 도움 — 연달아 못 읽을 때만(조건은 trackF2Outcome) */}
             {!result.item_name && captureHelp && (
               <div className="capture-help" role="status">
                 <div className="capture-help-title"><Icon name="warn" /> {captureHelp.mode === "tip" ? t.tipHelpTitle : t.captureHelpTitle}</div>
@@ -10055,7 +10053,7 @@ function App() {
                 </div>
                 {captureHelp.scaled && <div className="capture-help-done">{t.captureHelpScaled}</div>}
                 <div className="capture-help-actions">
-                  {/* 11-19 회복 없이 상자 버튼을 3번 넘게 눌렀으면(툴팁 안내 모드) 같은 버튼을 또 권하지 않는다 */}
+                  {/* 회복 없이 상자 버튼을 3번 넘게 눌렀으면(툴팁 안내 모드) 같은 버튼을 또 권하지 않는다 */}
                   {!(captureHelp.mode === "tip" && helpActionsRef.current >= 3) && (
                     <>
                       <button
@@ -10084,7 +10082,7 @@ function App() {
                       </button>
                     </>
                   )}
-                  {/* 11-19 통계: 설명서는 막혔을 때 찾는다(설정의 설명서 버튼 79명 vs 시작 카드 6명) → '계속 못 읽음' 절로 바로 */}
+                  {/* 설명서는 막혔을 때 찾는다 → '계속 못 읽음' 절로 바로 */}
                   <button
                     className="reset-btn"
                     onClick={() => {
@@ -10111,7 +10109,7 @@ function App() {
                 </div>
               </div>
             )}
-            {/* 12-19 app-107 직접 줄인 상자로 계속 못 읽음 → 초기화 권하기(자동으로 바꾸지는 않음) */}
+            {/* 직접 줄인 상자로 계속 못 읽음 → 초기화 권하기(자동으로 바꾸지는 않음) */}
             {!result.item_name && boxSmallHint && (
               <div className="hint box-small">
                 {t.boxSmallHint}{" "}
@@ -10128,7 +10126,7 @@ function App() {
                 <button className="link-btn" onClick={() => setBoxSmallHint(false)}>{t.dismiss}</button>
               </div>
             )}
-            {/* 11-19 캡처 영역을 툴팁 자리로 자동으로 옮겼으면 한 줄 + 되돌리기 */}
+            {/* 캡처 영역을 툴팁 자리로 자동으로 옮겼으면 한 줄 + 되돌리기 */}
             {scanMoved && (
               <div className="hint scan-moved">
                 {t.scanMovedText}{" "}
@@ -10228,11 +10226,11 @@ function App() {
                 (result.width ?? 0) * (result.height ?? 0);
               const rubPerSlot =
                 rawPrice && slots > 0 ? rawPrice / slots : null;
-              // 11-05: 고른 서버 기준으로 끝낸(완료·실패, 카드에서 직접 달성 찍은 것 포함) 퀘스트와
+              // 고른 서버 기준으로 끝낸(완료·실패, 카드에서 직접 달성 찍은 것 포함) 퀘스트와
               // 이미 지은 은신처 단계는 등급 가산·보관 판정에서 뺀다 — 전엔 다 쓴 퀘스트템이 계속 C 이상이었다.
               // 상태를 모르는 퀘스트(연동 꺼짐)·은신처 레벨 미입력은 예전처럼 아직 필요로 본다.
               const doneManual = new Set(manualQuestDone[questDisplayMode] ?? []);
-              // 11-06 진영: 내 진영이 아닌 진영 전용 퀘스트는 빼고, 진영을 모르면 같은 두 판을 한 줄로(factionQuests.ts)
+              // 진영: 내 진영이 아닌 진영 전용 퀘스트는 빼고, 진영을 모르면 같은 두 판을 한 줄로(factionQuests.ts)
               const factionRows = filterFactionQuests(
                 result.used_in_tasks ?? [],
                 effectiveFaction(region.faction, result.faction_by_mode?.[questDisplayMode])
@@ -10255,8 +10253,8 @@ function App() {
                 count: n.count,
               }));
               const need = stillNeeded(adviceQuests, adviceHideout, hideoutLevels);
-              // 판매 판단(11-06 인게임): 실수령은 플리 줄 바로 밑(상인 밑이라 헷갈렸다), 판정 한 줄(플리↔상인 비교)은 빼고
-              // 보관 안내는 퀘스트만(은신처는 필요한 곳이 너무 많아 안내가 안 보였다 — sellAdvice.ts)
+              // 판매 판단: 실수령은 플리 줄 바로 밑, 판정 한 줄(플리↔상인 비교)은 빼고
+              // 보관 안내는 퀘스트만(은신처는 필요한 곳이 너무 많아 안내가 묻힌다 — sellAdvice.ts)
               const sellAdv = region.showSellAdvice
                 ? sellAdvice({
                     basePrice: result.base_price,
@@ -10269,7 +10267,7 @@ function App() {
                     hideoutMgmtLevel,
                   })
                 : null;
-              // 12-16 판매 조언 줄이 실제로 보이는지(조회 결과마다 한 번) — sav = 플리 실수령 줄 · sak = 보관 안내 줄
+              // 판매 조언 줄이 실제로 보이는지(조회 결과마다 한 번) — sav = 플리 실수령 줄 · sak = 보관 안내 줄
               if (sellAdv && !sellAdvSeen.has(result)) {
                 sellAdvSeen.add(result);
                 if (sellAdv.fleaNet != null) dailyAdd("sav");
@@ -10309,7 +10307,7 @@ function App() {
                     </div>
                   )}
                   {staleNote(result, t)}
-                  {/* 11-26 설정의 게임 모드와 지금 하는 게임 모드(게임 로그)가 다르면 — 다른 모드 시세를 보고 있다 */}
+                  {/* 설정의 게임 모드와 지금 하는 게임 모드(게임 로그)가 다르면 — 다른 모드 시세를 보고 있다 */}
                   {modeMismatch && result.live_game_mode && (() => {
                     const name = (g: GameMode) => (g === "pve" ? t.gameModePve : g === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
                     const live = result.live_game_mode;
@@ -10378,7 +10376,7 @@ function App() {
                       {t.modeMismatchDone.replace("{mode}", modeHintSwitched === "pve" ? t.gameModePve : modeHintSwitched === "pvp-season" ? t.gameModeSeason : t.gameModePvp)}
                     </div>
                   )}
-                  {/* 11-08 가격 알람 — 플리 거래되는 아이템만 */}
+                  {/* 가격 알람 — 플리 거래되는 아이템만 */}
                   {PRICE_ALARM_ON && alarmOn && result.item_id && !result.no_flea && (
                     <AlarmLine
                       key={`${result.item_id}-${region.gameMode}`}
@@ -10403,7 +10401,7 @@ function App() {
                         <div>{t.recentPatchHint.replace("{h}", String(result.game_updated_hours))}</div>
                       )}
                       {(() => {
-                        // 11-06 시세 없음 카드에도 '어디에 쓰는지' 한두 줄. 순서 = 진행 중 퀘스트 제출 > 아직 안 한 퀘스트 >
+                        // 시세 없음 카드에도 '어디에 쓰는지' 한두 줄. 순서 = 진행 중 퀘스트 제출 > 아직 안 한 퀘스트 >
                         // 은신처 필요 > 상인 교환 재료 > 제작 재료 > 손글 쓰임새 표(위키 확인, 사이드카 item_usage).
                         // 시세 없음이면 상인 판매가는 원래 없다. 자세한 목록은 아래 각 섹션이 그대로 보여 준다.
                         const lines: string[] = [];
@@ -10731,7 +10729,7 @@ ${t.fleaFeeHint}`}
                   {region.showCraftsUsing &&
                     result.crafts_using &&
                     result.crafts_using.length > 0 && (() => {
-                      // 피드백 #46 B: 이 아이템이 재료로 들어가는 제작.
+                      // 이 아이템이 재료로 들어가는 제작.
                       // 잠금 표시는 위 '은신처 제작' 패널과 같은 규칙.
                       const hasLevels = Object.keys(hideoutLevels).length > 0;
                       const craftsUsing = result.crafts_using;
@@ -10983,7 +10981,7 @@ ${t.fleaFeeHint}`}
                       // payload renders correctly for either server.
                       // Older backends only send task_status (no by_mode
                       // dict), so we fall through to the original value.
-                      // 피드백 #49-②: 카드에서 직접 '달성' 찍은 퀘스트는
+                      // 카드에서 직접 '달성' 찍은 퀘스트는
                       // 이 서버 기준 completed로 본다(로그 동기화와 별개).
                       const manualSet = new Set(
                         manualQuestDone[questDisplayMode] ?? []
@@ -11019,8 +11017,8 @@ ${t.fleaFeeHint}`}
                       // Item-count total only sums quests the player still
                       // needs (not completed ones), so the header reflects
                       // what the player actually has to grind out.
-                      // 12-18 주말 점검: 실패한 퀘스트와 '아무거나'(alternatives > WEAK_ALTERNATIVES — 예: 105종 중 아무거나 250개 판매)
-                      // 목표는 뺀다 — 판매 조언(sellAdvice)과 같은 기준. 전엔 AVS 카드에 +250 같은 합계가 붙었다
+                      // 실패한 퀘스트와 '아무거나'(alternatives > WEAK_ALTERNATIVES — 예: 105종 중 아무거나 250개 판매)
+                      // 목표는 뺀다 — 판매 조언(sellAdvice)과 같은 기준. 안 빼면 카드에 +250 같은 합계가 붙는다
                       const remainingCount = visibleQuests.reduce(
                         (acc, q) =>
                           acc +
@@ -11075,7 +11073,7 @@ ${t.fleaFeeHint}`}
                                   onClick={
                                     togglable
                                       ? () => {
-                                          if (!q.manual) dailyAdd("qmd"); // 11-20 하루 요약: 퀘스트 줄을 눌러 손으로 달성 표시(되돌리기는 안 셈)
+                                          if (!q.manual) dailyAdd("qmd"); // 하루 요약: 퀘스트 줄을 눌러 손으로 달성 표시(되돌리기는 안 셈)
                                           toggleManualQuestDone(
                                             questDisplayMode,
                                             q.id as string
@@ -11104,8 +11102,8 @@ ${t.fleaFeeHint}`}
                                         openGuide(region.lang, `quest/${q.slug}/`);
                                       }}
                                     >
-                                      {/* 11-07 회색 70%라 잘 안 보였다 → 금색 테두리 아이콘(App.css .quest-row .guide-link-btn).
-                                          '공략' 글자도 붙여 봤으나 좁은 카드(280px)에서 퀘스트 이름이 '방'처럼 잘려 뺐다 */}
+                                      {/* 금색 테두리 아이콘(App.css .quest-row .guide-link-btn) — 회색은 잘 안 보인다.
+                                          '공략' 글자는 좁은 카드(280px)에서 퀘스트 이름이 잘려서 붙이지 않는다 */}
                                       <Icon name="book" />
                                     </button>
                                   )}
@@ -11252,7 +11250,7 @@ ${t.fleaFeeHint}`}
           className={`card wide-pane${cardVisible ? "" : " card-hidden"}`} // 카드를 숨기면(토글·트레이) 패널도 함께
           style={{
             "--card-fs": `${region.fontSize}px`,
-            // 숨김(.card-hidden = opacity 0)을 인라인 값이 덮지 않게 — 시세 카드와 같은 방식(11-04 'Shift+F2 로 숨기면 지도만 남음')
+            // 숨김(.card-hidden = opacity 0)을 인라인 값이 덮지 않게 — 시세 카드와 같은 방식(Shift+F2 로 숨길 때 지도만 남지 않게)
             opacity: cardVisible ? Math.max(region.opacity, RADAR_MIN_OPACITY) / 100 : undefined,
             ["--card-bg-alpha" as string]: String(region.bgOpacity / 100),
             ["--side-h" as string]: sideH ? `${sideH}px` : undefined,

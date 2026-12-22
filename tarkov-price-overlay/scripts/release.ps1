@@ -18,7 +18,7 @@ param(
     [Parameter(Mandatory=$true)] [string]$Version,
     [Parameter(Mandatory=$true)] [string]$Notes,
     # 1.4.1 부터 공식 릴리즈는 이 스크립트로 내지 않는다(릴리즈 절차 문서의 배포 스크립트를 쓴다).
-    # 실수로 한 줄 실행해 다른 판이 정식 릴리즈로 올라가는 것을 막는 잠금 - 정말 이 스크립트로 내야 할 때만 붙인다.
+    # 실수로 한 줄 실행해 다른 빌드가 정식 릴리즈로 올라가는 것을 막는 잠금 - 정말 이 스크립트로 내야 할 때만 붙인다.
     [switch]$IKnowThisIsTheOldPath
 )
 
@@ -98,7 +98,7 @@ if ($leftover) {
     }
     Start-Sleep -Seconds 2
 }
-# Official build check (11-20): derive this version's build key from the master key file
+# Official build check: derive this version's build key from the master key file
 # (never printed or committed) and hand it to build.rs via TPO_BUILD_KEY; cleared after the build.
 $buildKeyFile = Join-Path $env:USERPROFILE ".tarkov-build\build_master.key"
 $hasBuildKey = Test-Path $buildKeyFile
@@ -146,8 +146,8 @@ Write-Host "[release] pushing dev..."
 & git push origin dev
 
 Write-Host "[release] merging dev -> master..."
-# 빌드(cargo)가 Cargo.toml 줄끝(CRLF↔LF)만 바꿔 놓아 master 전환이 막히는 일이 반복됐다
-# (v1.2.x 두 번 — 2026-10-25엔 master 머지·push가 통째로 빠짐). 내용은 같고 줄끝만
+# 빌드(cargo)가 Cargo.toml 줄끝(CRLF↔LF)만 바꿔 놓으면 master 전환이 막힌다.
+# 내용은 같고 줄끝만
 # 다를 때만 되돌린다. 내용이 다르면 그대로 두어 아래 checkout이 멈추게 한다.
 & git diff --quiet --ignore-cr-at-eol -- src-tauri/Cargo.toml
 if ($LASTEXITCODE -eq 0) { & git checkout -- src-tauri/Cargo.toml }

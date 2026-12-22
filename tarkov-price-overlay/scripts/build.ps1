@@ -71,8 +71,8 @@ $stagedSidecar = "$staged\tarkov-server-$platform.exe"
 $pyHashFile = "$staged\.pybuild-hash"
 # -Exclude bench_*: benchmark scripts aren't bundled (PyInstaller follows
 # main.py imports only) so editing them must not bust the cache.
-# 11-27 python-core/data/ 도 묶음에 그대로 들어가므로(spec datas) 해시에 넣는다 — 1.3.7 점검에서 자료만 바뀐 빌드가
-# 옛 묶음을 재사용할 수 있고, 추적 안 되는 자료(map_user.json)가 미리보기 빌드 묶음째 실려 나간 것을 확인.
+# python-core/data/ 도 묶음에 그대로 들어가므로(spec datas) 해시에 넣는다 — 안 넣으면 자료만 바뀐 빌드가
+# 옛 묶음을 재사용한다.
 $pyInputs = @(Get-ChildItem "$root\python-core\*.py" -Exclude "bench_*.py" -ErrorAction SilentlyContinue) +
             @(Get-ChildItem "$root\python-core\data" -Recurse -File -ErrorAction SilentlyContinue) +
             @(Get-Item "$root\tarkov-server.spec", "$root\runtime-hook-torch.py",
@@ -105,7 +105,7 @@ if ($SkipPython) {
     if ($SkipDeps) {
         Write-Host "[build] -SkipDeps → skipping pip install (assuming requirements unchanged)"
     } else {
-        # 12-05: another process running this venv's python (e.g. the map QA server) locks PIL\_imaging*.pyd;
+        # Another process running this venv's python locks PIL\_imaging*.pyd;
         # pip then fails half-way and leaves Pillow broken -> the bundle would ship without it. Stop first.
         $venvFull = (Resolve-Path $venvPython).Path
         $busy = Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
@@ -125,7 +125,7 @@ if ($SkipPython) {
 
     # 2) PyInstaller bundle
     Write-Host "[build] running PyInstaller..."
-    # 11-15 Smart App Control fix: pin the build timestamp so tarkov-server.exe (bootloader only, spec append_pkg=False)
+    # Smart App Control: pin the build timestamp so tarkov-server.exe (bootloader only, spec append_pkg=False)
     # keeps the SAME hash across releases and keeps its reputation. Do not change this value.
     $env:SOURCE_DATE_EPOCH = "1767225600"
     $distPython = "$root\dist-python"

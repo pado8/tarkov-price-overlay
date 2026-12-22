@@ -1,10 +1,9 @@
 // 첫 설정 도움 상자와 캡처 영역 기본값 배율 — App.tsx 가 쓴다. 순수 함수라 dev/capture-help.test.ts 로 검증한다.
 //
-// 11-07 통계(실패 상위 설치 × 도움 상자): 1.2.7 반복 실패자 10명 중 9명이 상자를 봤지만, 평소 잘 읽히던 사람이
-//   빈 화면을 반복하며 '캡처 맞추기'를 수십 번 눌러도 회복 0인 경우가 있었다 → 캡처 영역이 아니라 툴팁 없는 곳
+// 평소 잘 읽히던 사람이 빈 화면을 반복해 읽으면 캡처 영역 문제가 아니라 툴팁 없는 곳
 //   (빈 칸·인벤토리 밖·툴팁 뜨기 전)에서 누른 것으로 보고, 그땐 '툴팁이 뜬 뒤 누르세요' 안내를 먼저 보인다.
-// 같은 날 해상도별 품질: 울트라와이드(2560×1080·3440×1440)는 실패 중 잡음 비율이 높았다 — 기본값 배율이
-//   가로/1920 이라 세로를 따라 커지는 툴팁보다 상자가 컸다 → 가로·세로 배율 중 작은 쪽.
+// 기본값 배율은 가로·세로 배율 중 작은 쪽 — 가로/1920 만 쓰면 울트라와이드(2560×1080·3440×1440)에서
+//   세로를 따라 커지는 툴팁보다 상자가 커진다.
 
 export type HelpMode = "capture" | "tip";
 
@@ -23,23 +22,21 @@ export function captureScale(monitorWidth: number, monitorHeight?: number): numb
   return Math.max(Math.min(byWidth, byHeight), 1.0);
 }
 
-/** 11-10 통계(하루 요약 bxm·bxf): 저장된 캡처 상자 높이가 조회 때 커서가 있는 모니터의 기본값(70 × captureScale)과
+/** 저장된 캡처 상자 높이가 조회 때 커서가 있는 모니터의 기본값(70 × captureScale)과
  *  20% 넘게 다르면 true. 상자는 첫 실행 때 주 모니터 바탕화면 기준으로 정해지는데, 게임을 다른 해상도·모니터에서 돌리면
- *  어긋난다(4K@150 실패 가설). 직접 맞춘 상자도 true 가 될 수 있다 — 콘솔에서 실패율을 어긋남/맞음으로 나눠 본다. */
+ *  어긋난다. 직접 맞춘 상자도 true 가 될 수 있다. */
 export function boxMismatch(boxHeight: number, monitorWidth: number, monitorHeight: number, baseHeight = 70): boolean {
   if (!(boxHeight > 0 && monitorWidth > 0 && monitorHeight > 0)) return false;
   const expected = baseHeight * captureScale(monitorWidth, monitorHeight);
   return Math.abs(boxHeight - expected) / expected > 0.2;
 }
 
-// ── 11-17 캡처 상자를 게임 모니터에 다시 맞추기 ─────────────────────────────────────────────────────────
-// 통계(11-17, 7일): 실패율 중앙이 1080p·1440p 4.8~4.9% 인데 울트라와이드는 3440×1440 16.9%·2560×1080 21.4%·3840×1080 33.5%
-// (못 찾음 위주) — 상자가 필요한 크기보다 1.34배·1.33배·2배 큰 순서 그대로다. 기본 상자는 '저장된 상자가 없을 때만'
-// 주 모니터 크기로 계산하는데(App.tsx applyMonitorScaling), 11-07 에 배율을 세로 기준으로 고친 것은 새 설치에만 닿았고
-// 그 전에 설치한 울트라와이드 사용자는 가로 기준으로 부풀린 상자를 그대로 쓴다. 게임을 주 모니터가 아닌 모니터에서 돌리거나
+// ── 캡처 상자를 게임 모니터에 다시 맞추기 ─────────────────────────────────────────────────────────
+// 기본 상자는 '저장된 상자가 없을 때만' 주 모니터 크기로 계산한다(App.tsx applyMonitorScaling). 그래서 가로 기준 배율로
+// 만들어진 옛 울트라와이드 상자는 필요한 크기보다 크게 남고, 게임을 주 모니터가 아닌 모니터에서 돌리거나
 // 전체 화면에서 더 낮은 해상도로 돌리는 사람(4K 모니터에 1440p 등)도 같은 어긋남이 생긴다.
 // → 사용자가 손대지 않은 기본 상자(기본값 × 어떤 배율 그대로)이고 지금 게임 모니터의 기본값과 다르면 그 모니터 기준으로 다시 계산한다.
-//   직접 조정한 상자는 건드리지 않는다. 윈도우 화면 배율(125%·150%)은 상자·툴팁 크기와 무관했다(1440p@125 실기기 확인).
+//   직접 조정한 상자는 건드리지 않는다. 윈도우 화면 배율(125%·150%)은 상자·툴팁 크기와 무관하다.
 
 /** 캡처 상자를 이루는 8개 값(물리 픽셀) */
 export type BoxGeo = {
@@ -78,9 +75,9 @@ export function partScaleOf(geo: BoxGeo, base: BoxGeo, part: "primary" | "ground
 
 /** 지금 게임 모니터(monW×monH)에 맞는 상자. 다시 맞출 필요가 없거나(이미 맞음·직접 조정한 상자·크기 모름) 하면 null.
  *  배율 차이가 3% 안이면(반올림 수준) 그대로 둔다.
- *  12-19 두 상자를 따로 본다: 1.3.4 이하의 '초기화'는 한쪽 상자만 1080p 기본값으로 되돌려 두 상자의 배율이 달라졌고(8aac98492 가
- *  앞으로 누를 초기화만 고침), 상자 전체를 한 배율로 보던 예전 판정은 그런 상자를 '직접 조정'으로 보고 영영 다시 맞추지 않았다
- *  (통계 11-19~12-16: 1440p 에 70·2560×1080 에 93 인 설치가 조회마다 어긋났는데 다시 맞춤 0). 손댄 쪽 상자는 그대로 둔다. */
+ *  두 상자를 따로 본다: 옛 '초기화'는 한쪽 상자만 1080p 기본값으로 되돌려 두 상자의 배율이 달라진 설치가 있고,
+ *  상자 전체를 한 배율로 보면 그런 상자를 '직접 조정'으로 보고 영영 다시 맞추지 않는다.
+ *  손댄 쪽 상자는 그대로 둔다. */
 export function refitBox(geo: BoxGeo, base: BoxGeo, monW: number, monH: number): BoxGeo | null {
   if (!(monW > 0 && monH > 0)) return null;
   const want = captureScale(monW, monH);
@@ -96,9 +93,9 @@ export function refitBox(geo: BoxGeo, base: BoxGeo, monW: number, monH: number):
   return changed ? out : null;
 }
 
-// ── 12-19 직접 줄인 상자에 '초기화' 권하기(주말 점검 app-107) ───────────────────────
-// 통계(11-19~12-16 원본): 어긋난 조회 실패가 직접 조정한 상자 한두 설치에 몰림 — 1080p 54건 중 41건이 위 상자 높이 20(기본 70 의 0.29배)인 한 설치.
-// 직접 키운 상자(245·523)는 실패 1.6%·0% 로 멀쩡 → 작게 줄인 상자만. 손댄 상자는 자동으로 안 바꾼다(11-17 결정) — 한 줄로 권하기만.
+// ── 직접 줄인 상자에 '초기화' 권하기 ───────────────────────
+// 직접 키운 상자는 잘 읽히고, 조회 실패는 작게 줄인 상자에 몰린다 → 작게 줄인 상자만 본다.
+// 손댄 상자는 자동으로 안 바꾼다 — 한 줄로 권하기만.
 
 /** 사용자가 손댄 위 상자가 이 게임 모니터 기본 높이의 0.6배보다 작으면 true. 손대지 않은 기본 상자는 refitBox 몫이라 false. */
 export function boxTooSmall(geo: BoxGeo, base: BoxGeo, monW: number, monH: number): boolean {
@@ -116,9 +113,9 @@ export function nextSmallBoxDay(prev: SmallBoxDay | null, today: string): [Small
   return [{ d: today, n, shown: cur.shown || show }, show];
 }
 
-// ── 11-19 '초기화' 버튼 ───────────────────────────────────────────────────────
-// 예전엔 초기화가 1920x1080 기본값(300x70)을 그대로 넣고 다른 쪽 상자는 그대로 둬서, 1440p 이상에선 상자가 작아지고 두 상자의 배율이
-// 달라져 '직접 조정한 상자'로 분류됐다 → 그 뒤 자동 맞춤이 영영 막혔다. 이제 게임 모니터 배율의 기본값으로 되돌리고, 다른 쪽 상자도
+// ── '초기화' 버튼 ───────────────────────────────────────────────────────
+// 초기화는 게임 모니터 배율의 기본값으로 되돌린다. 1920x1080 기본값(300x70)을 그대로 넣으면 1440p 이상에선 두 상자의 배율이
+// 달라져 '직접 조정한 상자'로 분류되고 자동 맞춤이 막힌다. 다른 쪽 상자도
 // 손대지 않은 기본값이면 같은 배율로 함께 맞춘다(직접 조정한 쪽은 그대로).
 
 /** part 상자를 scale 배율 기본값으로 되돌린 상자. */
@@ -131,7 +128,7 @@ export function resetGeo(geo: BoxGeo, base: BoxGeo, scale: number, part: "primar
   return out;
 }
 
-// ── 11-19 넓은 범위에서 찾은 툴팁 위치로 캡처 상자 조정 ─────────────────────────
+// ── 넓은 범위에서 찾은 툴팁 위치로 캡처 상자 조정 ─────────────────────────
 // 상자가 빗나가 사이드카가 커서 주변에서 툴팁을 직접 찾아 읽은 조회(attempt "scan")가 같은 모니터에서 3번 이어지면, 그 위치를 덮도록
 // 상자를 옮긴다. 다른 상자로 읽힌 조회가 끼면 처음부터 센다. 직접 조정한 상자는 건드리지 않는다(App.tsx 가 확인).
 
@@ -140,7 +137,7 @@ export type ScanHit = { dx: number; dy: number; w: number; h: number };
 export type ScanStreak = { mon: string; hits: ScanHit[] };
 export type PrimaryBox = Pick<BoxGeo, "offsetX" | "offsetY" | "width" | "height">;
 export const SCAN_STREAK_N = 3; // 손대지 않은 기본 상자
-export const SCAN_STREAK_USER = 5; // 11-19 사용자가 직접 바꾼 상자(사용자 결정: 5번 연속이면 옮긴다)
+export const SCAN_STREAK_USER = 5; // 사용자가 직접 바꾼 상자(5번 연속이면 옮긴다)
 
 /** 아이템을 읽은 조회마다 부른다. hit = 넓은 범위 찾기로 읽은 위치, 다른 상자로 읽었으면 null. */
 export function nextScanStreak(prev: ScanStreak | null, mon: string, hit: ScanHit | null): ScanStreak | null {

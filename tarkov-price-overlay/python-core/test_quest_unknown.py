@@ -1,4 +1,4 @@
-"""12-18 자료에 없는 퀘스트 모으기(/quests/unknown) — 로그 알림의 상인 id 저장·최근 생성 id 만 고르기.
+"""자료에 없는 퀘스트 모으기(/quests/unknown) — 로그 알림의 상인 id 저장·최근 생성 id 만 고르기.
 실행: .venv/Scripts/python.exe test_quest_unknown.py"""
 import json
 import sys
@@ -20,7 +20,7 @@ def eq(name, got, want):
 
 
 MECH = "5a7c2eca46aef81a7ca2145d"
-# 이 PC 로그 실측 모양(12-17 펜스 알림)
+# 실제 로그 모양(펜스 알림)
 blk = json.dumps({"type": "new_message", "eventId": "x", "dialogId": MECH, "message": {
     "_id": "6b23b8e7a85a8058ab0e7606", "uid": MECH, "type": 10, "dt": 1797503207,
     "text": "quest started", "templateId": "6a880acc9216d0f5aa078305 description"}})

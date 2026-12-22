@@ -1,4 +1,4 @@
-"""12-05 낮 공장 지도에도 야간 공장의 광신도를 '야간에만' 표시와 함께 넣는다. 캐시 자료가 없으면 건너뜀."""
+"""낮 공장 지도에도 야간 공장의 광신도를 '야간에만' 표시와 함께 넣는다. 캐시 자료가 없으면 건너뜀."""
 import sys
 
 import radar as R
@@ -18,7 +18,7 @@ print("전부 통과" if ok else "실패")
 if not ok:
     sys.exit(1)
 
-# 12-05 그라운드 제로에도 21+ 의 광신도를 'lv21' 꼬리말과 함께, 고르는 목록에서는 21+ 를 뺀다
+# 그라운드 제로에도 21+ 의 광신도를 'lv21' 꼬리말과 함께, 고르는 목록에서는 21+ 를 뺀다
 g = R.map_features("ground-zero", "ko")
 g21 = R.map_features("ground-zero-21", "ko")
 if g and g21 and g21.get("cultists"):

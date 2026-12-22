@@ -1,4 +1,4 @@
-# 11-28 시즌 종료 대비 — 시장 가격 갱신 시각(원본 아이템 updated 최댓값)을 기억하고, 목록 나이와 따로 알려 준다.
+# 시장 가격 갱신 시각(원본 아이템 updated 최댓값)을 기억하고, 목록 나이와 따로 알려 준다.
 #   python test_market_age.py
 import time
 
@@ -29,14 +29,14 @@ eq("모르는 모드는 regular 칸(없음)", tj.market_ts("arena"), None)
 tj._remember_market_ts("regular", {"x": {"updated": None}})
 eq("updated 가 하나도 없으면 기록 안 함", tj.market_ts("regular"), None)
 
-# 11-30 실측(PVE 11-27 부터 수집 멈춤): updated 는 파일을 다시 만들 때마다 새로 찍히고 실제 수집 시각은 lastScan
+# updated 는 파일을 다시 만들 때마다 새로 찍히고 실제 수집 시각은 lastScan
 tj._remember_market_ts("pve", {
     "a": {"updated": "2026-11-30T01:38:04.000Z", "lastScan": "2026-11-27T09:18:04.000Z", "avg24hPrice": 50700},
     "b": {"updated": "2026-11-30T02:08:00.000Z", "lastScan": "2026-11-27T10:58:00.000Z", "avg24hPrice": 1200},
     "c": {"updated": "2026-11-30T02:08:00.000Z", "lastScan": "2026-11-30T02:00:00.000Z", "avg24hPrice": None},  # 시세 없는 것은 안 봄
 })
 eq("updated 는 새것·lastScan 은 3일 전 → lastScan(멈춤)", tj.market_ts("pve"), 1795777080.0)  # 2026-11-27T10:58Z
-# 11-30 오후: PVE 수집이 일부만 다시 돎(새 값 1개·옛 값 4개) — 최댓값이면 '방금'이지만 중앙값은 아직 11-27
+# 수집이 일부만 다시 돎(새 값 1개·옛 값 4개) — 최댓값이면 '방금'이지만 중앙값은 아직 옛 시각
 _old = {"updated": "2026-11-30T05:00:00.000Z", "lastScan": "2026-11-27T10:58:00.000Z", "avg24hPrice": 100}
 tj._remember_market_ts("pve", {"n1": {"updated": "2026-11-30T05:00:00.000Z", "lastScan": "2026-11-30T04:50:00.000Z", "avg24hPrice": 100},
                                "o1": _old, "o2": _old, "o3": _old, "o4": _old})

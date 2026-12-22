@@ -8,9 +8,9 @@ import easyocr
 import numpy as np
 import torch
 
-# 11-08 게임 중 프레임 드랍: torch 기본 스레드(이 PC 16)로 OCR 이 돌면 그 순간 코어 6개를 2초간 써서 게임(메인 스레드에 묶임)과
-# 다퉜다(실측: 스크린샷 → 탈출구 목록 OCR). 작은 조각 OCR 은 4스레드 넘게 줘도 거의 안 빨라진다 → 코어의 1/4, 2~4개.
-# 11-09 실측(이 PC, 툴팁 조각 1장): 2스레드 457ms · 3 → 347 · 4 → 313 · 8 → 260. 8스레드 PC 가 2개로 떨어지면 46% 느려져
+# torch 기본 스레드(코어 수만큼)로 OCR 이 돌면 그 순간 여러 코어를 써서 게임(메인 스레드에 묶임)과
+# 다투고 프레임이 떨어진다. 작은 조각 OCR 은 4스레드 넘게 줘도 거의 안 빨라진다.
+# 반대로 2스레드로 떨어지면 크게 느려져(툴팁 조각 1장: 2스레드 457ms · 3 → 347 · 4 → 313 · 8 → 260)
 # 논리 코어의 절반, 최소 3·최대 4.
 OCR_THREADS = max(3, min(4, (os.cpu_count() or 8) // 2))
 try:
@@ -146,13 +146,13 @@ def _has_tooltip_background(hsv: np.ndarray, bbox) -> bool:
 # fuzzy match, and as retry candidates they can fuzzy-map to the wrong
 # item. No single regex covers all the formats, so this is a pattern list
 # — any hit marks the fragment as price/status noise.
-# 12-09 가격 숫자 자리에 OCR 이 흔히 넣는 비슷한 글자(1→i·I·l·|, 2→z·Z, 5→s·S, 9→g, 0→o·O). 첫 자리는 0 이 아니라 o·O 는 뺀다.
+# 가격 숫자 자리에 OCR 이 흔히 넣는 비슷한 글자(1→i·I·l·|, 2→z·Z, 5→s·S, 9→g, 0→o·O). 첫 자리는 0 이 아니라 o·O 는 뺀다.
 _DIGITISH_FIRST = r"[\dzZsSgiIl|]"
 _DIGITISH = r"[\dzZsSgiIlOo|]"
 _PRICE_STATUS_PATTERNS = [
     re.compile(r"^\d[\d,\.\s]*\s*[₽$€]$"),  # "98,000₽", "123 $"
     re.compile(r"^[₽$€]\s*\d"),  # "₽ 123"
-    # 12-22 점검: 끝 고정이 없어 '#' 으로 시작하는 이름('#FireKlean 총기 윤활유'·'#11SR' 등)까지 가격으로 봤다 → 가림 글자만일 때
+    # 끝 고정($): '#' 으로 시작하는 이름('#FireKlean 총기 윤활유'·'#11SR' 등)을 가격으로 보지 않게 가림 글자만일 때
     re.compile(r"^#+\s*[₽$€]?$"),  # "#####₽" (price masked by EFT)
     # EFT's ₽ glyph very often OCRs as a Latin "P", so a trade price like
     # "₽27 356" comes back as "P27 356" and slips past the currency patterns
@@ -160,12 +160,12 @@ _PRICE_STATUS_PATTERNS = [
     # separator). The ≥4-digit floor keeps real short names like "P226" /
     # "PB" safe, and the per-call guard (drops only when SOME fragments
     # survive) protects a lone price-shaped name anyway.
-    # 12-22 점검: 전엔 'P90 5.56'(이름 조각)도 맞았다 → 세 자리 묶음이 있거나 숫자 4개 이상이 붙어 있을 때만
+    # 'P90 5.56' 같은 이름 조각이 맞지 않게 세 자리 묶음이 있거나 숫자 4개 이상이 붙어 있을 때만
     re.compile(r"^[P₽$€]\s?(\d{1,3}([\s,\.]\d{3})+|\d{4,})$"),  # "P27 356", "P12,345"
-    # 12-07 사용자 제보: 거래 화면 툴팁 '₽15 736' 이 'P1s 736' 으로 읽혀(5→s) 위 패턴을 빠져나가 이름 뒤에 붙었고,
-    # 'ADAR 2-15 556x45 카반 P1s 736' 이 글자 수가 비슷한 'ADAR 2-15 5.56x45 카빈 PK-06'(프리셋, 시세 137,285)으로 퍼지 일치.
+    # 거래 화면 툴팁 '₽15 736' 이 'P1s 736' 으로 읽히면(5→s) 위 패턴을 빠져나가 이름 뒤에 붙고,
+    # 'ADAR 2-15 556x45 카반 P1s 736' 이 글자 수가 비슷한 'ADAR 2-15 5.56x45 카빈 PK-06'(프리셋)으로 퍼지 일치한다.
     # 숫자 자리에 OCR 이 흔히 헷갈리는 s/S/l/I/O/o 가 섞인 가격도 — 단 끝은 세 자리 숫자 묶음이어야 한다(이름 오인 방지).
-    # 12-09 실제 화면 QA: 같은 ADAR 툴팁이 'Pis 736'(1→i)으로도 읽혀 PK-06 으로 다시 갔다. 이 PC 조회 기록의 실제 꼴 —
+    # 같은 가격이 'Pis 736'(1→i)으로도 읽힌다. 실제로 나오는 꼴 —
     # 'Pz 210'·'Pzo 137'(2→z·0→o) · 'Psg 605'·'Pig 811'(9→g) · 'Pis 736'·'Pi4 688'·'Pii 045'(1→i) · 'Pso 675' — 첫 자리도 헷갈리는 글자를 받는다.
     re.compile(r"^[P₽$€]\s?" + _DIGITISH_FIRST + _DIGITISH + r"{0,2}[\s,\.]\d{3}([\s,\.]\d{3})*$"),  # "P1s 736", "Pis 736", "Pzo 137"
     re.compile(r"The trader", re.IGNORECASE),  # "The trader cannot buy…"
@@ -173,8 +173,8 @@ _PRICE_STATUS_PATTERNS = [
     # Korean trader status copy (the reported case: Korean game language).
     # "이 아이템을 구매/판매할 수 없습니다", "거래 불가", "상인이 취급하지 않는".
     re.compile(r"(구매할 수 없|판매할 수 없|거래\s*불가|취급하지\s*않)"),
-    # 거래 화면 버튼 안내 "SPACE | 거래하기 | ₽1 141"(11-03 스크린샷 QA): 조각 'SPACE' 가 PACA 방탄복으로
-    # 퍼지 매칭되던 거짓 양성. 키 이름·버튼 문구만 단독 조각으로 왔을 때 노이즈로 본다(ru 문구는 미확인이라 안 넣음).
+    # 거래 화면 버튼 안내 "SPACE | 거래하기 | ₽1 141": 조각 'SPACE' 가 PACA 방탄복으로
+    # 퍼지 매칭되는 거짓 양성을 막는다. 키 이름·버튼 문구만 단독 조각으로 왔을 때 노이즈로 본다(ru 문구는 미확인이라 안 넣음).
     re.compile(r"^\s*(SPACE|TRADE)\s*$", re.IGNORECASE),
     re.compile(r"^\s*거래하기\s*$"),
 ]
@@ -186,13 +186,13 @@ def is_price_or_status_line(text: str) -> bool:
     in the trade grid a price can sit on the same row as a name, so bbox
     position alone can't separate them."""
     t = (text or "").strip()
-    # 12-09: 러시아어 'Недостаточно места (X)' 공간 부족 띠가 상인 상태 줄(Недостаточ…)로 지워져 이름까지 사라졌다 — 띠는 남긴다
+    # 러시아어 'Недостаточно места (X)' 공간 부족 띠가 상인 상태 줄(Недостаточ…)로 지워져 이름까지 사라졌다 — 띠는 남긴다
     if unwrap_nospace_item(t):
         return False
     return any(p.search(t) for p in _PRICE_STATUS_PATTERNS)
 
 
-# 12-07: 가격 줄이 이름과 한 조각으로 붙거나('… 카반 P1s 736') 'P1s' · '736' 두 조각으로 갈라지면 조각 필터로는 못 뗀다.
+# 가격 줄이 이름과 한 조각으로 붙거나('… 카반 P1s 736') 'P1s' · '736' 두 조각으로 갈라지면 조각 필터로는 못 뗀다.
 # 이어 붙인 글자 끝의 '₽/P + 1~3자리(헷갈리는 글자 포함) + 세 자리 묶음' 꼬리를 떼어 낸다. 아이템 이름은 이런 꼬리로
 # 끝나지 않는다(전체 목록 ko/en/ru 로 확인 — test_catalog.py).
 _PRICE_TAIL = re.compile(r"\s+[P₽$€]\s?" + _DIGITISH_FIRST + _DIGITISH + r"{0,2}(?:[\s,\.]\d{3})+\s*$")
@@ -218,7 +218,7 @@ def strip_price_tail(text: str) -> str:
 # prefix. The caller further guards by only using the result if it resolves to
 # a real item. KO is confirmed from a user screenshot; EN/RU cover BSG's
 # standard localizations (best-effort — refine if a client uses other copy).
-# 12-09: 러시아어 띠는 대문자라 ru+en OCR 이 생김새가 같은 라틴 글자로 읽는 일이 잦다("HET MECTA") → 앞머리만 키릴로 접어 다시 본다.
+# 러시아어 띠는 대문자라 ru+en OCR 이 생김새가 같은 라틴 글자로 읽는 일이 잦다("HET MECTA") → 앞머리만 키릴로 접어 다시 본다.
 # 앞이 잘려 'МЕСТА (X)'만 읽힌 경우도 괄호가 바로 따라올 때만 받는다. 한국어는 '공간 없음' 표기도 받는다(게임 문구가 바뀌어도 걸리게).
 # (중국어 앞머리는 앱 OCR 이 중국어를 못 읽어 넣지 않음)
 _LAT_TO_CYR_PREFIX = str.maketrans({
@@ -282,8 +282,8 @@ def recognize_text_fragments(
     # mag_ratio=1.5: game tooltip text is small (~12-16px); upscaling the
     # detector input reads it more accurately (synthetic bench: 75→78/80
     # names read correctly, +23ms on a tooltip-sized box — see bench_ocr.py).
-    # 11-10: 4K 화면(글자가 이미 1440p 의 1.5배)은 호출부가 1.0 을 넘긴다 — 1440p 실캡처 150장을 1.5배로 키운 시험에서
-    # 정확도 같고(98.7% vs 98.0%) OCR 965→552ms. 1440p 크기 글자엔 1.0 이 손해(99.3→97.3%)라 기본값은 그대로 1.5.
+    # 4K 화면(글자가 이미 1440p 의 1.5배)은 호출부가 1.0 을 넘긴다 — 그 크기 글자는 1.0 이어도
+    # 정확도가 같고(98.7% vs 98.0%) OCR 이 빠르다(965→552ms). 1440p 크기 글자엔 1.0 이 손해(99.3→97.3%)라 기본값은 그대로 1.5.
     results = reader.readtext(gray, detail=1, paragraph=False, mag_ratio=mag_ratio)
     if not results:
         return []

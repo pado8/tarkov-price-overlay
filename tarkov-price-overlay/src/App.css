@@ -272,7 +272,7 @@ html, body, #root {
   font-size: var(--card-fs-sm);
   font-style: italic;
 }
-/* 11-04 퀘스트·은신처 행의 가이드 버튼 — 행 클릭(달성 토글)과 분리된 작은 아이콘 */
+/* 퀘스트·은신처 행의 가이드 버튼 — 행 클릭(달성 토글)과 분리된 작은 아이콘 */
 .guide-link-btn {
   flex-shrink: 0;
   background: none;
@@ -288,7 +288,7 @@ html, body, #root {
   color: var(--gold-light);
   opacity: 1;
 }
-/* 11-07 퀘스트 행의 가이드(공략) 버튼 — 금색 테두리로 눈에 띄게(회색 70%라 잘 안 보였다). 글자는 이름 칸을 먹어서 안 붙인다 */
+/* 퀘스트 행의 가이드(공략) 버튼 — 금색 테두리로 눈에 띄게. 글자는 이름 칸을 먹어서 안 붙인다 */
 .quest-row .guide-link-btn {
   display: inline-flex;
   align-items: center;
@@ -298,7 +298,7 @@ html, body, #root {
   border-radius: var(--radius-sm);
   padding: 0 2px;
 }
-/* 11-04 첫 설정 도움 상자 — 업데이트 배너와 같은 결의 금색 테두리 */
+/* 첫 설정 도움 상자 — 업데이트 배너와 같은 결의 금색 테두리 */
 .capture-help {
   margin: 6px 0 2px;
   padding: 7px 9px;
@@ -362,7 +362,7 @@ html, body, #root {
   color: var(--danger);
   font-size: var(--card-fs-sm);
 }
-/* 12-16 자동 조회 안내 — F2 를 많이 누르는 사람에게 한 번 */
+/* 자동 조회 안내 — F2 를 많이 누르는 사람에게 한 번 */
 .auto-hint {
   display: flex;
   flex-wrap: wrap;
@@ -384,12 +384,12 @@ html, body, #root {
   font-size: var(--card-fs-xs);
   color: var(--text-secondary, #bbb);
 }
-/* 12-16 엔진이 켜지는 중에 누른 F2 — 오류가 아니라 기다리라는 안내(중립색) */
+/* 엔진이 켜지는 중에 누른 F2 — 오류가 아니라 기다리라는 안내(중립색) */
 .starting-note {
   color: var(--text-secondary, #bbb);
   font-size: var(--card-fs-sm);
 }
-/* 오류 옆 '서비스 상태 확인' 링크 (피드백 #49-①) */
+/* 오류 옆 '서비스 상태 확인' 링크 */
 .error .status-link {
   background: none;
   border: none;
@@ -675,7 +675,7 @@ html, body, #root {
 }
 .quest-row {
   display: flex;
-  flex-wrap: wrap; /* 12-19 주말 점검 14차 실측: 좁은 카드(292px)에서 퀘스트 이름이 20px('Ф…')까지 눌림 → 이름 최소 7em, 남는 표시는 다음 줄로 */
+  flex-wrap: wrap; /* 좁은 카드(292px)에서 퀘스트 이름이 눌리지 않게 — 이름 최소 7em, 남는 표시는 다음 줄로 */
   gap: 6px;
   font-size: var(--card-fs-xs);
   padding-left: 6px;
@@ -701,7 +701,7 @@ html, body, #root {
   flex-shrink: 0;
   margin-left: auto; /* 다음 줄로 넘어가면 오른쪽에 붙게 */
 }
-/* 12-18 '아무거나' 목표(여러 종 중 아무거나) — 합계에서 빠짐을 흐리게 */
+/* '아무거나' 목표(여러 종 중 아무거나) — 합계에서 빠짐을 흐리게 */
 .quest-count-num.any {
   opacity: 0.55;
   text-decoration: underline dotted;
@@ -867,7 +867,7 @@ html, body, #root {
   text-decoration: line-through;
 }
 
-/* 카드에서 눌러 달성 표시/해제할 수 있는 줄 (피드백 #49-②) */
+/* 카드에서 눌러 달성 표시/해제할 수 있는 줄 */
 .hideout-need-row.toggleable,
 .quest-row.toggleable {
   cursor: pointer;
@@ -952,7 +952,7 @@ html, body, #root {
 }
 
 /* 세로로 쌓는 설정 행(EFT 설치 경로·카드 블록 목록). 선택자를 .settings-row 와 겹쳐 써야
-   뒤에 나오는 .settings-row { align-items: center } 에 안 덮인다 — 전엔 덮여서 줄이 가운데로 몰렸다(11-02) */
+   뒤에 나오는 .settings-row { align-items: center } 에 안 덮인다(덮이면 줄이 가운데로 몰린다) */
 .settings-row.settings-row-stack {
   flex-direction: column;
   align-items: stretch;
@@ -1065,7 +1065,7 @@ html, body, #root {
 }
 
 /* Update banner */
-/* 11-03 최소 버전 차단 화면 — 창(=카드) 전체를 덮고 닫기 버튼이 없다 */
+/* 최소 버전 차단 화면 — 창(=카드) 전체를 덮고 닫기 버튼이 없다 */
 .forced-update {
   position: fixed;
   inset: 0;
@@ -1098,7 +1098,7 @@ html, body, #root {
 }
 .update-banner {
   display: flex;
-  flex-wrap: wrap; /* 12-19 14차 실측: 포터블 배너(버튼 2개)가 ru 에서 버튼이 틀 밖으로·글이 한 글자씩 세로로(높이 732px) — 좁으면 버튼을 다음 줄로 */
+  flex-wrap: wrap; /* 포터블 배너(버튼 2개)는 ru 에서 버튼이 틀 밖으로 나가고 글이 한 글자씩 세로로 꺾인다 — 좁으면 버튼을 다음 줄로 */
   align-items: center;
   gap: 6px;
   background: rgba(200, 170, 100, 0.12);
@@ -1181,7 +1181,7 @@ html, body, #root {
   flex: 1;
   line-height: 1.35;
 }
-/* 12-16 이유 한 줄을 넣어 글이 길어져 버튼 옆 좁은 칸에 10줄로 늘어짐 → 글은 위 한 줄 전체, 버튼은 아래 오른쪽 */
+/* 글이 길면 버튼 옆 좁은 칸에서 여러 줄로 늘어진다 → 글은 위 한 줄 전체, 버튼은 아래 오른쪽 */
 .admin-banner { flex-wrap: wrap; justify-content: flex-end; }
 .admin-banner .admin-text { flex: 1 1 100%; }
 
@@ -1355,7 +1355,7 @@ html, body, #root {
 /* Shown in place of the flea/trader rows when an item has no market price
    at all (untradeable quest/keycard items) — so it reads as intentional,
    not a lookup failure. */
-/* 11-05 판매 판단 한 줄(보관/플리/상인) — 시세 줄 바로 아래 */
+/* 판매 판단 한 줄(보관/플리/상인) — 시세 줄 바로 아래 */
 .sell-advice {
   font-size: var(--card-fs-xs);
   line-height: 1.35;
@@ -1382,7 +1382,7 @@ html, body, #root {
   font-style: italic;
   padding: 2px 0;
 }
-/* 11-06 시세 없음 카드의 쓰임새 한두 줄 — 안내문(기울임)과 달리 바로 읽히게 바로 세우고 밝게 */
+/* 시세 없음 카드의 쓰임새 한두 줄 — 안내문(기울임)과 달리 바로 읽히게 바로 세우고 밝게 */
 .no-market-note .usage-lines {
   list-style: none;
   margin: 3px 0 0;
@@ -1436,7 +1436,7 @@ html, body, #root {
   flex: 1;
   line-height: 1.35;
 }
-/* 11-07 공지 안의 가이드 링크(우리 사이트 주소만) */
+/* 공지 안의 가이드 링크(우리 사이트 주소만) */
 .announce-link {
   background: none;
   border: 1px solid rgba(200, 170, 100, 0.45);
@@ -1476,11 +1476,11 @@ html, body, #root {
   font-size: var(--card-fs-sm);
   cursor: pointer;
   margin-left: 4px;
-  /* 게임 중 마우스로 누르는 버튼 — 최소 높이를 보장해 클릭 대상을 넓힌다(11-02 점검, 전엔 ~18px) */
+  /* 게임 중 마우스로 누르는 버튼 — 최소 높이를 보장해 클릭 대상을 넓힌다 */
   min-height: 24px;
   box-sizing: border-box;
 }
-/* 키보드 포커스 링 — WebView2 기본 파란 테두리 대신 금색(11-02 점검) */
+/* 키보드 포커스 링 — WebView2 기본 파란 테두리 대신 금색 */
 .card :focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 1px;
@@ -1556,7 +1556,7 @@ html, body, #root {
      onResizeHandleDown's `inSettings` branch) and persists the height. */
   height: 400px;
   overflow-y: auto;
-  /* height 에 넣는 값이 곧 실제 높이(여백·테두리 포함) — settingsMaxH 로 잘라 넣은 값이 14px 넘쳐 카드가 또 스크롤되던 것(11-02) */
+  /* height 에 넣는 값이 곧 실제 높이(여백·테두리 포함) — settingsMaxH 로 잘라 넣은 값이 넘쳐 카드가 또 스크롤되지 않게 */
   box-sizing: border-box;
 }
 .settings::-webkit-scrollbar {
@@ -1603,7 +1603,7 @@ html, body, #root {
   max-width: 60%;
 }
 .hotkey-rec-btn {
-  /* 12-18 주말 점검: 90px 고정이면 ru 'Нажмите клавишу…'·충돌 안내가 넘쳤다 — 최소 90px, 길면 60% 에서 말줄임 */
+  /* 90px 고정이면 ru 'Нажмите клавишу…'·충돌 안내가 넘친다 — 최소 90px, 길면 60% 에서 말줄임 */
   width: auto;
   min-width: 90px;
   max-width: 60%;
@@ -1761,7 +1761,7 @@ html, body, #root {
   user-select: text;
   cursor: text;
 }
-/* 12-08 송금 메모용 코드 — 폰에서 보고 칠 수 있게 크고 또렷하게 */
+/* 송금 메모용 코드 — 폰에서 보고 칠 수 있게 크고 또렷하게 */
 .donate-code {
   display: flex;
   flex-direction: column;
@@ -1912,7 +1912,7 @@ html, body, #root {
 
 /* 이 아이템으로 교환: 교환이 소모하는 '내 아이템' 개수.
    보상 개수(.barter-count)와 색으로 구분한다 — 내가 내주는 쪽이라
-   경고색 계열, 보상은 성공색 계열. (피드백 #46) */
+   경고색 계열, 보상은 성공색 계열. */
 .barter-need {
   color: var(--warning);
   font-family: "Consolas", monospace;
@@ -1921,7 +1921,7 @@ html, body, #root {
 }
 
 /* ── 지도 패널(Radar.tsx) ─────────────────────────────── */
-/* 켜진 상태(지도·나란히) = 색 반전: 금색 바탕에 어두운 아이콘, 살짝 눌린 그림자 — 글자색만 밝히던 전 스타일은 켜진 느낌이 약했다(11-02 제보) */
+/* 켜진 상태(지도·나란히) = 색 반전: 금색 바탕에 어두운 아이콘, 살짝 눌린 그림자 — 글자색만 밝히면 켜진 느낌이 약하다 */
 .settings-btn.active {
   background: var(--gold-text);
   color: #1c1a14;
@@ -1942,9 +1942,9 @@ html, body, #root {
 .radar-age { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .radar-age.stale { color: var(--warning); }
 .radar-warn { font-size: var(--card-fs-sm); color: var(--warning); }
-/* 내 위치 화살표: 어두운 지도 위에서 잘 보이게 밝은 초록 + 검은 테두리 + 빛(사용자 요청 10-28) */
+/* 내 위치 화살표: 어두운 지도 위에서 잘 보이게 밝은 초록 + 검은 테두리 + 빛 */
 .radar-me { fill: #39ff14; stroke: #000; stroke-width: 1.4; filter: drop-shadow(0 0 3px rgba(57, 255, 20, 0.85)); }
-/* 내 위치 크게(11-04): 1.4배 + 흰 테두리(초록 원은 주변을 가려 뺐다) — 깜빡임 애니메이션은 게임 위 투명 창을 계속 다시 그리게 하므로 쓰지 않는다 */
+/* 내 위치 크게: 1.4배 + 흰 테두리(초록 원은 주변을 가려 뺐다) — 깜빡임 애니메이션은 게임 위 투명 창을 계속 다시 그리게 하므로 쓰지 않는다 */
 .radar-me.big { stroke: #fff; stroke-width: 2; }
 .radar-list { display: flex; flex-direction: column; gap: 3px; }
 .radar-row { display: grid; grid-template-columns: 8px 1fr auto 16px auto; align-items: start; gap: 6px; font-size: var(--card-fs-sm); }
@@ -1961,7 +1961,7 @@ html, body, #root {
 .radar-dy.up { color: var(--success); }
 .radar-dy.down { color: var(--warning); }
 .radar-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
-.radar-foot .radar-mini-btn { align-self: center; } /* 11-11 파티·미니맵을 맵 선택·크기 줄로 — 줄 가운데 맞춤 */
+.radar-foot .radar-mini-btn { align-self: center; } /* 파티·미니맵을 맵 선택·크기 줄로 — 줄 가운데 맞춤 */
 .radar-chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--card-fs-xs); color: var(--text-muted); cursor: pointer; }
 .radar-map { background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); font: inherit; font-size: var(--card-fs-xs); padding: 2px 4px; max-width: 100%; }
 .radar-note { font-size: var(--card-fs-xs); color: var(--text-disabled); margin-top: 3px; line-height: 1.4; }
@@ -1976,7 +1976,7 @@ html, body, #root {
 .radar-mapwrap.drag { cursor: grabbing; }
 .radar-mapsvg { width: 100%; height: 100%; display: block; }
 .radar-maptools { position: absolute; top: 4px; right: 4px; display: flex; gap: 3px; }
-/* 11-17 지도 크기 편집 — 점선 테두리 + 손잡이(오른쪽·아래·모서리) + 왼쪽 위 '가로 × 세로' 표시. 평소엔 손잡이가 없다(잘못 누름 방지) */
+/* 지도 크기 편집 — 점선 테두리 + 손잡이(오른쪽·아래·모서리) + 왼쪽 위 '가로 × 세로' 표시. 평소엔 손잡이가 없다(잘못 누름 방지) */
 .radar-mapwrap.editing { outline: 2px dashed var(--gold-bright); outline-offset: -2px; }
 .radar-sizeedit { position: absolute; top: 4px; left: 4px; z-index: 8; max-width: calc(100% - 8px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 3px 6px 3px 8px; background: rgba(0, 0, 0, 0.82); border: 1px solid var(--gold-bright); border-radius: 6px; font-size: var(--card-fs-xs); color: var(--text-primary); cursor: default; }
 .radar-sizeedit .radar-size-val { font-variant-numeric: tabular-nums; color: var(--gold-bright); font-weight: 700; margin-right: 2px; }
@@ -1996,22 +1996,22 @@ html, body, #root {
 .radar-mapscale { position: absolute; left: 6px; bottom: 4px; font-size: var(--card-fs-xxs); color: var(--text-muted); pointer-events: none; }
 .radar-layers { display: flex; flex-wrap: wrap; gap: 3px 4px; }
 /* 레이어 칩: 켜짐 = 색 점 + 밝은 글자, 꺼짐 = 흐리게 + 취소선(체크박스보다 좁아 미니맵 아래 한 줄에 들어간다) */
-/* 11-08 가격 알람 — 카드의 🔔 한 줄과 설정의 목록 */
+/* 가격 알람 — 카드의 🔔 한 줄과 설정의 목록 */
 .alarm-line { font-size: 0.92em; color: var(--text-secondary); margin: 1px 0 4px; }
 .alarm-edit { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .alarm-edit input { width: 90px; font-variant-numeric: tabular-nums; }
 .alarm-list { margin: 2px 0 6px; }
 .alarm-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 0.92em; }
 .alarm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-/* 11-16 상인 재입고 알림 — 설정의 상인 고르기 */
-/* 11-16 상인 재입고 알림 띠 — 11-19 실기: 작고 나란히 보기에서 잘 안 보였다 → 더 크게·맨 위·금색 바탕으로(15초) */
+/* 상인 재입고 알림 — 설정의 상인 고르기 */
+/* 상인 재입고 알림 띠 — 나란히 보기에서도 잘 보이게 크게·맨 위·금색 바탕으로(15초) */
 .rst-toast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; max-width: calc(100vw - 24px);
   background: var(--gold-bright); color: #141414; border: 2px solid #141414; border-radius: 10px; padding: 10px 22px;
   font-size: 18px; font-weight: 800; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
-  /* 12-18 주말 점검: 한 줄 고정이면 복원 항목·알람이 여럿일 때 모든 언어에서 잘렸다 — 두 줄까지(left:50% 라 width 를 정해야 반쪽 폭에서 꺾이지 않음) */
+  /* 한 줄 고정이면 복원 항목·알람이 여럿일 때 잘린다 — 두 줄까지(left:50% 라 width 를 정해야 반쪽 폭에서 꺾이지 않음) */
   width: max-content; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .auto-hk { display: inline-flex; align-items: center; gap: 6px; }
-/* 12-14 🛠 공지(서버 점검) 팝업 — 켤 때마다 위쪽에 10초. 여러 줄, 아래 막대가 10초 동안 줄어든다 */
+/* 🛠 공지(서버 점검) 팝업 — 켤 때마다 위쪽에 10초. 여러 줄, 아래 막대가 10초 동안 줄어든다 */
 .server-notice { position: fixed; top: 8px; left: 8px; right: 8px; box-sizing: border-box; z-index: 9998; display: flex; align-items: flex-start; gap: 8px;
   background: rgba(18, 18, 18, 0.97); color: var(--text-primary); border: 2px solid var(--gold-bright); border-radius: 10px; padding: 10px 10px 12px 14px;
   font-size: 13px; font-weight: 600; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
@@ -2045,11 +2045,11 @@ html, body, #root {
 .radar-pick-list { max-height: 220px; overflow-y: auto; margin-top: 4px; padding: 4px 6px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; }
 .radar-pick-row { display: flex; align-items: center; gap: 6px; font-size: var(--card-fs-sm); padding: 2px 0; cursor: pointer; }
 .radar-pick-row input:disabled + span { opacity: 0.7; }
-/* 12-11 직접 퀘스트 추가하기 — 검색 칸 · '이 맵' 표시 */
+/* 직접 퀘스트 추가하기 — 검색 칸 · '이 맵' 표시 */
 .radar-pick-search { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 3px 6px; font-size: var(--card-fs-sm); color: var(--text-primary); background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; }
 .radar-pick-here { margin-left: auto; padding: 0 5px; border-radius: 3px; font-size: calc(var(--card-fs-sm) * 0.9); color: var(--gold-light); border: 1px solid currentColor; white-space: nowrap; }
 .radar-maplabel { font-size: calc(9px * var(--map-ts, 1)); fill: var(--text-secondary); paint-order: stroke; stroke: rgba(0, 0, 0, 0.85); stroke-width: 2.5px; pointer-events: none; }
-/* 지도 이름표(탈출구·퀘스트 이름)도 지도 불투명도를 따른다 — 11-05 '지도 그림만 투명해지고 글씨는 그대로' 피드백. 점·화살표 표식은 그대로 */
+/* 지도 이름표(탈출구·퀘스트 이름)도 지도 불투명도를 따른다(지도 그림만 투명해지고 글씨가 그대로 남지 않게). 점·화살표 표식은 그대로 */
 .radar-mapwrap .radar-maplabel { opacity: var(--map-alpha, 1); }
 .radar-mapsel { font-size: var(--card-fs-sm); color: var(--text-primary); }
 .radar-mapsel b { color: var(--gold-light); }
@@ -2057,14 +2057,14 @@ html, body, #root {
 .radar-sw { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .radar-sw.pmc { background: #6fbf73; }
 .radar-sw.scav { background: #f0f0f0; }
-.radar-sw.mine { background: #6fbf73; box-shadow: 0 0 0 2px #fff inset; } /* 11-06 내 탈출구만 */
+.radar-sw.mine { background: #6fbf73; box-shadow: 0 0 0 2px #fff inset; } /* 내 탈출구만 */
 .radar-sw.transit { background: #6fa8dc; }
 .radar-sw.btr { background: #d9a86c; }
-.radar-sw.switch { background: #4dd0e1; border-radius: 1px; transform: rotate(45deg) scale(0.85); } /* 12-12 스위치 층 */
-.radar-sw.bpdocs { background: #f48fb1; } /* 12-09 배틀 패스 문서 자리 */
-.radar-sw.btrguess { background: #ff7043; border-radius: 2px; } /* 12-14 BTR 예상 위치 */
+.radar-sw.switch { background: #4dd0e1; border-radius: 1px; transform: rotate(45deg) scale(0.85); } /* 스위치 층 */
+.radar-sw.bpdocs { background: #f48fb1; } /* 배틀 패스 문서 자리 */
+.radar-sw.btrguess { background: #ff7043; border-radius: 2px; } /* BTR 예상 위치 */
 .radar-mapsvg .radar-btrname { fill: #f0cf9c; font-weight: 600; }
-/* 12-14 피드백 #75 BTR 예상 위치(주황) — 등장 전(wait)은 흐린 점선 */
+/* BTR 예상 위치(주황) — 등장 전(wait)은 흐린 점선 */
 .radar-btrguess-mk { cursor: pointer; }
 .radar-mapsvg .radar-btrguess-lbl { fill: #ffab91; font-weight: 700; }
 .radar-sw.quest { background: #f0c040; }
@@ -2075,7 +2075,7 @@ html, body, #root {
 .radar-sw.loot { background: #ffd54f; }
 .radar-sw.trail { background: #9be564; }
 .radar-sw.names { background: #e8e2d0; }
-/* 11-18 지도 아래 도구 줄 — 지도 관련 버튼(레이드 준비·내 라벨·지도 크기·파티·미니맵 모드)을 한 줄에, 모두 파티 버튼 모양으로 */
+/* 지도 아래 도구 줄 — 지도 관련 버튼(레이드 준비·내 라벨·지도 크기·파티·미니맵 모드)을 한 줄에, 모두 파티 버튼 모양으로 */
 .radar-xtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; }
 .radar-xtools button { align-self: center; font-size: var(--card-fs-xs); padding: 3px 9px; background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .radar-xtools button:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
@@ -2097,7 +2097,7 @@ html, body, #root {
 .radar-labelrow input { flex: 1 1 140px; min-width: 0; background: rgba(0, 0, 0, 0.35); color: inherit; border: 1px solid rgba(255, 224, 130, 0.45); border-radius: 5px; padding: 3px 6px; font-size: 12px; }
 .radar-labelrow button { background: rgba(255, 224, 130, 0.14); color: #ffe082; border: 1px solid rgba(255, 224, 130, 0.45); border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .radar-labelrow button:disabled { opacity: 0.35; cursor: default; }
-/* 12-14 레이드 시계 — 큰 지도·나란히: 오른쪽 위 도구 줄 맨 앞 / 미니맵: 오른쪽 위 구석(늘 보임, 지도 끌기를 막지 않게 pointer-events 없음) */
+/* 레이드 시계 — 큰 지도·나란히: 오른쪽 위 도구 줄 맨 앞 / 미니맵: 오른쪽 위 구석(늘 보임, 지도 끌기를 막지 않게 pointer-events 없음) */
 .radar-raidclock { display: inline-flex; align-items: center; font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.65); color: #ffe082; border: 1px solid var(--border-default); border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
 .radar-raidclock.low { color: #ff8a80; border-color: rgba(255, 138, 128, 0.6); }
 .radar-raidclock-mini { position: absolute; top: 4px; right: 4px; z-index: 2; pointer-events: none; }
@@ -2142,7 +2142,7 @@ html, body, #root {
 .radar-lootrow .radar-chip { font-size: 11px; }
 .radar-lootbadge { flex: none; vertical-align: -3px; }
 .radar-chip:not(.on) .radar-lootbadge { opacity: 0.35; }
-/* 12-02 루팅 묶음 안 종류 필터 — 묶음 칩 + 펼치기 단추를 한 덩어리로, 펼친 종류 칩 줄은 살짝 들여서 */
+/* 루팅 묶음 안 종류 필터 — 묶음 칩 + 펼치기 단추를 한 덩어리로, 펼친 종류 칩 줄은 살짝 들여서 */
 .radar-lootgrp { display: inline-flex; gap: 1px; }
 .radar-lootgrp .radar-lootmore { padding-left: 4px; padding-right: 4px; min-width: 0; }
 .radar-lootkinds { margin-top: 2px; padding-left: 10px; border-left: 2px solid rgba(255, 255, 255, 0.12); }
@@ -2153,17 +2153,17 @@ html, body, #root {
 .price-modehint { font-size: var(--card-fs-xs); color: var(--gold-bright); margin: 2px 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .price-modehint .reset-btn { font-size: var(--card-fs-xs); padding: 0 6px; }
 .price-modehint-x { background: none; border: none; color: var(--text-disabled); cursor: pointer; font-size: var(--card-fs-xs); padding: 0 2px; margin-left: auto; }
-/* 11-20 옛 버전 안내 칸(공지의 notice_below) — 조회 카드 맨 위 한 줄 */
+/* 옛 버전 안내 칸(공지의 notice_below) — 조회 카드 맨 위 한 줄 */
 .notice-below { display: flex; align-items: flex-start; gap: 6px; font-size: var(--card-fs-xs); color: var(--gold-bright); border: 1px solid var(--gold-bright); border-radius: 4px; padding: 3px 6px; margin-bottom: 4px; }
 .notice-below > span { flex: 1; }
 .notice-below-x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: inherit; line-height: 1.2; }
 
 /* Side-by-side mode keeps the card's saved width and gives the rest to the map. */
 .overlay.wide.map-left:not(.stack) { flex-direction: row-reverse; }
-/* 11-18 가로 배치: 지도 패널은 남는 폭만 쓰고(내용 폭 기준이면 지도 가로를 바꿀 때 패널이 시세 카드를 밀어 22px 씩 떨렸다 — 실측),
+/* 가로 배치: 지도 패널은 남는 폭만 쓰고(내용 폭 기준이면 지도 가로를 바꿀 때 패널이 시세 카드를 밀어 떨린다),
    시세 카드는 줄어들지 않는다. 위아래 배치(.stack)는 이미 1 1 0 */
 .overlay.wide:not(.stack) .wide-pane { flex: 1 1 0; }
-/* 11-18 나란히 보기를 켜고 끄는 동안(창 크기가 바뀔 때까지) 내용을 감춘다 — 작은 창에서 잘못된 배치가 한 프레임 번쩍이던 것 */
+/* 나란히 보기를 켜고 끄는 동안(창 크기가 바뀔 때까지) 내용을 감춘다 — 작은 창에서 잘못된 배치가 한 프레임 번쩍이지 않게 */
 .overlay.settling { visibility: hidden; }
 .overlay.wide:not(.stack) > .card:not(.wide-pane) { flex-shrink: 0; }
 .wide-pane { flex: 1 1 auto; min-width: 0; height: calc(100vh - 24px); max-height: none; overflow: hidden; display: flex; flex-direction: column; }
@@ -2183,12 +2183,12 @@ html, body, #root {
 /* 나란히: 오른쪽 열 = 조작부 + 들어가는 만큼의 목록(스크롤 없음), 높이는 왼쪽 지도 덩어리를 따른다 */
 .radar-side .radar-row { font-size: var(--card-fs-sm); }
 /* 세로 모니터(높이 > 폭)의 나란히 모드: 시세 카드 위(높이 38% 까지, 넘치면 카드 안에서 스크롤) → 지도 아래 전체 폭 →
-   대상 목록은 지도 밑 한 줄 띠(--side-h). 가로 배치는 폭 1080 세로 모니터에서 지도가 300px 남짓으로 눌렸다(11-04 피드백) */
+   대상 목록은 지도 밑 한 줄 띠(--side-h). 가로 배치는 폭 1080 세로 모니터에서 지도가 300px 남짓으로 눌린다 */
 /* .stack = 카드와 지도를 위아래로(세로 창이거나 지도 위치를 위·아래로 고름), .portrait = 창이 세로로 김(대상 목록을 지도 밑으로) */
 .overlay.wide.stack { flex-direction: column; align-items: stretch; }
 .overlay.wide.stack > .card:not(.wide-pane) { align-self: flex-start; height: auto !important; max-height: 38vh !important; }
 .overlay.wide.stack .wide-pane { flex: 1 1 0; height: auto; min-height: 0; }
-/* 지도 위(11-15 피드백 #62): 지도 패널을 위에 고정 높이로 — 카드 몫(38vh)을 늘 비워 둬서 카드 길이가 바뀌어도 지도가 안 움직인다.
+/* 지도 위: 지도 패널을 위에 고정 높이로 — 카드 몫(38vh)을 늘 비워 둬서 카드 길이가 바뀌어도 지도가 안 움직인다.
    100vh - 위아래 여백 24 - 카드 38vh - 사이 간격 12 */
 .overlay.wide.stack.map-top .wide-pane { order: -1; flex: 0 0 auto; height: calc(62vh - 36px); }
 /* 세로 창에서 지도 위: 카드 몫을 따로 비우면 지도가 반 가까이 줄어든다(세로 FHD 776 → 427) → 패널을 창 전체 높이로 두고
@@ -2197,7 +2197,7 @@ html, body, #root {
 .overlay.wide.stack.map-top.portrait .wide-pane { height: calc(100vh - 24px); }
 .overlay.wide.stack.map-top.portrait > .card:not(.wide-pane) { position: absolute; z-index: 5; left: 27px; top: calc(100vh - 23px - var(--side-h, 28vh)); max-height: var(--side-h, 28vh) !important; }
 .overlay.wide.stack.map-top.portrait .radar-side { margin-left: calc(var(--wide-card-w, 280px) + 12px); }
-/* 12-22 피드백 #80·#81: 목록을 접으면(또는 지도 자료가 아직 없으면) 겹쳐 놓을 띠가 없어 카드가 지도·버튼 줄을 덮고, 목록을 다시 펴는 버튼까지 가렸다
+/* 목록을 접으면(또는 지도 자료가 아직 없으면) 겹쳐 놓을 띠가 없어 카드가 지도·버튼 줄을 덮고, 목록을 다시 펴는 버튼까지 가린다
    → 그때는 지도 패널을 줄여 카드 자리를 창 맨 아래에 따로 비운다. 접은 뜻(지도 넓게)대로 카드 자리는 목록 띠의 70% */
 .overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) { --card-h: calc(var(--side-h, 28vh) * 0.7); }
 .overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) .wide-pane { height: calc(100vh - 36px - var(--card-h)); }
@@ -2233,7 +2233,7 @@ html, body, #root {
 .key-pin-x { background: none; border: 0; padding: 0 0 0 2px; color: var(--text-secondary); cursor: pointer; font-size: 10px; line-height: 1; }
 .key-pin-x:hover { color: var(--text-primary); }
 
-/* 설정 "카드 블록" 목록(피드백 #51 순서 + 11-02 표시 체크 합침): [체크] 이름 ▲ ▼ */
+/* 설정 "카드 블록" 목록: [체크] 이름 ▲ ▼ */
 .order-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .order-row .order-label { flex: 1; color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order-row input[type="checkbox"] { width: auto; margin: 0; flex: none; }
@@ -2242,7 +2242,7 @@ html, body, #root {
 .order-row button:hover:not(:disabled) { background: rgba(200, 170, 100, 0.15); }
 .order-row button:disabled { opacity: 0.3; cursor: default; }
 
-/* ── 미니맵 모드(11-05 피드백 '진짜 미니맵처럼 게임 위에') ──────────────────────
+/* ── 미니맵 모드(게임 위에 지도만) ──────────────────────
    카드 머리글·안내·목록은 전부 숨기고 지도만. 카드 배경·테두리·그림자·흐림도 없앤다 —
    남은 어두운 부분은 지도 바탕뿐이고 그건 '지도 불투명도'(--map-alpha)로 0까지 내릴 수 있다. */
 .card.card-mini { padding: 0; background: transparent; border: none; box-shadow: none; backdrop-filter: none; border-radius: 0; overflow: visible; }
@@ -2264,7 +2264,7 @@ html, body, #root {
 .radar-mini-tools button:hover { border-color: var(--gold-bright); }
 .radar-mini-tools button:disabled { opacity: 0.4; cursor: default; }
 .radar-mini-grip { cursor: move; user-select: none; }
-/* 12-14 미니맵 맵 선택 — 작은 미니맵(100px)에서도 도구 줄이 넘치지 않게 줄이고, 목록을 연 동안은 도구 줄이 사라지지 않게 */
+/* 미니맵 맵 선택 — 작은 미니맵(100px)에서도 도구 줄이 넘치지 않게 줄이고, 목록을 연 동안은 도구 줄이 사라지지 않게 */
 .radar-mini-map { min-width: 0; max-width: 110px; flex: 0 1 auto; font-size: var(--card-fs-xs); padding: 1px 2px; background: rgba(0, 0, 0, 0.7); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
 .radar-mini:focus-within .radar-mini-tools { opacity: 1; pointer-events: auto; }
 
@@ -2276,10 +2276,10 @@ html, body, #root {
 .radar-mini .radar-maptools { top: auto; bottom: 4px; right: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 8px); }
 .radar-mini-tools { flex-wrap: wrap; max-width: calc(100% - 8px); }
 
-/* ── 카드 불투명도 = 줄마다(11-05) ────────────────────────────────────────
-   예전엔 .card 전체에 opacity 를 줬는데, 그러면 안쪽 요소를 더 진하게 할 수 없다. 이제 --card-op 를 카드 바로 아래 자식
+/* ── 카드 불투명도 = 줄마다 ────────────────────────────────────────
+   .card 전체에 opacity 를 주면 안쪽 요소를 더 진하게 할 수 없다. 그래서 --card-op 를 카드 바로 아래 자식
    (머리글은 그 안의 항목, 설정 패널은 각 줄)에 준다. 설정 버튼과 설정의 '전체/배경 불투명도' 두 줄은 최소 50% —
-   너무 낮췄을 때도 설정을 다시 찾아 되돌릴 수 있게(사용자 요청). 배경·테두리·그림자·흐림은 .card 규칙에서 같은 값으로 곱한다. */
+   너무 낮췄을 때도 설정을 다시 찾아 되돌릴 수 있게. 배경·테두리·그림자·흐림은 .card 규칙에서 같은 값으로 곱한다. */
 .card > :not(.header):not(.settings) { opacity: var(--card-op, 1); }
 .card > .header > :not(.header-actions),
 .card > .header > .header-actions > * { opacity: var(--card-op, 1); }
@@ -2289,11 +2289,11 @@ html, body, #root {
 .card > .header { border-bottom-color: rgba(200, 170, 100, calc(0.3 * var(--card-op, 1))); }
 /* PiP: 창 = 지도 크기 그대로(오버레이 여백 없음) */
 .overlay.pip { padding: 0; }
-/* 12-04 미니맵 잠깐 가리기 — 창은 그대로, 그림만(클릭은 App·MiniWindow 가 게임으로 흘려보낸다) */
+/* 미니맵 잠깐 가리기 — 창은 그대로, 그림만(클릭은 App·MiniWindow 가 게임으로 흘려보낸다) */
 .overlay.pip.peeked > .card { opacity: 0 !important; transition: none !important; pointer-events: none !important; }
 .overlay.pip > .card { max-height: none !important; height: auto; }
 
-/* 파티 방 친구 점(11-05) — 배정 색 원 + 방향 + 이름·경과 시간. 새 위치는 2초 반짝 */
+/* 파티 방 친구 점 — 배정 색 원 + 방향 + 이름·경과 시간. 새 위치는 2초 반짝 */
 .radar-friendlabel { font-size: calc(10px * var(--map-ts, 1)); font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, 0.9); stroke-width: 2.8px; pointer-events: none; }
 .radar-friend { cursor: pointer; }
 .radar-friend.flash .radar-friend-dot { animation: radar-friend-flash 0.5s ease-in-out 4; }
@@ -2313,15 +2313,15 @@ html, body, #root {
 .party-warn { color: var(--warning, #e8b84a); }
 .radar-party-btn.on { border-color: var(--gold-bright); color: var(--gold-bright); }
 
-/* 나란히(11-05 2차): 왼쪽 열 = 지도 + 아래 조작부(가로로 나란히), 오른쪽 열 = 목록만(열 높이 전부). 지도 높이는 Radar.tsx 가 실측으로 정한다 */
+/* 나란히: 왼쪽 열 = 지도 + 아래 조작부(가로로 나란히), 오른쪽 열 = 목록만(열 높이 전부). 지도 높이는 Radar.tsx 가 실측으로 정한다 */
 .radar-leftcol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .wide-pane .radar-leftcol .radar-mapblock { flex: none; }
 .radar-under { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .radar-under > .radar-foot { flex: 0 1 auto; }
 .radar-under > .party, .radar-under > .radar-help { flex: 1 1 100%; }
 .overlay.wide.portrait .radar-leftcol { flex: none; }
-/* 나란히(11-05 3차): 파티 패널·사용법 안내는 지도 위에 떠 있는 창으로 — 흐름 안에 두면 열고 닫을 때 지도 높이(실측)와
-   패널 폭(긴 안내문)이 바뀌어 지도·왼쪽 시세 카드가 흔들렸다. 버튼 줄(.radar-under) 바로 위에 뜬다 */
+/* 나란히: 파티 패널·사용법 안내는 지도 위에 떠 있는 창으로 — 흐름 안에 두면 열고 닫을 때 지도 높이(실측)와
+   패널 폭(긴 안내문)이 바뀌어 지도·왼쪽 시세 카드가 흔들린다. 버튼 줄(.radar-under) 바로 위에 뜬다 */
 .wide-pane .radar-under { position: relative; }
 .wide-pane .radar-under > .party,
 .wide-pane .radar-under > .radar-help > .radar-help-body {
@@ -2332,16 +2332,16 @@ html, body, #root {
 }
 .wide-pane .radar-under > .radar-help { flex: none; }
 .radar-help-body > .radar-note + .radar-note { margin-top: 6px; }
-/* 11-06 진영 전용 퀘스트 표시(진영을 모를 때만) */
+/* 진영 전용 퀘스트 표시(진영을 모를 때만) */
 .quest-faction { flex: none; white-space: nowrap; margin-left: 4px; font-size: 0.78em; padding: 0 4px; border: 1px solid var(--border, #3a3f4a); border-radius: 3px; color: var(--text-disabled); vertical-align: 1px; }
-/* 11-06 다른 층 퀘스트 점 옆 층 이름(지하·2층…) — 점이 흐려도 글씨는 읽히게 진하게 */
+/* 다른 층 퀘스트 점 옆 층 이름(지하·2층…) — 점이 흐려도 글씨는 읽히게 진하게 */
 .radar-qfloor { font-size: 10px; font-weight: 700; fill: #ffd27a; stroke: #000; stroke-width: 2.5px; paint-order: stroke; pointer-events: none; }
-/* 11-07 파티원 별명 */
+/* 파티원 별명 */
 .party-alias-btn { margin-left: 4px; padding: 0 4px; font-size: 0.85em; line-height: 1.2; background: none; border: 1px solid transparent; border-radius: 3px; color: var(--text-disabled); cursor: pointer; }
 .party-alias-btn:hover { border-color: var(--border, #3a3f4a); color: inherit; }
 .party-alias { width: 9em; font-size: 0.95em; }
-/* 11-07 시작 카드(처음 5분) + 설정 맨 위 사용 설명서 버튼 */
-.start-card { margin: 4px 0 2px; padding: 8px 10px; border: 1px solid rgba(200, 170, 100, 0.35); border-radius: var(--radius-md); background: rgba(200, 170, 100, 0.08); font-size: var(--card-fs-sm); word-break: keep-all; overflow-wrap: anywhere; } /* 12-18 첫 실행 시험: '스크린샷'이 '스크린 / 샷'으로 끊김 */
+/* 시작 카드(처음 5분) + 설정 맨 위 사용 설명서 버튼 */
+.start-card { margin: 4px 0 2px; padding: 8px 10px; border: 1px solid rgba(200, 170, 100, 0.35); border-radius: var(--radius-md); background: rgba(200, 170, 100, 0.08); font-size: var(--card-fs-sm); word-break: keep-all; overflow-wrap: anywhere; } /* '스크린샷'이 '스크린 / 샷'으로 끊기지 않게 */
 .start-title { color: var(--gold-light); font-weight: 700; margin-bottom: 6px; }
 .start-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .start-key { flex: none; min-width: 52px; text-align: center; padding: 2px 7px; border: 1px solid var(--gold-light); border-radius: 6px; color: var(--gold-light); font-weight: 700; font-family: Consolas, monospace; font-size: 0.95em; }
@@ -2350,7 +2350,7 @@ html, body, #root {
 .start-manual { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-left: 0; padding: 4px 8px; border-color: var(--gold-light); color: var(--gold-light); }
 .start-gotit { flex: none; margin-left: 0; padding: 4px 10px; }
 .manual-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 100%; margin: 0 0 6px; padding: 5px 8px; border-color: var(--gold-light); color: var(--gold-light); }
-/* 11-07 인게임 메모 반영: 파티 내 닉네임 라벨·안내, 피드백 진단 설명 한 줄 */
+/* 파티 내 닉네임 라벨·안내, 피드백 진단 설명 한 줄 */
 .party-name-lbl { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .party-hint { font-size: var(--card-fs-xs); color: var(--text-muted); margin: -2px 0 4px; }
 .feedback-diag-note { font-size: var(--card-fs-xs); color: var(--text-muted); line-height: 1.35; margin: 0 0 6px; }
@@ -2359,12 +2359,12 @@ html, body, #root {
 .hdr-lbl { display: block; font-size: 9px; line-height: 1.1; margin-top: 1px; white-space: nowrap; color: var(--text-muted); }
 /* 1.3.1 꼭 만지는 설정 7줄의 설명 한 줄 */
 .settings-sub { font-size: var(--card-fs-xs); color: var(--text-muted); line-height: 1.35; margin: -1px 0 5px; }
-.settings-sub.hotkey-bare-warn { color: var(--warning); } /* 12-18 글자 키 하나 단축키 경고 */
+.settings-sub.hotkey-bare-warn { color: var(--warning); } /* 글자 키 하나 단축키 경고 */
 
-/* 피드백 #58 마우스를 올리면 비켜 주기 — 투명(클릭 투과는 폴링이 함께 켠다) */
+/* 마우스를 올리면 비켜 주기 — 투명(클릭 투과는 폴링이 함께 켠다) */
 .overlay.dodge { opacity: 0; transition: opacity 0.12s ease-out; }
 
-/* 11-08 피드백 개인 답장 배너(공지 배너 모양 + 세로 배치) */
+/* 피드백 개인 답장 배너(공지 배너 모양 + 세로 배치) */
 .reply-banner { align-items: flex-start; gap: 8px; }
 .reply-body { flex: 1; min-width: 0; }
 .reply-title { color: var(--gold-light); font-weight: 700; margin-bottom: 2px; }
@@ -2372,10 +2372,10 @@ html, body, #root {
 .reply-text { white-space: pre-wrap; word-break: break-word; }
 .reply-ok { flex: none; margin-left: 0; }
 
-/* 11-08 첫 사용자 둘러보기 — 카드 안 단계 패널 + 짚는 머리글 요소 반짝임 */
+/* 첫 사용자 둘러보기 — 카드 안 단계 패널 + 짚는 머리글 요소 반짝임 */
 .tour { margin: 4px 0 2px; padding: 9px 10px 8px; border: 1px solid var(--border-emphasis); border-radius: var(--radius-md); background: var(--bg-gold-soft); font-size: var(--card-fs-sm); }
-/* 12-06 둘러보기 전수 점검: 지도 칩·파티 단계는 카드 내용(~1,550px)이 창보다 길어 짚을 칩 쪽으로 스크롤되는데, 창이 모니터
-   아래쪽에 있어 키울 수 있는 높이가 작으면(위 끝 y=700 → 340px) '다음'·'건너뛰기'가 든 이 상자가 위로 밀려 안 보였다.
+/* 둘러보기: 지도 칩·파티 단계는 카드 내용(~1,550px)이 창보다 길어 짚을 칩 쪽으로 스크롤되는데, 창이 모니터
+   아래쪽에 있어 키울 수 있는 높이가 작으면 '다음'·'건너뛰기'가 든 이 상자가 위로 밀려 안 보인다.
    카드(스크롤 칸) 위에 붙여 두고, 지도 위에 겹쳐도 읽히게 같은 검정 바탕에 금색을 얹어 불투명하게 */
 .tour:not(.tour-resume) { position: sticky; top: 0; z-index: 30; background: linear-gradient(var(--bg-gold-soft), var(--bg-gold-soft)), rgb(20, 20, 20); }
 .tour-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
@@ -2392,20 +2392,20 @@ html, body, #root {
 .tour-hl { outline: 2px solid var(--gold-bright); outline-offset: 1px; border-radius: 6px; animation: tour-pulse 1.1s ease-in-out infinite; }
 @keyframes tour-pulse { 0%, 100% { outline-color: var(--gold-bright); } 50% { outline-color: rgba(240, 192, 64, 0.25); } }
 
-/* 11-11 서버가 받기를 멈춤 — 설정 줄 회색 + 안내 */
+/* 서버가 받기를 멈춤 — 설정 줄 회색 + 안내 */
 .mapshare-closed label { opacity: 0.6; }
 .mapshare-closed-note { color: var(--text-secondary); font-size: var(--card-fs-xs); }
 /* 지도 자료 보내기 — 처음 지도를 열 때 한 번 묻는 창(MapShare.tsx) */
 
-/* 11-09 자동 조회 동작 설명 */
+/* 자동 조회 동작 설명 */
 .settings-sub.auto-how { margin: 0 0 4px; padding-left: 16px; }
 .settings-sub.auto-how li { margin: 1px 0; }
 .settings-sub.auto-off { color: var(--warning); }
 
-/* ── 12-05 설정창 정리(1.3.9): 탭 6개 + 설명 글은 ⓘ 로 + 고급 접는 칸 ── */
+/* ── 설정창: 탭 6개 + 설명 글은 ⓘ 로 + 고급 접는 칸 ── */
 .settings-tabs {
   display: flex;
-  flex-wrap: wrap; /* 12-09: 좁은 폭·큰 글자에서 탭 이름이 잘리지 않게 두 줄로 */
+  flex-wrap: wrap; /* 좁은 폭·큰 글자에서 탭 이름이 잘리지 않게 두 줄로 */
   gap: 2px;
   margin: 2px -2px 2px;
   border-bottom: 1px solid rgba(200, 170, 100, 0.25);
@@ -2464,7 +2464,7 @@ html, body, #root {
 .settings-adv[open] { display: flex; flex-direction: column; gap: 4px; }
 .settings-adv.settings-fold { border-top: 0; margin-top: 0; }
 .settings-adv.settings-fold > summary { font-size: inherit; color: inherit; }
-/* 설정 줄 정렬(12-05): 좁으면 버튼·값 글자가 두 줄로 꺾였다("새로 시/작…", "0완·/6진").
+/* 설정 줄 정렬: 좁으면 버튼·값 글자가 두 줄로 꺾인다("새로 시/작…", "0완·/6진").
    버튼·셀렉트는 글자를 꺾지 않고, 모자라면 라벨이 띄어쓰기에서 줄을 바꾼다.
    버튼이 여러 개인 묶음은 버튼 단위로 다음 줄로 넘긴다. */
 .settings-row:not(.settings-row-stack) { gap: 8px; }
@@ -2477,11 +2477,11 @@ html, body, #root {
 .settings-row:not(.settings-row-stack) > .quest-path-row { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .settings-row > .quest-sync-ok, .settings-row > .quest-sync-warn { text-align: right; }
 .nw { white-space: nowrap; }
-/* 경로 칸은 줄어들 수 있게 — 러시아어처럼 버튼 글자가 길면 버튼이 칸 밖으로 넘쳤다(12-05) */
+/* 경로 칸은 줄어들 수 있게 — 러시아어처럼 버튼 글자가 길면 버튼이 칸 밖으로 넘친다 */
 .settings-row-stack .quest-path-row > .quest-path-input { flex: 1 1 auto; min-width: 0; }
 .settings-row-stack .quest-path-row > button { flex: none; }
 /* 셀렉트도 글자 길이만큼(60% 상한 때문에 '게임 모드 따라가기 (PVP)'가 잘렸다) — 모자랄 때만 줄어든다 */
 .settings-row:not(.settings-row-stack) > select { flex: 0 1 auto; max-width: none; min-width: 80px; }
-/* 11-16 파티 패널의 '같이 할 맵' 추천 줄 */
+/* 파티 패널의 '같이 할 맵' 추천 줄 */
 .party-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .party-rec .radar-chip { font-size: 11px; }

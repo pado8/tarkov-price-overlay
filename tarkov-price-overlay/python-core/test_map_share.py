@@ -1,10 +1,10 @@
-"""지도 자료 보내기(map_share, 11-09) 시험 — 네트워크 없이, 상태 폴더는 임시 폴더로. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_map_share.py [친구 스크립트 결과 json]
+"""지도 자료 보내기(map_share) 시험 — 네트워크 없이, 상태 폴더는 임시 폴더로. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_map_share.py [친구 스크립트 결과 json]
 ① 줄 형식 = '프리셋|x, y, z_qx, qy, qz, qw'(날짜·시각 없음), 좌표 없는 스크린샷·다른 파일은 뺌, 같은 줄은 하나
 ② 맵 판정 = 저장 시각 +5초 안의 가장 늦은 로딩, 2시간 넘으면(맵 모름) 줄에서 뺌 ③ 보기: 새 줄 수·맵별·앞 5줄·익명 ID 유지
-④ 보내기: 본문에 익명 ID·v2·새 줄만, 설치 ID 없음 → 보낸 줄은 다음에 안 보냄 ⑤ 자동은 24시간 간격(11-10 12→3, 11-13 다시 12, 11-19 24), '지금 보내기'는 무시
+④ 보내기: 본문에 익명 ID·v2·새 줄만, 설치 ID 없음 → 보낸 줄은 다음에 안 보냄 ⑤ 자동은 24시간 간격, '지금 보내기'는 무시
 ⑥ 실패하면 기록 안 함(다음에 다시) ⑦ 지우기 요청 = DELETE ?id=, 성공하면 새 익명 ID·빈 기록, 실패하면 그대로
 ⑧ (인자로 주면) 친구용 스크립트 결과와 줄 단위로 같음
-⑨ 서버 닫힘(11-11) — 닫힘 응답은 '보냄'으로 안 적고 표시, 닫힌 동안 자동은 /status 만, 열리면 재개."""
+⑨ 서버 닫힘 — 닫힘 응답은 '보냄'으로 안 적고 표시, 닫힌 동안 자동은 /status 만, 열리면 재개."""
 import json
 import os
 import sys
@@ -113,7 +113,7 @@ eq("⑦ 새 익명 ID·빈 기록", (st["anon_id"] != old_id, st["sent"], st["la
 eq("⑦ 지운 뒤엔 전부 새 줄", M.preview(more2)["new"], len(more2))
 eq("⑦ 지워도 동의(켬)는 그대로", st.get("consent"), True)
 
-# ⑨ 서버 닫힘(11-11, Worker vars.CLOSED) — 응답 closed:true → 줄은 '보냄'으로 안 적고 닫힘 표시, 닫힌 동안 자동은 GET /status 만, 열리면 재개
+# ⑨ 서버 닫힘(Worker vars.CLOSED) — 응답 closed:true → 줄은 '보냄'으로 안 적고 닫힘 표시, 닫힌 동안 자동은 GET /status 만, 열리면 재개
 srv = {"closed": True}
 calls9 = []
 
@@ -151,7 +151,7 @@ srv["closed"] = False
 r = M.send(force=True, lines=more3, http=http_srv, now=T9 + 76 * 3600 + 5)
 eq("⑨ 직접 보내기는 /status 없이 POST, 열려 있으면 닫힘 지움", (r["sent"], calls9[-1][0], "closed" in M.load_state()), (1, "POST", False))
 
-# ⑩ 11-27(1.3.8) 보내기 실패 뒤 간격 — 1·2·4…24시간(전엔 매시간 영원히). '지금 보내기'는 간격 무시, 성공하면 지움
+# ⑩ 보내기 실패 뒤 간격 — 1·2·4…24시간. '지금 보내기'는 간격 무시, 성공하면 지움
 M.save_state({"anon_id": "t10", "sent": [], "last_send": 0, "last_result": None, "consent": True})
 T10 = T0 + 500 * 3600
 bad = lambda m, u, b: (503, {"error": "busy"})

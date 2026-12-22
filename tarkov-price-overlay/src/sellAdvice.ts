@@ -1,4 +1,4 @@
-// 11-05 플리 판매 판단 — 수수료·실수령액·보관/판매 판정(순수 함수, 화면 상태와 무관).
+// 플리 판매 판단 — 수수료·실수령액·보관/판매 판정(순수 함수, 화면 상태와 무관).
 //
 // 수수료 공식은 tarkov.dev 서버 구현(the-hideout/tarkov-api resolvers/itemResolver.mjs fleaMarketFee)과
 // 공식 위키 Flea market › Tax 절 그대로:
@@ -7,7 +7,7 @@
 //   PR = log10(VR / VO) — VR ≥ VO 이면 1.08제곱
 //   수수료 = VO × Ti × 4^PO × Q + VR × Tr × 4^PR × Q
 //   정보 센터 3단계 이상이면 × (1 − 0.3 × (1 + 은신처관리레벨/100))  (50레벨이면 −45%)
-// Ti·Tr 은 json.tarkov.dev items 덤프의 fleaMarket.sellOfferFeeRate·sellRequirementFeeRate(11-05 기준 둘 다 0.05).
+// Ti·Tr 은 json.tarkov.dev items 덤프의 fleaMarket.sellOfferFeeRate·sellRequirementFeeRate(둘 다 0.05).
 // 정보 센터 3단계 보너스(RagfairCommission −0.3)는 json.tarkov.dev hideout 데이터에서도 확인.
 
 export const DEFAULT_FLEA_FEE_RATES: [number, number] = [0.05, 0.05];
@@ -85,7 +85,7 @@ export type AdviceHideout = { station: string; station_id: string; level: number
 
 /**
  * keep 우선순위: 진행 중 퀘스트 → 아직 안 한(상태 모름 포함) 퀘스트 중 카파 → 그 밖의 안 한 퀘스트.
- * 11-06 인게임(사용자): 은신처는 필요한 곳이 너무 많아 보관 안내로는 쓸모가 없고 퀘스트만으로 충분 → 은신처는 보관 이유에서 뺐다
+ * 은신처는 필요한 곳이 너무 많아 보관 안내로는 쓸모가 없다 → 은신처는 보관 이유에서 뺀다
  * (카드의 은신처 목록·stillNeeded 루팅 등급은 그대로).
  * 완료·실패한 퀘스트, 이미 지은 은신처 단계는 빼고 본다(은신처 레벨을 하나도 안 넣었으면 전부 아직 필요로 본다 — 카드 목록과 같은 규칙).
  */

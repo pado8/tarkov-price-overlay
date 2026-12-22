@@ -1,7 +1,7 @@
 // 전체 지도(미니맵). SVG 지도 그림(CC BY-NC-SA·치트 금지 조항)은 쓰지 않고
 // 사이드카 /radar/map 이 tarkov.dev API 좌표로 추린 점·윤곽만 찍는다.
 // 미니맵이라 PMC 탈출구·스캐브 탈출구·트랜짓·퀘스트 위치만(각각 켜고 끔). 잠긴 문·위험·상자·스폰은 데이터만 받아 두고 아직 안 그린다.
-// 미니맵 동작: 새 스크린샷이 오면 내 위치로 돌아오고(확대 배율은 유지), 확대 배율은 기억한다. 🔒 화면 잠금이면 보던 화면에 머문다(11-04).
+// 미니맵 동작: 새 스크린샷이 오면 내 위치로 돌아오고(확대 배율은 유지), 확대 배율은 기억한다. 🔒 화면 잠금이면 보던 화면에 머문다.
 // 좌표계: 게임 x → 오른쪽, 게임 z → 위. 북쪽이 어디인지는 보장하지 않으므로(맵마다 다름) 사용자가 90°씩 돌릴 수 있고,
 // '고정' 을 끄면 바라보는 쪽이 위가 되게 지도가 돈다.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +16,7 @@ import { btrGuesses, btrRange, guessRoute, mmss, syncRoutes, type BtrModel, type
 import { startSpan } from "./mapSpan";
 import { bpDocsForMap, type BpDocKind } from "./battlePassDocs";
 
-// 11-22 지도 글자 크기 배율(%) — 피드백 #65-1 '4K 모니터에서 지도 글자가 너무 작다'. 이름표·지역명·파티원 이름에만 곱한다(점·아이콘은 그대로).
+// 지도 글자 크기 배율(%) — 4K 같은 고해상도 모니터에서 글자가 작을 때 키운다. 이름표·지역명·파티원 이름에만 곱한다(점·아이콘은 그대로).
 // 본 창·미니맵 창이 같은 값을 쓰도록 localStorage 에 두고, 다른 창은 storage 이벤트, 같은 창은 아래 이벤트로 바로 따라온다.
 export const MAP_TEXT_SCALE_KEY = "tarkov.radar.textScale";
 const MAP_TEXT_SCALE_EVENT = "tarkov-map-text-scale";
@@ -62,7 +62,7 @@ const ROT_KEY = "tarkov.radar.mapRot.v2"; // {[slug]: 0|90|180|270} — v2: 기�
 export const LAYER_KEY = "tarkov.radar.mapLayers";
 const IMG_KEY = "tarkov.radar.mapImg"; // "0" = 지도 그림 끔
 const HOLD_KEY = "tarkov.radar.mapHold"; // "1" = 화면 잠금(새 스크린샷이 와도 보던 화면 유지)
-// tarkov.dev 층 이름(영어) → 화면 언어. 12-18 주말 점검: ru·zh 화면에서도 영어로 나오던 것 — 없는 이름은 원문
+// tarkov.dev 층 이름(영어) → 화면 언어. 없는 이름은 원문
 const FLOOR_NAMES: Partial<Record<string, Record<string, string>>> = {
   ko: {
     "2nd Floor": "2층", "3rd Floor": "3층", "4th Floor": "4층", "5th Floor": "5층", "Second Level": "2층",
@@ -94,15 +94,15 @@ function autoFloor(layers: NonNullable<MapDoc["img"]>["layers"], x: number, y: n
 }
 const SPAN_KEY = "tarkov.radar.mapSpan"; // 짧은 변이 몇 m 인지(확대 배율). 휠로 바꾸면 기억 — 큰 지도가 처음 여는 맵의 시작 배율
 const SPAN_DEFAULT = 300;
-// 12-05 사용자 '미니맵 기본이 너무 축소 · 매번 초기화돼 불편': 미니맵이 처음 여는 맵의 시작 배율을 큰 지도와 따로 기억한다.
-// 전엔 둘이 SPAN_KEY 하나를 같이 써서, 큰 지도로 세관을 867m·삼림을 1637m 로 넓게 보면 미니맵도 그만큼 축소된 채 시작했다.
+// 미니맵이 처음 여는 맵의 시작 배율을 큰 지도와 따로 기억한다.
+// SPAN_KEY 하나를 같이 쓰면 큰 지도를 넓게 본 만큼 미니맵도 축소된 채 시작한다.
 const SPAN_MINI_KEY = "tarkov.radar.mapSpanMini";
 const SPAN_MINI_DEFAULT = 120; // 미니맵은 내 주변을 크게(전엔 큰 지도와 같은 300m)
 const SPAN_MIN = 30;
 const SPAN_MAX = 4000;
 const FLOOR_M = 5; // 층 구역이 다르고 높이 차도 이보다 크면 다른 층으로 보고 흐리게
 const DIM = 0.45;
-const Q_OTHER_FLOOR = 0.3; // 11-06 보고 있는 층이 아닌 퀘스트 — 많이 흐리게 + 층 이름
+const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 퀘스트 — 많이 흐리게 + 층 이름
 export const SCAV_COLOR = "#f0f0f0"; // 스캐브 탈출구 — 회색(#9a9a9a)은 어두운 지도 그림 위에서 묻혀 밝은 흰색으로
 
 type Pt = [number, number, number]; // x, y, z
@@ -118,9 +118,9 @@ export type MapDoc = {
     base: string | null; // SVG 바탕 그룹 id(지상)
     layers: { name: string; g: string; ext: { h: [number, number]; b: number[][] }[] }[]; // 층: 그룹 id + 높이·구역(x1,z1,x2,z2)
   } | null;
-  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤, 11-06) · sw = 열려면 눌러야 하는 스위치(순서대로, 11-09)
-  transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승(12-19)
-  hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍(12-05) // nomark = 가장자리 띠로 줄이며 나뉜 조각(12-04) — 영역만 그리고 아이콘·이름표는 없음
+  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤) · sw = 열려면 눌러야 하는 스위치(순서대로)
+  transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승
+  hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍 // nomark = 가장자리 띠로 줄이며 나뉜 조각 — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
   containers: Pt[];
   zones?: { name: string; p: Pt }[]; // 구역 이름표
@@ -130,17 +130,17 @@ export type MapDoc = {
   loot_names?: Record<string, string>; // 상자 종류 → 지금 언어의 이름
   spawns: [number, number, number, string][]; // 마지막 = p(PMC) s(스캐브) b(보스) n(스나이퍼) o
   bosses?: BossZone[]; // 보스 스폰 구역(구역별 합침, 마을 단위 무리마다 하나). anywhere = 맵 전역(아무 스캐브 스폰·돌아다니는 파르티잔) → 상자 없이 표식 하나 · main = 배지·이름표를 다는 무리
-  cultists?: BossZone[]; // 11-25 광신도(사제) — 보스와 따로, '광신도' 층·두건 표식
+  cultists?: BossZone[]; // 광신도(사제) — 보스와 따로, '광신도' 층·두건 표식
   weapons: Pt[];
-  switches: { id: string; p: Pt; name?: string; ex?: number }[]; // 12-12 name = tarkov.dev 이름(영어 원문) · ex = 이 스위치로 여는 탈출구(extracts 번호)
-  btr?: { name: string; p: Pt }[]; // 11-28 BTR 정류장(삼림·시내) — 내리는 자리와 이름
-  btr_model?: BtrModel | null; // 12-14 피드백 #75 BTR 노선 모델(삼림·시내·등대) — 레이드 시계로 예상 위치 계산(btrModel.ts)
+  switches: { id: string; p: Pt; name?: string; ex?: number }[]; // name = tarkov.dev 이름(영어 원문) · ex = 이 스위치로 여는 탈출구(extracts 번호)
+  btr?: { name: string; p: Pt }[]; // BTR 정류장(삼림·시내) — 내리는 자리와 이름
+  btr_model?: BtrModel | null; // BTR 노선 모델(삼림·시내·등대) — 레이드 시계로 예상 위치 계산(btrModel.ts)
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
-type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(12-05 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(12-05 낮 공장의 광신도)
+type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(예: 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(예: 공장의 광신도)
 export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean; btrGuess: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
-export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true, btrGuess: true }; // 12-14 btrGuess = 피드백 #75 BTR 예상 위치(레이드 시계가 있을 때만 그림) // 12-12 switches = 피드백 #76 '맵에 있는 스위치 표시'(6개 맵 39개뿐이라 기본 켬) // 추가 3종(where am I 벤치마킹 10-28)은 기본 끔
+export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true, btrGuess: true }; // btrGuess = BTR 예상 위치(레이드 시계가 있을 때만 그림) // switches = 맵에 있는 스위치 표시(수가 적어 기본 켬) // 추가 3종은 기본 끔
 
 type Strings = { [k: string]: string };
 type Props = {
@@ -157,13 +157,12 @@ type Props = {
   keySpawns?: { map: string; pts: Pt[]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 바닥에 나올 수 있는 자리(청록 동그라미, 그 맵일 때만)
   pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
   highlightKey?: string | null; // 시세로 조회한 열쇠 아이템 id — 이 열쇠로 여는 문을 금색으로 강조(잠긴 문 레이어와 무관)
-  bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈린다는 요청 대응(11-04)
+  bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈리지 않게
   mini?: boolean; // 미니맵 모드 — 정사각형 지도만(칩·층·안내 줄 없음), 도구 버튼은 마우스를 올렸을 때만(CSS)
-  mapAlpha?: number; // 지도 그림·바탕 불투명도 0~1(표식은 그대로) — 11-05 피드백 '맵도 0~100'
-  friends?: Friend[]; // 파티 방 친구 중 이 맵에 있는 사람(위치 있는 것만) — 11-05
-  // 11-17 지도 크기 조절 — 아래 도구 줄 '지도 크기'를 누르면 지도에 점선 테두리와 손잡이(오른쪽·아래·오른쪽 아래 모서리)가 나오고,
-  // 끄는 대로 바로 바뀐다(OBS·Figma 의 크기 손잡이 방식). 1.3.3 에서 지도 아래 줄이 늘어 기존 '크기' 칸이 창 밖으로 밀렸고,
-  // 지도 위 −/＋ 는 '내 위치' 버튼이 나타나며 줄이 밀려 잘못 눌렸고, 막대는 세로만 됐다(사용자 지적 3번).
+  mapAlpha?: number; // 지도 그림·바탕 불투명도 0~1(표식은 그대로)
+  friends?: Friend[]; // 파티 방 친구 중 이 맵에 있는 사람(위치 있는 것만)
+  // 지도 크기 조절 — 아래 도구 줄 '지도 크기'를 누르면 지도에 점선 테두리와 손잡이(오른쪽·아래·오른쪽 아래 모서리)가 나오고,
+  // 끄는 대로 바로 바뀐다(OBS·Figma 의 크기 손잡이 방식).
   // 범위 자르기·저장은 부르는 쪽(Radar.tsx)이 한다. 미니맵에는 없다.
   onSize?: (px: number) => void; // 세로(지도 높이)
   sizeRange?: [number, number];
@@ -171,35 +170,34 @@ type Props = {
   onWidth?: (px: number) => void;
   widthRange?: [number, number];
   onSizeReset?: () => void; // '원래대로' — 카드 폭·패널에 맞춤
-  extraTools?: React.ReactNode; // 11-18 도구 줄 끝에 붙일 버튼(파티·미니맵 모드)
+  extraTools?: React.ReactNode; // 도구 줄 끝에 붙일 버튼(파티·미니맵 모드)
 };
 
-// 11-18 루팅 계획은 1.3.3 에서 뺀다(사용자 결정) — 버튼·지도 위 경로·스폰 자동 표시·'계획에 추가'·레이드 준비의 계획 칸을 숨긴다.
-// 코드와 이 PC 에 저장된 계획은 그대로 — 다음 업데이트에서 true 로 바꾸면 돌아온다.
+// 루팅 계획은 꺼 둔다 — 버튼·지도 위 경로·스폰 자동 표시·'계획에 추가'·레이드 준비의 계획 칸을 숨긴다.
+// 코드와 이 PC 에 저장된 계획은 그대로 — true 로 바꾸면 돌아온다.
 const PLAN_ON = false;
-// 11-18 내 라벨(지도에 내가 다는 이름표)도 1.3.3 에서 뺀다(사용자 결정) — 버튼을 숨기고 저장된 라벨을 읽지 않는다(지우지는 않음).
-// 구역 이름표(한·영·러)는 그대로. 다음 업데이트에서 true 로 바꾸면 돌아온다.
+// 내 라벨(지도에 내가 다는 이름표)도 꺼 둔다 — 버튼을 숨기고 저장된 라벨을 읽지 않는다(지우지는 않음).
+// 구역 이름표(한·영·러)는 그대로. true 로 바꾸면 돌아온다.
 const LABEL_ON = false;
-// 11-18 루팅 상자 층은 아이콘을 완성해 다음 버전에 낸다(사용자 결정) — 그 전까지 층 버튼·묶음 줄·지도 위 아이콘을 숨긴다.
+// 루팅 상자 층 스위치 — 끄면 층 버튼·묶음 줄·지도 위 아이콘을 숨긴다.
 // 이 PC 에 저장된 묶음 선택은 지우지 않는다.
-const LOOT_ON = true; // 12-09 사용자 '루팅 상자 공개판으로' — 11-18 61e731239 에서 숨긴 상자 층을 다시 켬(잠긴 문 근처 상자 수 LOCK_LOOT_ON 은 그대로 꺼짐)
-// 11-18 잠긴 문의 '문 근처 상자' 수는 방 안 파밍 종류를 정확히 가릴 근거가 생기기 전까지 내지 않는다(사용자 결정). 열쇠 이름은 그대로.
+const LOOT_ON = true; // 상자 층은 켬(잠긴 문 근처 상자 수 LOCK_LOOT_ON 은 꺼짐)
+// 잠긴 문의 '문 근처 상자' 수는 방 안 파밍 종류를 정확히 가릴 근거가 생기기 전까지 내지 않는다. 열쇠 이름은 그대로.
 const LOCK_LOOT_ON = false;
-// 11-20 사용자: 공개판 레이드 준비는 사이트 레이드 준비(할 퀘스트 고르기·챙길 것)와 달라 혼란 → 공개판에서는 뺀다.
-// 퀘스트 고르기가 들어간 레이드 준비는 다른 판에서 이 값을 켜서 쓴다.
+// 레이드 준비는 사이트의 레이드 준비(할 퀘스트 고르기·챙길 것)와 달라 헷갈리므로 꺼 둔다.
 const PREP_ON = false;
-// 11-20 통계: 지도 표시 칩을 켠 횟수를 칩마다(하루 요약). 합계 mly 는 예전 값과 비교하려고 그대로 둔다
+// 통계: 지도 표시 칩을 켠 횟수를 칩마다(하루 요약). 합계 mly 는 예전 값과 비교하려고 그대로 둔다
 const CHIP_STAT: Record<string, string> = {
   pmc: "mlp", scav: "mls", transit: "mlt", quest: "mlq", hazard: "mlh", spawn: "mlb",
-  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // 12-09 bpo = 배틀 패스 문서 층을 켬
-  switch: "mlw", // 12-12 스위치 층을 켬
-  btrguess: "mlg", // 12-14 BTR 예상 층을 켬
-  cult: "mlc", // 12-16 컬티스트 층을 켬(전엔 합계 mly 에만 섞임)
+  lock: "mlk", mykeys: "mlm", trail: "mlr", names: "mln", img: "mli", btr: "mlv", bpdocs: "bpo", // bpo = 배틀 패스 문서 층을 켬
+  switch: "mlw", // 스위치 층을 켬
+  btrguess: "mlg", // BTR 예상 층을 켬
+  cult: "mlc", // 컬티스트 층을 켬
 };
-const mapGestureSeen = { wheel: false, drag: false }; // 12-16 지도 휠 확대·끌기를 쓰는지(세션당 1번 mwz·mdr)
-const FLOOR_HINT_KEY = "tarkov.floorKeyHint"; // 12-16 층 단축키 안내를 이 PC 에서 이미 띄움
+const mapGestureSeen = { wheel: false, drag: false }; // 지도 휠 확대·끌기를 쓰는지(세션당 1번 mwz·mdr)
+const FLOOR_HINT_KEY = "tarkov.floorKeyHint"; // 층 단축키 안내를 이 PC 에서 이미 띄움
 const floorHintMemo = { key: "", n: 0 }; // 이번 레이드에 층 칩을 바꾼 횟수
-const SWITCH_COLOR = "#4dd0e1"; // 12-12 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
+const SWITCH_COLOR = "#4dd0e1"; // 스위치 층(위험 구역 주황·퀘스트 노랑과 겹치지 않게 청록)
 const FRIEND_DIM_MS = 5 * 60 * 1000; // 5분 넘으면 흐리게
 const FRIEND_HIDE_MS = 30 * 60 * 1000; // 30분 넘으면 숨김
 const FRIEND_FLASH_MS = 2000; // 새 위치는 2초 반짝임
@@ -211,7 +209,7 @@ export function friendAgo(ms: number, t: Strings): string {
 }
 
 const cache = new Map<string, MapDoc>();
-// 맵별 층 선택(그 레이드 동안). 12-18 주말 점검: 앱이 켜져 있는 내내 남아 다음 레이드에도 손으로 고른 층이 굳던 것 —
+// 맵별 층 선택(그 레이드 동안). 손으로 고른 층이 다음 레이드에도 굳지 않게 —
 // 안내('다음 레이드엔 다시 자동이에요')대로 고른 레이드(raid_ts)가 바뀌면 '자동'
 const floorMemo: Record<string, { f: string; raid: number | null }> = {};
 const floorFor = (slug: string | null | undefined, raid: number | null | undefined): string => {
@@ -219,10 +217,10 @@ const floorFor = (slug: string | null | undefined, raid: number | null | undefin
   return m && m.raid === (raid ?? null) ? m.f : "auto";
 };
 
-// 11-08 레이드 로딩 화면에서 맵을 알면(로그) 지도 문서를 캐시에 넣고 배경 그림을 받아 디코드해 둔다 — 첫 스크린샷·지도 열기 때
+// 레이드 로딩 화면에서 맵을 알면(로그) 지도 문서를 캐시에 넣고 배경 그림을 받아 디코드해 둔다 — 첫 스크린샷·지도 열기 때
 // 바로 그리게. 그림은 사이드카가 Cache-Control 1일로 주므로 <image href> 가 같은 주소를 다시 받지 않는다.
 let warmImg: HTMLImageElement | null = null; // 디코드가 끝나기 전에 GC 되지 않게 붙잡아 둔다
-// 12-04 '내 탈출구만'을 새로 읽은 목록마다 한 번 켠다(아래 RadarMap) — 패널이 다시 만들어져도 같은 목록엔 다시 켜지 않게 모듈에 둔다
+// '내 탈출구만'을 새로 읽은 목록마다 한 번 켠다(아래 RadarMap) — 패널이 다시 만들어져도 같은 목록엔 다시 켜지 않게 모듈에 둔다
 let exitsAppliedFor: string | null = null;
 export function prefetchMap(slug: string, lang: string, mode = "regular"): void {
   const warm = (d: MapDoc) => {
@@ -264,7 +262,7 @@ function fitViewOf(doc: MapDoc | null, showImg: boolean, box: { w: number; h: nu
   return { cx: (b.minx + b.maxx) / 2, cz: (b.minz + b.maxz) / 2, s: Math.min(box.w, box.h) / spanM };
 }
 
-/** 스위치 종류 → 짧은 이름(11-09 레버·전원 탈출구) */
+/** 스위치 종류 → 짧은 이름(레버·전원 탈출구) */
 function swKind(kind: string, t: { [k: string]: string }): string {
   return kind === "power" ? t.radarSwPower : kind === "button" ? t.radarSwButton : kind === "console" ? t.radarSwConsole : kind === "urinal" ? t.radarSwUrinal : kind === "pump" ? t.radarSwPump : t.radarSwLever;
 }
@@ -281,12 +279,12 @@ function loadMapRot(slug: string | null | undefined, fallback = 0): number {
   }
 }
 
-// 루팅 상자 층(11-13): 묶음별 켜고 끄기 — 기억은 LOOT_KEY
+// 루팅 상자 층: 묶음별 켜고 끄기 — 기억은 LOOT_KEY
 export const LOOT_KEY = "tarkov.radar.lootGroups";
-// 12-02 묶음 안 종류(LootRow[4] = normalizedName)별 끄기 — 끈 종류만 false 로 저장해 새로 생긴 종류는 켜진 채로 보인다
+// 묶음 안 종류(LootRow[4] = normalizedName)별 끄기 — 끈 종류만 false 로 저장해 새로 생긴 종류는 켜진 채로 보인다
 export const LOOT_KIND_KEY = "tarkov.radar.lootKinds";
-// 이번 레이드 이동 자취(11-13): 스크린샷을 찍을 때마다 내 위치를 쌓는다. 지도 패널을 닫았다 열어도 남게 모듈에 둔다(앱을 끄면 사라짐)
-// 11-23 이름표 겹침 판정용 글자 폭 어림 — 한글·한자(U+2E80~)는 글자 크기만큼, 그 밖(영문·키릴)은 좁게. 전엔 모두 5.4px 로 쳐서 한글 이름표가 좁게 잡혔다
+// 이번 레이드 이동 자취: 스크린샷을 찍을 때마다 내 위치를 쌓는다. 지도 패널을 닫았다 열어도 남게 모듈에 둔다(앱을 끄면 사라짐)
+// 이름표 겹침 판정용 글자 폭 어림 — 한글·한자(U+2E80~)는 글자 크기만큼, 그 밖(영문·키릴)은 좁게(모두 좁게 치면 한글 이름표가 좁게 잡힌다)
 const textW = (text: string, wide: number, narrow: number) => [...text].reduce((a, ch) => a + (ch.charCodeAt(0) >= 0x2e80 ? wide : narrow), 0);
 const ZONE_NAME_MIN_S = 0.3; // 화면 1m 가 이 px 보다 작게 축소되면 구역 이름표를 숨긴다(작은 지도 전체 보기에서 글자가 겹침)
 const TRAIL_MIN_M = 3;
@@ -294,7 +292,7 @@ const trailMemo: { key: string; pts: [number, number][] } = { key: "", pts: [] }
 const PLAN_SEL_KEY = "tarkov.radar.planSel";
 export const MY_LABELS_KEY = "tarkov.radar.myLabels"; // 내가 지도에 단 이름표 {맵: [{p: [x, z], text}]}
 type MyLabel = { p: [number, number]; text: string };
-// 12-16 사용자 '진행중인 퀘스트에 열쇠가 필요하다면 고정시키고 퀘스트가 완료되면 꺼지게 · 수동으로 끌 수 있게':
+// 진행 중 퀘스트에 필요한 열쇠는 자동으로 고정하고, 퀘스트가 끝나면 풀리며, 손으로 끌 수 있다:
 // 내 열쇠 = 손으로 고른 것(MY_KEYS_KEY) + 진행 중 퀘스트 열쇠(QUEST_KEYS_KEY, 엔진 quest_keys 마지막 값) − 손으로 끈 퀘스트 열쇠(MY_KEYS_OFF_KEY).
 // 퀘스트가 끝나 목록에서 빠지면 자동 표시도, 끈 기록도 같이 사라진다(다음에 다시 필요해지면 다시 자동).
 export const MY_KEYS_OFF_KEY = "tarkov.radar.myKeysOff";
@@ -323,8 +321,8 @@ export function loadJson<T>(key: string, fallback: T): T {
     const v = localStorage.getItem(key);
     if (!v) return fallback;
     const p: unknown = JSON.parse(v);
-    // 12-18 주말 점검: 배열은 펼쳐 합치지 않는다 — { ...[], ...["a"] } 가 {0:"a"} 객체가 되어 strList(퀘스트 열쇠·'끔' 기록)가
-    // 늘 빈 목록을 읽었다(다시 켤 때·창 동기화 때 끈 열쇠가 다시 켜지고 레이드 밖 자동 열쇠가 사라짐, 938e2821d 부터)
+    // 배열은 펼쳐 합치지 않는다 — { ...[], ...["a"] } 가 {0:"a"} 객체가 되어 strList(퀘스트 열쇠·'끔' 기록)가
+    // 늘 빈 목록을 읽는다(끈 열쇠가 다시 켜지고 레이드 밖 자동 열쇠가 사라짐)
     if (Array.isArray(fallback)) return (Array.isArray(p) ? p : fallback) as T;
     if (p && typeof p === "object" && !Array.isArray(p) && fallback && typeof fallback === "object") return { ...fallback, ...(p as object) } as T;
     return fallback;
@@ -340,9 +338,9 @@ function loadSpan(mini: boolean): number {
   } catch {}
   return mini ? SPAN_MINI_DEFAULT : SPAN_DEFAULT;
 }
-// 11-29 사용자 요청: 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
-// 레이드마다 휠로 다시 맞췄다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 큰 지도는 마지막 배율(SPAN_KEY),
-// 미니맵은 기본 120m(12-15 — 다른 맵의 30m 를 물려받아 주변이 안 보이던 것)
+// 배율을 '맵 + 미니맵/큰 지도'마다 따로 기억 — 맵마다 크기가 다르고 미니맵은 작아서 한 값으로는
+// 레이드마다 휠로 다시 맞춰야 한다. 키 = "m:<맵>"(미니맵)·"b:<맵>"(큰 지도). 저장된 값이 없으면 큰 지도는 마지막 배율(SPAN_KEY),
+// 미니맵은 기본 120m(다른 맵의 배율을 물려받으면 주변이 안 보인다)
 const SPANS_KEY = "tarkov.radar.mapSpans";
 const spanKeyOf = (slug: string | null, mini: boolean) => (slug ? `${mini ? "m" : "b"}:${slug}` : "");
 function loadSpans(): Record<string, number> {
@@ -355,7 +353,7 @@ function loadSpans(): Record<string, number> {
 }
 /** 그 맵·화면(미니/큰)에 기억한 배율 — [배율, 맵별로 기억한 값인가] */
 function loadSpanFor(slug: string | null, mini: boolean): [number, boolean] {
-  // 12-15 미니맵은 맵별 값이 없으면 마지막 배율이 아니라 기본 120m(mapSpan.ts) — 큰 지도는 전처럼 마지막 배율
+  // 미니맵은 맵별 값이 없으면 마지막 배율이 아니라 기본 120m(mapSpan.ts) — 큰 지도는 마지막 배율
   return startSpan(loadSpans()[spanKeyOf(slug, mini)], !!slug, mini, mini ? SPAN_MINI_DEFAULT : loadSpan(false), SPAN_MIN, SPAN_MAX, SPAN_MINI_DEFAULT);
 }
 function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
@@ -370,7 +368,7 @@ function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
 }
 
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
-// mode: 보스·광신도는 PVE 자료가 따로 있다(12-05 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
+// mode: 보스·광신도는 PVE 자료가 따로 있다(예: 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
 function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean } {
   const mk = mode === "pve" ? "pve" : "";
   const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}|${mk}`) ?? null : null);
@@ -385,8 +383,8 @@ function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: 
     }
     let dead = false;
     setErr(false);
-    // 12-18 주말 점검: 다른 맵 문서가 남아 있으면 비운다 — 받는 동안·실패했을 때 옛 맵 그림·탈출구 위에 새 맵 좌표로 내 위치가 찍혔다
-    // (오류 문구는 !doc 일 때만 보여 실패도 몰랐다). 같은 맵의 다른 언어 문서는 받는 동안 그대로 둔다
+    // 다른 맵 문서가 남아 있으면 비운다 — 안 비우면 받는 동안·실패했을 때 옛 맵 그림·탈출구 위에 새 맵 좌표로 내 위치가 찍힌다
+    // (오류 문구도 !doc 일 때만 보인다). 같은 맵의 다른 언어 문서는 받는 동안 그대로 둔다
     setDoc((d) => (d && d.slug === slug ? d : null));
     fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mk || "regular"}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
@@ -427,7 +425,7 @@ function imageMatrix(im: NonNullable<MapDoc["img"]>, toScreen: (gx: number, gz: 
   return { W, H, matrix: [sx.x - s0.x, sx.y - s0.y, sy.x - s0.x, sy.y - s0.y, s0.x, s0.y].map((n) => n.toFixed(4)).join(" ") };
 }
 
-// 보스 구역 윤곽(11-03 사용자 요청: 사각형 대신 지형처럼, 구역을 모르면 아이콘만).
+// 보스 구역 윤곽(사각형 대신 지형처럼, 구역을 모르면 아이콘만).
 // 점마다 반경 BOSS_PAD 원을 두고 그 전체를 감싸는 볼록 껍질 = 점 2개면 캡슐, 여러 개면 모서리가 둥근 다각형.
 // 지도 변환(toScreen)은 회전·확대·뒤집기뿐이라 게임 좌표에서 감싼 모양이 화면에서도 그대로 감싼 모양이다.
 const BOSS_PAD = 14; // 윤곽 여유(m)
@@ -479,8 +477,8 @@ function bossText(z: NonNullable<MapDoc["bosses"]>[number], max = 9): string {
   return z.bosses.slice(0, max).map((b) => `${b.name} ${Math.round(b.chance * 100)}%`).join(", ");
 }
 // 이름표·팝업 문구: "구역 · 보스 n%" — 구역 이름이 없으면(내부 코드) 보스만, 맵 전역이면 '(맵 전역)' 덧붙임
-// 광신도 표식: 뾰족한 두건(로브 후드)을 뒤집어쓴 머리 — 얼굴은 어둡고 눈 두 점(11-25 사용자 '로브 모자를 뒤집어쓴 암살자의 머리 모양 느낌')
-// 11-25 사용자 '모자가 너무 두꺼워서 로브 모자 같지 않다' → 천 테두리를 얇게(3.6 → 1), 끝은 뾰족하게 한쪽으로, 아래는 어깨로 흘러내리게.
+// 광신도 표식: 뾰족한 두건(로브 후드)을 뒤집어쓴 머리 — 얼굴은 어둡고 눈 두 점
+// 천 테두리는 얇게, 끝은 뾰족하게 한쪽으로, 아래는 어깨로 흘러내리게.
 // HOOD_PATH = 두건 천, HOOD_FACE = 두건 안 그림자(얼굴), HOOD_NECK = 앞섶 트임
 const HOOD_PATH = "M1.2 -9.4 C3.4 -7.2 4.9 -4 4.8 -0.8 C4.7 1.2 4.2 2.6 3.6 3.6 C5.6 4.6 7.2 6 7.8 8 L-7.8 8 C-7.2 6 -5.6 4.6 -3.6 3.6 C-4.2 2.6 -4.7 1.2 -4.8 -0.8 C-4.9 -4.4 -2.6 -7.6 1.2 -9.4 Z";
 const HOOD_FACE = "M0.4 -7.6 C2.6 -5.6 3.9 -3 3.8 -0.6 C3.7 2 2.2 4.2 0 5.2 C-2.2 4.2 -3.7 2 -3.8 -0.6 C-3.9 -3.4 -2.2 -6 0.4 -7.6 Z";
@@ -505,7 +503,7 @@ function hazardPt(h: MapDoc["hazards"][number]): Pt | null {
 const CLOCK_MAX_SEC = 3 * 3600;
 const clockStatMemo: { end: number | null } = { end: null };
 
-/** 12-14 레이드 시계 — 남은 시간을 1초마다 줄여 그린다(이 부품만 다시 그림). exact=false 는 어림('~' 표시) */
+/** 레이드 시계 — 남은 시간을 1초마다 줄여 그린다(이 부품만 다시 그림). exact=false 는 어림('~' 표시) */
 function RaidClock({ end, exact, max, t }: { end: number; exact: boolean; max: number; t: Strings }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
@@ -516,16 +514,16 @@ function RaidClock({ end, exact, max, t }: { end: number; exact: boolean; max: n
   if (left <= 0 || left > max) return null;
   const txt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
-    <span className={`radar-raidclock${left <= 600 ? " low" : ""}`} title={exact ? t.radarRaidClockHint : t.radarRaidLeftHint} data-tool="raid-clock">{/* 12-15 사용자: 10분 아래로 빨강(전 5분) */}
+    <span className={`radar-raidclock${left <= 600 ? " low" : ""}`} title={exact ? t.radarRaidClockHint : t.radarRaidLeftHint} data-tool="raid-clock">{/* 남은 시간이 10분 아래면 빨강 */}
       ⏱ {exact ? "" : "~"}{txt}
     </span>
   );
 }
 
-const btrSyncStat = { key: "" }; // 12-16 신호 맞춤 하루 요약(bsy) — 레이드마다 한 번
+const btrSyncStat = { key: "" }; // 신호 맞춤 하루 요약(bsy) — 레이드마다 한 번
 
-/** 12-14 피드백 #75 BTR 예상 위치 — 노선마다(같은 자리는 묶음) 지금 있을 자리. 1초마다 이 층만 다시 그린다.
- * 12-16: 게임 로그 출발 신호(deps, epoch 초)가 있으면 노선 시간표를 맞추고(안 맞는 노선은 뺌), 오차만큼 앞뒤 길을 흐리게 그린다 */
+/** BTR 예상 위치 — 노선마다(같은 자리는 묶음) 지금 있을 자리. 1초마다 이 층만 다시 그린다.
+ * 게임 로그 출발 신호(deps, epoch 초)가 있으면 노선 시간표를 맞추고(안 맞는 노선은 뺌), 오차만큼 앞뒤 길을 흐리게 그린다 */
 function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: BtrModel; end: number; total: number; deps?: number[]; toScreen: (x: number, z: number) => { x: number; y: number }; t: Strings; mini: boolean; onPick: (name: string, x: number, z: number) => void }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
@@ -570,7 +568,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
       )}
       {btrGuesses(m, elapsed, 12, sync).map((g) => {
         const s = toScreen(g.x, g.z);
-        const rt = g.routes.join("·"); // 12-15 사용자: '예상1' 식 — BTR 은 판마다 1대, 노선 1~4 중 무엇인지 몰라 후보 자리마다 번호(같은 자리 = 예상1·2·4)
+        const rt = g.routes.join("·"); // '예상1' 식 — BTR 은 판마다 1대, 노선 1~4 중 무엇인지 몰라 후보 자리마다 번호(같은 자리 = 예상1·2·4)
         const base = g.state === "stop" ? t.radarBtrGuessStop.replace("{stop}", nm(g.at)) : g.state === "drive" ? t.radarBtrGuessDrive.replace("{from}", nm(g.from)).replace("{to}", nm(g.to)) : t.radarBtrGuessWait;
         const text = base.replace("{r}", rt).replace("{t}", mmss(g.next)) + t.radarBtrGuessErr.replace("{t}", mmss(g.err)) + (sync ? t.radarBtrGuessSynced.replace("{n}", String(nSig)) : "") + (m.chance < 100 ? t.radarBtrGuessChance.replace("{p}", String(m.chance)) : "");
         const wait = g.state === "wait";
@@ -580,7 +578,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
             <circle cx={s.x} cy={s.y} r={11} fill="transparent" />
             <rect x={s.x - 11} y={s.y - 6} width={22} height={12} rx={3} fill={wait ? "rgba(255,112,67,0.45)" : "#ff7043"} stroke="#000" strokeWidth={0.9} strokeDasharray={wait ? "2 2" : undefined} />
             <text x={s.x} y={s.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight={800} fill="#fff">BTR</text>
-            {/* 12-14 실화면: 오른쪽에 두면 BTR 정류장 이름표(같은 자리 오른쪽)와 겹쳤다 → 표식 바로 위 가운데 */}
+            {/* 오른쪽에 두면 BTR 정류장 이름표(같은 자리 오른쪽)와 겹친다 → 표식 바로 위 가운데 */}
             {!mini && <text x={s.x} y={s.y - 9} textAnchor="middle" className="radar-maplabel radar-btrguess-lbl">{t.radarBtrGuessTag}{g.routes.join("·")}{wait ? ` ${mmss(g.next)}` : ""}</text>}
           </g>
         );
@@ -590,9 +588,9 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
 }
 
 export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
-  const ts = useMapTextScale(); // 11-22 지도 글자 배율(1 = 100%)
+  const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
-  // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 '12초 전'이 '8초 전'으로 나왔다 — 11-05 시험에서 발견)
+  // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
   const [, setTick] = useState(0);
   const hasFriends = !!friends?.length;
   useEffect(() => {
@@ -607,7 +605,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const [lootG, setLootG] = useState<Record<string, boolean>>(() => ({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) })); // 새로 생긴 묶음은 기본값으로
   const [lootK, setLootK] = useState<Record<string, boolean>>(() => loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)); // 끈 종류만 false
   const [lootOpen, setLootOpen] = useState<string | null>(null); // 종류 칩을 펼친 묶음(한 번에 하나)
-  // 12-09 '알짜 상자만'(💰) 칩은 뺌 — 고른 종류가 우리 자료로 잰 게 아니라서(사용자 "알짜배기 빼자")
+  // '알짜 상자만'(💰) 칩은 없다 — 고른 종류가 우리 자료로 잰 게 아니라서
   const lootShow = (x: LootRow): boolean => !!lootG[x[3]] && !(x[4] && lootK[x[4]] === false);
   // 이 맵의 묶음별 종류와 개수(많은 순) — 종류 칩·묶음 칩의 '보이는 수/전체'
   const lootKinds = useMemo(() => {
@@ -616,11 +614,11 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     return Object.fromEntries(Object.entries(m).map(([g, c]) => [g, Object.entries(c).sort((a, b) => b[1] - a[1])])) as Record<string, [string, number][]>;
   }, [doc]);
   const lootLabel = (kind: string | undefined, g: string) => lootKindName(kind, kind ? doc?.loot_names?.[kind] : undefined, lang, lootName(g, t));
-  // 루팅 계획(11-13): 이 PC 에만 저장. planId = 지금 띄운 계획, planDone = 이번 레이드에 지난 지점
+  // 루팅 계획: 이 PC 에만 저장. planId = 지금 띄운 계획, planDone = 이번 레이드에 지난 지점
   const [plans, setPlans] = useState<LootPlan[]>(loadPlans);
   const [planOpen, setPlanOpen] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
-  // 내 라벨(11-13): 🏷 를 켜고 지도를 누르면 그 자리에 이름을 단다. 이 PC 에만 저장
+  // 내 라벨: 🏷 를 켜고 지도를 누르면 그 자리에 이름을 단다. 이 PC 에만 저장
   const [myLabels, setMyLabels] = useState<Record<string, MyLabel[]>>(() => (LABEL_ON ? loadJson<Record<string, MyLabel[]>>(MY_LABELS_KEY, {}) : {}));
   const [labelMode, setLabelMode] = useState(false);
   const [sizeEdit, setSizeEdit] = useState(false); // 지도 크기 손잡이를 띄운 중
@@ -682,8 +680,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   });
   const [myKeysOnly, setMyKeysOnly] = useState(false);
   const [questKeys, setQuestKeys] = useState<string[]>(() => strList(QUEST_KEYS_KEY));
-  // 12-18 주말 점검: '끔' 기록을 게임 모드별로(항목 'pve:<id>' — 접두어 없는 옛 항목은 지금 모드로 본다). 전엔 PVP 에서 끈 열쇠가
-  // PVE 한 판 뒤(그 모드 목록에 없어 지워짐) PVP 로 돌아오면 다시 자동으로 켜졌다. 저장 키는 그대로라 창 동기화·백업은 같다
+  // '끔' 기록을 게임 모드별로(항목 'pve:<id>' — 접두어 없는 옛 항목은 지금 모드로 본다). 모드를 안 나누면 PVP 에서 끈 열쇠가
+  // PVE 한 판 뒤(그 모드 목록에 없어 지워짐) PVP 로 돌아올 때 다시 자동으로 켜진다. 저장 키는 그대로라 창 동기화·백업은 같다
   const qMode = data.quest_mode ?? data.setting_mode ?? "regular";
   const [offAll, setOffAll] = useState<string[]>(() => strList(MY_KEYS_OFF_KEY));
   const offModeOf = (e: string) => (e.includes(":") ? e.slice(0, e.indexOf(":")) : qMode);
@@ -728,7 +726,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       }
       if (auto && !myKeysOff.includes(id)) {
         setMyKeysOff([...myKeysOff, id]);
-        stat("mko"); // 12-16 퀘스트로 자동 표시된 열쇠를 손으로 끔
+        stat("mko"); // 퀘스트로 자동 표시된 열쇠를 손으로 끔
       }
     } else if (auto && myKeysOff.includes(id)) {
       // 끈 퀘스트 열쇠를 다시 켬 — 자동으로 되돌린다(퀘스트가 끝나면 저절로 해제)
@@ -742,7 +740,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   };
   const [planId, setPlanIdState] = useState<string | null>(() => localStorage.getItem(PLAN_SEL_KEY) || null);
   const setPlanId = (id: string | null) => {
-    if (id !== planId) setPlanDone(new Set()); // 11-17 다른 계획으로 바꾸면 '지남' 표시를 비운다 — 순번만 기억해 새 계획의 같은 순번이 지난 것으로 보였다
+    if (id !== planId) setPlanDone(new Set()); // 다른 계획으로 바꾸면 '지남' 표시를 비운다 — 순번만 기억하므로 새 계획의 같은 순번이 지난 것으로 보인다
     setPlanIdState(id);
     try {
       localStorage.setItem(PLAN_SEL_KEY, id ?? "");
@@ -758,7 +756,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       savePlans(n);
       return n;
     });
-  // 11-21 '아이템' 한 번에 켜고 끄기 — 끌 때 켜져 있던 묶음을 기억해 두고 다시 켤 때 그대로(기억이 없으면 전부)
+  // '아이템' 한 번에 켜고 끄기 — 끌 때 켜져 있던 묶음을 기억해 두고 다시 켤 때 그대로(기억이 없으면 전부)
   const lootPrevRef = useRef<Record<string, boolean> | null>(null);
   const toggleAllLoot = () =>
     setLootG((o) => {
@@ -828,8 +826,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       } catch {}
       return !v;
     });
-  // 12-04 사용자 'O 누르고 스크린샷을 아무리 찍어도 적용이 안 되고 버튼을 눌러야만 됨': 예전에 한 번 끈 칩이 저장돼(tarkov.radar.myExitsOnly=0)
-  // 그 뒤 모든 레이드에서 읽은 목록이 걸러지지 않았다. 탈출구 목록을 찍는 것 자체가 '내 탈출구만 보기' 요청이므로, 목록을 새로 읽을 때마다
+  // 한 번 끈 칩이 저장돼 있으면(tarkov.radar.myExitsOnly=0)
+  // 그 뒤 모든 레이드에서 읽은 목록이 걸러지지 않는다. 탈출구 목록을 찍는 것 자체가 '내 탈출구만 보기' 요청이므로, 목록을 새로 읽을 때마다
   // (레이드·목록이 바뀔 때) 칩을 켠다. 그 뒤 같은 목록에서 직접 끈 것은 그대로 둔다.
   const exitsKey = data.my_exits && data.my_exits.length ? `${data.raid_ts ?? ""}|${data.my_exits.join("|")}` : "";
   useEffect(() => {
@@ -849,11 +847,11 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   useEffect(() => {
     setFloorState(floorFor(slug, data.raid_ts)); // 새 레이드 — 손으로 고른 층은 풀고 자동
   }, [data.raid_ts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 11-29 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(사용 통계)
+  // 층 칩을 마우스로 바꾼 횟수(하루 요약 mfc, '자동'↔손 선택 포함·이미 켜진 칩 다시 누름은 안 셈) — 단축키 mfk 와 비교 기준(사용 통계)
   const pickFloorChip = (f: string) => {
     if (f !== floor) {
       stat("mfc");
-      // 12-16 통계(층 칩 53명·557회 vs 층 단축키 1명 — 단축키를 모름, 추정): 단축키가 없는 채 한 레이드에 3번 넘게 바꾸면 한 번 안내
+      // 단축키가 없는 채 한 레이드에 3번 넘게 바꾸면 층 단축키를 한 번 안내
       const rk = `${slug ?? ""}|${data.raid_ts ?? ""}`;
       if (floorHintMemo.key !== rk) floorHintMemo.key = rk, floorHintMemo.n = 0;
       floorHintMemo.n++;
@@ -886,16 +884,16 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const [box, setBox] = useState({ w: 300, h: size });
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
-  // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(12-01, 게임 한국어판은 탈출구 이름을 영어로 보여 줌)
+  // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(게임 한국어판은 탈출구 이름을 영어로 보여 줌)
   const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
-  // 화면 잠금(타르코프 도서관 '자동 이동 잠금' 벤치마킹 11-04): 퀘스트 목표 쪽을 보다가 스크린샷을 찍어도 화면이 내 위치로 튀지 않게
+  // 화면 잠금: 퀘스트 목표 쪽을 보다가 스크린샷을 찍어도 화면이 내 위치로 튀지 않게
   const [hold, setHold] = useState<boolean>(() => localStorage.getItem(HOLD_KEY) === "1");
   const holdRef = useRef(hold);
   holdRef.current = hold;
-  // 12-05 다른 창(미니맵 창 ↔ 본 창)에서 바꾼 지도 설정을 바로 따른다. 화면 잠금·확대 배율은 창마다 따로 쓰는 보기라 맞추지 않는다.
+  // 다른 창(미니맵 창 ↔ 본 창)에서 바꾼 지도 설정을 바로 따른다. 화면 잠금·확대 배율은 창마다 따로 쓰는 보기라 맞추지 않는다.
   useStorageSync({
     [IMG_KEY]: () => setShowImg(localStorage.getItem(IMG_KEY) !== "0"),
     [LOOT_KEY]: () => setLootG({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) }),
@@ -915,10 +913,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         setMyKeys(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
       } catch {}
     },
-    [MY_KEYS_OFF_KEY]: () => setOffAll(strList(MY_KEYS_OFF_KEY)), // 12-16 다른 창(미니맵·나란히)과 맞춤
+    [MY_KEYS_OFF_KEY]: () => setOffAll(strList(MY_KEYS_OFF_KEY)), // 다른 창(미니맵·나란히)과 맞춤
     [QUEST_KEYS_KEY]: () => setQuestKeys(strList(QUEST_KEYS_KEY)),
     [ROT_KEY]: () => setRot(loadMapRot(slug, defRot)),
-    "tarkov.radar.myExitsOnly": () => setMyExitsOnly(localStorage.getItem("tarkov.radar.myExitsOnly") !== "0"), // 12-06 점검: '내 탈출구만' 칩도 광신도 칩과 같은 꼴이었다
+    "tarkov.radar.myExitsOnly": () => setMyExitsOnly(localStorage.getItem("tarkov.radar.myExitsOnly") !== "0"), // '내 탈출구만' 칩도 다른 창과 맞춤
   });
   const toggleHold = () =>
     setHold((h) => {
@@ -955,10 +953,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const last = trailMemo.pts[trailMemo.pts.length - 1];
     if (!last || Math.hypot(last[0] - me.x, last[1] - me.z) >= TRAIL_MIN_M) trailMemo.pts.push([me.x, me.z]);
   }
-  // 남은 레이드 시간(초). 12-14: 게임 output 로그의 레이드 타이머 끝 시각(data.raid_clock — 스캐브 중간 투입도 맞다)이 있으면 그것,
+  // 남은 레이드 시간(초). 게임 output 로그의 레이드 타이머 끝 시각(data.raid_clock — 스캐브 중간 투입도 맞다)이 있으면 그것,
   // 없으면 예전 어림(PMC 는 처음부터 들어가므로 '맵 로딩 시각 + 맵 레이드 길이', 스캐브는 null → 계획 패널에서 직접 입력)
   const clockExact = data.raid_clock?.end != null;
-  // 12-18 주말 점검: 어림은 레이드가 끝난(out) 뒤엔 쓰지 않는다 — 탈출 뒤 은신처에서도 '⏱ ~19:xx'·BTR 예상 표식이 계속 돌던 것
+  // 어림은 레이드가 끝난(out) 뒤엔 쓰지 않는다 — 탈출 뒤 은신처에서 시계·BTR 예상 표식이 계속 돌지 않게
   const clockEnd = clockExact
     ? data.raid_clock!.end
     : data.raid_side === "pmc" && data.raid_ts && doc?.raid_min && data.raid?.state !== "out"
@@ -968,7 +966,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const raidLeftSec = clockEnd != null ? Math.round(clockEnd - Date.now() / 1000) : null;
   const raidLeft = raidLeftSec != null && raidLeftSec > 0 && raidLeftSec <= clockMax ? raidLeftSec : null;
   useEffect(() => {
-    // 12-14 통계: 로그 레이드 시계가 뜬 레이드 수(끝 시각마다 한 번 — 지도를 다시 열어도 같은 레이드는 안 셈)
+    // 통계: 로그 레이드 시계가 뜬 레이드 수(끝 시각마다 한 번 — 지도를 다시 열어도 같은 레이드는 안 셈)
     const e = data.raid_clock?.end;
     if (e == null || clockStatMemo.end === e) return;
     clockStatMemo.end = e;
@@ -1015,8 +1013,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     setView((cur) => cur ?? (last && last.slug === slug ? last.v : null));
   }, [me?.x, me?.z]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 열쇠 나오는 곳이 새로 들어오면 그 자리들이 다 보이게 맞춘다 — 12-07 직접 고른 때만(사이트 요청·'지도에서 보기', fit).
-  // F2·기록 조회는 점만 찍는다: 다른 맵 문을 여는 열쇠도 이 맵 바닥에 나올 수 있어 지도가 엉뚱한 곳으로 가던 것(사용자 '마음대로 움직인다')
+  // 열쇠 나오는 곳이 새로 들어오면 그 자리들이 다 보이게 맞춘다 — 직접 고른 때만(사이트 요청·'지도에서 보기', fit).
+  // F2·기록 조회는 점만 찍는다: 다른 맵 문을 여는 열쇠도 이 맵 바닥에 나올 수 있어 화면을 맞추면 지도가 엉뚱한 곳으로 간다
   // 직접 고른 맵(레이드 밖에서 다른 맵을 보는 중)이면 내 위치는 다른 맵 좌표라 빼고, 로그로 감지한 맵이면 내 위치도 함께 보이게
   const ksSig = keySpawns && keySpawns.map === slug ? keySpawns.pts.map((p) => `${p[0]},${p[2]}`).join(";") : "";
   useEffect(() => {
@@ -1172,7 +1170,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     const spanM = Math.max(x1 - x0, z1 - z0, 80) * 1.35;
     setView({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: Math.min(box.w, box.h) / spanM });
   };
-  // 12-07 사용자 '열쇠 조회할 때 지도가 마음대로 움직인다 — 같은 맵 열쇠면 열 수 있는 위치로 가는 게 맞다': 조회한 열쇠로 여는 문이
+  // 조회한 열쇠로 여는 문이
   // 이 맵에 있으면 그 문(들)이 다 보이게 맞춘다(로그로 감지한 맵이면 내 위치도 함께). 이 맵에 문이 없으면 움직이지 않는다.
   // 같은 열쇠·같은 맵이면 한 번만(다시 그려지거나 창 크기를 바꿔도 다시 맞추지 않음) — 창 크기가 아직 0 이면 잡힌 뒤에 한 번
   const keyDoorSig = highlightKey && doc ? doc.locks.filter((x) => x.key === highlightKey).map((x) => `${x.p[0]},${x.p[2]}`).join(";") : "";
@@ -1218,10 +1216,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const myFloor = me && floorLayers.length ? autoFloor(floorLayers, me.x, me.y, me.z) : null;
   const op = (x: number, y: number, z: number) =>
     floorLayers.length && me && autoFloor(floorLayers, x, y, z) !== myFloor && Math.abs(y - myY) > FLOOR_M ? DIM : 1;
-  // 11-06 사용자: '퀘스트가 몇 층이든 같은 자리에 똑같이 보여 헷갈린다' → 퀘스트는 **보고 있는 층**(자동 = 내 층, 칩으로 고르면 그 층)
+  // 퀘스트가 몇 층이든 똑같이 보이면 헷갈리므로, 퀘스트는 **보고 있는 층**(자동 = 내 층, 칩으로 고르면 그 층)
   // 기준: 그 층 것은 또렷이, 다른 층 것은 많이 흐리게 + 층 이름 표시, 누르면 그 층으로 바꾼다. 층 구역이 없는 맵은 그대로.
   const viewFloor = floor === "auto" ? myFloor : floor === "base" ? null : floor;
-  // 12-09 배틀 패스 문서가 나온 자리(battlePassDocs.ts, szepiz CC0). 층은 자료에 적힌 지도 층 id(null = 지상)로 나눈다 —
+  // 배틀 패스 문서가 나온 자리(battlePassDocs.ts, szepiz CC0). 층은 자료에 적힌 지도 층 id(null = 지상)로 나눈다 —
   // 높이(y)가 없어 지도 층 범위로 다시 잴 수 없다. 보고 있는 층과 다르면 흐리게 + 층 이름.
   const bpDocs = mini ? [] : bpDocsForMap(slug);
   const bpSeenRef = useRef<Set<string>>(new Set());
@@ -1233,10 +1231,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   }, [slug, bpDocs.length]);
   const qFloorOf = (q: RadarTarget) => (floorLayers.length ? autoFloor(floorLayers, q.x!, q.y ?? myY, q.z!) : null);
   const qOtherFloor = (q: RadarTarget) => floorLayers.length > 0 && qFloorOf(q) !== viewFloor;
-  // 12-06 사용자 '모든 아이템 오브젝트 층 구별이 안 돼 있다': 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
-  // 전엔 op()(내 층과 다르고 높이 차 5m 넘을 때만 0.45)라 층 칩으로 2층·지하를 골라도 그대로 진했고, 내 위치를 모르면 아예 안 흐렸다.
+  // 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
   // 다른 층 것은 많이 흐리게 + 누르면 이름에 층 이름. 층 구역이 없는 맵(삼림·등대 등)은 그대로
-  // 12-05 열쇠 나오는 자리의 층 — 엔진이 직접 확인한 층(fixed: 그림 층 id, 'base' 아님)을 주면 그것, 없으면 지도 층 범위로.
+  // 열쇠 나오는 자리의 층 — 엔진이 직접 확인한 층(fixed: 그림 층 id, 'base' 아님)을 주면 그것, 없으면 지도 층 범위로.
   // 보고 있는 층과 다르면 흐리게 + 이름 옆에 층 이름(퀘스트 점과 같은 규칙). name = ' · 2층' 꼴(층이 없는 맵이면 빈 문자열)
   const spawnFloorTag = (p: Pt, fixed?: string | null): { other: boolean; name: string } => {
     if (!floorLayers.length) return { other: false, name: "" };
@@ -1247,10 +1244,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const objOther = (x: number, y: number, z: number) => floorLayers.length > 0 && objFloorOf(x, y, z) !== viewFloor;
   const objFloorTail = (x: number, y: number, z: number) => (objOther(x, y, z) ? ` · ${floorName(objFloorOf(x, y, z))}` : "");
   const questTargets: RadarTarget[] = (data.targets || []).filter((x) => x.kind === "quest" && x.x != null && x.z != null && !hiddenQuests.has(x.task ?? x.name));
-  // 퀘스트가 하나도 안 찍힐 때 이유 한 줄(11-04 댓글 "연동해도 지도에 퀘스트가 안 뜬다") — 지도 퀘스트는 게임 로그 추적기의
-  // '진행 중'만 쓰고, 사이트 연동과는 별개라 0개면 왜인지 알 길이 없었다. active_quests 는 좌표 스크린샷 + 맵 감지 때만 온다.
+  // 퀘스트가 하나도 안 찍힐 때 이유 한 줄 — 지도 퀘스트는 게임 로그 추적기의
+  // '진행 중'만 쓰고, 사이트 연동과는 별개라 0개면 왜인지 알 길이 없다. active_quests 는 좌표 스크린샷 + 맵 감지 때만 온다.
   const questAll = (data.targets || []).filter((x) => x.kind === "quest" && x.x != null && x.z != null).length;
-  // 11-23 지금 모드엔 진행 중 퀘스트가 없지만 다른 모드에 있으면 그 모드를 짚는다(가장 많은 모드 하나)
+  // 지금 모드엔 진행 중 퀘스트가 없지만 다른 모드에 있으면 그 모드를 짚는다(가장 많은 모드 하나)
   const otherModeNote = (): string | null => {
     const o = Object.entries(data.active_quests_other ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0];
     if (!o) return null;
@@ -1266,13 +1263,13 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           ? otherModeNote() ?? t.radarQuestNoneActive
           : t.radarQuestNoneHere.replace("{n}", String(data.active_quests));
 
-  // 11-23 지도 퀘스트가 설정과 다른 모드(게임 로그로 읽은 지금 하는 모드)를 따르면 한 줄로 알린다
+  // 지도 퀘스트가 설정과 다른 모드(게임 로그로 읽은 지금 하는 모드)를 따르면 한 줄로 알린다
   const qmLabel = (m?: string) => (m === "pve" ? t.gameModePve : m === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
   const questModeNote =
     layers.quests && data.quest_mode_source === "log" && data.quest_mode && data.quest_mode !== data.setting_mode
       ? t.radarQuestModeFromLog.replace("{mode}", qmLabel(data.quest_mode))
       : null;
-  // 11-23 하루 요약: 진행 중 0개 안내(qn0 진짜 0개 · qnm 다른 모드 안내) · 지도 퀘스트가 로그 모드를 따름(qml) — 맵·모드가 바뀔 때 한 번
+  // 하루 요약: 진행 중 0개 안내(qn0 진짜 0개 · qnm 다른 모드 안내) · 지도 퀘스트가 로그 모드를 따름(qml) — 맵·모드가 바뀔 때 한 번
   const qnKind = questNote ? (questNote === t.radarQuestNoneActive ? "qn0" : data.active_quests === 0 ? "qnm" : "") : "";
   // 미니맵은 이 안내를 그리지 않으므로 세지 않는다(점검: 본 창 지도와 미니맵이 같이 떠 있으면 두 번 셌다)
   useEffect(() => {
@@ -1282,9 +1279,9 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     if (questModeNote && !mini) stat("qml");
   }, [!!questModeNote, data.quest_mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 12-11 '직접 퀘스트 추가하기'(사용자: 안 깬 퀘스트 중 안 받은 퀘스트를 셀프로 추가) — 안 끝냈고 게임 로그에 받은 기록도 없는
+  // '직접 퀘스트 추가하기' — 안 끝냈고 게임 로그에 받은 기록도 없는
   // 퀘스트 전부(맵 상관없음, 반대 진영 전용은 뺌)에서 골라 '진행 중'에 더한다. 이 맵에 목표가 있는 것은 위로, 검색 칸으로 찾는다.
-  // (11-23~12-10: 이 맵에 목표가 있는 퀘스트만 + 로그로 진행 중인 것도 회색으로 보였다.) 로그에 완료·실패가 오면 엔진이 manual_resolved 로 알려 지운다.
+  // 로그에 완료·실패가 오면 엔진이 manual_resolved 로 알려 지운다.
   type PickRow = { id: string; name: string; trader: string; trader_name?: string; here: boolean; manual: boolean };
   const [pickOpen, setPickOpen] = useState(false);
   const [pickList, setPickList] = useState<null | "loading" | PickRow[]>(null);
@@ -1318,10 +1315,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   }, [pickOpen, data.map?.id, qmKey, manualAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 탈출구 진영별 표시: scav 는 showScav, 나머지(pmc·shared)는 pmc 레이어
-  // 12-09 공용(shared) 탈출구는 PMC·스캐브 둘 다 쓴다 — 전엔 PMC 칩에만 묶여, 스캐브 레이드(PMC 칩이 자동으로 꺼짐)에서 사라졌다.
-  // 이제 둘 중 하나라도 켜져 있으면 보이고, 초록 점 + 흰 테두리로 구분한다.
+  // 공용(shared) 탈출구는 PMC·스캐브 둘 다 쓴다 — PMC 칩에만 묶으면 스캐브 레이드(PMC 칩이 자동으로 꺼짐)에서 사라진다.
+  // 둘 중 하나라도 켜져 있으면 보이고, 초록 점 + 흰 테두리로 구분한다.
   const showExtract = (faction: string) => (faction === "scav" ? showScav : faction === "shared" ? layers.pmc || showScav : layers.pmc);
-  // 11-06 내 탈출구: 탈출구 목록(O)을 연 채 찍은 스크린샷에서 사이드카가 읽은 이번 레이드 탈출구(영어 원문). '내 탈출구만' 칩이
+  // 내 탈출구: 탈출구 목록(O)을 연 채 찍은 스크린샷에서 사이드카가 읽은 이번 레이드 탈출구(영어 원문). '내 탈출구만' 칩이
   // 켜져 있으면(기본) 그것만 그린다. 아직 못 읽었으면 예전처럼 전부.
   const mine = data.my_exits && data.my_exits.length ? new Set(data.my_exits) : null;
   // 루팅 계획 보조: 이번 레이드 내 탈출구 중 경로 끝에서 가장 가까운 것 + 지뢰밭·보스 구역 경고
@@ -1337,7 +1334,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     return [...m.values()];
   })();
   const mineOn = !!mine && myExitsOnly;
-  // 11-08 사용자: '내 탈출구만'이면 PMC/스캐브 칩과 상관없이 내 탈출구는 다 보이게 — 진영 칩이 지난 레이드 그대로거나(스캐브 켜진 채
+  // '내 탈출구만'이면 PMC/스캐브 칩과 상관없이 내 탈출구는 다 보이게 — 진영 칩이 지난 레이드 그대로거나(스캐브 켜진 채
   // PMC 레이드) 진영 판정이 늦어도 내 탈출구가 칩에 걸려 사라지지 않는다. 내 탈출구를 모르면 예전처럼 칩대로.
   const showEx = (x: { faction: string; en?: string }) => (mineOn ? !!x.en && mine!.has(x.en) : showExtract(x.faction));
 
@@ -1351,22 +1348,22 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   // 층: 자동이면 내 높이·위치로, 아니면 고른 층. 그림은 사이드카가 그 층만 켠 SVG 변형으로 준다(?layer=). 이름표 자리 판정(왼쪽 위 층 이름 칸)에도 쓰여 여기서 정한다
   const floorAuto = doc?.img && me ? autoFloor(doc.img.layers, me.x, me.y, me.z) : null;
   const floorNow = floor === "auto" ? floorAuto : floor === "base" ? null : floor;
-  // 12-05 층이 정해진 보스 구역(리저브 벙커 글루하): 다른 층을 보고 있으면 흐리게, 이름표엔 층 이름을 붙인다
-  // 층을 정한 구역이 하나라도 있는 맵에서는, 층을 안 정한 구역을 지상으로 본다(사용자: '벙커일 땐 지상의 글루하들이 흐리게 보여야')
+  // 층이 정해진 보스 구역(리저브 벙커 글루하): 다른 층을 보고 있으면 흐리게, 이름표엔 층 이름을 붙인다
+  // 층을 정한 구역이 하나라도 있는 맵에서는, 층을 안 정한 구역을 지상으로 본다(벙커 층을 볼 땐 지상의 구역이 흐리게)
   const anyZoneFloor = [...(doc?.bosses ?? []), ...(doc?.cultists ?? [])].some((z) => !!z.floor);
   const zoneOffFloor = (z: BossZone) => {
     const f = z.floor || (anyZoneFloor && !z.anywhere ? "base" : "");
     return !!f && !!doc?.img?.layers.length && (f === "base" ? floorNow !== null : floorNow !== f);
   };
   const zoneFloorTail = (z: BossZone) => (z.floor && doc?.img?.layers.length ? ` · ${floorName(z.floor === "base" ? null : z.floor)}` : "");
-  // 11-29 층 단축키(설정 › 단축키, 기본 끔): 아래 → 위 순서 = 지하층 · 바닥 · 위층들(높이순). '자동'이면 지금 보이는 층에서 한 칸 —
+  // 층 단축키(설정 › 단축키, 기본 끔): 아래 → 위 순서 = 지하층 · 바닥 · 위층들(높이순). '자동'이면 지금 보이는 층에서 한 칸 —
   // 칩으로 고른 것과 같은 손 선택(맵별 기억, 다음 레이드엔 자동). 하루 요약 mfk
   const floorStepRef = useRef<(dir: 1 | -1) => void>(() => {});
   floorStepRef.current = (dir) => {
     const ls = doc?.img?.layers ?? [];
     if (!ls.length) return;
     const lo = (l: (typeof ls)[number]) => Math.min(...l.ext.map((e) => e.h[0]), Infinity);
-    // 지하층 = 이름(지하·벙커·터널…) 또는 높이 구간이 아주 낮은 층(연구소 Technical -10000) — 10맵 실제 메타로 순서 확인(11-29)
+    // 지하층 = 이름(지하·벙커·터널…) 또는 높이 구간이 아주 낮은 층(연구소 Technical -10000)
     const under = ls.filter((l) => /under|bunker|basement|tunnel|sewer/i.test(`${l.g} ${l.name ?? ""}`) || lo(l) < -100).sort((a, b) => lo(a) - lo(b));
     const above = ls.filter((l) => !under.includes(l)).sort((a, b) => lo(a) - lo(b));
     const seq = [...under.map((l) => l.g), "base", ...above.map((l) => l.g)];
@@ -1383,37 +1380,37 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
     };
   }, []);
   // 맵 전역 보스·광신도(정해진 자리 없음: 파르티잔·아무 스캐브 스폰)를 놓는 자리 = 지도(그림, 없으면 좌표 범위)의 화면상 왼쪽 맨 위 모서리 안쪽.
-  // 지도 안에 그리므로 지도와 같이 움직인다(11-25 사용자 '지도 안 왼쪽 맨위 검은 곳에' — 화면 틀에 고정한 칩은 뺌). i 번째는 아래로 한 줄씩
+  // 지도 안에 그리므로 지도와 같이 움직인다(화면 틀에 고정하지 않는다). i 번째는 아래로 한 줄씩
   const anyZones = [...(layers.spawns ? (doc?.bosses ?? []).map((z) => ({ z, cult: false })) : []), ...(layers.cult ? (doc?.cultists ?? []).map((z) => ({ z, cult: true })) : [])].filter((x) => x.z.anywhere);
   const anyAt = (() => {
     if (!doc || !v || !anyZones.length) return null;
     const bb: [number, number][] | null = doc.img && showImg ? doc.img.bounds : doc.bounds ? [[doc.bounds.minx, doc.bounds.minz], [doc.bounds.maxx, doc.bounds.maxz]] : null;
     if (!bb) return null;
     const c = [[bb[0][0], bb[0][1]], [bb[0][0], bb[1][1]], [bb[1][0], bb[0][1]], [bb[1][0], bb[1][1]]].map(([x, z]) => toScreen(x, z)).reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a));
-    // 12-05 사용자: '공장에 맵 전역 스폰 글씨들이 맵을 살짝 가리니까 올려줘 · 다른 맵들도 가리지 않게, 조금 더 왼쪽 위 모서리 쪽으로' —
+    // 맵 전역 스폰 글씨가 지도를 가리지 않게 —
     // 그림 안쪽이 아니라 왼쪽 위 모서리 바로 위(그림 바깥)에 쌓는다: 마지막 줄이 그림 윗변 바로 위. 화면 위로 넘치면 그만큼만 내린다
     const n = anyZones.length;
     const down = Math.max(0, 14 - (c.y - 15 - (n - 1) * 24));
     return (i: number) => ({ x: c.x + 13, y: c.y - 15 - (n - 1 - i) * 24 + down });
   })();
   const labels = new Map<string, { text: string; lx: number; ly: number }>();
-  const zoneShown = new Map<number, number>(); // 11-23 겹치지 않아 그릴 지역명(구역 이름표) 번호 → 세로 비킴(px)
+  const zoneShown = new Map<number, number>(); // 겹치지 않아 그릴 지역명(구역 이름표) 번호 → 세로 비킴(px)
   if (doc && v) {
     // 도구 버튼(오른쪽 위)·축척/방향 표시(아래 줄) 자리는 미리 막아 이름표가 그 밑에 깔리지 않게
     const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [
-      { x1: box.w - (!mini && raidLeft != null ? 225 : 170), y1: 0, x2: box.w, y2: 30 }, // 12-14 레이드 시계가 도구 줄 앞에 붙으면 그만큼 더
+      { x1: box.w - (!mini && raidLeft != null ? 225 : 170), y1: 0, x2: box.w, y2: 30 }, // 레이드 시계가 도구 줄 앞에 붙으면 그만큼 더
       { x1: 0, y1: box.h - 20, x2: box.w, y2: box.h },
     ];
     // 화면 틀 왼쪽 위에 얹힌 표시(남은 시간·층 이름)도 막는다 — 구석의 이름표·지역명이 그 밑에 깔리지 않게. 미니맵은 지도가 작아 막지 않는다(도구 자리와 같은 취급)
     if (!mini && doc.img && showImg && floorNow) boxes.push({ x1: 0, y1: 0, x2: 90, y2: 30 });
-    if (mini && raidLeft != null) boxes.push({ x1: box.w - 58, y1: 0, x2: box.w, y2: 24 }); // 12-14 미니맵 오른쪽 위 레이드 시계 자리
+    if (mini && raidLeft != null) boxes.push({ x1: box.w - 58, y1: 0, x2: box.w, y2: 24 }); // 미니맵 오른쪽 위 레이드 시계 자리
     // 지도 안 왼쪽 위의 맵 전역 표시(아이콘 + 글) 자리
     if (anyAt) anyZones.forEach((x, i) => { const p = anyAt(i); boxes.push({ x1: p.x - 12, y1: p.y - 11, x2: p.x + 16 + bossLabel(x.z, t, 3).length * 7, y2: p.y + 11 }); });
     if (me) {
       const s = toScreen(me.x, me.z);
       boxes.push({ x1: s.x - 6, y1: s.y - 7, x2: s.x + 6, y2: s.y + 6 }); // 내 화살표 자리(바로 옆 탈출구의 이름표까지 막지 않게 작게)
     }
-    // 11-24 실화면: 다른 층 퀘스트의 층 칩('지상'·'2층', 점 오른쪽 위)이 이름표 앞 글자를 덮고, 보스 배지(☠ 원)가 지역명 가운데를 덮었다
+    // 다른 층 퀘스트의 층 칩('지상'·'2층', 점 오른쪽 위)이 이름표 앞 글자를 덮고, 보스 배지(☠ 원)가 지역명 가운데를 덮는다
     // → 둘 다 그리는 자리를 미리 막는다(아래 렌더와 같은 위치·크기 — 층 칩은 글자 배율을 안 따른다)
     if (layers.quests)
       questTargets.forEach((q) => {
@@ -1432,8 +1429,8 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       zoneIgnores.add(boxes.length);
       boxes.push({ x1: b.x - 10, y1: b.y - 10, x2: b.x + 10, y2: b.y + 10 });
     });
-    // 11-24 실화면: 퀘스트 점(원)·내 라벨도 다른 이름표가 덮었다('도 로 폐쇄') → 같이 막는다. 단 퀘스트 점은 퀘스트 이름표를 다 놓은
-    // 뒤에 막는다(처음부터 막았더니 점이 몰린 곳에서 맵마다 퀘스트 이름표가 하나씩 빠졌다 — 이름표가 없어지는 게 점에 걸치는 것보다 손해).
+    // 퀘스트 점(원)·내 라벨도 다른 이름표가 덮지 않게 같이 막는다. 단 퀘스트 점은 퀘스트 이름표를 다 놓은
+    // 뒤에 막는다(처음부터 막으면 점이 몰린 곳에서 퀘스트 이름표가 빠진다 — 이름표가 없어지는 게 점에 걸치는 것보다 손해).
     const blockQuestDots = () => {
       if (layers.quests)
         questTargets.forEach((q) => {
@@ -1447,7 +1444,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         const w = textW(l.text, 10, 6.2) * ts;
         boxes.push({ x1: s.x - w / 2, y1: s.y - 5 - 11 * ts, x2: s.x + w / 2, y2: s.y + 3 });
       });
-    // 11-24 실화면: 지도에 고정한 열쇠 자리(점선 원 + 짧은 이름)도 '가택 연금' 이름표와 겹쳤다 → 같이 막는다
+    // 지도에 고정한 열쇠 자리(점선 원 + 짧은 이름)도 이름표와 겹치지 않게 같이 막는다
     // (아래 렌더와 같은 위치·크기 — 원 반지름 7, 이름은 점 오른쪽 9px·글자 10px 고정)
     if (pinnedSpawns && pinnedSpawns.map === slug)
       pinnedSpawns.groups.forEach((g) =>
@@ -1456,16 +1453,16 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           boxes.push({ x1: s.x - 8, y1: s.y - 8, x2: s.x + 10 + textW(g.short, 10, 6.2), y2: s.y + 8 });
         }),
       );
-    // 11-23 지역명도 겹침 판정에 넣는다 — 전엔 판정 밖이라 이름표와 겹쳐 그려졌다(지도 글자를 키우면 더 심함).
-    // 지역명은 자리가 고정이라 비켜 갈 수 없다 → 퀘스트·열쇠 문 이름표(우선순위 0 이하)를 먼저 놓고(점검: 점이 긴 지역명 안에 있으면
-    // 자리 후보가 다 막혀 퀘스트 이름표가 사라졌다), 그다음 지역명(놓인 것과 겹치면 뺌), 나머지 이름표는 비어 있는 자리로 비켜 간다.
+    // 지역명도 겹침 판정에 넣는다 — 안 넣으면 이름표와 겹쳐 그려진다(지도 글자를 키우면 더 심함).
+    // 지역명은 자리가 고정이라 비켜 갈 수 없다 → 퀘스트·열쇠 문 이름표(우선순위 0 이하)를 먼저 놓고(점이 긴 지역명 안에 있으면
+    // 자리 후보가 다 막혀 퀘스트 이름표가 사라진다), 그다음 지역명(놓인 것과 겹치면 뺌), 나머지 이름표는 비어 있는 자리로 비켜 간다.
     // 미니맵은 도구 버튼이 마우스를 올릴 때만 보이므로 지역명은 그 자리(boxes[0])에 막히지 않게.
     const placeZones = () => {
       if (!layers.names || v.s < ZONE_NAME_MIN_S) return;
       (doc.zones ?? []).forEach((z, i) => {
         const s = toScreen(z.p[0], z.p[2]);
         const w = textW(z.name, 10, 6.2) * ts;
-        // 11-24 실화면: 지역명 한가운데에 보스 배지가 있으면 통째로 빠져 리저브는 지역명이 하나도 안 남았다 →
+        // 지역명 한가운데에 보스 배지가 있으면 통째로 빠지므로(리저브는 지역명이 하나도 안 남는다)
         // 제자리가 막히면 위·아래로 한 줄(배지 지름 + 글자 높이)씩 비켜 본다. 지역명은 '이 근처'라 조금 옮겨도 뜻이 같다.
         const step = 15 * ts + 6;
         for (const dy of [0, -step, step]) {
@@ -1479,13 +1476,13 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       });
     };
     // 우선순위: 퀘스트 0 → 트랜짓 0.9 → PMC 탈출구 1 → 스캐브 탈출구 2, 같은 종류끼리는 가까운 순
-    // 12-11 사용자 '화면을 축소하면 트랜짓이 몇 개 사라진다': 전엔 트랜짓이 맨 끝(3)이라 축소해 이름표가 겹치면 가장 먼저 빠졌다.
+    // 트랜짓을 맨 끝에 두면 축소해 이름표가 겹칠 때 가장 먼저 빠진다.
     // 트랜짓은 맵마다 0~4개라 PMC 탈출구 앞으로 올려도 다른 이름표를 크게 밀어내지 않는다.
     const cands: { key: string; text: string; p: Pt; off: number; pr: number }[] = [];
     if (highlightKey) doc.locks.forEach((x, i) => { if (x.key === highlightKey) cands.push({ key: `kl${i}`, text: `🔑 ${t.radarKeyDoor}`, p: x.p, off: 12, pr: -1 }); });
     if (layers.transits) doc.transits.forEach((x, i) => cands.push({ key: `tr${i}`, text: x.cond ? `${x.name} · ${t.radarTransitCond}` : x.name, p: x.p, off: 5, pr: 0.9 }));
     // 위험 구역(지뢰·저격수)은 이름표를 안 단다 — 시내처럼 지뢰 구역이 수십 개면 '지뢰' 글자가 지도를 덮는다(점을 누르면 이름이 나온다)
-    // 보스 이름표는 구역마다 한 번(main 무리) — 무리마다 달면 삼림 '제재소 · 슈트르만 60%'가 다섯 번 반복됐다(11-24)
+    // 보스 이름표는 구역마다 한 번(main 무리) — 무리마다 달면 삼림 '제재소 · 슈트르만 60%'가 다섯 번 반복된다
     if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
     if (layers.cult) (doc.cultists ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `ct${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.6 }); });
     doc.extracts.forEach((x, i) => {
@@ -1505,7 +1502,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
         }
         const s = toScreen(c.p[0], c.p[2]);
         if (s.x < 0 || s.y < 0 || s.x > box.w || s.y > box.h) return; // 점이 화면 밖이면 이름표도 생략(가장자리에 글자만 잘려 들어오지 않게)
-        const w = textW(c.text, 9, 5.4) * ts; // 글자 배율만큼 이름표 상자도 넓고 높게(겹침 판정) · 11-23 한글은 글자 크기만큼 넓게
+        const w = textW(c.text, 9, 5.4) * ts; // 글자 배율만큼 이름표 상자도 넓고 높게(겹침 판정) · 한글은 글자 크기만큼 넓게
         // 자리 후보: 오른쪽 → 왼쪽 → 아래(가운데) → 위(가운데). 먼저 놓인 이름표·도구 영역과 안 겹치고 화면 안에 드는 첫 자리.
         // 한 자리만 보고 포기하면 점이 몰린 곳(시내 동쪽 등)의 이름표가 통째로 빠진다
         const spots: [number, number][] = [
@@ -1552,7 +1549,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const chip = (on: boolean, k: string, text: string, onClick: () => void) => (
     <button type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on} onClick={() => {
       stat(k === "mine" ? "mxt" : "mly");
-      if (!on && CHIP_STAT[k]) stat(CHIP_STAT[k]); // 11-20 하루 요약: 칩별로 켤 때만(끌 때는 안 셈)
+      if (!on && CHIP_STAT[k]) stat(CHIP_STAT[k]); // 하루 요약: 칩별로 켤 때만(끌 때는 안 셈)
       onClick();
     }} data-chip={k}>
       <span className={`radar-sw ${k}`} /> {text}
@@ -1580,12 +1577,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 if (!p) return null;
                 const s = toScreen(p[0], p[2]);
                 if (x.type === "zone") {
-                  // 11-28 지도 고침 기록(map_user.json)의 '빨간 박스' — 이름·표시 없이 위험한 곳 영역만
+                  // 지도 고침 기록(map_user.json)의 '빨간 박스' — 이름·표시 없이 위험한 곳 영역만
                   return x.outline.length >= 3 ? <polygon key={`hz${i}`} className="radar-edhz" points={poly(x.outline)} fill="rgba(229,72,77,0.2)" stroke="#e5484d" strokeWidth={1.2} opacity={op(p[0], p[1], p[2])} /> : null;
                 }
                 if (x.type === "sniper" || x.type === "rogue") {
                   // 저격수 스캐브: tarkov.dev 처럼 조준점 하나(구역 윤곽은 안 그림 — 빨간 표시가 너무 많아진다)
-                  // 로그(11-04): 보스가 아니라 보스 구역에서 빼고 같은 조준점으로 — 색만 달리(노랑)
+                  // 로그: 보스가 아니라 보스 구역에서 빼고 같은 조준점으로 — 색만 달리(노랑)
                   const c = x.type === "rogue" ? "#ffc94d" : "#f5f5f5";
                   return (
                     <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
@@ -1599,7 +1596,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   );
                 }
                 if (x.nomark && x.outline.length >= 3) {
-                  // 12-04 가장자리 띠로 줄이며 나뉜 조각 — 영역만(표시는 가장 큰 조각에 하나)
+                  // 가장자리 띠로 줄이며 나뉜 조각 — 영역만(표시는 가장 큰 조각에 하나)
                   return (
                     <g key={`hz${i}`} className="radar-edhz" opacity={op(p[0], p[1], p[2])}>
                       <path d={areaD(x)} fillRule="evenodd" fill={x.type === "minefield" ? "rgba(229,72,77,0.36)" : "rgba(229,72,77,0.32)"} stroke="#e5484d" strokeWidth={1.2} strokeDasharray={x.type === "minefield" ? undefined : "5 3"} />
@@ -1607,12 +1604,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   );
                 }
                 if (x.type === "minefield") {
-                  // 11-30 사용자: '지뢰 구역은 빨간색으로 지뢰 표시' — 빨간 영역 + 가운데 가시 달린 지뢰
+                  // 지뢰 구역 — 빨간 영역 + 가운데 가시 달린 지뢰
                   return (
                     <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
                       {x.outline.length >= 3 && <path d={areaD(x)} fillRule="evenodd" fill="rgba(229,72,77,0.36)" stroke="#e5484d" strokeWidth={1.2} />}
                       <circle cx={s.x} cy={s.y} r={11} fill="transparent" />
-                      {/* 가시 — 빨간 영역 위에서도 보이게 검은 테두리를 먼저 깔고 빨간 선(11-30 QA 화면에서 점처럼만 보였음) */}
+                      {/* 가시 — 빨간 영역 위에서도 보이게 검은 테두리를 먼저 깔고 빨간 선 */}
                       {[0, 45, 90, 135].map((a) => {
                         const dx = Math.cos((a * Math.PI) / 180) * 8.5;
                         const dy = Math.sin((a * Math.PI) / 180) * 8.5;
@@ -1630,7 +1627,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   );
                 }
                 if (x.type === "border") {
-                  // 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 그냥 위험 구역 표시로' — 저격수 조준점이 아니라
+                  // 맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로 — 저격수 조준점이 아니라
                   // 빨간 점선 영역(들어가면 맞는 곳) + '!'(python-core data/hazard_border.json 이 맵 밖 구역만 border 로 줌)
                   return (
                     <g key={`hz${i}`} className="radar-edhz" onClick={() => pick({ name: x.name, p })} opacity={op(p[0], p[1], p[2])}>
@@ -1658,16 +1655,16 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
-            {/* 12-10 사용자 '보스 구역이 있으면 거기 전력이 필요한 탈출구를 눌러도 안 눌림' — 보스·광신도 구역(반투명 면)을 탈출구·스위치·환승·BTR·루팅 점보다 먼저 그려 아래에 깐다(뒤에 그리면 면이 위 표식의 클릭을 가로챔). 면 안쪽 빈 곳을 누르면 구역 이름은 그대로 */}
+            {/* 보스·광신도 구역(반투명 면)을 탈출구·스위치·환승·BTR·루팅 점보다 먼저 그려 아래에 깐다(뒤에 그리면 면이 위 표식의 클릭을 가로챔). 면 안쪽 빈 곳을 누르면 구역 이름은 그대로 */}
             {layers.spawns &&
               (doc.bosses ?? []).map((z, i) => {
-                // 11-24 사용자 '보스 빨간 상자 위치를 세밀하게': 스폰 점(게임 좌표)을 60m 무리로 나눠(서버) 무리마다 점 둘레 BOSS_PAD 를
+                // 스폰 점(게임 좌표)을 60m 무리로 나눠(서버) 무리마다 점 둘레 BOSS_PAD 를
                 // 둥글게 감싼 작은 윤곽 + 가운데 배지 하나. 점 1개면 원, 2개면 짧은 캡슐(60m 안이라 길게 늘어지지 않는다).
-                // 맵 전역(anywhere)은 정해진 자리가 없으니 지도 왼쪽 맨 위 모서리에 따로(11-25 사용자 '맵 전역은 왼쪽 위에') — 아래 anyAt
+                // 맵 전역(anywhere)은 정해진 자리가 없으니 지도 왼쪽 맨 위 모서리에 따로 — 아래 anyAt
                 if (z.anywhere) return null;
                 const [cx, cz] = bossAt(z);
                 const c = toScreen(cx, cz);
-                const badges = z.main === false ? [] : [c]; // 11-25 배지는 구역마다 main 무리 하나(나머지 무리는 윤곽만)
+                const badges = z.main === false ? [] : [c]; // 배지는 구역마다 main 무리 하나(나머지 무리는 윤곽만)
                 return (
                   <g key={`bz${i}`} className="radar-bosszone" opacity={zoneOffFloor(z) ? 0.38 : 1} onClick={() => pick({ name: `☠ ${bossLabel(z, t)}${zoneFloorTail(z)}`, p: [cx, myY, cz] })}>
                     <polygon points={poly(bossShape(z))} fill="rgba(229,57,53,0.17)" stroke="#e53935" strokeWidth={1.2} strokeLinejoin="round" />
@@ -1683,7 +1680,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
               })}
             {layers.cult &&
               (doc.cultists ?? []).map((z, i) => {
-                // 11-25 광신도: 보랏빛 윤곽 + main 무리에만 두건 표식. 맵 전역(GZ21+·야간 공장 아무 스캐브 스폰)은 지도 왼쪽 맨 위 모서리(anyAt)
+                // 광신도: 보랏빛 윤곽 + main 무리에만 두건 표식. 맵 전역(GZ21+·야간 공장 아무 스캐브 스폰)은 지도 왼쪽 맨 위 모서리(anyAt)
                 if (z.anywhere) return null;
                 const [cx, cz] = bossAt(z);
                 const c = toScreen(cx, cz);
@@ -1735,7 +1732,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
               })}
             {layers.btr &&
               (doc.btr ?? []).map((x, i) => {
-                // 11-28 BTR 정류장: 사용자 '누르면 내리는 위치와 이름이 보이게' — 표식 + 이름표(늘 보임)
+                // BTR 정류장: 내리는 위치와 이름 — 표식 + 이름표(늘 보임)
                 const s = toScreen(x.p[0], x.p[2]);
                 return (
                   <g key={`btr${i}`} className="radar-btr" onClick={() => pick({ name: `BTR · ${x.name}`, p: x.p })} opacity={op(x.p[0], x.p[1], x.p[2])}>
@@ -1790,7 +1787,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                 const other = rows.filter((x) => objOther(x[0], x[1], x[2])); // 다른 층 것을 먼저 깔고 보고 있는 층 것을 위에
                 return other.length ? [...other, ...rows.filter((x) => !objOther(x[0], x[1], x[2]))] : rows;
               })().map((x, i) => {
-                if (!lootShow(x)) return null; // 12-02 묶음 안 종류 필터 · 12-09 알짜 상자만
+                if (!lootShow(x)) return null; // 묶음 안 종류 필터
                 const size = lootBadgeSize(v?.s ?? 1); // 멀리서 보면 점, 가까이 볼수록 큰 아이콘
                 const s = toScreen(x[0], x[2]);
                 if (s.x < -size || s.y < -size || s.x > box.w + size || s.y > box.h + size) return null; // 화면 밖은 그리지 않는다(시내 1,282개)
@@ -1812,7 +1809,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
-            {/* 12-12 피드백 #76 — 맵 전체 스위치(전원·레버·버튼·함정 스위치). 탈출구를 여는 것은 누르면 그 탈출구 순서 강조를 같이 띄운다 */}
+            {/* 맵 전체 스위치(전원·레버·버튼·함정 스위치). 탈출구를 여는 것은 누르면 그 탈출구 순서 강조를 같이 띄운다 */}
             {layers.switches &&
               (doc.switches ?? []).map((w, i) => {
                 const s = toScreen(w.p[0], w.p[2]);
@@ -1833,7 +1830,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
-            {/* 11-09 고른 탈출구가 레버·전원 식이면 눌러야 하는 스위치를 순서 번호로 강조 + 탈출구까지 점선 */}
+            {/* 고른 탈출구가 레버·전원 식이면 눌러야 하는 스위치를 순서 번호로 강조 + 탈출구까지 점선 */}
             {sel?.sw &&
               sel.sw.map((w, i) => {
                 const a = toScreen(sel.p[0], sel.p[2]);
@@ -1892,12 +1889,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                   </g>
                 );
               })}
-            {/* 11-24 지역명은 보스 배지 위에(배지를 피하지 않는다 — 위 자리 잡기 참고), 열쇠 문·퀘스트 점보다는 아래 */}
+            {/* 지역명은 보스 배지 위에(배지를 피하지 않는다 — 위 자리 잡기 참고), 열쇠 문·퀘스트 점보다는 아래 */}
             {layers.names &&
               v && v.s >= ZONE_NAME_MIN_S &&
               (doc.zones ?? []).map((z, i) => {
                 const dy = zoneShown.get(i);
-                if (dy === undefined) return null; // 11-23 이름표와 겹치는 지역명은 뺀다(위 이름표 자리 잡기) · 11-24 막히면 위·아래로 비킴
+                if (dy === undefined) return null; // 이름표와 겹치는 지역명은 뺀다(위 이름표 자리 잡기) · 막히면 위·아래로 비킴
                 const s = toScreen(z.p[0], z.p[2]);
                 return <text key={`zn${i}`} x={s.x} y={s.y + dy} textAnchor="middle" className="radar-zonename">{z.name}</text>;
               })}
@@ -1960,10 +1957,10 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
                       pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
                     }}
                   >
-                    {/* 11-25 stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
+                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
                     <g opacity={(other ? Q_OTHER_FLOOR : 1) * (q.stale ? 0.5 : 1)}>
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
-                      {/* 12-04 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
+                      {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
                       {q.alt ? (
                         <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke="#f0c040" strokeWidth={1.8} />
                       ) : (
@@ -2003,7 +2000,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
             {me && (() => {
               const s = toScreen(me.x, me.z);
               const h = heading == null ? null : heading - eff;
-              const k = bigMe ? 1.4 : 1; // 11-04 인게임: 1.5배 + 초록 원은 너무 커서 주변을 가림 → 면적 2배쯤(1.4배), 원 없음
+              const k = bigMe ? 1.4 : 1; // 더 키우거나 원을 두르면 주변을 가린다 → 면적 2배쯤(1.4배), 원 없음
               const cls = `radar-me${bigMe ? " big" : ""}`;
               return (
                 <g>
@@ -2038,7 +2035,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           </>
         )}
         <div className="radar-maptools">
-          {/* 12-14 사용자 '미니맵과 나란히 모드 지도 오른쪽 위에 레이드 시계' — 큰 지도에선 도구 줄 맨 앞(예전 왼쪽 위 '⏱ N분' 어림 자리를 옮김) */}
+          {/* 레이드 시계 — 미니맵·나란히 모드는 지도 오른쪽 위, 큰 지도에선 도구 줄 맨 앞 */}
           {!mini && raidLeft != null && clockEnd != null && <RaidClock end={clockEnd} exact={clockExact} max={clockMax} t={t} />}
           <button type="button" className={hold ? "on" : undefined} aria-pressed={hold} onClick={() => { stat("mth"); toggleHold(); }} onDoubleClick={(e) => e.stopPropagation()} title={hold ? t.radarMapHoldOn : t.radarMapHoldOff} aria-label={t.radarMapHold}><Icon name="lock" /></button>
           {view && <button type="button" onClick={() => { stat("mtc"); centerMe(); }} title={t.radarMapMe}><Icon name="target" /> {t.radarMapMe}</button>}
@@ -2193,7 +2190,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
           {sel.keyId && isAutoKey(sel.keyId) && ownKeys.has(sel.keyId) && <span className="radar-note"> · {t.radarMyKeyAuto}</span>}
-          {/* 12-21 진행 중 퀘스트에 걸렸지만 '필수 아님' 표에 있어 자동 표시에서 뺀 열쇠 — 이유를 같이 보여 준다 */}
+          {/* 진행 중 퀘스트에 걸렸지만 '필수 아님' 표에 있어 자동 표시에서 뺀 열쇠 — 이유를 같이 보여 준다 */}
           {sel.keyId && !ownKeys.has(sel.keyId) && (() => { const o = data.quest_keys_optional?.find((x) => x.key === sel.keyId); return o ? <span className="radar-note"> · {t.radarKeyOptional.replace("{why}", o.why)}</span> : null; })()}
           {sel.keyId && <button type="button" className="radar-planadd" onClick={() => toggleMyKey(sel.keyId!)}>{ownKeys.has(sel.keyId) ? t.radarMyKeyOff : t.radarMyKeyOn}</button>}
           {planOpen && <button type="button" className="radar-planadd" onClick={() => addStop(sel.p, sel.name.split(" · ").slice(0, 2).join(" · "))}>＋ {t.radarPlanAdd}</button>}
@@ -2219,7 +2216,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
           mapName={doc.name}
           raidMin={doc.raid_min ?? null}
           side={data.map_source === "log" ? data.raid_side ?? null : null}
-          targets={(data.targets || []).filter((x) => x.kind !== "quest" || !hiddenQuests.has(x.task ?? x.name))} // 11-17 숨긴 퀘스트는 준비 화면·챙길 것에서도 뺀다
+          targets={(data.targets || []).filter((x) => x.kind !== "quest" || !hiddenQuests.has(x.task ?? x.name))} // 숨긴 퀘스트는 준비 화면·챙길 것에서도 뺀다
           bosses={doc.bosses ?? []}
           mines={doc.hazards.filter((h) => h.type === "minefield" && !h.nomark).length}
           snipers={doc.hazards.filter((h) => h.type === "sniper").length}
@@ -2249,7 +2246,7 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
             setPlanId(np.id);
           }}
           onChange={(np) => {
-            // 11-17 정류장을 지우거나 순서를 바꾸면 '지남' 표시도 그 정류장을 따라간다(순번만 기억해 옆 정류장으로 옮겨 붙었다)
+            // 정류장을 지우거나 순서를 바꾸면 '지남' 표시도 그 정류장을 따라간다(순번만 기억하면 옆 정류장으로 옮겨 붙는다)
             if (plan && np.id === plan.id && np.stops !== plan.stops && planDone.size) setPlanDone(remapDone(plan.stops, np.stops, planDone));
             upPlans((o) => o.map((x) => (x.id === np.id ? np : x)));
           }}

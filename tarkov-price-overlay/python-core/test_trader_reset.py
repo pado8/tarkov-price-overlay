@@ -1,4 +1,4 @@
-"""상인 재입고 시각(11-16) 시험 — 네트워크 없이. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_trader_reset.py
+"""상인 재입고 시각 시험 — 네트워크 없이. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_trader_reset.py
 ① ISO 시각 읽기 ② 문서 → 줄(이른 순, 시각 없는 상인 뺌, 이름 번역) ③ 언제 다시 받나(처음·2분 안엔 안 받음·지켜보는 상인이 지났을 때만·6시간)
 ④ 서비스: 받는 횟수가 늘지 않는다(주기 폴링 없음) ⑤ 값이 그대로면 stale ⑥ 받기 실패는 옛 값 + error."""
 import trader_reset as T
@@ -73,7 +73,7 @@ eq("⑥ 받기 실패 = 옛 값 + error", (len(r["traders"]), bool(r["error"]), 
 r = svc.get("regular", "ko", {"skier"}, now=BASE + 6000 + 61 + 560)
 eq("⑥ 실패 뒤에도 2분 안엔 다시 안 받는다", r["error"], None)
 
-# ⑦ 11-27 시즌 모드는 시즌 자료로(전엔 regular 로 바꿔 틀린 시각) · 모르는 모드는 regular
+# ⑦ 시즌 모드는 시즌 자료로 · 모르는 모드는 regular
 _asked = []
 svc2 = T.TraderResets(fetch=lambda mode: (_asked.append(mode) or {"traders": []}), names=lambda mode, lang: {})
 svc2.get("pvp-season", "ko", None, now=BASE)

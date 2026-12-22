@@ -1,4 +1,4 @@
-# 11-27 시즌 2 대비 — 게임 로그의 모드 이름표 판정. 시즌 이름표가 바뀌어도('PvpSeason2' 등) 시즌으로 읽고,
+# 게임 로그의 모드 이름표 판정. 시즌 이름표가 바뀌어도('PvpSeason2' 등) 시즌으로 읽고,
 # 모르는 이름표는 기억해 상태 응답(unknown_mode_words)으로 알린다.
 #   python test_season_mode.py
 import tempfile

@@ -62,7 +62,7 @@ fn reveal_overlay_no_activate(window: &tauri::WebviewWindow) {
 /// tao 의 set_ignore_cursor_events 는 창 플래그를 바꿀 때마다 창이 보이면 ShowWindow(SW_SHOW)를 불러 창을 **활성화**한다
 /// (tao 0.35.2 window_state.rs apply_diff, SW_SHOWNOACTIVATE 는 생성 직후 한 번뿐). 커서가 카드 위면 마우스 입력이
 /// 오버레이로 가서 Windows 가 활성화를 허락하고, 그 순간 게임이 포커스를 잃는다 — 전체 화면은 최소화, 창 모드는 게임이
-/// 다시 포커스를 가져가며 오버레이를 덮어 '마우스를 올리면 사라진다'(#55, 11-06 친구 제보·전체 창 모드에서도).
+/// 다시 포커스를 가져가며 오버레이를 덮어 '마우스를 올리면 사라진다'(전체 창 모드에서도).
 /// → 확장 스타일 비트만 직접 바꾸고 SetWindowPos(SWP_NOACTIVATE) — 활성화 없음. tao 와 같은 비트(TRANSPARENT|LAYERED).
 /// tao 는 자기 플래그로 스타일을 다시 계산할 때가 있어(보이기·숨기기 등) 프런트가 주기적으로 다시 맞춘다(바뀔 때만 실제 호출).
 #[cfg(windows)]
@@ -102,7 +102,7 @@ fn apply_click_through(window: &tauri::WebviewWindow, ignore: bool) -> bool {
     true
 }
 
-/// 11-18 커서가 지금 작업 표시줄(보조 모니터·미리보기 창 포함) 위에 있는가. 숨겨진 카드를 작업 표시줄 클릭으로 다시 띄울 때,
+/// 커서가 지금 작업 표시줄(보조 모니터·미리보기 창 포함) 위에 있는가. 숨겨진 카드를 작업 표시줄 클릭으로 다시 띄울 때,
 /// 다른 창이 닫히면서 Windows 가 오버레이에 포커스를 넘겨 준 경우와 구별한다.
 #[tauri::command]
 fn cursor_on_taskbar() -> bool {
@@ -142,7 +142,7 @@ fn cursor_on_taskbar() -> bool {
     false
 }
 
-/// 11-18 지금 앞 창이 이 앱의 창인가. 작업표시줄 미리보기를 누르면 포커스 신호가 오지 않을 때가 있어 앞 창이 바뀌는 순간을 직접 본다.
+/// 지금 앞 창이 이 앱의 창인가. 작업표시줄 미리보기를 누르면 포커스 신호가 오지 않을 때가 있어 앞 창이 바뀌는 순간을 직접 본다.
 #[tauri::command]
 fn overlay_foreground() -> bool {
     #[cfg(windows)]
@@ -164,7 +164,7 @@ fn overlay_foreground() -> bool {
     false
 }
 
-/// 진단 기록용(11-06): 지금 앞 창이 게임인가·오버레이인가·그 밖인가. 다른 프로그램 이름은 돌려주지 않는다(개인정보).
+/// 진단 기록용: 지금 앞 창이 게임인가·오버레이인가·그 밖인가. 다른 프로그램 이름은 돌려주지 않는다(개인정보).
 #[tauri::command]
 fn get_foreground_kind() -> String {
     #[cfg(windows)]
@@ -213,7 +213,7 @@ fn get_foreground_kind() -> String {
 }
 
 /// 프런트 클릭 투과 폴링이 부른다. 반환 = 실제로 바꿨는가(같으면 아무것도 안 함).
-/// label 없으면 본 창 — 11-12 나란히 보기와 함께 띄우는 미니맵 창("minimap")도 같은 방식으로(피드백 #61-5).
+/// label 없으면 본 창 — 나란히 보기와 함께 띄우는 미니맵 창("minimap")도 같은 방식으로.
 #[tauri::command]
 fn set_click_through(app: tauri::AppHandle, ignore: bool, label: Option<String>) -> bool {
     match app.get_webview_window(label.as_deref().unwrap_or("main")) {
@@ -231,10 +231,10 @@ fn show_overlay_passive(app: tauri::AppHandle, label: Option<String>) {
     }
 }
 
-/// 11-17 나란히 보기 전환의 최대화 허용 바꾸기 — 바꾸는 동안 창이 숨겨지면 포커스 없이 다시 보이게 한다.
+/// 나란히 보기 전환의 최대화 허용 바꾸기 — 바꾸는 동안 창이 숨겨지면 포커스 없이 다시 보이게 한다.
 /// F2(조회 키)는 창을 SW_SHOWNOACTIVATE 로 직접 띄워서(reveal_overlay_no_activate) tao 는 창이 여전히 '숨김'인 줄 안다.
 /// 그 상태에서 tao 의 창 플래그(최대화 허용)를 바꾸면 tao 가 자기 플래그로 스타일을 다시 계산하면서 창을 숨긴다
-/// (실측: F2 로 띄운 뒤 나란히 보기를 켜거나 끄면 IsWindowVisible false — 사용자에겐 '최소화된 것처럼' 사라짐).
+/// (F2 로 띄운 뒤 나란히 보기를 켜거나 끄면 IsWindowVisible false — 창이 '최소화된 것처럼' 사라진다).
 #[tauri::command]
 fn set_maximizable_keep_visible(app: tauri::AppHandle, maximizable: bool) {
     let Some(window) = app.get_webview_window("main") else { return };
@@ -246,7 +246,7 @@ fn set_maximizable_keep_visible(app: tauri::AppHandle, maximizable: bool) {
     }
 }
 
-/// 11-17 나란히 보기에서 화면 위로 끌어 최대화된 창을 푼다 — set_maximizable 과 같은 이유로 F2 로 띄운 창이 숨지 않게.
+/// 나란히 보기에서 화면 위로 끌어 최대화된 창을 푼다 — set_maximizable 과 같은 이유로 F2 로 띄운 창이 숨지 않게.
 /// (tao 는 플래그가 하나라도 바뀌면 apply_diff 끝에서 자기가 아는 보임 상태를 다시 적용한다 — 모르는 '보임'이면 SW_HIDE)
 #[tauri::command]
 fn unmaximize_keep_visible(app: tauri::AppHandle) {
@@ -285,9 +285,9 @@ struct SidecarChild(Mutex<Option<CommandChild>>);
 /// false, prevents the exit and hides to tray instead.
 struct IsQuitting(AtomicBool);
 
-/// 11-22 앞 실행이 비정상으로 끝났으면 그 설명(run_marker.rs) — 화면이 한 번 꺼내 하루 요약 ucx 로 센다.
+/// 앞 실행이 비정상으로 끝났으면 그 설명(run_marker.rs) — 화면이 한 번 꺼내 하루 요약 ucx 로 센다.
 /// 관리 상태(app.manage)로 두면 안 된다: Tauri 는 설정 파일의 창을 setup 보다 먼저 만들고, 창을 만드는 동안 화면의
-/// 첫 호출이 처리돼 '상태 미등록'으로 실패했다(실앱 확인). setup 과 이 명령 중 먼저 오는 쪽에서 딱 한 번 판정한다.
+/// 첫 호출이 처리돼 '상태 미등록'으로 실패한다. setup 과 이 명령 중 먼저 오는 쪽에서 딱 한 번 판정한다.
 static UNCLEAN_PREV: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
 
 fn unclean_prev() -> &'static Mutex<Option<String>> {
@@ -312,12 +312,12 @@ struct TrayNotifShown(AtomicBool);
 struct HotkeyConfig {
     lookup: Option<Shortcut>,
     toggle: Option<Shortcut>,
-    // 11-29 지도 층 단축키(위층·아래층) — 조회·토글과 달리 게임 전달(엿듣기)·마우스 없이 일반 등록만. 비우면 끔(기본)
+    // 지도 층 단축키(위층·아래층) — 조회·토글과 달리 게임 전달(엿듣기)·마우스 없이 일반 등록만. 비우면 끔(기본)
     floor_up: Option<Shortcut>,
     floor_down: Option<Shortcut>,
-    // 12-04 자동 조회 켜고 끄기(기본 없음) — 조회·토글처럼 게임 전달(엿듣기)·마우스 버튼도 된다
+    // 자동 조회 켜고 끄기(기본 없음) — 조회·토글처럼 게임 전달(엿듣기)·마우스 버튼도 된다
     auto: Option<Shortcut>,
-    // 12-05 미니맵만 숨기기·보이기(기본 없음) — 카드 토글과 따로. 엿듣기 없이 일반 등록·마우스 버튼
+    // 미니맵만 숨기기·보이기(기본 없음) — 카드 토글과 따로. 엿듣기 없이 일반 등록·마우스 버튼
     mini: Option<Shortcut>,
 }
 struct Hotkeys(Mutex<HotkeyConfig>);
@@ -369,7 +369,7 @@ struct MouseHotkeys(Arc<Mutex<MouseHotkeyConfig>>);
 struct MouseHotkeyStop(Arc<AtomicBool>);
 
 /// "조회 키를 게임에도 전달" 모드. RegisterHotKey로 잡은 키는 OS가 가로채서 전경 앱(게임)에
-/// 전달하지 않는다 — 일반 메시지도, Raw Input도 안 간다(2026-10-26 실험). 그래서 게임 스크린샷
+/// 전달하지 않는다 — 일반 메시지도, Raw Input도 안 간다. 그래서 게임 스크린샷
 /// 키와 같은 키를 쓰고 싶으면 등록 대신 **키 상태만 엿듣는다**(마우스 버튼과 같은 방식,
 /// device_query/GetAsyncKeyState). 게임에 키를 넣어 주는 방식(SendInput)은 안티치트 쪽
 /// 불확실성이 있어 쓰지 않는다.
@@ -392,7 +392,7 @@ struct KeyPollConfig {
 }
 struct KeyPolls(Arc<Mutex<KeyPollConfig>>);
 struct HotkeyPassthrough(AtomicBool);
-/// 11-07 '작업표시줄에 표시'(프런트 설정, 기본 켬). tao 의 set_skip_taskbar 는 ITaskbarList DeleteTab/AddTab 이라 창을
+/// '작업표시줄에 표시'(프런트 설정, 기본 켬). tao 의 set_skip_taskbar 는 ITaskbarList DeleteTab/AddTab 이라 창을
 /// 숨겼다 다시 보이면(트레이 → F2) Windows 가 버튼을 도로 붙인다 → 창을 보이는 모든 경로에서 다시 맞춘다(reapply_taskbar).
 struct ShowInTaskbar(AtomicBool);
 
@@ -451,7 +451,7 @@ fn parse_poll_key(accelerator: &str) -> Option<PollKey> {
     Some(pk)
 }
 
-/// 12-04 미니맵 잠깐 가리기 키 — 가로채지 않고 엿듣기만 한다(게임이 같은 키를 그대로 받는다). 마우스 휠·옆 버튼도 된다.
+/// 미니맵 잠깐 가리기 키 — 가로채지 않고 엿듣기만 한다(게임이 같은 키를 그대로 받는다). 마우스 휠·옆 버튼도 된다.
 #[derive(Default)]
 struct PeekBind {
     key: Option<PollKey>,
@@ -467,7 +467,7 @@ fn parse_peek_key(accelerator: &str) -> Option<PollKey> {
         "MouseMiddle" => Some(0x04),
         "MouseX1" => Some(0x05),
         "MouseX2" => Some(0x06),
-        // 12-06 사용자 '미니맵 숨기기가 원래 알트나 컨트롤 되는거 아니였나?': 이 칸은 GetAsyncKeyState 로 읽어 수식 키 하나만도 된다
+        // 이 칸은 GetAsyncKeyState 로 읽어 수식 키 하나만도 된다
         // (VK_CONTROL·VK_MENU = 왼쪽·오른쪽 둘 다). 전역 단축키 칸(RegisterHotKey)은 OS 가 수식 키 단독을 못 받아 그대로.
         "Ctrl" => Some(0x11),
         "Alt" => Some(0x12),
@@ -600,7 +600,7 @@ mod peek_tests {
         let k = parse_peek_key("Ctrl+M").unwrap();
         assert!(k.ctrl && k.vk == 0x4D);
         assert!(parse_peek_key("Nope").is_none());
-        // 12-06 수식 키 하나만 — 주 키로 쓰고 수식키 조건은 없음(그 키 자체가 눌려 있으면 됨)
+        // 수식 키 하나만 — 주 키로 쓰고 수식키 조건은 없음(그 키 자체가 눌려 있으면 됨)
         let c = parse_peek_key("Ctrl").unwrap();
         assert!(c.vk == 0x11 && !c.ctrl && !c.alt && !c.shift);
         let a = parse_peek_key("Alt").unwrap();
@@ -609,7 +609,7 @@ mod peek_tests {
     }
 }
 
-/// 11-19 게임 안 O 키(탈출구 목록 보기) — 게임이 맨 앞일 때 누르면 'game-key-o' 이벤트(유닉스 초). 화면이 지도 상태
+/// 게임 안 O 키(탈출구 목록 보기) — 게임이 맨 앞일 때 누르면 'game-key-o' 이벤트(유닉스 초). 화면이 지도 상태
 /// 요청에 실어 보내면 엔진이 그 뒤 15초 안의 스크린샷을 탈출구 목록 사진으로 읽는다(띠 판정 없이). 키를 읽기만 한다.
 fn start_o_key_watch(app: tauri::AppHandle) {
     const VK_O: u16 = 0x4F;
@@ -658,7 +658,7 @@ fn poll_mods_match(pk: &PollKey) -> bool {
 /// 엿듣기 키 한 틱 판정 → (울림, 지금 주 키 눌림). 울림 = **주 키가 이번 틱에 새로 눌렸고**(0x8000 상승,
 /// 또는 틱 사이 짧은 탭 = 0x0001 만 남음) **그 순간** 수식키가 정확히 일치할 때. 주 키를 누르고 있는 동안
 /// 수식키만 바뀌는 건 새 누름이 아니다.
-/// 2026-11-04: 예전엔 '주 키 눌림 && 수식키 일치' 조합의 상승을 봤다 — 조회 F2 + 토글 Shift+F2 일 때
+/// 예전엔 '주 키 눌림 && 수식키 일치' 조합의 상승을 봤다 — 조회 F2 + 토글 Shift+F2 일 때
 /// Shift+F2 를 누르고 Shift 를 F2 보다 먼저 떼면 'F2 && Shift 없음' 이 새로 참이 돼 빈 곳 조회가 한 번 더 터졌다.
 fn key_edge(prev_main_down: bool, main_state: u16, mods_match: bool) -> (bool, bool) {
     let down = main_state & 0x8000 != 0;
@@ -736,7 +736,7 @@ fn notify_minimized_to_tray(app: &tauri::AppHandle) {
 fn get_cursor_position() -> CursorNow {
     let device_state = DeviceState::new();
     let mouse = device_state.get_mouse();
-    // 11-08 '비켜 주기' 예외 키 — 게임이 앞이면 웹뷰는 키를 못 받으니 여기서 같이 읽는다(GetAsyncKeyState, 읽기만)
+    // '비켜 주기' 예외 키 — 게임이 앞이면 웹뷰는 키를 못 받으니 여기서 같이 읽는다(GetAsyncKeyState, 읽기만)
     let held = |vk: u16| async_key(vk) & 0x8000 != 0;
     let mods = (held(0x11) as u8) | ((held(0x10) as u8) << 1) | ((held(0x12) as u8) << 2); // Ctrl 1 · Shift 2 · Alt 4
     CursorNow {
@@ -824,7 +824,7 @@ fn apply_keyboard_hotkey(
     }
     let parsed = parse_accel(accelerator)?;
     if let Err(e) = gs.register(parsed.clone()) {
-        // 12-18 주말 점검: 새 키가 실패하면 옛 키를 되돌린다 — 전엔 옛 키를 이미 풀어 둔 채 끝나 그 칸이 빈 자리가 됐다
+        // 새 키가 실패하면 옛 키를 되돌린다 — 안 그러면 옛 키를 이미 풀어 둔 채 끝나 그 칸이 빈 자리가 된다
         // (다른 프로그램이 새 키를 잡고 있을 때 토글·자동·미니 단축키가 통째로 사라짐)
         if let Some(o) = old {
             if gs.register(o.clone()).is_ok() {
@@ -861,13 +861,13 @@ fn register_toggle_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<
     apply_keyboard_hotkey(&app, "toggle", &accelerator)
 }
 
-/// 12-04 자동 조회 켜고 끄기 단축키. 빈 문자열 = 없음(기본).
+/// 자동 조회 켜고 끄기 단축키. 빈 문자열 = 없음(기본).
 #[tauri::command]
 fn register_auto_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
     apply_keyboard_hotkey(&app, "auto", &accelerator)
 }
 
-/// 12-05 미니맵만 숨기기·보이기 단축키. 빈 문자열 = 없음(기본).
+/// 미니맵만 숨기기·보이기 단축키. 빈 문자열 = 없음(기본).
 #[tauri::command]
 fn register_mini_hotkey(app: tauri::AppHandle, accelerator: String) -> Result<(), String> {
     apply_keyboard_hotkey(&app, "mini", &accelerator)
@@ -883,7 +883,7 @@ fn register_auto_mouse(app: tauri::AppHandle, button: String) -> Result<(), Stri
     apply_mouse_hotkey(&app, "auto", &button)
 }
 
-/// 11-29 지도 층 단축키(사용 통계 분석 — 층 칩을 게임 중에 마우스로만 바꿨다). 빈 문자열 = 끔.
+/// 지도 층 단축키. 빈 문자열 = 끔.
 /// 조회·토글 키와 같으면 거절한다(그 키가 먹통이 되지 않게). 실패해도 다른 단축키는 그대로.
 #[tauri::command]
 fn register_floor_hotkeys(app: tauri::AppHandle, up: String, down: String) -> Result<(), String> {
@@ -1106,7 +1106,7 @@ fn unregister_all_hotkeys(app: tauri::AppHandle) -> Result<(), String> {
     cfg.toggle = None;
     cfg.auto = None;
     cfg.mini = None;
-    // 12-04 위의 unregister_all 이 층 단축키도 풀므로 기억도 비운다(화면이 키 정하기가 끝나면 다시 건다)
+    // 위의 unregister_all 이 층 단축키도 풀므로 기억도 비운다(화면이 키 정하기가 끝나면 다시 건다)
     cfg.floor_up = None;
     cfg.floor_down = None;
     drop(cfg);
@@ -1155,7 +1155,7 @@ fn recover_window_position(app: tauri::AppHandle) -> Result<(), String> {
         pos.x + 40,
         pos.y + 40
     );
-    // 12-19 주말 점검 app-072: 나란히 보기와 함께 띄운 미니맵 창도 — 전엔 본 창만 옮겨, 뺀 모니터에 남은 미니맵은 복구가 안 됐다.
+    // 나란히 보기와 함께 띄운 미니맵 창도 옮긴다 — 본 창만 옮기면 뺀 모니터에 남은 미니맵은 복구가 안 된다.
     // 주 모니터 오른쪽 위(앱이 처음 띄우는 자리와 같은 기준)로. 보이기 여부는 앱이 정하므로 위치만 바꾼다.
     if let Some(mini) = app.get_webview_window("minimap") {
         let msize = monitor.size();
@@ -1171,8 +1171,8 @@ fn recover_window_position(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn hide_to_tray(app: tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        // 11-17 본 창도 hide_window_hard 로 — 한 번 숨긴 뒤 F2(포커스 없이 보이기, SW_SHOWNOACTIVATE)로 띄운 창은 tao 가
-        // '숨김'으로 알고 있어 window.hide() 가 아무 일도 안 했다(실측: 두 번째 숨김 뒤에도 IsWindowVisible true, 미니맵 창과 같은 원인).
+        // 본 창도 hide_window_hard 로 — 한 번 숨긴 뒤 F2(포커스 없이 보이기, SW_SHOWNOACTIVATE)로 띄운 창은 tao 가
+        // '숨김'으로 알고 있어 window.hide() 가 아무 일도 안 한다(미니맵 창과 같은 원인).
         hide_window_hard(&window);
         println!("[tray] window hidden to tray");
     }
@@ -1187,7 +1187,7 @@ fn hide_to_tray(app: tauri::AppHandle) {
     notify_minimized_to_tray(&app);
 }
 
-/// 11-18 '작업표시줄에 표시'가 켜져 있을 때의 창 내리기 — 카드만 숨기고 작업표시줄 버튼은 남긴다(누르면 카드가 다시 뜬다).
+/// '작업표시줄에 표시'가 켜져 있을 때의 창 내리기 — 카드만 숨기고 작업표시줄 버튼은 남긴다(누르면 카드가 다시 뜬다).
 /// 창을 잠깐 최소화했다가 활성화 없이 되돌려 키보드 포커스를 아래 창(게임)에 돌려준다.
 #[tauri::command]
 fn hide_to_taskbar(app: tauri::AppHandle) {
@@ -1262,8 +1262,8 @@ fn hide_preview_rect(app: tauri::AppHandle, label: String) -> Result<(), String>
     Ok(())
 }
 
-/// 11-12 미니맵 창(나란히 보기와 함께, "minimap")은 reveal_overlay_no_activate(ShowWindow SW_SHOWNOACTIVATE)로 띄워서
-/// tao 는 아직 '숨김'으로 알고 있다 → window.hide() 가 아무것도 안 했다(실측: hide 호출 ok 뒤에도 IsWindowVisible true).
+/// 미니맵 창(나란히 보기와 함께, "minimap")은 reveal_overlay_no_activate(ShowWindow SW_SHOWNOACTIVATE)로 띄워서
+/// tao 는 아직 '숨김'으로 알고 있다 → window.hide() 가 아무것도 안 한다(hide 호출이 ok 여도 IsWindowVisible true).
 /// tao hide 와 함께 Windows 에 직접 SW_HIDE 도 보낸다(이미 숨김이면 아무 일 없음).
 fn hide_window_hard(window: &tauri::WebviewWindow) {
     let _ = window.hide();
@@ -1424,7 +1424,7 @@ fn find_installed_copy(app: tauri::AppHandle) -> Option<String> {
     installed_copy_path(&product_name(&app)).map(|p| p.to_string_lossy().into_owned())
 }
 
-/// Windows 기본 프로그램의 전체 경로(12-05 보안 점검). 이름만 주면 Rust 는 이 앱 폴더부터 찾으므로
+/// Windows 기본 프로그램의 전체 경로. 이름만 주면 Rust 는 이 앱 폴더부터 찾으므로
 /// 사용자가 쓸 수 있는 설치 폴더에 같은 이름 파일이 놓이면 그게 실행된다(관리자 재실행 경로 포함).
 /// %SystemRoot% 를 못 읽거나 파일이 없으면 예전처럼 이름만 쓴다.
 fn system_exe(rel: &str, name: &str) -> std::path::PathBuf {
@@ -1528,7 +1528,7 @@ fn resolve_install_id(candidate: String) -> String {
     id
 }
 
-/// 11-22 데이터 백업 복원을 수락하면 백업한 PC 의 설치 번호를 이 PC 가 이어받는다(사용자 결정 — 같은 사람이 PC 를 바꿔도
+/// 데이터 백업 복원을 수락하면 백업한 PC 의 설치 번호를 이 PC 가 이어받는다(같은 사람이 PC 를 바꿔도
 /// 통계에서 한 사람으로 남게). 형식(UUID 36자)이 맞을 때만 `install_id` 파일을 덮어쓴다. 성공하면 true.
 #[tauri::command]
 fn adopt_install_id(id: String) -> bool {
@@ -1549,12 +1549,12 @@ fn adopt_install_id(id: String) -> bool {
     std::fs::write(dir.join("install_id"), id).is_ok()
 }
 
-/// 종료 준비만(quitting 플래그 + 마우스 훅 정지 + 사이드카 kill). 11-03: 받아 둔
+/// 종료 준비만(quitting 플래그 + 마우스 훅 정지 + 사이드카 kill). 받아 둔
 /// 업데이트를 종료 때 설치할 때 설치 프로그램이 프로세스를 끝내기 전에 사이드카를
 /// 먼저 정리하려고 exit_app 에서 분리했다.
 #[tauri::command]
 fn prepare_quit(app: tauri::AppHandle) {
-    run_marker::end(); // 11-22 정상 종료 — 업데이트 설치 프로그램이 프로세스를 끝내기 전에도 여기를 지난다
+    run_marker::end(); // 정상 종료 — 업데이트 설치 프로그램이 프로세스를 끝내기 전에도 여기를 지난다
     if let Some(state) = app.try_state::<IsQuitting>() {
         state.0.store(true, Ordering::SeqCst);
     }
@@ -1585,7 +1585,7 @@ async fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Escape single quotes for the PowerShell single-quoted string literal.
     let exe_str = exe.to_string_lossy().replace('\'', "''");
-    // 12-18 주말 점검: UAC 창에서 '아니요'를 누르면 아무것도 안 켜지는데 이 앱은 이미 꺼져 앱이 사라졌다 →
+    // UAC 창에서 '아니요'를 누르면 아무것도 안 켜지는데 이 앱만 꺼지면 앱이 사라진다 →
     // PowerShell 이 끝날 때까지(UAC 답까지) 기다려 실패(취소)면 끄지 않고 오류를 돌려준다(화면은 관리자 안내 띠 그대로).
     // async 명령이라 기다리는 동안 창은 멈추지 않는다.
     let ps = powershell_exe();
@@ -1625,8 +1625,8 @@ async fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// 12-18 주말 점검: 트레이 메뉴 항목(표시·설정·창 위치 복구·종료) — 화면 언어를 받으면 글자를 바꾼다(set_tray_lang).
-/// 전엔 '표시 / Show' 처럼 한국어·영어 고정이라 ru·zh 화면에선 섞여 보였다. 화면이 언어를 알리기 전엔 그 고정 문구 그대로.
+/// 트레이 메뉴 항목(표시·설정·창 위치 복구·종료) — 화면 언어를 받으면 글자를 바꾼다(set_tray_lang).
+/// 화면이 언어를 알리기 전엔 '표시 / Show' 처럼 한국어·영어 고정 문구 그대로.
 struct TrayItems(std::sync::Mutex<Vec<MenuItem<tauri::Wry>>>);
 
 #[tauri::command]
@@ -1650,18 +1650,17 @@ fn set_tray_lang(app: tauri::AppHandle, lang: String) -> Result<(), String> {
 /// looping forever would just burn CPU re-loading OCR models.
 const SIDECAR_MAX_RESTARTS: u32 = 5;
 
-/// 11-08 통계: 1.3.0 신규 설치 1곳이 조회 132건 중 ~119건 실패, 텔레메트리 sidecar_fail = dead:spawn_failed:_os_error_2_
-/// (파일 없음 — 백신이 tarkov-server.exe 를 격리한 것으로 추정). 재시도 5번(~62초) 뒤에야 '앱을 다시 실행'만 알렸는데
-/// 다시 실행해도 소용없다 → 띄우기가 '파일 없음'으로 실패하면 바로 웹뷰에 알린다(실행당 한 번). 재시도는 그대로.
+/// 엔진 파일이 없으면(os error 2 — 백신이 tarkov-server.exe 를 격리한 경우 등) 다시 실행해도 소용없다.
+/// 띄우기가 '파일 없음'으로 실패하면 바로 웹뷰에 알린다(실행당 한 번). 재시도는 그대로.
 static SIDECAR_MISSING_SENT: AtomicBool = AtomicBool::new(false);
 
-/// 11-15 releases 이슈 #5: Windows 11 스마트 앱 컨트롤이 서명 없는 새 tarkov-server.exe 를 막으면 띄우기가
-/// os error 4551("An Application Control policy has blocked this file")로 실패하고, 화면은 '엔진 시작 중'에 멈춰 있었다.
+/// releases 이슈 #5: Windows 11 스마트 앱 컨트롤이 서명 없는 새 tarkov-server.exe 를 막으면 띄우기가
+/// os error 4551("An Application Control policy has blocked this file")로 실패한다.
 /// 재시도해도 같으니 바로 웹뷰에 알린다(실행당 한 번). 재시도는 그대로.
 static SIDECAR_BLOCKED_SENT: AtomicBool = AtomicBool::new(false);
 
-/// 12-06 통계: 1.3.8 에서 엔진이 0xC000001D(STATUS_ILLEGAL_INSTRUCTION — 이 CPU 가 못 도는 명령)로 연달아 죽어 포기한 PC 가
-/// 나왔다(sidecar_fail dead:unexpected_exit_code=-1073741795, 파이썬 오류 꼬리표 없음 = 네이티브 코드에서 죽음). 한 번 그렇게
+/// 엔진이 0xC000001D(STATUS_ILLEGAL_INSTRUCTION — 이 CPU 가 못 도는 명령)로 연달아 죽는 PC 가 있다
+/// (종료 코드 -1073741795, 파이썬 오류 꼬리표 없음 = 네이티브 코드에서 죽음). 한 번 그렇게
 /// 죽으면 이번 실행 동안은 torch·oneDNN·OpenCV 를 AVX2 미만 경로로 띄우고(safe_cpu_env — 같은 OCR 결과·속도 확인), 실패 이유에
 /// 이 CPU 의 기능 꼬리표(cpu_feature_tag)를 붙여 통계·화면이 'CPU 가 지원 안 함'과 '기능은 있는데 죽음(불안정)'을 가른다.
 const STATUS_ILLEGAL_INSTRUCTION: i32 = 0xC000_001Du32 as i32;
@@ -1694,7 +1693,7 @@ fn cpu_feature_tag() -> String {
     }
 }
 
-/// 안전 CPU 모드 환경 변수 — AVX2 이상 경로를 끈다(12-06 빌드 PC 에서 OCR 결과·시간 같음 확인).
+/// 안전 CPU 모드 환경 변수 — AVX2 이상 경로를 끈다(OCR 결과·시간은 같다).
 /// OpenCV 는 모르는 이름이면 경고를 내므로 AVX2·FMA3·FP16 만.
 const SAFE_CPU_ENV: [(&str, &str); 4] = [
     ("ATEN_CPU_CAPABILITY", "default"),
@@ -1703,8 +1702,8 @@ const SAFE_CPU_ENV: [(&str, &str); 4] = [
     ("OPENCV_CPU_DISABLE", "AVX2,FMA3,FP16"),
 ];
 
-/// 12-06 통계 후속: 그 PC 는 몇 분~수십 분 조회가 잘 되다 도중에 죽었다(CPU 기능은 있는데 불안정한 쪽으로 보임) — 앱을 다시 켜면
-/// 다시 일반 모드로 떠 같은 일을 되풀이했다. 한 번 이 오류가 나면 표시 파일을 남겨 30일 동안은 켤 때부터 안전 CPU 모드로 띄운다.
+/// 몇 분~수십 분 조회가 잘 되다 도중에 죽는 PC 도 있다(CPU 기능은 있는데 불안정) — 앱을 다시 켜면
+/// 다시 일반 모드로 떠 같은 일을 되풀이한다. 한 번 이 오류가 나면 표시 파일을 남겨 30일 동안은 켤 때부터 안전 CPU 모드로 띄운다.
 /// 파일: %LOCALAPPDATA%\TarkovPriceOverlay\safe_cpu — 마지막으로 이 오류가 난 unix 초.
 const SAFE_CPU_KEEP_SECS: u64 = 30 * 24 * 3600;
 
@@ -1728,7 +1727,7 @@ fn safe_cpu_persisted() -> bool {
         .is_some_and(|c| safe_cpu_still_valid(&c, unix_now()))
 }
 
-/// 12-14 피드백 진단 첨부: 엔진(CPU) 상태 한 줄 — 엔진이 죽어 있어도 셸이 대답한다. 로컬 값만(밖으로 보내지 않음, 진단 첨부를 켠 피드백에만 실림).
+/// 피드백 진단 첨부: 엔진(CPU) 상태 한 줄 — 엔진이 죽어 있어도 셸이 대답한다. 로컬 값만(밖으로 보내지 않음, 진단 첨부를 켠 피드백에만 실림).
 /// cpu=<ILLINS_cpuok|ILLINS_no_…> 안전모드=<이번 실행 0|1> 표시=<safe_cpu 파일: 없음|n일 전>
 #[tauri::command]
 fn engine_diag() -> String {
@@ -1754,7 +1753,7 @@ fn persist_safe_cpu() {
     }
 }
 
-/// 11-11 받아 둔 업데이트를 다음 실행 때 설치할지 — 게임(EscapeFromTarkov.exe)이 켜져 있으면 설치·재시작하지 않는다.
+/// 받아 둔 업데이트를 다음 실행 때 설치할지 — 게임(EscapeFromTarkov.exe)이 켜져 있으면 설치·재시작하지 않는다.
 /// 앞 창 종류(foreground_kind)는 게임이 맨 앞일 때만 잡혀서, 게임을 켜 둔 채 다른 창을 보고 있으면 놓친다 → 프로세스 목록으로 본다.
 #[tauri::command]
 fn game_running() -> bool {
@@ -1792,7 +1791,7 @@ fn game_running() -> bool {
     }
 }
 
-/// 11-10 통계: 앱 자원 사용량 표본 — 이 앱 아래 프로세스 전체(화면 WebView2 + 시세 엔진)의 누적 CPU 시간(ms)과 메모리(작업 집합).
+/// 앱 자원 사용량 표본 — 이 앱 아래 프로세스 전체(화면 WebView2 + 시세 엔진)의 누적 CPU 시간(ms)과 메모리(작업 집합).
 /// 시세 엔진(tarkov-server*)은 따로 센다. 웹뷰가 1분 간격 두 번 읽어 '가만히 있을 때 CPU'를 계산해 하루 요약에 싣는다.
 /// 내용(경로·창 제목)은 보지 않고 숫자만.
 #[tauri::command]
@@ -1876,7 +1875,7 @@ fn proc_usage_windows() -> serde_json::Value {
     }
 }
 
-/// 웹뷰가 뜰 때 묻는다 — 사이드카는 웹뷰가 듣기 전에 띄우므로 첫 실패 이벤트는 놓친다(11-08 재현).
+/// 웹뷰가 뜰 때 묻는다 — 사이드카는 웹뷰가 듣기 전에 띄우므로 첫 실패 이벤트는 놓친다.
 #[tauri::command]
 fn sidecar_missing_state() -> bool {
     SIDECAR_MISSING_SENT.load(Ordering::SeqCst)
@@ -1887,7 +1886,7 @@ fn sidecar_blocked_state() -> bool {
     SIDECAR_BLOCKED_SENT.load(Ordering::SeqCst)
 }
 
-/// 11-19 다른 프로그램이 엔진 포트를 잡고 있어 기다리는 중인가 — 앱 시작 때 바로 걸리면 웹뷰가 이벤트를 못 듣는다.
+/// 다른 프로그램이 엔진 포트를 잡고 있어 기다리는 중인가 — 앱 시작 때 바로 걸리면 웹뷰가 이벤트를 못 듣는다.
 #[tauri::command]
 fn sidecar_port_busy_state() -> bool {
     SIDECAR_PORT_BUSY_SENT.load(Ordering::SeqCst)
@@ -1901,7 +1900,7 @@ fn sidecar_missing(err: &str) -> bool {
     if err.contains("os error 2") || err.contains("os error 3") {
         return true;
     }
-    // 11-15: 파이썬 코드 묶음이 exe 옆 tarkov-server.pkg 로 나뉘었다(spec append_pkg=False) — 백신이 둘 중 하나만 치워도 못 뜬다
+    // 파이썬 코드 묶음이 exe 옆 tarkov-server.pkg 로 나뉘었다(spec append_pkg=False) — 백신이 둘 중 하나만 치워도 못 뜬다
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| !d.join("tarkov-server.exe").exists() || !d.join("tarkov-server.pkg").exists()))
@@ -1915,7 +1914,6 @@ fn is_quitting(app: &tauri::AppHandle) -> bool {
         .unwrap_or(true)
 }
 
-/// 11-18 통계: 1.3.2 에서 엔진이 '종료 코드 1'로 거듭 꺼지는 사람이 늘었는데(27명) 이유가 안 보였다.
 /// 엔진 오류 출력의 한 줄에서 **오류 이름과 번호만** 뽑는다(예: "OSError: [WinError 10048] ..." → "OSError_10048",
 /// uvicorn "ERROR: [Errno 10048] error while attempting to bind ..." → "bind_10048"). 경로·사용자 이름·메시지 문장은 담지 않는다.
 /// 오류 줄이 아니면 None.
@@ -1950,10 +1948,9 @@ fn sidecar_err_tag(line: &str) -> Option<String> {
     Some(tag.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect())
 }
 
-/// 11-19 통계: 1.3.3·1.3.4 의 엔진 '종료 코드 1'은 전부 포트 8765 충돌(bind_10048)이었다. 재현 결과 앱만 비정상 종료되면
-/// 엔진이 혼자 남아 포트를 계속 잡고, 다시 켠 앱의 새 엔진은 5번 실패한 뒤 포기했다.
+/// 앱만 비정상 종료되면 엔진이 혼자 남아 포트를 계속 잡고, 다시 켠 앱의 새 엔진은 포트 충돌(bind_10048)로 뜨지 못한다.
 /// 포트 주인이 남은 우리 엔진이면 끄고 새로 띄우고, 다른 프로그램이면 건드리지 않고 사용자에게 알린다.
-/// 11-23 엔진 포트 후보(깃허브 이슈 #3: Anki 확장 AnkiConnect 가 8765 를 기본으로 써서 엔진이 끝내 못 떴다). 앞에서부터
+/// 엔진 포트 후보(깃허브 이슈 #3: Anki 확장 AnkiConnect 가 8765 를 기본으로 쓴다). 앞에서부터
 /// 비어 있거나 남은 우리 엔진이 잡은 첫 포트를 쓰고, 엔진에는 TPO_ENGINE_PORT 로 넘긴다. 화면은 engine_port 명령·'engine-port'
 /// 알림으로 받는다(src/engine.ts). 가이드 사이트도 같은 순서로 찾으니 바꾸면 가이드 사이트도 같이 고칠 것.
 const SIDECAR_PORTS: [u16; 3] = [8765, 18765, 28765];
@@ -1965,7 +1962,7 @@ fn sidecar_port() -> u16 {
     SIDECAR_PORT.load(Ordering::SeqCst)
 }
 
-/// 11-23 점검: 엔진이 붙지 못한 포트(비트 = SIDECAR_PORTS 순서). 주인이 안 보이는 실패도 있어서다 — Windows 예약 포트 범위
+/// 엔진이 붙지 못한 포트(비트 = SIDECAR_PORTS 순서). 주인이 안 보이는 실패도 있어서다 — Windows 예약 포트 범위
 /// (Hyper-V·WSL, bind_10013)나 끌 수 없는 옛 엔진(관리자 실행 때 남은 것) — 이번 실행 동안은 다음 후보를 먼저 쓴다.
 static SIDECAR_PORT_BAD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -2080,7 +2077,7 @@ fn clear_stale_sidecar() {
     use windows_sys::Win32::System::Threading::{
         OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
     };
-    // 11-23 후보 포트 모두 — 지난 실행의 엔진이 다른 후보 포트에 남아 있을 수 있다
+    // 후보 포트 모두 — 지난 실행의 엔진이 다른 후보 포트에 남아 있을 수 있다
     for port in SIDECAR_PORTS {
         let PortOwner::OwnEngine(pid) = sidecar_port_owner_of(port) else {
             continue;
@@ -2157,12 +2154,12 @@ fn schedule_sidecar_restart(app: tauri::AppHandle, next: u32, why: &str) {
         // Tell the webview so it can stop promising "auto-recovering" — at
         // this point only an app restart brings lookups back, and the user
         // deserves accurate instructions instead of an infinite F2 loop.
-        // 11-03: 마지막 실패 이유를 같이 보낸다(텔레메트리 sidecar_fail dead:<이유>).
+        // 마지막 실패 이유를 같이 보낸다(텔레메트리 sidecar_fail dead:<이유>).
         let _ = app.emit("sidecar-dead", why.to_string());
         return;
     }
-    // 11-09 통계: 재시작이 몇 번 일어나는지(하루 요약 sr) — 포기 전의 조용한 재시작은 웹뷰가 몰랐다
-    // 12-14 이유도 같이('다음 번호|이유') — 화면이 연속 조회 실패 기록(help engine_fail)에 마지막 종료 코드를 붙인다
+    // 재시작이 몇 번 일어나는지(하루 요약 sr) — 포기 전의 조용한 재시작도 웹뷰가 알게
+    // 이유도 같이('다음 번호|이유') — 화면이 연속 조회 실패 기록(help engine_fail)에 마지막 종료 코드를 붙인다
     let _ = app.emit("sidecar-restart", format!("{next}|{why}"));
     // Exponential backoff (2,4,8,16,32s ≈ 62s window): a fixed 2s delay
     // burned the whole budget in ~10s, which is SHORTER than a typical
@@ -2185,8 +2182,8 @@ fn schedule_sidecar_restart(app: tauri::AppHandle, next: u32, why: &str) {
     });
 }
 
-/// 11-19 엔진 포트를 다른 프로그램이 잡고 있으면 엔진을 띄우지 않는다. 띄워도 모델(8~10초·약 800MB)을 다 올린 뒤에야 포트를
-/// 못 열어 꺼지고, 예전엔 그걸 재시도 5번(약 62초) 되풀이했다. 대신 웹뷰에 알리고 5초마다 포트만 확인하다가 비면 띄운다.
+/// 엔진 포트를 다른 프로그램이 잡고 있으면 엔진을 띄우지 않는다. 띄워도 모델(8~10초·약 800MB)을 다 올린 뒤에야 포트를
+/// 못 열어 꺼지기만 한다. 대신 웹뷰에 알리고 5초마다 포트만 확인하다가 비면 띄운다.
 /// 재시도 횟수는 쓰지 않는다(다른 프로그램이 오래 잡고 있어도 놓는 순간 살아나게).
 const PORT_WAIT_SECS: u64 = 5;
 
@@ -2226,7 +2223,7 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
         Ok(c) => {
             let mut c = c.env("TPO_ENGINE_PORT", port.to_string());
             if cfg!(debug_assertions) {
-                c = c.env("TPO_APP_DEV", "1"); // 12-18: 엔진이 개발 출처(localhost:1420)를 받는 것은 `tauri dev` 때만
+                c = c.env("TPO_APP_DEV", "1"); // 엔진이 개발 출처(localhost:1420)를 받는 것은 `tauri dev` 때만
             }
             if !SIDECAR_SAFE_CPU.load(Ordering::SeqCst) && safe_cpu_persisted() {
                 SIDECAR_SAFE_CPU.store(true, Ordering::SeqCst); // 지난 실행(30일 안)에 이 오류가 났던 PC — 켤 때부터
@@ -2271,7 +2268,7 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
     };
     println!("[sidecar] tarkov-server spawned (attempt {attempt})");
     tie_sidecar_to_app(child.pid());
-    // 11-09 검토: 첫 시도만 '파일 없음'(백신이 검사 중 잠깐 치움)이고 재시도가 성공하면 플래그를 풀어 웹뷰가 잘못 안내하지 않게
+    // 첫 시도만 '파일 없음'(백신이 검사 중 잠깐 치움)이고 재시도가 성공하면 플래그를 풀어 웹뷰가 잘못 안내하지 않게
     SIDECAR_MISSING_SENT.store(false, Ordering::SeqCst);
     SIDECAR_BLOCKED_SENT.store(false, Ordering::SeqCst);
     if let Some(state) = app.try_state::<SidecarChild>() {
@@ -2347,13 +2344,13 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
             SIDECAR_PORT_BUSY_SENT.store(false, Ordering::SeqCst);
         }
         if exit_code == Some(STATUS_ILLEGAL_INSTRUCTION) && last_err.is_none() {
-            // 12-06 이 CPU 가 못 도는 명령 — 다음부터 안전 CPU 모드로 띄우고, 그래도 죽으면 꼬리표 끝에 _safe
+            // 이 CPU 가 못 도는 명령 — 다음부터 안전 CPU 모드로 띄우고, 그래도 죽으면 꼬리표 끝에 _safe
             let was_safe = SIDECAR_SAFE_CPU.swap(true, Ordering::SeqCst);
             persist_safe_cpu(); // 다음 실행도 켤 때부터 안전 모드(30일)
             let tag = cpu_feature_tag();
             eprintln!("[sidecar] illegal instruction (0xC000001D) - {tag}, safe CPU mode was {was_safe}");
-            // 하루 요약 eil + 12-14 실행당 1번 바로 기록(sidecar_fail illins:<태그>[_safe]) — 60초 넘게 살다 죽으면 포기(dead)로 안 가
-            // 기록이 안 남던 것(1.3.9 안전 모드로도 조회 24번 전부 실패한 PC). _safe = 안전 CPU 모드로 띄운 엔진도 같은 오류로 죽음
+            // 하루 요약 eil + 실행당 1번 바로 기록(sidecar_fail illins:<태그>[_safe]) — 60초 넘게 살다 죽으면 포기(dead)로 안 가
+            // 기록이 안 남기 때문. _safe = 안전 CPU 모드로 띄운 엔진도 같은 오류로 죽음
             let _ = app.emit("sidecar-illins", format!("{tag}{}", if was_safe { "_safe" } else { "" }));
             why = format!("{why}|{tag}{}", if was_safe { "_safe" } else { "" });
         }
@@ -2367,10 +2364,10 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
             };
             why = format!("{why}|{tag}{owner}"); // 텔레메트리 sidecar_fail dead:<이유>|<오류 이름_번호>[_other|_own]
             if bind {
-                // 11-23 이 포트에 못 붙었다 — 띄우는 사이 다른 프로그램이 잡음(10048)·Windows 예약 범위(10013, 주인이 안 보임)·
-                // 끌 수 없는 옛 엔진. 전엔 10048+다른 프로그램만 다음 후보로 넘겨 나머지는 같은 포트만 5번 다시 하다 포기했다.
+                // 이 포트에 못 붙었다 — 띄우는 사이 다른 프로그램이 잡음(10048)·Windows 예약 범위(10013, 주인이 안 보임)·
+                // 끌 수 없는 옛 엔진. 어느 경우든 같은 포트만 다시 하면 5번 뒤 포기하게 된다.
                 // 다음 후보가 있으면 바로 그 포트로, 모두 다른 프로그램이 잡고 있으면 빌 때까지 기다린다(그때만 'busy' 안내 —
-                // 다음 후보로 넘어갈 때 보내면 엔진이 뜨는 동안 '세 포트 모두 사용 중' 안내가 틀리게 남았다).
+                // 다음 후보로 넘어갈 때 보내면 엔진이 뜨는 동안 '세 포트 모두 사용 중' 안내가 틀리게 남는다).
                 let failed = sidecar_port();
                 SIDECAR_PORT_BAD.fetch_or(port_bit(failed), Ordering::SeqCst);
                 match pick_sidecar_port() {
@@ -2391,11 +2388,11 @@ fn spawn_and_watch_sidecar(app: tauri::AppHandle, attempt: u32) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-/// 12-18 주말 점검(app-027): 단일 실행 플러그인보다 먼저 도는 두 가지.
+/// 단일 실행 플러그인보다 먼저 도는 두 가지.
 /// ① `--wait-pid <pid>`: 관리자로 다시 켤 때(relaunch_as_admin) 옛 앱이 꺼질 때까지 최대 15초 기다린다 — 옛 앱은 UAC 답을
 ///    받은 뒤에야 끄므로, 안 기다리면 새 앱이 옛 잠금을 보고 '이미 실행 중'으로 스스로 꺼져 둘 다 사라질 수 있다.
 /// ② 관리자 앱이 이미 떠 있는데 일반 권한으로 또 켜면, 관리자 쪽 잠금(뮤텍스)을 열 권한이 없어 CreateMutexW 가
-///    ERROR_ALREADY_EXISTS 대신 ERROR_ACCESS_DENIED 를 받는다 — 플러그인은 앞의 것만 보므로 두 번째 앱이 그대로 떴다
+///    ERROR_ALREADY_EXISTS 대신 ERROR_ACCESS_DENIED 를 받는다 — 플러그인은 앞의 것만 보므로 두 번째 앱이 그대로 뜬다
 ///    (트레이 아이콘 두 개·엔진 포트 충돌). 같은 이름 잠금을 전체 권한으로 열어 보고 '거부'면 안내 창을 띄우고 끝낸다.
 #[cfg(windows)]
 fn pre_single_instance_guard() {
@@ -2500,8 +2497,8 @@ pub fn run() {
                             None
                         }
                     };
-                    // 11-29 층 단축키는 지도(본 창·미니맵 창)에만 알린다 — 창을 띄우거나 커서를 읽지 않는다(조회와 달리 화면이 바뀌면 안 됨)
-                    // 12-04 자동 조회 켜고 끄기도 같다 — 창은 그대로 두고 알리기만
+                    // 층 단축키는 지도(본 창·미니맵 창)에만 알린다 — 창을 띄우거나 커서를 읽지 않는다(조회와 달리 화면이 바뀌면 안 됨)
+                    // 자동 조회 켜고 끄기도 같다 — 창은 그대로 두고 알리기만
                     if let Some(ev @ ("hotkey-floor-up" | "hotkey-floor-down" | "hotkey-auto" | "hotkey-mini")) = kind {
                         println!("[hotkey] {ev}");
                         let _ = app.emit(ev, ());
@@ -2612,9 +2609,9 @@ pub fn run() {
             unmaximize_keep_visible
         ])
         .setup(|app| {
-            // 11-22 비정상 종료 계측: 앞 실행의 표시가 남았는지 보고 새 표시를 쓴다(run_marker.rs)
+            // 비정상 종료 계측: 앞 실행의 표시가 남았는지 보고 새 표시를 쓴다(run_marker.rs)
             let _ = unclean_prev(); // 화면이 아직 안 불렀으면 여기서 판정·새 표시(위 UNCLEAN_PREV 설명)
-            // 11-19 지금 버전의 받아 둔 설치 파일은 이미 설치된 것 — 지운다(update_cache.rs)
+            // 지금 버전의 받아 둔 설치 파일은 이미 설치된 것 — 지운다(update_cache.rs)
             update_cache::clear_installed(app.handle(), env!("CARGO_PKG_VERSION"));
             start_o_key_watch(app.handle().clone());
             start_peek_watch(app.handle().clone(), app.state::<PeekKey>().0.clone());
@@ -2688,7 +2685,7 @@ pub fn run() {
                         }
                     }
                     "exit" => {
-                        // 11-03: 바로 끝내지 않고 JS 에 먼저 알린다 — 받아 둔 업데이트가
+                        // 바로 끝내지 않고 JS 에 먼저 알린다 — 받아 둔 업데이트가
                         // 있으면 JS 가 설치를 띄운 뒤 exit_app 을 부른다. 웹뷰가 먹통이면
                         // 8초 뒤 여기서 강제 종료(안전장치).
                         let _ = app.emit("tray-exit", ());
@@ -2736,7 +2733,7 @@ pub fn run() {
             if !quitting {
                 api.prevent_exit();
                 if let Some(window) = app_handle.get_webview_window("main") {
-                    hide_window_hard(&window); // 11-17 hide_to_tray 와 같은 이유
+                    hide_window_hard(&window); // hide_to_tray 와 같은 이유
                 }
                 // Hide preview rectangles too (same reason as hide_to_tray:
                 // they're independent windows that survive main-window hide).
@@ -2766,7 +2763,7 @@ pub fn run() {
 
 #[cfg(all(test, windows))]
 mod proc_usage_tests {
-    // 11-10: 자원 사용량 명령이 실제 숫자를 돌려주는지(시험 프로세스 자신이 '앱' 쪽으로 잡혀야 한다)
+    // 자원 사용량 명령이 실제 숫자를 돌려주는지(시험 프로세스 자신이 '앱' 쪽으로 잡혀야 한다)
     #[test]
     fn proc_usage_reports_self() {
         let v = super::proc_usage_windows();
@@ -2780,7 +2777,7 @@ mod proc_usage_tests {
 mod sidecar_port_tests {
     use super::{choose_port, port_bit, sidecar_err_tag};
 
-    // 11-23 점검: Windows 예약 포트 범위(Hyper-V·WSL)에 걸리면 uvicorn 이 10013 으로 실패한다 — 이것도 bind_ 로 잡혀야 다음 후보로 넘어간다
+    // Windows 예약 포트 범위(Hyper-V·WSL)에 걸리면 uvicorn 이 10013 으로 실패한다 — 이것도 bind_ 로 잡혀야 다음 후보로 넘어간다
     #[test]
     fn excluded_range_bind_error_is_tagged() {
         let line = "ERROR:    [Errno 10013] error while attempting to bind on address ('127.0.0.1', 8765): 액세스 권한에 의해 숨겨진 소켓에 액세스를 시도했습니다";
@@ -2836,7 +2833,7 @@ mod sidecar_err_tag_tests {
 mod floor_hotkey_tests {
     use super::parse_accel;
 
-    // 11-29 설정 › 지도 층 바꾸기 단축키의 선택지(App.tsx FLOOR_HOTKEYS)가 모두 읽히고 위·아래가 서로 다른 키인지
+    // 설정 › 지도 층 바꾸기 단축키의 선택지(App.tsx FLOOR_HOTKEYS)가 모두 읽히고 위·아래가 서로 다른 키인지
     #[test]
     fn floor_hotkey_choices_parse() {
         for (up, down) in [("Ctrl+PageUp", "Ctrl+PageDown"), ("Ctrl+NumpadAdd", "Ctrl+NumpadSubtract"), ("Alt+PageUp", "Alt+PageDown")] {
@@ -2853,7 +2850,7 @@ mod floor_hotkey_tests {
 mod illins_tests {
     use super::*;
 
-    /// 12-06 통계에 찍힌 종료 코드(-1073741795)가 0xC000001D 와 같고, 이 PC(AVX2 있음)에선 cpuok 꼬리표
+    /// 종료 코드 -1073741795 는 0xC000001D 와 같고, AVX2 가 있는 PC 에선 cpuok 꼬리표
     #[test]
     fn illegal_instruction_code_and_cpu_tag() {
         assert_eq!(STATUS_ILLEGAL_INSTRUCTION, -1073741795);

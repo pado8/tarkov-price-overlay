@@ -147,7 +147,7 @@ os.environ["TPO_PRICE_SOURCE"] = "graphql"
 check("TPO_PRICE_SOURCE=graphql 이면 GraphQL 먼저", ta._source_order() == ["graphql", "json"])
 os.environ.pop("TPO_PRICE_SOURCE", None)
 
-# 9) 같은 전체 이름 충돌 — 시세 없는 변형이 시세 있는 원본을 가리지 않는다(피드백 #52 진단)
+# 9) 같은 전체 이름 충돌 — 시세 없는 변형이 시세 있는 원본을 가리지 않는다
 reset()
 ta._fetch_hideout_index = lambda lang: ({}, [])
 orig = {"id": "59fb0428", "name": "물품 보관함 (Item case)", "shortName": "물품 보관함", "types": ["container"],
@@ -164,7 +164,7 @@ a2 = dict(variant, id="a1", name="Same2"); b2 = dict(variant, id="b2", name="Sam
 check("둘 다 시세 없으면 예전대로 나중 것", ta._install_catalog("ko", "regular", [a2, b2], ({}, []), "json")["Same2"]["id"] == "b2")
 
 
-# 10) 11-03 스크린샷 QA 회귀 — 짧은 조각 거짓 양성·거래 버튼 노이즈·별칭표(data/item_alias.json)
+# 10) 스크린샷 회귀 — 짧은 조각 거짓 양성·거래 버튼 노이즈·별칭표(data/item_alias.json)
 reset()
 import ocr  # noqa: E402
 base = {"sellFor": [], "avg24hPrice": 1000, "width": 1, "height": 1, "weight": 0.1}
@@ -196,13 +196,13 @@ check("별칭은 기존 이름을 덮지 않음",
       ta._price_cache[("ko", "pve")]["전선"]["id"] == "5c06779c86f77426e00dd782" and ta._price_cache[("ko", "pve")]["Bolts"]["id"] == "bolts")
 for noise in ("SPACE", " space ", "거래하기", "P 1 141", "P27 356"):
     check(f"거래 화면 노이즈 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))
-# 12-07 사용자 제보: '₽15 736' 이 'P1s 736'(5→s)으로 읽혀 'ADAR … 카빈' 이 'ADAR … 카빈 PK-06'(프리셋)으로 퍼지 일치
+# '₽15 736' 이 'P1s 736'(5→s)으로 읽히면 'ADAR … 카빈' 이 'ADAR … 카빈 PK-06'(프리셋)으로 퍼지 일치한다
 for noise in ("P1s 736", "P1O 250", "₽15 736"):
     check(f"헷갈린 글자 섞인 가격 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))
 for name in ("P90", "PK-06", "PP-19-01"):
     check(f"아이템 이름 {name!r} 는 상태줄 아님", not ocr.is_price_or_status_line(name))
 check("가격 꼬리 떼기 'ADAR 2-15 556x45 카반 P1s 736'", ocr.strip_price_tail("ADAR 2-15 556x45 카반 P1s 736") == "ADAR 2-15 556x45 카반")
-# 12-09 실제 화면 QA: 같은 툴팁이 'Pis 736'(1→i)으로도 읽혀 PK-06 으로 다시 감 — 이 PC 조회 기록의 실제 꼴(첫 자리도 헷갈린 글자)
+# 같은 툴팁이 'Pis 736'(1→i)으로도 읽힌다(첫 자리도 헷갈린 글자)
 check("가격 꼬리 떼기 'ADAR 2-15 5.56x45 카볍 Pis 736'", ocr.strip_price_tail("ADAR 2-15 5.56x45 카볍 Pis 736") == "ADAR 2-15 5.56x45 카볍")
 for noise in ("Pis 736", "Pz 210", "Pzo 137", "Psg 605", "Pig 811", "Pi4 688", "Pii 045", "Pso 675"):
     check(f"실제로 읽힌 가격 {noise!r} 는 상태줄", ocr.is_price_or_status_line(noise))

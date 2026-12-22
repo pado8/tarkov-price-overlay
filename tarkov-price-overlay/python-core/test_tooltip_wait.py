@@ -1,4 +1,4 @@
-"""툴팁 대기 시험(11-04). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_wait.py
+"""툴팁 대기 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_wait.py
 - tooltip_detect: 실제 게임 화면 조각(test_data/tip_*.png) + 합성 그림으로 툴팁·바닥 이름표 판정
 - main._wait_for_tooltip: 캡처를 바꿔 끼워 '이미 있음·바닥 이름표·공간 부족 띠·기다려서 뜸·끝내 없음·끔' 경로와 대기 시간
 """
@@ -118,7 +118,7 @@ main.capture_region = boom
 main._lookup_superseded = lambda seq: False
 eq("캡처 오류 → skip(예전처럼 바로 읽음)", main._wait_for_tooltip(ATT, 1), "skip")
 
-# 3-1) 12-09 가방이 가득 찰 때 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 툴팁을 끝까지 기다리지 않고 nospace
+# 3-1) 가방이 가득 찰 때 화면 가운데 빨간 '공간 부족 (아이템)' 띠 — 툴팁을 끝까지 기다리지 않고 nospace
 def banner(bg=45):
     im = np.full((200, 720, 3), bg, np.uint8)
     im[110:129, 290:430] = (22, 25, 54)  # 실측 BGR(어두운 빨강)

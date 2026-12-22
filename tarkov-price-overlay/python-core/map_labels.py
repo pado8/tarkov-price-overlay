@@ -122,7 +122,7 @@ def zone_labels(m: dict, lang: str) -> list[dict]:
     out, seen = [], []
     for code, pts in sorted(by.items()):
         name = ZONE_NAMES[code][li]
-        # 봇 스폰 구역은 이름난 장소 한 곳에 모여 있지 않은 경우가 많다(11-09 측정: 세관 ZoneCustoms 는 큰 무리가 51%,
+        # 봇 스폰 구역은 이름난 장소 한 곳에 모여 있지 않은 경우가 많다(세관 ZoneCustoms 는 큰 무리가 51%,
         # 삼림 ZoneClearVill 22% — 무게 중심에 이름을 달면 엉뚱한 곳에 붙는다). 한 무리에 대부분이 모인 코드만 이름표를 단다.
         grp = max(_groups(pts, ZONE_LINK_M), key=len)
         if len(grp) < ZONE_MIN_PTS or len(grp) / len(pts) < ZONE_MIN_SHARE:

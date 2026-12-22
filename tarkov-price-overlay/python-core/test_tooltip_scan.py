@@ -1,4 +1,4 @@
-"""넓은 범위 툴팁 찾기(tooltip_detect.find_tooltips)가 화면 크기가 달라도 툴팁만 고르는지(11-19). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python test_tooltip_scan.py
+"""넓은 범위 툴팁 찾기(tooltip_detect.find_tooltips)가 화면 크기가 달라도 툴팁만 고르는지. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python test_tooltip_scan.py
 실제 게임 조각(test_data, 2560x1440)의 툴팁을 인벤토리 바탕에 붙여 1080p·1440p·2160p·2880p 를 흉내 낸다."""
 from pathlib import Path
 

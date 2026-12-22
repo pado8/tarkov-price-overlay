@@ -51,7 +51,7 @@ w = gunsmith.for_weapon("AKM", "ko")
 check("무기 이름으로 건스미스 퀘스트(중복 없이)", [r["quest"] for r in w] == ["건스미스 - AKM"] and w[0]["kind"] == "weapon")
 check("다른 무기 이름은 따로", [r["quest"] for r in gunsmith.for_weapon("AKMN", "en")] == ["Gunsmith Master - Part 5"])
 check("모르는 무기는 빈 목록", gunsmith.for_weapon("Saiga", "ko") == [] and gunsmith.for_weapon(None, "ko") == [])
-# 12-18 주말 점검: ru 조회는 short name 이 러시아어(АКМ)라 영어 w(AKM)와 안 맞았다 → 아이템 id 로 영어 short name
+# ru 조회는 short name 이 러시아어(АКМ)라 영어 w(AKM)와 안 맞는다 → 아이템 id 로 영어 short name
 gunsmith._gun_short_en.clear()
 gunsmith._gun_short_en["akm_id"] = "AKM"
 check("ru 이름(АКМ)도 아이템 id 로 건스미스 퀘스트", [r["quest"] for r in gunsmith.for_weapon("АКМ", "ru", "akm_id")] == ["Gunsmith - AKM"])

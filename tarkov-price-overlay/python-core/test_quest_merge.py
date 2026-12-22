@@ -22,7 +22,7 @@ def q(task, x, z, objective, obj, y=0.0, optional=False, keys=None):
             "objective": objective, "obj": obj, "optional": optional, "keys": keys}
 
 
-# 11-25 세관 '써스티 - 배달': 은닉 장소 찾기 + 프로판 탱크 숨기기가 같은 자리(0m) → 한 점
+# 세관 '써스티 - 배달': 은닉 장소 찾기 + 프로판 탱크 숨기기가 같은 자리(0m) → 한 점
 m = radar._merge_same_task_spots([q("thirsty", 10, 10, "은닉 장소 찾기", "o1"), q("thirsty", 10, 10, "프로판 탱크 숨기기", "o2")])
 eq("같은 퀘스트·같은 자리 → 한 점", len(m), 1)
 eq("목표 문구는 ' / ' 로 이음", m[0]["objective"], "은닉 장소 찾기 / 프로판 탱크 숨기기")

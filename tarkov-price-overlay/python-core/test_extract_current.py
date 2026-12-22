@@ -1,4 +1,4 @@
-"""extract_current — 우리 탈출구 표(data/extracts_ours.json)로 tarkov.dev 탈출구를 거르는 규칙(11-10 위키 표에서 갈아냄)"""
+"""extract_current — 우리 탈출구 표(data/extracts_ours.json)로 tarkov.dev 탈출구를 거르는 규칙"""
 import extract_current as ec
 
 
@@ -19,8 +19,8 @@ def test_exact_and_faction():
 
 
 def test_removed_extracts_are_dropped():
-    # 11-27 'Beyond Fuel Tank' 은 뺌 — 없어진 목록(evidence.removed)에도 지금 tarkov.dev 자료에도 없는 이름이라, 새 규칙(처음 보는
-    # 이름은 남김)에선 남는다. 실제 자료 162줄은 고치기 전후 판정이 모두 같음(11-27 대조).
+    # 'Beyond Fuel Tank' 은 뺌 — 없어진 목록(evidence.removed)에도 지금 tarkov.dev 자료에도 없는 이름이라, 처음 보는
+    # 이름은 남기는 규칙에선 남는다.
     for old in ("Old Road Gate", "Sniper Roadblock", "Factory Shacks", "Warehouse 4"):
         assert ec.lookup("customs", old)[0] is False
     assert ec.lookup("shoreline", "Rock Passage")[0] is False
@@ -35,7 +35,7 @@ def test_alias_and_the_prefix():
 
 
 def test_new_extract_on_known_map_is_kept():
-    # 11-27 시즌 2 대비: 표에도 '없어진 목록'에도 없는 새 탈출구는 남긴다(진영은 문서 값) — 전엔 버려 지도에서 사라졌다
+    # 표에도 '없어진 목록'에도 없는 새 탈출구는 남긴다(진영은 문서 값) — 버리면 지도에서 사라진다
     assert ec.lookup("customs", "Brand New Season Exit") == (True, None, "brandnewseasonexit")
     assert ec.lookup("customs", "") == (False, None, "")
 
@@ -56,7 +56,7 @@ def test_shared_exceptions_and_pair_rule():
 
 
 def test_extra_extracts_mode():
-    """12-18 표에 손으로 더한 탈출구(등대 V-Ex, PvE 에서만 확인) — PvE 에서만 나오고 PvP·시즌에선 안 나온다."""
+    """표에 손으로 더한 탈출구(등대 V-Ex, PvE 에서만 확인) — PvE 에서만 나오고 PvP·시즌에선 안 나온다."""
     pve = [e["name"] for e in ec.extra_extracts("lighthouse", "pve")]
     assert "Road to Military Base V-Ex" in pve, pve
     assert ec.extra_extracts("lighthouse", "pve")[0]["position"]["z"] == -809.5
@@ -67,7 +67,7 @@ def test_extra_extracts_mode():
     assert ok and fac == "pmc"
 
 
-if __name__ == "__main__":  # 스크립트로 돌려도 실제로 시험하게(11-10: 함수만 있어 아무것도 안 돌던 것)
+if __name__ == "__main__":  # 스크립트로 돌려도 실제로 시험하게(함수만 있어 아무것도 안 돌던 것)
     n = 0
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

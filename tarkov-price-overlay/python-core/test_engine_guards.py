@@ -1,4 +1,4 @@
-"""12-05 보안 점검 수정 시험 — 엔진 입구 검사(lang·game_mode 형식), /stats/raids 출처, 사이트 연동 횟수 비우기, 지도 자료 동의.
+"""엔진 입구 검사(lang·game_mode 형식), /stats/raids 출처, 사이트 연동 횟수 비우기, 지도 자료 동의 시험.
 실행: PYTHONIOENCODING=utf-8 .venv\\Scripts\\python.exe test_engine_guards.py   (네트워크·게임 없이 돈다)
 """
 from __future__ import annotations

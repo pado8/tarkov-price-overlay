@@ -1,4 +1,4 @@
-"""지도 문서 디스크 캐시(11-08) 시험 — 네트워크 없이 tarkov_json_fallback._get 을 가짜로 바꿔 호출 수를 센다.
+"""지도 문서 디스크 캐시 시험 — 네트워크 없이 tarkov_json_fallback._get 을 가짜로 바꿔 호출 수를 센다.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_mapdata_cache.py
 ① 처음 = 네트워크 1번 + 디스크 저장 ② 재시작(메모리 비움) = 디스크만 ③ 6시간 지난 사본 = 바로 쓰고 뒤에서 1번 새로 받기
 ④ 7일 지난 사본 = 네트워크 ⑤ 깨진 사본 = 네트워크로 대신 ⑥ 받기 실패해도 디스크 사본으로 계속."""
@@ -90,7 +90,7 @@ wait_bg()
 eq("⑥ 뒤에서 받기 실패 → 디스크 사본으로 계속", d["maps"]["customs"]["n"], 4)
 eq("⑥ 실패해도 사본은 그대로", radar._doc(P)["maps"]["customs"]["n"], 4)
 
-# ⑦ 11-17 빈 응답(data 없음)은 기억하지 않는다 — 전에는 6시간 동안 '자료 없음'으로 굳었다
+# ⑦ 빈 응답(data 없음)은 기억하지 않는다 — 기억하면 6시간 동안 '자료 없음'으로 굳는다
 P2 = "regular/empty_then_ok"
 empty = [True]
 real_get = tj._get

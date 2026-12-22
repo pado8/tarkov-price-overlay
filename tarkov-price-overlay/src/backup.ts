@@ -1,4 +1,4 @@
-// 11-20 데이터 백업(1.3.6) — 사이트(구글 로그인)가 같은 PC 앱의 데이터를 백업·복원한다. 앱은 엔진(127.0.0.1)과만 이야기한다.
+// 데이터 백업 — 사이트(구글 로그인)가 같은 PC 앱의 데이터를 백업·복원한다. 앱은 엔진(127.0.0.1)과만 이야기한다.
 // 백업 대상은 '사용자가 만든 데이터와 취향'만, 허용 목록으로 둔다(새 키는 기본 제외). 설치 번호·통계·파티 세션 값·
 // 한 번 닫은 안내·진단·창/모니터 위치는 빼고, 복원 때도 이 목록에 있는 키만 덮어쓴다.
 
@@ -6,8 +6,8 @@ export const BACKUP_KEYS: readonly string[] = [
   // 조회·카드
   "tarkov.captureRegion", "tarkov.capture.scanFitOff", "tarkov.previewAnchorMode",
   "tarkov.hotkey", "tarkov.toggleHotkey", "tarkov.floorHotkey", "tarkov.hotkeyPassthrough",
-  "tarkov.autoHotkey", // 12-04 자동 조회 켜고 끄기 단축키
-  "tarkov.autoLookup", // 12-02 자동 조회 켬(개발 스위치 autoLookupAnyWindow 는 뺀다)
+  "tarkov.autoHotkey", // 자동 조회 켜고 끄기 단축키
+  "tarkov.autoLookup", // 자동 조회 켬(개발 스위치 autoLookupAnyWindow 는 뺀다)
   "tarkov.cardWidth", "tarkov.cardHeight", "tarkov.settingsHeight",
   "tarkov.history", "tarkov.pinned", "tarkov.questDisplayMode", "tarkov.manualQuestDone", "tarkov.manualQuestStarted",
   "tarkov.hideoutLevels", "tarkov.hideoutMgmtLevel",
@@ -21,7 +21,7 @@ export const BACKUP_KEYS: readonly string[] = [
   "tarkov.radar.mapAlpha", "tarkov.radar.mapHold", "tarkov.radar.mapImg", "tarkov.radar.mapLayers", "tarkov.radar.mapRot.v2",
   "tarkov.radar.mapSpan", "tarkov.radar.mapSpanMini", "tarkov.radar.mapSpans", "tarkov.radar.mini", "tarkov.radar.miniAutoHide", "tarkov.radar.miniHotkey", "tarkov.radar.miniSize", "tarkov.radar.miniSnap", "tarkov.radar.miniWithWide", "tarkov.radar.myExitsOnly",
   "tarkov.radar.myKeys", "tarkov.radar.myKeysOff", "tarkov.radar.questKeys", "tarkov.radar.myLabels", "tarkov.radar.planSel", "tarkov.radar.plans", "tarkov.radar.showScav",
-  "tarkov.radar.size", "tarkov.radar.story", "tarkov.radar.textScale", "tarkov.radar.width", "tarkov.radar.peekKey", "tarkov.radar.peekMode", // 12-06 점검: 미니맵 단축키·모서리 붙이기·지도 글자 크기가 빠져 있었다
+  "tarkov.radar.size", "tarkov.radar.story", "tarkov.radar.textScale", "tarkov.radar.width", "tarkov.radar.peekKey", "tarkov.radar.peekMode", // 미니맵 단축키·모서리 붙이기·지도 글자 크기도 포함
   "tarkov.wideMode", "tarkov.wideMode.mapCap", "tarkov.wideMode.mapCapW", "tarkov.wideMode.mapSide",
   // 파티(별명·이름·공유 설정만 — 방 코드·주소·접속 값은 뺀다)
   "tarkov.party.name", "tarkov.party.alias", "tarkov.party.share",

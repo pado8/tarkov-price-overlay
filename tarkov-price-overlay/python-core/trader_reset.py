@@ -1,4 +1,4 @@
-"""상인 재입고(초기화) 시각 — 설정의 '상인 재입고 알림'(2026-11-16, 1.3.5 공개).
+"""상인 재입고(초기화) 시각 — 설정의 '상인 재입고 알림'.
 
 자료 = json.tarkov.dev/<regular|pve>/traders 의 data.<상인 id>.resetTime(다음 초기화, UTC ISO). 우리 서버는 쓰지 않는다.
 - 응답 헤더가 Cache-Control: max-age=691200(8일)이라 그대로 부르면 옛 값 → 주소 끝에 ?t=<2분 단위 숫자>를 붙인다(가이드 사이트와 같은 방식).
@@ -19,7 +19,7 @@ MAX_AGE_SEC = 6 * 3600     # 지켜보는 상인이 없어도 이보다 오래�
 BUCKET_SEC = 120           # 주소 끝 숫자 단위(캐시 피하기)
 # 알림 기본 대상 — 물건을 사는 주요 상인(펜스·등대지기·BTR 등은 뺌)
 DEFAULT_KEYS = ("prapor", "therapist", "skier", "peacekeeper", "mechanic", "ragman", "jaeger")
-# 11-19 사용자: 고르는 목록에도 물건을 다시 채우는 상인만 — 등대지기·라디오 방송국·레프·보예보다·생존자·타란·BTR 조종수·케르만은 뺀다
+# 고르는 목록에도 물건을 다시 채우는 상인만 — 등대지기·라디오 방송국·레프·보예보다·생존자·타란·BTR 조종수·케르만은 뺀다
 LISTED_KEYS = DEFAULT_KEYS + ("fence",)
 
 
@@ -89,8 +89,8 @@ class TraderResets:
     def get(self, mode: str = "regular", lang: str = "en", keys: Optional[set] = None, now: Optional[float] = None) -> dict:
         """{traders: [{key, name, reset}], fetched_at, stale, error} — stale = 지켜보는 상인 중 초기화 시각이 이미 지난 값이 있다
         (tarkov.dev 가 아직 새 값을 안 냄 → 앱이 간격을 늘려 다시 묻는다)."""
-        # 11-27 시즌(pvp-season)도 상인 초기화 시각이 따로다(json.tarkov.dev 실측: 16명 모두 regular 와 −9~+105분 차이) —
-        # 전엔 regular 로 바꿔 시즌 사용자에게 틀린 시각을 알렸다(시즌 2 대비 점검)
+        # 시즌(pvp-season)도 상인 초기화 시각이 따로다(json.tarkov.dev 에서 regular 와 −9~+105분 차이) —
+        # regular 로 바꾸면 시즌에서 틀린 시각을 알린다
         mode = mode if mode in ("pve", "pvp-season") else "regular"
         now = time.time() if now is None else now
         err = None

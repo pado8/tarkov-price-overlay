@@ -1,4 +1,4 @@
-"""12-03 퀘스트 열쇠·위치 보정(radar.TASK_KEY_FIX) — 네트워크 없이. python test_task_key_fix.py"""
+"""퀘스트 열쇠·위치 보정(radar.TASK_KEY_FIX) — 네트워크 없이. python test_task_key_fix.py"""
 import copy
 
 import radar

@@ -1,4 +1,4 @@
-"""지도 스토리 목표 위치 자료 python-core/data/story_marks.json 다시 만들기 (11-27, 시즌 2 대비 — 전엔 손으로 옮겨 다시 만들 방법이 없었다)
+"""지도 스토리 목표 위치 자료 python-core/data/story_marks.json 다시 만들기
 
 - 목표 위치: szepiz/tarkov-quest-data api/firstparty/story-marks.json (CC0-1.0, 손으로 찍고 게임에서 확인)
 - 챕터 목록·영어 목표 문구: 같은 프로젝트 mapdata/story.json (챕터 = tarkov-data-overlay, MIT)

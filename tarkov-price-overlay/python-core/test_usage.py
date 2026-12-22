@@ -1,4 +1,4 @@
-"""거래 불가 아이템 쓰임새(11-06) 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_usage.py
+"""거래 불가 아이템 쓰임새 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_usage.py
 ① 표(data/item_usage.json) 형식 — 6개 · 네 언어 · 작은따옴표 없음 ② 응답에 usage·is_event·guide_page 실림
 ③ 표에 없는 아이템(시세 있는 아이템)은 그대로 ④ 가이드 색인 usage 목록."""
 import json
@@ -32,7 +32,7 @@ TOP6 = ["634959225289190e5e773b3b", "6a426fbe99757acd420f64b0", "69dd0de23dfe95d
 # ① 표 형식
 doc = json.loads((Path(__file__).parent / "data" / "item_usage.json").read_text(encoding="utf-8"))
 eq("표에 시세 없음 상위 6개 포함", set(TOP6) <= set(doc["items"]), True)
-# 11-06 추가: 배틀 패스 문서 9종(같은 손글 분류) + 스트리머 아이템 보관함 — 게임 데이터로 대조한 것만
+# 배틀 패스 문서 9종(같은 손글 분류) + 스트리머 아이템 보관함 — 게임 데이터로 대조한 것만
 eq("배틀 패스 문서·스트리머 보관함 추가(총 16)", (len(doc["items"]), "6a31830dde69ceafd805afa0" in doc["items"], "66bc98a01a47be227a5e956e" in doc["items"]), (16, True, True))
 bad = [(i, k) for i, e in doc["items"].items() for u in e["uses"] for k in item_usage.LANGS if not u.get(k)]
 eq("모든 줄에 네 언어", bad, [])
@@ -98,7 +98,7 @@ eq("unknown-item 아이콘 → None", r.icon, None)
 r = main._build_response("x", {"id": "5aafbcd986f7745e590fff23", "name": "의약품 보관함", "icon": "https://assets.tarkov.dev/5aafbcd986f7745e590fff23-grid-image.webp"}, "regular", lang="ko")
 eq("정상 아이콘은 그대로", r.icon, "https://assets.tarkov.dev/5aafbcd986f7745e590fff23-grid-image.webp")
 
-# ⑦ 포스터(11-06): 표에 없으면 은신처 장식 한 줄 + 가이드는 위키로(쓰임새 페이지에 행이 없음), 표에 있으면 표 문구 우선
+# ⑦ 포스터: 표에 없으면 은신처 장식 한 줄 + 가이드는 위키로(쓰임새 페이지에 행이 없음), 표에 있으면 표 문구 우선
 r = main._build_response("Survivor poster", {"id": "68df97725d4e135b130392c8", "name": "Survivor poster", "no_flea": True, "poster": True}, "regular", lang="ko")
 eq("표에 없는 포스터 → 장식 한 줄", [u["ko"] for u in r.usage], [item_usage.POSTER_USE["ko"]])
 eq("표에 없는 포스터 → 가이드 쓰임새 페이지로 안 보냄", r.guide_page, None)

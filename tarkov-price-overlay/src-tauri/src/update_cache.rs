@@ -1,7 +1,7 @@
-//! 11-19 받아 둔 업데이트 설치 파일을 디스크에 둔다.
+//! 받아 둔 업데이트 설치 파일을 디스크에 둔다.
 //!
-//! 업데이터 플러그인의 `download` 는 받은 설치 파일(약 291MB)을 메모리에만 두고, 앱을 다시 켜면 '다음 실행 설치'가
-//! 같은 파일을 처음부터 다시 받았다(통계: 1.3.1 이상 14일 재다운로드 약 87건). 여기서는 받은 파일을 앱 데이터 폴더
+//! 업데이터 플러그인의 `download` 는 받은 설치 파일(약 291MB)을 메모리에만 두어, 앱을 다시 켜면 '다음 실행 설치'가
+//! 같은 파일을 처음부터 다시 받는다. 여기서는 받은 파일을 앱 데이터 폴더
 //! `updates\setup-<버전>.bin` 에 두고, 설치 직전과 다음 실행 때 같은 공개 키로 서명을 다시 검증한 뒤에만 설치한다.
 //! 플러그인의 `install` 은 서명을 검증하지 않으므로(검증은 `download` 안에서만) 이 검증을 빼면 안 된다.
 use std::path::PathBuf;
@@ -57,8 +57,8 @@ pub fn verify(data: &[u8], signature_b64: &str, pubkey_b64: &str) -> Result<(), 
     key.verify(data, &sig, true).map_err(|e| format!("sig: {e}"))
 }
 
-/// 12-19 주말 점검 app-074(사용자 '판단 항목 추천대로'): minisign 서명은 파일만 보증하고 버전은 보증하지 않아, 배포 저장소가 뚫리면
-/// latest.json 의 version 만 높이고 옛 정식 설치 파일+옛 서명을 걸어 낮은 판을 깔게 할 수 있었다(실험: 9.9.9 + 1.3.9 파일 통과).
+/// minisign 서명은 파일만 보증하고 버전은 보증하지 않아, 배포 저장소가 뚫리면
+/// latest.json 의 version 만 높이고 옛 정식 설치 파일+옛 서명을 걸어 낮은 판을 깔게 할 수 있다.
 /// 서명의 trusted comment(전역 서명으로 보호 — 바꾸면 검증 실패)는 'timestamp:…<탭>file:Tarkov Price Overlay_<버전>_x64-setup.exe'
 /// 라서 그 버전을 꺼내 대조한다. 형식을 못 알아보면 None(이름 형식이 바뀌어도 업데이트가 막히지 않게 — 그때는 대조를 건너뜀).
 pub fn signed_file_version(trusted_comment: &str) -> Option<String> {
@@ -136,10 +136,10 @@ struct Progress {
 /// 돌려주는 값: true = 새로 받음, false = 디스크 파일을 다시 검증해 씀. 진행률은 'update-progress' 이벤트.
 #[tauri::command]
 pub async fn update_download(app: AppHandle, version: String) -> Result<bool, String> {
-    // 12-18 주말 점검 6차 ④: 플러그인 기본은 시간 제한 없음(reqwest timeout·read_timeout None) — 연결만 잡고 응답을 안 주는
-    // 서버(프록시·백신)면 확인·받기가 끝나지 않아 그 실행 동안 업데이트가 전부 멈췄다. 전체 시간 제한은 느린 회선의 291MB 받기를
+    // 플러그인 기본은 시간 제한 없음(reqwest timeout·read_timeout None) — 연결만 잡고 응답을 안 주는
+    // 서버(프록시·백신)면 확인·받기가 끝나지 않아 그 실행 동안 업데이트가 전부 멈춘다. 전체 시간 제한은 느린 회선의 291MB 받기를
     // 끊으니 '연결 15초 · 아무것도 안 오는 60초'만. configure_client 는 받은 Update 에도 그대로 넘어가 설치 파일 받기까지 적용된다.
-    // 1.4.3 되돌리기: 낮은 버전도 일단 받아 보고(비교 함수), 낮으면 서명된 허가가 있을 때만 이어 간다.
+    // 되돌리기: 낮은 버전도 일단 받아 보고(비교 함수), 낮으면 서명된 허가가 있을 때만 이어 간다.
     let lower = Arc::new(AtomicBool::new(false));
     let seen = lower.clone();
     let upd = app
@@ -158,7 +158,7 @@ pub async fn update_download(app: AppHandle, version: String) -> Result<bool, St
     if upd.version != version {
         return Err(format!("version_changed:{}", upd.version));
     }
-    check_signed_version(&upd.signature, &upd.version)?; // 12-19 app-074 — 받기 전에(291MB 를 헛받지 않게)
+    check_signed_version(&upd.signature, &upd.version)?; // 받기 전에(291MB 를 헛받지 않게)
     let path = file_for(&app, &upd.version)?;
     let key = pubkey(&app)?;
     if lower.load(Ordering::Relaxed) {
@@ -218,7 +218,7 @@ pub fn update_install_saved(app: AppHandle) -> Result<(), String> {
     let path = file_for(&app, &upd.version)?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     verify(&bytes, &upd.signature, &pubkey(&app)?)?;
-    check_signed_version(&upd.signature, &upd.version)?; // 12-19 app-074
+    check_signed_version(&upd.signature, &upd.version)?;
     println!("[update] installing {} from disk", upd.version);
     upd.install(bytes).map_err(|e| e.to_string())
 }

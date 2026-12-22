@@ -1,4 +1,4 @@
-"""PMC 진영(BEAR/USEC) 시험(11-06). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_faction.py
+"""PMC 진영(BEAR/USEC) 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_faction.py
 ① 추정 규칙 ② 응답의 퀘스트 행 faction·모드별 추정 ③ 앱 수동 진영 저장 → /progress faction."""
 import os
 import sys

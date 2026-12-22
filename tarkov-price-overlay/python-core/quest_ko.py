@@ -1,5 +1,5 @@
 """퀘스트 한국어 보정 — tarkov.dev 한국어 표(tasks_ko)에 없어 영어로 남은 퀘스트 이름·목표 문장을
-data/quest_ko.json(2026-10-28, 공식 문체 기준으로 직접 번역)으로 채운다.
+data/quest_ko.json(공식 문체 기준으로 직접 번역)으로 채운다.
 
 규칙: 공식 표에 한글이 있는 항목은 절대 덮지 않는다(공식 번역이 생기면 자동으로 공식 우선).
 사이드카(레이더 목록)와 가이드 사이트 빌더가 같은 표를 쓴다. 파일이 없거나 깨져도 조용히 빈 표.
@@ -34,7 +34,7 @@ def table() -> dict:
 
 
 def force_table() -> dict:
-    """12-18 게임 화면 표기(game_screen) — 사용자가 게임에서 본 이름이 tarkov.dev 한국어 표와 다를 때 공식 값이 있어도 덮는다.
+    """게임 화면 표기(game_screen) — 게임 화면에서 본 이름이 tarkov.dev 한국어 표와 다를 때 공식 값이 있어도 덮는다.
     근거(누가·언제 게임에서 봤는지)는 quest_ko.json 의 _game_screen_note 에 남긴다. tarkov.dev 가 같은 값으로 바뀌면 지워도 됨."""
     global _force
     if _force is None:

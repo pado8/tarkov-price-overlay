@@ -28,7 +28,7 @@ $mainExe = Join-Path $releaseDir "tarkov-price-overlay.exe"
 # clean each run (710MB vs 1585MB measured), so source from it.
 $serverExe = Join-Path $binDir "tarkov-server-x86_64-pc-windows-msvc.exe"
 $internalDir = Join-Path $binDir "_internal"
-# 11-15: python code archive beside the sidecar exe (spec append_pkg=False) - the exe alone cannot start without it
+# python code archive beside the sidecar exe (spec append_pkg=False) - the exe alone cannot start without it
 $serverPkg = Join-Path $binDir "tarkov-server.pkg"
 
 # Read version from package.json

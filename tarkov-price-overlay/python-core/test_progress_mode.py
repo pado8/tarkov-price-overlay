@@ -1,4 +1,4 @@
-"""가이드 사이트 연동 모드 시험(11-03): 사이트 첫 연동(auto)이 사이트 기본값(PVP)이 아니라 앱이 쓰는 퀘스트 서버를 따른다.
+"""가이드 사이트 연동 모드 시험: 사이트 첫 연동(auto)이 사이트 기본값(PVP)이 아니라 앱이 쓰는 퀘스트 서버를 따른다.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_progress_mode.py
 상태 폴더(LOCALAPPDATA)를 임시 폴더로 돌려 사용자 은신처 설정·모드 파일을 건드리지 않는다."""
 import json
@@ -39,7 +39,7 @@ r = main.progress(None)
 eq("auto → 앱 모드(pve)", (r["mode"], r["mode_source"], r["app_mode"]), ("pve", "app", "pve"))
 eq("은신처도 같이", r["hideout"], {"5d484fc0654e76006657e0ab": 2})
 
-# 2-1) 11-13 메인 스토리 진행 중 챕터 — 로그 추정(radar.story_auto_quests)의 챕터 slug 만, 모드는 pve/그 밖(regular), 실패해도 빈 목록
+# 2-1) 메인 스토리 진행 중 챕터 — 로그 추정(radar.story_auto_quests)의 챕터 slug 만, 모드는 pve/그 밖(regular), 실패해도 빈 목록
 import radar  # noqa: E402
 
 _seen_modes = []

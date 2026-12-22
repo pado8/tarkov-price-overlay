@@ -1,4 +1,4 @@
-"""12-04 퀘스트 구역 점 자리 보정(radar.ZONE_SPOT_FIX) — 네트워크 없이. python test_zone_spot_fix.py"""
+"""퀘스트 구역 점 자리 보정(radar.ZONE_SPOT_FIX) — 네트워크 없이. python test_zone_spot_fix.py"""
 import copy
 
 import radar

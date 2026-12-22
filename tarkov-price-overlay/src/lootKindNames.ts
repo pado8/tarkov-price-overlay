@@ -1,4 +1,4 @@
-// 12-02 루팅 상자 종류별 필터 — 게임 한국어 자료에 이름이 없어 영어로 오는 종류(tarkov.dev loot_names)의 보조 이름.
+// 루팅 상자 종류별 필터 — 게임 한국어 자료에 이름이 없어 영어로 오는 종류(tarkov.dev loot_names)의 보조 이름.
 // 다른 언어는 받은 이름 그대로. 키 = 상자 종류 normalizedName(LootRow[4]).
 const KO: Record<string, string> = {
   "bank-safe": "은행 금고",

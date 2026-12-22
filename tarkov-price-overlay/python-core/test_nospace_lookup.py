@@ -1,4 +1,4 @@
-"""가방이 가득 찼을 때 '공간 부족 (아이템)' 띠 조회 흐름 시험(12-09).
+"""가방이 가득 찼을 때 '공간 부족 (아이템)' 띠 조회 흐름 시험.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_nospace_lookup.py
 캡처·OCR 을 바꿔 끼워 _lookup_impl 이 띠 화면에서 가운데 상자를 읽는지, 툴팁을 끝까지 기다리지 않는지,
 조회 키를 게임 스크린샷 키와 공유(shared)해도 가운데 상자가 빠지지 않는지 본다.

@@ -1,4 +1,4 @@
-"""가이드 연결 색인 — 조회한 아이템이 가이드 사이트의 어느 목록 페이지에 행으로 있는지(11-04).
+"""가이드 연결 색인 — 조회한 아이템이 가이드 사이트의 어느 목록 페이지에 행으로 있는지.
 
 오버레이 카드의 책 버튼은 위키 대신 우리 가이드(tarkov.aquapado.com/guide/)로 보낸다. 가이드엔 아이템별
 페이지가 없어 목록 페이지(필요 아이템 /guide/items/, 열쇠 /guide/keys/)에 ?q= 로 검색칸을 채워 연다.
@@ -8,12 +8,12 @@
 가이드에 없는 아이템은 기존처럼 위키 링크를 쓴다. 받는 것만 하고 아무 사용자 데이터도 보내지 않는다.
 
 JSON 형식(scripts/build_guide.py 가 만든다): {"updated": "2026-11-04", "items": ["<id>", ...], "keys": ["<id>", ...],
-"usage": ["<id>", ...]}  ← 11-06 거래 불가 아이템 쓰임새 페이지(/guide/untradeable/)
+"usage": ["<id>", ...]}  ← 거래 불가 아이템 쓰임새 페이지(/guide/untradeable/)
 """
 from __future__ import annotations
 
 import json
-from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
+from fileio import atomic_write_text  # 원자적 쓰기
 import os
 import threading
 import time
@@ -28,7 +28,7 @@ _HEADERS = {"User-Agent": "tarkov-price-overlay/guide-index"}
 _lock = threading.Lock()
 _items: set[str] = set()
 _keys: set[str] = set()
-_usage: set[str] = set()  # 11-06 /guide/untradeable/ 행
+_usage: set[str] = set()  # /guide/untradeable/ 행
 _updated: str = ""
 
 
@@ -54,7 +54,7 @@ def load_from_dict(doc: dict) -> int:
 
 
 def _fetched_at(disk: dict) -> float:
-    """캐시의 받은 시각 — 글자·목록이면 0(곧 다시 받음). 전엔 float() 예외로 갱신 스레드가 죽어 그 실행 내내 기능이 비었다(12-18)."""
+    """캐시의 받은 시각 — 글자·목록이면 0(곧 다시 받음). float() 예외로 갱신 스레드가 죽지 않게."""
     try:
         return float(disk.get("_fetched_at") or 0)
     except (TypeError, ValueError):
@@ -65,7 +65,7 @@ def _read_disk() -> dict | None:
     try:
         p = _cache_path()
         d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
-        return d if isinstance(d, dict) else None  # 12-18 6차 ②: 최상위가 dict 가 아니면 갱신 스레드가 죽었다
+        return d if isinstance(d, dict) else None  # 최상위가 dict 가 아니면 없는 셈(갱신 스레드가 죽지 않게)
     except Exception:  # noqa: BLE001 — 캐시가 깨졌으면 없는 셈
         return None
 

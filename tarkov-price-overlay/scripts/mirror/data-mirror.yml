@@ -2,7 +2,7 @@ name: data-mirror
 
 # json.tarkov.dev 문서를 매일 받아 'data-mirror' 사전 릴리즈 자산으로 올린다.
 # 앱(사이드카)은 json.tarkov.dev 가 안 될 때만 이 자산을 읽는다(2차 출처).
-# 배경: api.tarkov.dev GraphQL 이 2026-07-21부터 죽어 json.tarkov.dev 가 단일 출처가 됐다(2026-11-03).
+# 배경: api.tarkov.dev GraphQL 이 죽어 json.tarkov.dev 가 단일 출처다.
 # 사전 릴리즈(prerelease)라 'latest' 릴리즈(업데이터 latest.json)에는 영향이 없다.
 
 on:

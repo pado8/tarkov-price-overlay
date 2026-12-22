@@ -19,7 +19,7 @@ class MemStore {
 
 test("the allow-list keeps user data and leaves out ids, stats, sessions, one-time notices and window positions", () => {
   for (const k of ["tarkov.hideoutLevels", "tarkov.manualQuestDone", "tarkov.history", "tarkov.hotkey", "tarkov.captureRegion", "tarkov.radar.myKeys",
-    "tarkov.radar.miniSnap" // 미니맵 자석 켜고 끄기 설정(창 위치 아님 — App.tsx MINI_SNAP_KEY, 12-06 f13849888 이 백업에 넣음)
+    "tarkov.radar.miniSnap" // 미니맵 자석 켜고 끄기 설정(창 위치 아님 — App.tsx MINI_SNAP_KEY)
   ]) {
     assert.ok(BACKUP_KEYS.includes(k), k);
   }

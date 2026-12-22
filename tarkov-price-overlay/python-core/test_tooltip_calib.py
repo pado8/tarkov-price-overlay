@@ -1,4 +1,4 @@
-"""툴팁 대기 자가 보정(11-09) + 포트 선점 대기 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_calib.py
+"""툴팁 대기 자가 보정 + 포트 선점 대기 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_tooltip_calib.py
 판정기·캡처를 바꿔 끼워 '놓침 4번 연속 → 끔 → 30번마다 재확인 → 3번 맞으면 켬 → 파일로 다음 실행에 이어짐'을 본다."""
 import os
 import socket
@@ -109,7 +109,7 @@ t0 = time.perf_counter()
 main._wait_port_free(port, max_sec=1.2)
 eq("포트가 비면 바로", time.perf_counter() - t0 < 0.3, True)
 
-# 11-17 기록 창이 다 찬 뒤에는 내용이 바뀔 때만 파일을 쓴다 — 전에는 조회마다 다시 썼다
+# 기록 창이 다 찬 뒤에는 내용이 바뀔 때만 파일을 쓴다
 main._tw.update(loaded=True, off=False, hist="", n_off=0, probe_hits=0)
 main._tw.pop("saved_hist", None)
 saves = []

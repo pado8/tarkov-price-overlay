@@ -1,4 +1,4 @@
-"""파티원 진행 퀘스트로 '같이 할 맵' 추천(11-16) 시험 — 네트워크 없이. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_party_quests.py
+"""파티원 진행 퀘스트로 '같이 할 맵' 추천 시험 — 네트워크 없이. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_party_quests.py
 ① 두 명 이상 공통 + 그 맵에 지도 목표가 있는 퀘스트만 센다 ② 전원 공통이 많은 맵이 먼저 ③ 혼자만 가진 퀘스트·좌표 없는 퀘스트는 안 센다
 ④ 멤버 1명이면 추천 없음 ⑤ 여러 맵에 걸친 퀘스트는 맵마다 ⑥ 서비스: 이름·상위 n개·깨진 입력."""
 import threading
@@ -57,7 +57,7 @@ eq("⑥ 상위 1개만", len(svc.party_quests([{"mid": "a", "s": sorted(lists["a
 eq("⑥ 깨진 입력", svc.party_quests([None, {"mid": "", "s": ["c1"]}, {"mid": "me", "s": ["c1"]}, {"mid": "z", "s": "c1"}, {"mid": "y", "s": [1, None, "c1"]}], "ko", "regular")["maps"][0]["shared"], 1)
 eq("⑥ 파티원 없음", svc.party_quests([], "ko", "regular"), {"maps": [], "members": 1})
 
-# ⑦ 12-09 QA: 진짜 my_map_quests(가짜로 바꿔 끼우지 않음) — 로그 '진행 중' + 손 표시 '진행 중', 끝난 것·좌표 없는 것은 뺌.
+# ⑦ 진짜 my_map_quests(가짜로 바꿔 끼우지 않음) — 로그 '진행 중' + 손 표시 '진행 중', 끝난 것·좌표 없는 것은 뺌.
 #   옮길 때 manual_live 가 빠져 NameError 를 삼키고 늘 빈 목록이던 것을 잡는다.
 import sys
 import types
@@ -70,7 +70,7 @@ svc2 = R.RadarService.__new__(R.RadarService)
 svc2._lock = threading.Lock()
 eq("⑦ 내 목록: 로그 진행 중 + 손 표시(끝남·실패·좌표 없음 뺌)", svc2.my_map_quests("regular"), {"m": "regular", "s": ["c1", "nf"]})
 eq("⑦ manual_live: 완료·실패 뺌", sorted(R.manual_live("regular", _st)), ["nf"])
-# 12-18 주말 점검: 시즌(pvp-season)이면 엔진이 m 을 그대로 보내 앱·파티 Worker(regular·pve 만 받음)가 목록을 버렸다 → regular 로
+# 시즌(pvp-season)의 m 을 그대로 보내면 앱·파티 Worker(regular·pve 만 받음)가 목록을 버린다 → regular 로
 eq("⑧ 시즌 모드의 내 목록 모드 = regular(파티로 보낼 수 있는 값)", svc2.my_map_quests("pvp-season")["m"], "regular")
 eq("⑧ PVE 는 pve 그대로", svc2.my_map_quests("pve")["m"], "pve")
 

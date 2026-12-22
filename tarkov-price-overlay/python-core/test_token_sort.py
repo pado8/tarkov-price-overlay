@@ -1,4 +1,4 @@
-# 11-29 단어 순서가 뒤바뀐 OCR 구제(tarkov_api._token_sort_match)와 화폐 영어 별칭(data/item_alias.json)
+# 단어 순서가 뒤바뀐 OCR 구제(tarkov_api._token_sort_match)와 화폐 영어 별칭(data/item_alias.json)
 #   python test_token_sort.py
 import json
 from pathlib import Path

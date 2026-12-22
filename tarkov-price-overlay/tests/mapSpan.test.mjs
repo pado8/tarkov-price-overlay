@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-// 12-15 미니맵 시작 배율 — 맵별 값이 없으면 120m(다른 맵의 30m 물려받기 금지), 있으면 그 값, 큰 지도는 전처럼 마지막 배율
+// 미니맵 시작 배율 — 맵별 값이 없으면 120m(다른 맵의 30m 물려받기 금지), 있으면 그 값, 큰 지도는 전처럼 마지막 배율
 const source = await readFile(new URL("../src/mapSpan.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } });
 const { startSpan } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);

@@ -1,4 +1,4 @@
-"""12-05 보스 구역의 층(floor): boss_user.json 구역에 floor 가 있으면 앱 문서의 그 구역에 그대로 실린다(없으면 키 없음).
+"""보스 구역의 층(floor): boss_user.json 구역에 floor 가 있으면 앱 문서의 그 구역에 그대로 실린다(없으면 키 없음).
 캐시 자료가 없으면 건너뜀."""
 import sys
 

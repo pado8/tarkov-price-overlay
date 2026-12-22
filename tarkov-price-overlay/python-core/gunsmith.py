@@ -12,7 +12,7 @@ JSON 형식(guide_static.gunsmith_page 가 만든다):
 from __future__ import annotations
 
 import json
-from fileio import atomic_write_text  # 12-19 app-077 원자적 쓰기
+from fileio import atomic_write_text  # 원자적 쓰기
 import os
 import threading
 import time
@@ -50,7 +50,7 @@ def load_from_dict(doc: dict) -> int:
 
 
 def _fetched_at(disk: dict) -> float:
-    """캐시의 받은 시각 — 글자·목록이면 0(곧 다시 받음). 전엔 float() 예외로 갱신 스레드가 죽어 그 실행 내내 기능이 비었다(12-18)."""
+    """캐시의 받은 시각 — 글자·목록이면 0(곧 다시 받음). float() 예외로 갱신 스레드가 죽지 않게."""
     try:
         return float(disk.get("_fetched_at") or 0)
     except (TypeError, ValueError):
@@ -63,7 +63,7 @@ def _read_disk() -> dict | None:
         if not p.exists():
             return None
         d = json.loads(p.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else None  # 12-18 6차 ②: 최상위가 dict 가 아니면 갱신 스레드가 죽었다
+        return d if isinstance(d, dict) else None  # 최상위가 dict 가 아니면 없는 셈(갱신 스레드가 죽지 않게)
     except Exception:  # noqa: BLE001 — 캐시가 깨졌으면 없는 셈 친다
         return None
 
@@ -127,7 +127,7 @@ _gun_short_en: dict[str, str] = {}  # 무기 아이템 id → 영어 short name(
 
 
 def _short_en_for(item_id: str | None) -> str | None:
-    """12-18 주말 점검: 표의 무기 이름(w)은 영어 short name 이라 ru 조회(러시아어 short name)에선 29개 중 13개가 안 맞았다
+    """표의 무기 이름(w)은 영어 short name 이라 ru 조회(러시아어 short name)에선 안 맞는 것이 많다
     (AKM·AKS-74U·AS VAL·PKP …) → 아이템 id 로 영어 short name 을 찾는다. 자료가 없으면 None(예전처럼 이름 비교)."""
     if not item_id:
         return None
@@ -149,7 +149,7 @@ def _short_en_for(item_id: str | None) -> str | None:
 
 
 def for_weapon(short_name: str | None, lang: str = "ko", item_id: str | None = None) -> list[dict]:
-    """12-05 사용자 '건스미스에 해당하는 무기를 조회할 때 건스미스 무기라고도': 표에는 부품만 있고 무기 자체는 없다 →
+    """건스미스 대상 무기를 조회할 때도 알려 준다: 표에는 부품만 있고 무기 자체는 없다 →
     부품 줄의 무기 이름(w, 아이템 short name)이 조회한 무기의 short name 과 같으면 그 퀘스트들을 kind="weapon" 으로.
     부르는 쪽이 무기(구경이 있는 아이템)일 때만 부른다 — 'AKM 머즐 브레이크'처럼 short name 이 같은 부품이 있어서."""
     names = {n for n in (short_name, _short_en_for(item_id)) if n}

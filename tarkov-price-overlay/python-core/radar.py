@@ -27,7 +27,7 @@ import map_labels
 import extract_current
 import quest_ko
 import json
-from fileio import atomic_write_bytes, atomic_write_text  # 12-19 app-077 원자적 쓰기
+from fileio import atomic_write_bytes, atomic_write_text  # 원자적 쓰기
 import sys
 
 log = logging.getLogger("radar")
@@ -132,15 +132,15 @@ def parse_preset_lines(text: str) -> list[tuple[float, str, str]]:
 # 맵을 불러온 뒤 이보다 오래 지난 스크린샷은 다른 레이드일 수 있어 맵을 '모름'으로 둔다
 MAX_RAID_AGE_SEC = 2 * 3600
 
-# ── 레이드 끝(11-26) ───────────────────────────────────────────────
-# 지도 제작 세션 조사: 은신처 로딩은 'scene preset path' 줄을 안 남겨, 레이드가 끝난 뒤 은신처·메뉴에서 찍은 스크린샷이
-# '직전 맵 로딩(2시간 안)'으로 지난 레이드 맵 좌표가 됐다(해안선 (7.62, 1.81, −2.35) 11-04 22:25 = 은신처 의료 시설, 그 레이드는
-# 22:22:37 /client/match/local/end 로 끝남). 은신처는 누구나 같은 구조라 여러 사람 점이 겹쳐 공유 지도에 가짜 언덕까지 생겼다.
+# ── 레이드 끝 ───────────────────────────────────────────────
+# 은신처 로딩은 'scene preset path' 줄을 안 남겨, 레이드가 끝난 뒤 은신처·메뉴에서 찍은 스크린샷이
+# '직전 맵 로딩(2시간 안)'으로 지난 레이드 맵 좌표가 된다.
+# 은신처는 누구나 같은 구조라 여러 사람 점이 겹쳐 공유 지도에 가짜 언덕까지 생긴다.
 # 끝 = 그 로딩 뒤 처음 나오는 backend '/client/match/local/end'(PvE) · application 'GameStarted' 뒤 'PrepareSelectedProfileLocally'
-# (메뉴로 돌아옴) · 다음 맵 로딩. 끝 기록이 없으면(강제 종료 등) 예전처럼 로딩 뒤 2시간. 이 PC 레이드 889개 중 836개에 끝이 잡힘.
-RAID_END_SLACK_SEC = 3  # 끝과 같은 초에 찍힌 탈출 순간 스크린샷(해안선 11-21 04:17:31)은 레이드 안으로
+# (메뉴로 돌아옴) · 다음 맵 로딩. 끝 기록이 없으면(강제 종료 등) 로딩 뒤 2시간.
+RAID_END_SLACK_SEC = 3  # 끝과 같은 초에 찍힌 탈출 순간 스크린샷은 레이드 안으로
 _MARK_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
-# 메뉴 화면 고정 카메라 방향(좌표 스크린샷 이름에 붙는 쿼터니언) — 맵 11개에 걸쳐 들어온다(지도 제작 세션 11-26)
+# 메뉴 화면 고정 카메라 방향(좌표 스크린샷 이름에 붙는 쿼터니언) — 어느 맵에서 찍혀도 같은 값이다
 MENU_CAM_Q = (0.41849, 0.37487, -0.19514, 0.80390)
 
 
@@ -198,11 +198,10 @@ def is_menu_camera(pose: Optional[dict]) -> bool:
         return False
     return all(abs(a - b) < 1e-4 for a, b in zip(q, MENU_CAM_Q))
 
-# ── 레이드 진영(PMC/스캐브, 11-07) ────────────────────────────────
+# ── 레이드 진영(PMC/스캐브) ────────────────────────────────
 # 로그인 때 고른 본 캐릭터(PMC) 프로필이 'PrepareSelectedProfileLocally/CompleteSelectedProfile ProfileId:<id>'(옛 버전 'SelectProfile') 로,
 # 레이드 시작이 'NetworkGameCreate profileStatus: 'Profileid: <id>' 로 남는다. 스캐브 레이드는 스캐브 프로필(다른 id)로
-# 들어간다 → 같으면 PMC, 다르면 스캐브. 11-07 이 PC 로그로 확인: 사용자가 스캐브만 뛴 최근 레이드 4번 = 본 프로필과 다른 id,
-# 2~7월 PVE 레이드 376번이 두 id(본 203·다른 173)로 갈림. 프로필 id 는 판정에만 쓰고 어디에도 내보내지 않는다.
+# 들어간다 → 같으면 PMC, 다르면 스캐브. 프로필 id 는 판정에만 쓰고 어디에도 내보내지 않는다.
 SIDE_SEL_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^|]*\|.*?(?:PrepareSelectedProfileLocally|CompleteSelectedProfile|SelectProfile) ProfileId:([0-9a-f]{24})")
 SIDE_RAID_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^|]*\|.*?NetworkGameCreate profileStatus: 'Profileid: ([0-9a-f]{24})")
 
@@ -231,7 +230,7 @@ def parse_side_lines(text: str) -> list[tuple[float, str, str]]:
 def raid_side_at(evs: list[tuple[float, str, str]], shot_ts: float, since: Optional[float] = None) -> Optional[str]:
     """스크린샷 시각의 레이드가 'pmc'|'scav'. 레이드 시작 기록·그 전 본 프로필 기록이 없거나 너무 오래됐으면 None.
     since = 이번 레이드 맵 로딩 시각 — 그보다 앞선 레이드 줄은 지난 레이드 것이라 쓰지 않는다(진영 줄은 로딩 뒤에 찍힌다).
-    11-08 실측: PVE 세관 레이드(진영 줄 없음)에서 40분 전 시내 레이드 줄을 가져와 scav 로 판정 → 내 탈출구 판정까지 막혔다."""
+    진영 줄이 없는 레이드(PVE 세관 등)에서 앞선 레이드의 줄로 판정하지 않게 한다."""
     raid = None
     for ev in evs:
         if ev[1] == "raid" and ev[0] <= shot_ts + 5 and (since is None or ev[0] >= since) and (raid is None or ev[0] >= raid[0]):
@@ -249,9 +248,9 @@ def raid_side_at(evs: list[tuple[float, str, str]], shot_ts: float, since: Optio
 
 def side_from_exits(map_slug: Optional[str], names: list[str]) -> Optional[str]:
     """내 탈출구(탈출구 목록 스크린샷에서 읽은 영어 원문 이름) → 'pmc'|'scav'|None.
-    11-08: PVE 는 시내(Streets) 말고는 로그에 레이드 프로필 줄(NetworkGameCreate)이 없어 raid_side_at 이 늘 None 이었다
-    (사용자 제보: PMC 로 해안선 시작 + 스크린샷 → 칩이 PMC 로 안 바뀜). 탈출구는 위키 표(extract_current)에 진영이 있다.
-    다른 이름 안에 통째로 든 이름은 뺀다(실측: 'Path to Lighthouse' 를 읽다 스캐브 전용 'Lighthouse' 도 잡힘).
+    PVE 는 시내(Streets) 말고는 로그에 레이드 프로필 줄(NetworkGameCreate)이 없어 raid_side_at 이 늘 None 이다.
+    탈출구는 위키 표(extract_current)에 진영이 있다.
+    다른 이름 안에 통째로 든 이름은 뺀다('Path to Lighthouse' 를 읽다 스캐브 전용 'Lighthouse' 도 잡힌다).
     한쪽이 2개 이상이고 다른 쪽의 3배 이상일 때만 판정(공용은 세지 않음)."""
     if not map_slug or not names:
         return None
@@ -274,7 +273,7 @@ def side_from_exits(map_slug: Optional[str], names: list[str]) -> Optional[str]:
 def map_event_at(events: list[tuple[float, str, str]], shot_ts: float,
                  ends: Optional[dict[float, float]] = None) -> Optional[tuple[float, str, str]]:
     """스크린샷 시각에 열려 있던 맵의 로딩 사건 (시각, preset, slug) — 시각 = 이번 레이드를 가르는 열쇠(내 탈출구 기억용).
-    11-26 ends(raid_ends 결과)를 주면 레이드가 끝난 뒤(끝 + 3초 넘어) 찍은 스크린샷은 None(은신처·메뉴)."""
+    ends(raid_ends 결과)를 주면 레이드가 끝난 뒤(끝 + 3초 넘어) 찍은 스크린샷은 None(은신처·메뉴)."""
     best = None
     for ev in events:
         if ev[0] <= shot_ts + 5 and (best is None or ev[0] >= best[0]):
@@ -288,9 +287,9 @@ def map_event_at(events: list[tuple[float, str, str]], shot_ts: float,
 
 def loading_after(events: list[tuple[float, str, str]], shot_ts: Optional[float], now: float) -> Optional[tuple[float, str, str]]:
     """마지막 스크린샷 뒤에 시작한 맵 로딩(시각, preset, slug) — 새 레이드에 들어가는 중이거나 들어와서 아직 안 찍었다.
-    11-08 사용자 '맵 로딩할 때 어떤 맵인지 알아서 미리': 게임은 로딩 화면이 시작될 때 'scene preset path' 줄을 쓴다
-    (실측: 시내 레이드 시작 2분 20초 전, 세관 1분 20초 전). 전엔 스크린샷을 찍어야 그 시각의 맵을 찾아 첫 스크린샷 전까지
-    지도가 지난 레이드 맵이었다. 맵 이름을 모르는 로딩(은신처 등)·2시간 넘은 로딩·스크린샷과 5초 안(map_event_at 이
+    게임은 로딩 화면이 시작될 때 'scene preset path' 줄을 쓴다
+    (레이드 시작 1~2분 전). 스크린샷만 기다리면 첫 스크린샷 전까지
+    지도가 지난 레이드 맵으로 남는다. 맵 이름을 모르는 로딩(은신처 등)·2시간 넘은 로딩·스크린샷과 5초 안(map_event_at 이
     그 스크린샷 레이드로 보는 범위)은 뺀다."""
     if not events:
         return None
@@ -311,9 +310,9 @@ def map_at(events: list[tuple[float, str, str]], shot_ts: float,
     return (best[2] or None), best[1]
 
 
-# ── 내 탈출구(11-06) ─────────────────────────────────────────────
-# 사용자: '탈출구 목록(O)을 연 채 스크린샷을 찍으면 거기 있는 탈출구만 지도에'. 게임은 레이드마다 쓸 수 있는 탈출구가
-# 정해져 있고 목록 창 오른쪽 위에 이름이 찍힌다(한국어 클라이언트도 탈출구 이름은 영어 원문 — 11-06 실사진 확인).
+# ── 내 탈출구 ─────────────────────────────────────────────
+# 탈출구 목록(O)을 연 채 스크린샷을 찍으면 거기 있는 탈출구만 지도에 낸다. 게임은 레이드마다 쓸 수 있는 탈출구가
+# 정해져 있고 목록 창 오른쪽 위에 이름이 찍힌다(한국어 클라이언트도 탈출구 이름은 영어 원문).
 # 오른쪽 위의 라임 초록 띠(목록 머리·'탈출구에 머무르십시오')를 픽셀로 먼저 가려(실사진: 띠 있음 0.09+, 없음 ≤0.0013)
 # 그 사진만 영어 OCR → 이 맵 탈출구 영어 이름과 맞춘다. 탈출구 안에 서 있을 때 띠는 탈출구 하나만 보이므로 2개 이상
 # 맞았을 때만 목록으로 인정하고, 같은 레이드 안에서 여러 번 읽으면 합친다.
@@ -348,8 +347,8 @@ def exfil_list_box(im) -> Optional[tuple[int, int]]:
 
 
 def _join_rows(res: list, tol: Optional[float] = None) -> list[str]:
-    """OCR 조각을 같은 높이끼리 x 순서로 이어 한 줄로(실측: 'Primorsky Ave' / 'V-Ex' / 'Taxi' 로 나뉘어 이름이 안 맞던 것).
-    같은 줄 기준은 글자 높이의 절반 — 넉넉히 잡으면 두 줄로 접힌 이름의 아랫줄('Parking')이 같은 줄로 붙어 앞에 온다(실측)."""
+    """OCR 조각을 같은 높이끼리 x 순서로 이어 한 줄로('Primorsky Ave' / 'V-Ex' / 'Taxi' 로 나뉘면 이름이 안 맞는다).
+    같은 줄 기준은 글자 높이의 절반 — 넉넉히 잡으면 두 줄로 접힌 이름의 아랫줄('Parking')이 같은 줄로 붙어 앞에 온다."""
     items = []
     heights = []
     for box, t, conf in res:
@@ -371,7 +370,7 @@ def _join_rows(res: list, tol: Optional[float] = None) -> list[str]:
 
 
 def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
-    """탈출구 목록 사진 → 줄 글자들. 11-08: 화면 오른쪽 위를 통째로 영어로 읽던 것(시내 6개 중 4개) → 초록 띠 아래 목록 열만,
+    """탈출구 목록 사진 → 줄 글자들. 화면 오른쪽 위를 통째로 영어로 읽던 것(시내 6개 중 4개) → 초록 띠 아래 목록 열만,
     한국어 게임이면 한국어+영어로('탈출지점05 Klimov Street (조명탄 탈출구)' 처럼 한글이 섞인 줄을 영어 전용은 버렸다),
     같은 높이 조각은 한 줄로. 띠를 못 찾으면 예전 영역."""
     import numpy as np
@@ -394,18 +393,18 @@ def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
 
 def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = None) -> set[str]:
     """OCR 줄 → 맞는 탈출구 영어 이름들. 줄 앞의 번호('게임종료01' → 숫자 찌꺼기)는 무시하고 이름이 들어 있으면 맞춤,
-    아니면 비슷한 이름(0.8 이상). 11-08: 끝 괄호를 뺀 이름도 열쇠로 — 원문 'Klimov Street (Flare)' 가 한국어 게임 화면엔
+    아니면 비슷한 이름(0.8 이상). 끝 괄호를 뺀 이름도 열쇠로 — 원문 'Klimov Street (Flare)' 가 한국어 게임 화면엔
     'Klimov Street (조명탄 탈출구)'. 괄호를 빼면 다른 탈출구와 같아지는 이름은 빼지 않는다.
-    alias = {게임 화면 이름: 영어 이름}(exfil_aliases) — 12-18 점검: 한국어판 화면은 ko 자료 문자열('Warehouse 17')이라 영어판
-    이름('Gate Near Medblock')으로만 맞추면 비슷한 다른 탈출구('Warehouse 4')로 잘못 맞았다. 맞춘 결과는 영어 이름으로 돌려준다."""
+    alias = {게임 화면 이름: 영어 이름}(exfil_aliases) — 한국어판 화면은 ko 자료 문자열('Warehouse 17')이라 영어판
+    이름('Gate Near Medblock')으로만 맞추면 비슷한 다른 탈출구('Warehouse 4')로 잘못 맞는다. 맞춘 결과는 영어 이름으로 돌려준다."""
     import difflib
 
     alias = {a: e for a, e in (alias or {}).items() if a and e}
     names = list(names) + [a for a in alias if a not in names]
 
     def norm(s: str) -> str:
-        # 12-18 주말 점검: 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
-        # 똑같이 닮아 목록 앞의 Gate 2 가 골라졌다 → 탈출구 이름에 없는 '@' 는 0 으로
+        # 영어 화면 'Gate 0' 이 'Gate @' 로 읽히면 '@' 가 지워져 'gate' 만 남고 Gate 0/2/3 과
+        # 똑같이 닮아 목록 앞의 Gate 2 가 골라진다 → 탈출구 이름에 없는 '@' 는 0 으로
         return re.sub(r"[^a-z0-9]+", " ", (s or "").replace("@", "0").lower()).strip()
 
     keys = {norm(n): n for n in names if n and len(norm(n)) >= 4}
@@ -425,7 +424,7 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
         return all(any(w == lw or difflib.SequenceMatcher(None, w, lw).ratio() >= 0.8 for lw in line_words) for w in kw)
 
     def jumbled(line_words: list[str]) -> list[str]:
-        """단어 순서가 바뀌고 글자도 틀린 긴 이름(12-04 실측 리저브: 'Maentaing Hale in the Wall by the' = 'Hole in the Wall by the
+        """단어 순서가 바뀌고 글자도 틀린 긴 이름(리저브 'Maentaing Hale in the Wall by the' = 'Hole in the Wall by the
         Mountains'). 단어 수가 같고 짝지은 단어의 평균 닮음 0.85 이상·가장 나쁜 짝 0.55 이상, 그중 가장 닮은 이름 하나."""
         lw = [w for w in line_words if not w.isdigit()]
         best = (0.0, "")
@@ -456,7 +455,7 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
                 m = []
             hit = [keys[m[0]]] if m else []
         if not hit and i < len(singles):
-            # 실측(16:24 시내): 줄 번호가 두 줄 가운데라 OCR 이 '게임종료03 rarking' 으로 묶어 'rarking Cardinal Apartment Complex'
+            # 줄 번호가 두 줄 가운데면 OCR 이 '게임종료03 rarking' 으로 묶어 'rarking Cardinal Apartment Complex'
             # 처럼 단어 순서가 바뀐다 → 한 줄 안에서만 단어 단위로(이웃 줄을 이은 것엔 안 씀 — 다른 탈출구 단어가 섞일 수 있다)
             lw = l.split()
             hit = [n for k, n in keys.items() if words_in(k, lw)] or jumbled(lw)
@@ -470,14 +469,14 @@ def exfil_names(slug: str) -> list[str]:
     loc_en = _doc("regular/maps_en") or {}
     for m in maps_doc.values():
         if m.get("normalizedName") == slug:
-            # 12-18 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
+            # 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
             return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
                     + [ex["name"] for md in ("regular", "pve") for ex in extract_current.extra_extracts(slug, md)])
     return []
 
 
 def exfil_aliases(slug: str, lang: str) -> dict:
-    """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 12-18 점검: 한국어판 O 목록은 ko 자료 문자열
+    """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 한국어판 O 목록은 ko 자료 문자열
     ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
     if not lang or lang == "en":
         return {}
@@ -590,10 +589,10 @@ class _LogMaps:
         return sorted(e for _, sd, _ in self._read(folders) for e in sd)
 
     def raid_state(self, folders: list[Path]) -> Optional[dict]:
-        """11-28 피드백 #67(레이드가 끝나면 미니맵 숨기기): 가장 최근 로그 폴더(지금 게임 세션)의 application 로그로
+        """레이드 중인지 끝났는지(끝나면 앱이 미니맵을 숨긴다): 가장 최근 로그 폴더(지금 게임 세션)의 application 로그로
         {'state': 'raid'|'out'|'menu', 'ts': 그 상태가 된 시각}. 맵 로딩·레이드 시작 뒤 메뉴(PrepareSelectedProfileLocally)가
-        나오면 'out'(레이드가 끝나 은신처·메뉴) — 11-26(1.3.5.0)·11-28(1.3.5.1) 이 PC 로그에서 레이드 끝 몇 초 안에 늘 찍힘.
-        backend 의 /client/match/local/end 는 레이드 5번 중 2번만 찍혀 쓰지 않는다. 로딩·시작이 마지막이면 'raid',
+        나오면 'out'(레이드가 끝나 은신처·메뉴) — 레이드 끝 몇 초 안에 찍힌다.
+        backend 의 /client/match/local/end 는 늘 찍히지는 않아 쓰지 않는다. 로딩·시작이 마지막이면 'raid',
         세션에 레이드가 없었으면 'menu'. 폴더가 없으면 None."""
         if not folders:
             return None
@@ -610,8 +609,8 @@ class _LogMaps:
 
 
 class _GameAlive:
-    """12-04 사용자 '스캐브로 레이드가 끝나도 안 내려가네': 레이드 끝 화면·레이드 안에서 게임을 꺼 버리면 로그에 끝 줄이 없어
-    상태가 계속 'raid' 로 남았다(이 PC 11월 이후 레이드 116번 중 8번, 스캐브 24번 중 1번). 상태가 'raid' 인 동안만 10초마다
+    """레이드 끝 화면·레이드 안에서 게임을 꺼 버리면 로그에 끝 줄이 없어
+    상태가 계속 'raid' 로 남는다. 상태가 'raid' 인 동안만 10초마다
     실행 중인 프로그램 이름을 훑어(프로그램을 열지 않는다) 게임이 사라졌으면 'out' 으로 본다. 이 앱이 켜진 뒤 게임을 한 번이라도
     봤을 때만 — 이름을 못 훑는 PC 에서는 예전처럼 로그만 쓴다."""
 
@@ -682,12 +681,12 @@ class _GameAlive:
 _game_alive = _GameAlive()
 
 
-# ── 레이드 시계(12-14) ──────────────────────────────────────────────
-# 사용자 '미니맵과 나란히 모드 지도 오른쪽 위에 레이드 시계'. 게임 output 로그는 레이드가 시작될 때마다
+# ── 레이드 시계 ──────────────────────────────────────────────
+# 게임 output 로그는 레이드가 시작될 때마다
 #   GameTimer utcNow:12/13/2026 16:09:23 start:… escape:12/13/2026 16:49:23 PastTime:00:00:00.001 … (startTime:…, sessionTime:00:40:00)
-# 를 남긴다(이 PC 로그 977판 전부). 남은 시간 = escape − utcNow 라서 PvP 스캐브처럼 진행 중인 판에
+# 를 남긴다. 남은 시간 = escape − utcNow 라서 PvP 스캐브처럼 진행 중인 판에
 # 들어가도(PastTime 17분 등) 맞다. 판 도중 서버가 끝을 당기면 'Escape dateTime update to:<새 끝> from:<옛 끝>' 이 뒤따른다.
-# 날짜는 이 PC 에선 늘 월/일/연이지만 다른 언어 설정 PC 는 모를 일이라 여러 모양을 시험하고, 못 읽으면 sessionTime − PastTime.
+# 날짜 모양은 PC 언어 설정에 따라 다를 수 있어 여러 모양을 시험하고, 못 읽으면 sessionTime − PastTime.
 # output 로그는 한 세션에 20MB 까지 커져 처음 한 번만 끝까지 읽고 그 뒤로는 새로 붙은 부분만 읽는다.
 _CLK_TS = r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\|"
 CLOCK_TIMER_RE = re.compile(_CLK_TS + r".*?GameTimer utcNow:(\S+ \S+) start:\S+ \S+ escape:(\S+ \S+) PastTime:([\d:.]+).*?sessionTime:([\d:.]*)\)")
@@ -760,7 +759,7 @@ def parse_clock_lines(text: str, base: Optional[dict] = None) -> tuple[Optional[
     return clock, base
 
 
-# 12-16 BTR 출발 신호 — 사용자 'btr 예상과 달랐어'(시내 판 실측: 앱 예상 오차 ±2.5분 = 정류장 한 칸). output 로그에
+# BTR 출발 신호 — 시간표만으로는 예상이 정류장 한 칸(±2.5분)쯤 어긋날 수 있다. output 로그에
 #   2026-12-16 01:40:29.492|…|Warn|output|Can not play a disabled audio source
 #   …  Audio.Vehicles.BTR.BtrSoundController:OnReadyToDeparture(BtrReadyToDepartureEvent)
 # 처럼 BTR 이 정류장을 떠나기 직전 시각이 남는다(소리가 꺼진 — 멀리 있는 — 때만 찍혀 판의 일부). 그 시각으로 앱이 노선 시간표를 맞춘다.
@@ -790,7 +789,7 @@ def btr_departures_in(chunk: bytes, tail_ts: Optional[float] = None) -> tuple[li
 
 
 class _RaidClock:
-    """가장 새 로그 폴더의 output 로그에서 마지막 레이드 시계(+ 12-16 BTR 출발 신호). 파일마다 읽은 자리를 기억해 새로 붙은 부분만 읽는다."""
+    """가장 새 로그 폴더의 output 로그에서 마지막 레이드 시계(+ BTR 출발 신호). 파일마다 읽은 자리를 기억해 새로 붙은 부분만 읽는다."""
 
     def __init__(self) -> None:
         self._files: dict[str, dict] = {}
@@ -844,7 +843,7 @@ def raid_clock_for(clock: Optional[dict], rs: Optional[dict], now: float) -> Opt
         out["total"] = round(clock["total"])
     deps = [round(d, 1) for d in (clock.get("deps") or []) if d <= now + 5][-40:]
     if deps:
-        out["btr_dep"] = deps  # 12-16 BTR 출발 신호(epoch 초) — 앱이 노선 시간표를 맞춘다(btrModel.ts)
+        out["btr_dep"] = deps  # BTR 출발 신호(epoch 초) — 앱이 노선 시간표를 맞춘다(btrModel.ts)
     return out
 
 
@@ -854,13 +853,12 @@ _data_lock = threading.Lock()
 _data: dict[str, tuple[float, object]] = {}
 
 
-# 11-08: 메모리 캐시만 있어 앱을 켤 때마다 첫 지도가 문서(지도 9MB·퀘스트·로케일)를 다시 받느라 ~5초 걸렸다(실측 4.8초).
+# 메모리 캐시만 있으면 앱을 켤 때마다 첫 지도가 문서(지도 9MB·퀘스트·로케일)를 다시 받느라 ~5초 걸린다.
 # 받은 문서를 상태 폴더 mapdata/ 에 gzip 으로 두고, 다음 실행부터는 7일 안의 디스크 사본을 바로 쓴다.
 # 6시간(_DATA_TTL)이 지난 사본이면 그대로 쓰면서 뒤에서 새로 받는다(같은 문서는 한 번에 하나만).
 _DOC_DISK_MAX_AGE = 7 * 24 * 3600
-# 12-19 주말 점검 app-079(사용자 '판단 항목 추천대로'): 지도 문서 받기가 레이더 잠금(RadarState._lock)을 쥔 채 최대 150초 걸려
-# 1초 가벼운 폴링까지 막혔다 · 실패하면 다음 호출이 바로 또 받으러 갔다 · 7일 넘은 사본은 오프라인이어도 안 썼다.
-# → 잠금 안(state)에서는 네트워크를 기다리지 않고 뒤에서 받게 한 뒤 바로 돌아온다(_tl.defer) — 그때 만든 결과는 캐시하지 않는다(_tl.missed)
+# 지도 문서 받기가 레이더 잠금(RadarState._lock)을 쥔 채 오래(최대 150초) 걸리면 1초 가벼운 폴링까지 막힌다.
+# 그래서 잠금 안(state)에서는 네트워크를 기다리지 않고 뒤에서 받게 한 뒤 바로 돌아온다(_tl.defer) — 그때 만든 결과는 캐시하지 않는다(_tl.missed)
 # · 받기 실패는 60초 기억 · 7일 넘은 디스크 사본은 받기가 실패하면 대신 쓴다.
 _DOC_FAIL_TTL = 60
 _doc_fail: dict[str, float] = {}
@@ -868,8 +866,8 @@ _tl = threading.local()
 
 
 def _note_missed() -> None:
-    # 12-22 점검: 전엔 True 로만 켜고 끄는 곳이 없어, 한 번 미룬 스레드에서는 아래 _missed_since 가 늘 False 였다
-    # (= 문서가 없을 때 만든 빈 결과가 6시간 캐시됨). 횟수로 세어 '시작 뒤에 늘었나'를 본다.
+    # 횟수로 세어 '시작 뒤에 늘었나'를 본다(_missed_since) — 켜기만 하는 깃발이면 한 번 미룬 스레드에서 늘 False 가 되어
+    # 문서가 없을 때 만든 빈 결과가 6시간 캐시된다.
     _tl.missed = int(getattr(_tl, "missed", 0)) + 1
 
 
@@ -886,7 +884,7 @@ _doc_refreshing: set[str] = set()
 def _doc_file(path: str) -> Path:
     from quest_tracker import _state_dir  # 순환 import 방지
 
-    # 12-05 보안 점검: 이름에 들어가는 lang 등은 입구(main._SafeParams)에서도 거르지만, 여기서도 영문·숫자·'_'·'-' 만 남긴다(역슬래시·'..' 같은 경로 글자 차단)
+    # 이름에 들어가는 lang 등은 입구(main._SafeParams)에서도 거르지만, 여기서도 영문·숫자·'_'·'-' 만 남긴다(역슬래시·'..' 같은 경로 글자 차단)
     return _state_dir() / "mapdata" / (re.sub(r"[^A-Za-z0-9_-]", "_", path.replace("/", "__")) + ".json.gz")
 
 
@@ -946,7 +944,7 @@ def _doc(path: str):
         age = now - f.stat().st_mtime if f.exists() else None
     except Exception:  # noqa: BLE001
         f, age = None, None
-    stale = None  # 7일 넘은 사본 — 받기가 실패할 때만 쓴다(12-19 app-079)
+    stale = None  # 7일 넘은 사본 — 받기가 실패할 때만 쓴다
     if f is not None and age is not None:
         try:
             import gzip
@@ -981,10 +979,10 @@ def _doc(path: str):
             return stale
         raise
     with _data_lock:
-        if doc is not None:  # 11-17 빈 응답은 기억하지 않는다 — 6시간 동안 '자료 없음'으로 굳어 지도가 비었다(앱을 다시 켜야 풀림)
+        if doc is not None:  # 빈 응답은 기억하지 않는다 — 기억하면 6시간 동안 '자료 없음'으로 굳어 지도가 빈다(앱을 다시 켜야 풀림)
             _data[path] = (now, doc)
             _doc_fail.pop(path, None)
-        # 빈 응답은 '실패 60초'에도 넣지 않는다 — 다음 호출에 바로 다시 받는다(11-17 과 같은 이유, test_mapdata_cache ⑦)
+        # 빈 응답은 '실패 60초'에도 넣지 않는다 — 다음 호출에 바로 다시 받는다(test_mapdata_cache ⑦)
     return doc if doc is not None else stale
 
 
@@ -1001,12 +999,12 @@ _HANGUL = re.compile(r"[가-힣]")
 def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> str:
     """탈출구 표시 이름. 한국어 로케일이 번역 없이 옛 영어 이름을 그대로 둔 경우('Warehouse 17'·'Scav checkpoint')가 있어,
     한글이 없는 문자열이면 영어 로케일(현재 이름)을 쓴다. 한글 번역('Klimov Street (조명탄 탈출구)')은 그대로.
-    12-02 사용자: 게임 한국어판이 탈출구 이름을 영어로 보여 줘서 일부러 영어(게임 표기) — 12-01 에 넣은 한국어 보충 표는 걷어냄.
-    12-18 주말 점검: 게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록
-    사진에 'Scav checkpoint'·'Railroad To Tarkov'(영어판은 Reserve Checkpoint·Railroad to Tarkov), 해안선 "Smuggler's Path (Co-op)"
-    사진 글자 33장. 그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로).
-    12-19 사용자 '판단 항목 추천대로': ru·zh 화면도 게임 자료의 그 언어 문자열 그대로(사이트 ru·zh 맵 쪽과 같게,
-    러시아어가 게임 원어) — 'Старая заправка'·'老加油站'. 그 밖의 언어·자료가 비면 예전대로 영어판."""
+    게임 한국어판은 탈출구 이름을 영어로 보여 주므로 한국어 보충 번역은 쓰지 않는다(게임 표기 그대로).
+    게임 한국어판 화면은 ko 자료 문자열을 한글이 없어도 그대로 보여 준다 — 세관 스캐브 목록의
+    'Scav checkpoint'·'Railroad To Tarkov'(영어판은 Reserve Checkpoint·Railroad to Tarkov), 해안선 "Smuggler's Path (Co-op)".
+    그래서 lang == "ko" 면 ko 문자열을 그대로 쓴다(게임 표기 그대로).
+    ru·zh 화면도 게임 자료의 그 언어 문자열 그대로(사이트 ru·zh 맵 쪽과 같게,
+    러시아어가 게임 원어) — 'Старая заправка'·'老加油站'. 그 밖의 언어·자료가 비면 영어판."""
     ko = _loc(loc_maps, key, None)
     en = _loc(loc_en, key, None) if loc_en else None
     if ko and (_HANGUL.search(ko) or not en or lang in ("ko", "ru", "zh")):
@@ -1015,7 +1013,7 @@ def _disp_name(loc_maps: dict, loc_en: Optional[dict], key, lang: str = "") -> s
 
 
 def _mode_doc(game_mode: str) -> str:
-    """퀘스트 데이터를 받을 json 경로의 모드. 11-27 시즌은 'pvp-season'(문서는 _jdoc 이 일반 문서와 합쳐 준다)."""
+    """퀘스트 데이터를 받을 json 경로의 모드. 시즌은 'pvp-season'(문서는 _jdoc 이 일반 문서와 합쳐 준다)."""
     g = (game_mode or "").lower()
     return "pve" if g == "pve" else "pvp-season" if g == "pvp-season" else "regular"
 
@@ -1044,7 +1042,7 @@ def _with_missing_loc(doc, lang: str):
 
 
 def _jdoc(jmode: str, suffix: str):
-    """모드별 json 문서 — 퀘스트 번역(tasks_<언어>)에는 12-16 보충 퀘스트 문구를 더한다(_jdoc_raw)."""
+    """모드별 json 문서 — 퀘스트 번역(tasks_<언어>)에는 보충 퀘스트 문구를 더한다(_jdoc_raw)."""
     d = _jdoc_raw(jmode, suffix)
     if suffix.startswith("tasks_"):
         return _with_missing_loc(d, suffix[len("tasks_"):])
@@ -1052,9 +1050,9 @@ def _jdoc(jmode: str, suffix: str):
 
 
 def _jdoc_raw(jmode: str, suffix: str):
-    """모드별 json 문서(tasks·tasks_<lang>·items…). 11-27 시즌 2 대비: 시즌은 pvp-season 문서를 먼저 쓰고 빠진 것은 일반(regular)
-    문서로 채운다 — 전엔 시즌도 일반 문서만 읽어, 시즌 전용 퀘스트가 생기면 지도·열쇠·이름에서 빠질 수 있었다(11-27 기준 시즌 462개는
-    모두 일반 503개 안에 있음). 시즌 문서를 못 받으면 일반 문서 그대로(지금과 같음). 한 단계 아래 dict(tasks·items)도 합친다."""
+    """모드별 json 문서(tasks·tasks_<lang>·items…). 시즌은 pvp-season 문서를 먼저 쓰고 빠진 것은 일반(regular)
+    문서로 채운다 — 일반 문서만 읽으면 시즌 전용 퀘스트가 지도·열쇠·이름에서 빠진다.
+    시즌 문서를 못 받으면 일반 문서 그대로. 한 단계 아래 dict(tasks·items)도 합친다."""
     if jmode != "pvp-season":
         return _doc(f"{jmode}/{suffix}")
     base = _doc(f"regular/{suffix}")
@@ -1080,7 +1078,7 @@ _OPTIONAL_KEYS: Optional[list] = None
 
 
 def optional_keys() -> list[dict]:
-    """12-21 '필수 아님' 열쇠 표(data/optional_keys.json) — [{task, key, why{언어}}]. 못 읽으면 빈 목록."""
+    """'필수 아님' 열쇠 표(data/optional_keys.json) — [{task, key, why{언어}}]. 못 읽으면 빈 목록."""
     global _OPTIONAL_KEYS
     if _OPTIONAL_KEYS is None:
         try:
@@ -1092,7 +1090,7 @@ def optional_keys() -> list[dict]:
     return _OPTIONAL_KEYS
 
 
-_OPT_OBJ_WHY = {  # 12-21 자료에 '선택 목표'로 표시된 목표에만 붙은 열쇠의 이유
+_OPT_OBJ_WHY = {  # 자료에 '선택 목표'로 표시된 목표에만 붙은 열쇠의 이유
     "ko": "선택 목표에만 쓰여 없어도 퀘스트 완료 가능",
     "en": "only used by an optional objective, the quest can be completed without it",
     "ru": "нужен только для необязательной цели, квест можно выполнить без него",
@@ -1105,7 +1103,7 @@ def _kid(k):
 
 
 def optional_objective_keys(task: dict) -> set[str]:
-    """12-21 그 퀘스트에서 '선택 목표'(optional)에만 붙은 열쇠 — 필수 목표에도 붙어 있으면 빼지 않는다."""
+    """그 퀘스트에서 '선택 목표'(optional)에만 붙은 열쇠 — 필수 목표에도 붙어 있으면 빼지 않는다."""
     opt: set[str] = set()
     req: set[str] = set()
     for o in (task or {}).get("objectives") or []:
@@ -1133,12 +1131,12 @@ def quest_key_optional(active, lang: str, tasks: Optional[dict] = None) -> list[
 
 
 def quest_key_ids(tasks: dict, active) -> list[str]:
-    """12-16 사용자 '진행중인 퀘스트에 열쇠가 필요하다면 고정시키고 퀘스트가 완료되면 꺼지게': 진행 중 퀘스트(active)의
+    """진행 중 퀘스트에 필요한 열쇠(퀘스트가 끝나면 빠진다): 진행 중 퀘스트(active)의
     목표 requiredKeys(대체 열쇠 포함)와 퀘스트 neededKeys 의 아이템 id 목록(맵 무관). 앱이 '내 열쇠'에 자동으로 더한다."""
     def kid(k):
         return k.get("id") if isinstance(k, dict) else k
 
-    # 12-21 '필수 아님' 표(optional_keys.json)의 (퀘스트, 열쇠)는 그 퀘스트 몫에서 뺀다 — 다른 진행 중 퀘스트가 꼭 쓰면 남는다
+    # '필수 아님' 표(optional_keys.json)의 (퀘스트, 열쇠)는 그 퀘스트 몫에서 뺀다 — 다른 진행 중 퀘스트가 꼭 쓰면 남는다
     opt = {(k["task"], k["key"]) for k in optional_keys()}
     ids: set[str] = set()
     for tid in active or ():
@@ -1151,7 +1149,7 @@ def quest_key_ids(tasks: dict, active) -> list[str]:
                 mine.update(i for i in (kid(k) for k in grp or []) if isinstance(i, str) and i)
         for nk in t.get("neededKeys") or []:
             mine.update(i for i in (kid(k) for k in (nk or {}).get("keys") or []) if isinstance(i, str) and i)
-        skip = optional_objective_keys(t)  # 12-21 선택 목표에만 붙은 열쇠(neededKeys 에 같이 있어도)는 자동에서 뺀다
+        skip = optional_objective_keys(t)  # 선택 목표에만 붙은 열쇠(neededKeys 에 같이 있어도)는 자동에서 뺀다
         ids.update(i for i in mine if (tid, i) not in opt and i not in skip)
     return sorted(ids)
 
@@ -1184,7 +1182,7 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             nm = _loc(loc, it.get("name")) or _loc(loc_en, it.get("name")) or _loc(loc, it.get("shortName")) or _loc(loc_en, it.get("shortName"))
             if nm:
                 out[i] = nm
-    if _missed_since(missed0):  # 12-19 app-079: 문서를 뒤로 미뤘으면 캐시하지 않음
+    if _missed_since(missed0):  # 문서를 뒤로 미뤘으면 캐시하지 않음
         return out
     with _data_lock:
         _key_names_cache[key] = (time.time(), out)
@@ -1192,14 +1190,14 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
 
 
 # 같은 지형을 쓰는 맵 변형 → 대표 맵(퀘스트 구역·스토리 위치·지도 그림이 대표 맵 기준으로 적혀 있다).
-# build_targets·story_targets·map_image_meta 가 전부 이 표를 쓴다(11-03 리뷰: 세 곳 표가 달라 the-lab-dark 에서 상인 퀘스트가 빠졌음).
+# build_targets·story_targets·map_image_meta 가 전부 이 표를 쓴다(표가 곳마다 다르면 the-lab-dark 같은 변형 맵에서 상인 퀘스트가 빠진다).
 MAP_BASE = {"night-factory": "factory", "infected-factory": "factory", "ground-zero-21": "ground-zero",
             "the-lab-dark": "the-lab", "infected-lab": "the-lab"}
-# 11-23 점검: 지도 퀘스트 모드를 로그에서 읽을지 — '가장 새 로그 폴더에 LIVE_LOG_SEC 안에 바뀐 파일이 있다' = 지금 켜진 게임.
-# 게임이 켜져 있으면 output·network-messages 로그가 계속 바뀐다(이 PC 실측: 0분 전). 전엔 '폴더가 12시간 안 또는 이번 맵을 로그에서 읽음'이라
-# 게임을 끈 뒤 설정을 다른 모드로 바꿔도 지난 모드를 따랐고, 손 '진행 중' 표시도 그 모드 칸에 들어갔다.
+# 지도 퀘스트 모드를 로그에서 읽을지 — '가장 새 로그 폴더에 LIVE_LOG_SEC 안에 바뀐 파일이 있다' = 지금 켜진 게임.
+# 게임이 켜져 있으면 output·network-messages 로그가 계속 바뀐다. 폴더 나이만 보면
+# 게임을 끈 뒤 설정을 다른 모드로 바꿔도 지난 모드를 따르고, 손 '진행 중' 표시도 그 모드 칸에 들어간다.
 # 지도 폴링(0.4초)마다 돌므로 파일 시각은 10초 캐시, 모드 구간은 application 로그 크기가 그대로면 다시 안 읽는다
-# (전엔 매번 로그를 통째로 다시 읽어 폴링 한 번에 2~10ms — 11-08 에 줄인 대기 CPU 와 같은 크기).
+# (매번 로그를 통째로 다시 읽으면 폴링 한 번에 2~10ms).
 LIVE_LOG_SEC = 30 * 60
 _QM_CACHE: dict = {}  # 폴더 → (확인 시각, 마지막 기록 시각, 모드, application 로그 크기)
 
@@ -1228,11 +1226,11 @@ def _live_log_mode(qt, newest: Path) -> Optional[str]:
     return mode if now - last_write < LIVE_LOG_SEC else None
 
 
-# 이벤트 변형(오염된 공장·연구소): tarkov.dev 에 맵 항목만 있고 탈출구 등 데이터가 비어 있다(11-04 확인: 탈출구 0).
+# 이벤트 변형(오염된 공장·연구소): tarkov.dev 에 맵 항목만 있고 탈출구 등 데이터가 비어 있다(탈출구 0).
 # 같은 맵을 쓰는 이벤트라 지도 선택 목록에서는 빼고, 로그·수동 선택으로 들어오면 일반 맵 데이터로 통째로 대신한다.
 EVENT_MAPS = {"infected-factory": "factory", "infected-lab": "the-lab"}
-# 12-05 사용자: '지도 리스트에 공장만 넣고 야간공장은 어차피 똑같으니까' — 직접 고르는 목록에서만 뺀다(같은 지도의 변형). 로그로 그 맵이 잡히면 전처럼 그 맵으로 보인다.
-MAP_LIST_HIDE = {"night-factory", "the-lab-dark", "ground-zero-21"}  # 12-05 사용자: 그라운드 제로도 21+ 와 똑같으니 그라운드 제로만
+# 야간 공장처럼 같은 지도의 변형은 직접 고르는 목록에서만 뺀다. 로그로 그 맵이 잡히면 그 맵으로 보인다.
+MAP_LIST_HIDE = {"night-factory", "the-lab-dark", "ground-zero-21"}  # 그라운드 제로 21+ 도 그라운드 제로와 같은 지도
 
 _STORY: Optional[dict] = None
 
@@ -1240,7 +1238,7 @@ _STORY: Optional[dict] = None
 def story_doc() -> dict:
     """스토리(메인 퀘스트) 챕터 목록과 목표 위치 — data/story_marks.json.
     위치 출처 = szepiz/tarkov-quest-data firstparty story-marks(CC0, 손으로 찍고 게임에서 확인, 2026-08-26). tarkov.dev 는
-    스토리 챕터 데이터를 운영에 내지 않고(11-03 확인), 게임도 스토리 단계 진행을 로그에 남기지 않아 자동 감지가 안 된다 →
+    스토리 챕터 데이터를 운영에 내지 않고, 게임도 스토리 단계 진행을 로그에 남기지 않아 자동 감지가 안 된다 →
     사용자가 '진행 중인 챕터'를 고르면 그 챕터 목표만 지도에 낸다. 표시 이름은 tarkov.dev 번역표(챕터 = '<questId> name',
     목표 = 목표 id 키)로, 없으면 파일의 영어 문구."""
     global _STORY
@@ -1258,8 +1256,8 @@ _BTR_MODEL: Optional[dict] = None
 
 
 def btr_model_for(slug: str) -> Optional[dict]:
-    """12-14 피드백 #75 'BTR 예상 위치' — data/btr_model.json 의 그 맵 노선 모델(정류장·노선 4개·구간 주행 초·정차 범위·등장 구간·도로 곡선).
-    게임 로그 BTR 출발 신호로 대조 확인(시내 55판 중 50·삼림 10/10·등대 7/7 맞음).
+    """BTR 예상 위치 — data/btr_model.json 의 그 맵 노선 모델(정류장·노선 4개·구간 주행 초·정차 범위·등장 구간·도로 곡선).
+    게임 로그의 BTR 출발 신호로 대조 확인한 자료.
     앱이 레이드 시계로 지금 위치를 계산한다. 없는 맵은 None."""
     global _BTR_MODEL
     if _BTR_MODEL is None:
@@ -1273,7 +1271,7 @@ def btr_model_for(slug: str) -> Optional[dict]:
 
 
 def _btr_model_loc(model: Optional[dict], m: dict, loc_maps: dict, loc_en: Optional[dict]) -> Optional[dict]:
-    """BTR 예상 이름표(노선 모델 정류장 이름, 영어)를 지도 정류장과 같은 언어로(12-19 주말 점검 6차). 모델 이름 = 영어 자료 값이라
+    """BTR 예상 이름표(노선 모델 정류장 이름, 영어)를 지도 정류장과 같은 언어로. 모델 이름 = 영어 자료 값이라
     영어 이름으로 tarkov.dev btrStops 키를 찾아 그 언어 값으로 바꾼다. 짝이 없는 정류장(등대 — 게임 자료에 키 없음)·맵 밖 지점(name None)은 그대로.
     캐시된 모델은 바꾸지 않고 사본을 돌려준다."""
     if not model or not m.get("btrStops"):
@@ -1294,7 +1292,7 @@ _STORY_LOC: Optional[dict] = None
 
 
 def with_story_loc(loc_tasks: dict, lang: str) -> dict:
-    """11-27 tarkov.dev 번역표(tasks_<lang>)에는 스토리 목표·챕터 이름이 없어 지도 스토리 목표가 늘 영어로 나왔다(1.3.7 점검).
+    """tarkov.dev 번역표(tasks_<lang>)에는 스토리 목표·챕터 이름이 없어 지도 스토리 목표가 영어로만 나온다.
     data/story_loc.json(같은 게임 문구, 가이드 사이트 스토리 스냅샷에서 뽑음)으로 번역표에 없는 키만 채운 새 dict. 영어는 그대로."""
     global _STORY_LOC
     if _STORY_LOC is None:
@@ -1323,7 +1321,7 @@ _AUTO_STALE: set = set()  # 마지막 story_auto_quests 계산에서 '앞 단계
 
 def story_auto_quests(game_mode: str = "regular") -> dict[str, list[str]]:
     """'자동' 모드: 게임 출력 로그 경고로 추정한 (챕터 → 최근 받은 하위 퀘스트 id)(story_progress 참고). 로그를 못 읽으면 빈 dict.
-    11-25 가장 최근 하위의 목표 자료가 없어 앞 단계로 내려간 챕터는 _AUTO_STALE 에 남긴다(지도가 흐리게 낸다)."""
+    가장 최근 하위의 목표 자료가 없어 앞 단계로 내려간 챕터는 _AUTO_STALE 에 남긴다(지도가 흐리게 낸다)."""
     global _AUTO_STALE
     try:
         import quest_tracker as qt
@@ -1348,7 +1346,7 @@ def story_targets(chapter: str, map_slug: str, pose: dict, loc_tasks: dict, auto
     """고른 챕터(또는 'all'·'auto')의 목표 위치 → 퀘스트 대상과 같은 모양(kind='quest', story=챕터 id).
     'auto' 는 auto={챕터: [하위 퀘스트 id…]} 에 든 하위 퀘스트의 목표만. 구역(area)은 윤곽 점들의 중심 하나로.
     높이는 모르므로 내 높이와 같다고 본다(dy 0).
-    11-10 done = 가이드 사이트에서 체크한 목표 id(story_site.py) → 모든 모드에서 뺀다. site_chapter = 사이트가 최근(7일) 보낸
+    done = 가이드 사이트에서 체크한 목표 id(story_site.py) → 모든 모드에서 뺀다. site_chapter = 사이트가 최근(7일) 보낸
     진행 중 챕터 → '자동'일 때 그 챕터에 남은 목표가 있으면 로그 추정 대신 그 챕터의 남은 목표를 낸다(직접 체크가 더 정확)."""
     if not chapter:
         return []
@@ -1393,13 +1391,13 @@ def story_targets(chapter: str, map_slug: str, pose: dict, loc_tasks: dict, auto
                    "objective": desc, "optional": False, "task": m["id"], "slug": None, "keys": None,
                    "story": m.get("chapter")}
             if chapter == "auto" and m.get("chapter") in _AUTO_STALE:
-                tgt["stale"] = True  # 11-25 지금 단계의 목표 자료가 없어 앞 단계 목표 — 지도가 흐리게·'이전 단계일 수 있음'
+                tgt["stale"] = True  # 지금 단계의 목표 자료가 없어 앞 단계 목표 — 지도가 흐리게·'이전 단계일 수 있음'
             seen[key] = tgt
             out.append(tgt)
     return out
 
 
-# 12-03 퀘스트 열쇠·위치 보정(사이트 build_guide.TASK_KEY_FIX 와 같은 10건 — 정본은 사이트) — 원본(tarkov.dev)이 옛 자료거나 열쇠가 빠져 있다.
+# 퀘스트 열쇠·위치 보정(가이드 사이트와 같은 표) — 원본(tarkov.dev)이 옛 자료거나 열쇠가 빠져 있다.
 # old 가 있으면 '빼기': old = 이제 필요 없는 열쇠. 원본에 이 열쇠가 남아 있을 때만 바꾼다.
 # old 가 없으면 '더하기': 그 목표의 열쇠가 비어 있을 때만 넣는다. → 둘 다 원본이 고쳐지면 저절로 아무 일도 안 한다.
 # keys = 그 목표의 올바른 열쇠 · maps = 그 목표의 올바른 맵(없으면 그대로)
@@ -1433,11 +1431,11 @@ TASK_KEY_FIX: dict = {
 }
 
 
-# 12-04 퀘스트 구역의 점 자리 보정 — 전수 대조(점 716곳 × 걸은 좌표 8.7만 개 × 지도 그림)에서 어긋난 것만.
+# 퀘스트 구역의 점 자리 보정 — 원본 자리가 걸을 수 있는 곳·지도 그림과 어긋난 것만.
 # 원본은 구역 상자의 가운데라, 긴 띠·큰 상자면 문이 없는 복도 벽·바다 위·건물 사이에 찍히고 높이도 허공이 된다.
 # old = 원본 가운데(x, z). 원본 자리가 바뀌면(1m 넘게) 저절로 아무 일도 안 한다. 같은 구역 id 가 여러 맵에 쓰여 목록으로 둔다.
 ZONE_SPOT_FIX: dict = {
-    # 리저브 '벙커'·'벙커 - 파트 2' 두 개의 출입문 중 하나 — 34~37m 띠의 양 끝이 실제 문. 1번 막사 북쪽 = 사용자가 '부가 목표 달성'을 본 자리,
+    # 리저브 '벙커'·'벙커 - 파트 2' 두 개의 출입문 중 하나 — 34~37m 띠의 양 끝이 실제 문. 1번 막사 북쪽 = '부가 목표 달성'이 뜨는 자리,
     # 나머지는 그 띠 안에서 사람들이 실제로 선 자리
     "prapor_025_area_2": [{"old": (-144.25, 6.19), "spots": [(-129.4, -9.98, 4.0), (-159.3, -9.98, 8.2)]}],  # 아카데미(블랙 비숍)
     "prapor_025_area_3": [{"old": (-149.41, 50.0), "spots": [(-147.0, -8.85, 67.3), (-153.9, -8.9, 33.7)]}],  # 1번 막사(블랙 폰)
@@ -1502,8 +1500,8 @@ def _zone_spots(z: dict) -> list:
     for fx in ZONE_SPOT_FIX.get(z.get("id") or "") or []:
         if math.hypot(px - fx["old"][0], pz - fx["old"][1]) < 1.0:
             return [{"x": x, "y": y, "z": zz} for x, y, zz in fx["spots"]]
-    # 자리값이 자기 윤곽의 가운데와 다르면 윤곽을 믿는다 — 12-04 전수 대조: 그라운드 제로(21+) 네 구역이 똑같이 43.9m 밀려 있었다(윤곽은 저레벨
-    # 그라운드 제로와 같고 걸은 좌표도 윤곽 안). 나머지 610구역은 3m 안. 윤곽이 깨진 구역(삼림 bunker1, 448m)은 건드리지 않는다.
+    # 자리값이 자기 윤곽의 가운데와 다르면 윤곽을 믿는다 — 그라운드 제로(21+) 네 구역은 자리값이 똑같이 43.9m 밀려 있다(윤곽은 저레벨
+    # 그라운드 제로와 같다). 다른 구역은 3m 안. 윤곽이 깨진 구역(삼림 bunker1, 448m)은 건드리지 않는다.
     c = _outline_center(z)
     if c and 3.0 < math.hypot(c[0] - px, c[1] - pz) < 100.0:
         return [{**p, "x": c[0], "z": c[1]}]
@@ -1512,7 +1510,7 @@ def _zone_spots(z: dict) -> list:
 
 def _item_spots(obj_id, cand: list, px: float, pz: float) -> list:
     """퀘스트 아이템의 후보 자리들 → 지도에 찍을 자리들(가까운 것부터). 붙어 있는 후보는 한 곳으로 모으고, 두 곳 이상이면 _cand = 몇 곳 중 하나인지,
-    _alt = 가장 가까운 곳이 아님. 12-04 전엔 가장 가까운 한 곳만 찍어, 걸을 때마다 점이 옮겨 다니고 다른 후보는 알 수 없었다."""
+    _alt = 가장 가까운 곳이 아님. 가장 가까운 한 곳만 찍으면 걸을 때마다 점이 옮겨 다니고 다른 후보는 알 수 없다."""
     ys = ITEM_Y_FIX.get(obj_id or "") or []
     fixed = []
     for p in cand:
@@ -1565,7 +1563,7 @@ def _fix_task_keys(t: dict, fx: dict) -> dict:
 
 
 def task_points(maps_doc: dict, task: dict) -> dict:
-    """퀘스트 하나의 '지도에 찍을 수 있는 목표 자리' 수를 맵별로 센다 → {맵 slug: 개수}(11-16 사이트 '앱 지도에 목표 표시').
+    """퀘스트 하나의 '지도에 찍을 수 있는 목표 자리' 수를 맵별로 센다 → {맵 slug: 개수}(가이드 사이트의 '앱 지도에 목표 표시'용).
     build_targets 와 같은 근거(구역 zones·후보 위치 possibleLocations·탈출 목표 exitName)를 쓰고, 변형 맵(밤 공장 등)은 본 맵으로 합친다."""
     maps = maps_doc or {}
 
@@ -1608,11 +1606,11 @@ PARTY_Q_MAX = 60  # 파티에 보내는 진행 중 퀘스트 수 상한(파티 W
 
 
 def party_map_scores(maps_doc: dict, tasks: dict, lists: dict) -> list[dict]:
-    """파티원별 진행 중 퀘스트(lists = {멤버 id: 퀘스트 id 집합}) → 맵별 '같이 할 퀘스트' 수(11-16).
+    """파티원별 진행 중 퀘스트(lists = {멤버 id: 퀘스트 id 집합}) → 맵별 '같이 할 퀘스트' 수.
     두 명 이상이 같이 진행 중이고 그 맵에 지도 목표가 있는 퀘스트만 센다.
     [{map, shared(2명 이상 공통 퀘스트 수), full(전원 공통 수), people(그 맵 공통 퀘스트를 가진 사람 수), tasks: [퀘스트 id](많이 겹치는 순)}]
     순서 = 겹치는 사람 수의 합(퀘스트마다 가진 사람 수를 더한 값 — 한 판에 여러 사람 퀘스트가 얼마나 진행되나)이 큰 순 → 전원 공통 → 공통 수.
-    (11-16 실자료: '전원 공통'을 먼저 보면 3명 중 한 명이 적게 겹칠 때 공통 7개 맵이 공통 2개 맵 뒤로 갔다.) 멤버가 2명 미만이면 빈 목록."""
+    ('전원 공통'을 먼저 보면 한 명만 적게 겹쳐도 공통 퀘스트가 많은 맵이 뒤로 밀린다.) 멤버가 2명 미만이면 빈 목록."""
     members = [m for m, ids in (lists or {}).items() if ids is not None]
     if len(members) < 2:
         return []
@@ -1643,15 +1641,15 @@ def party_map_scores(maps_doc: dict, tasks: dict, lists: dict) -> list[dict]:
 def all_tasks(tasks_doc: dict) -> dict:
     """퀘스트 문서의 상인 퀘스트 + 메인(스토리) 퀘스트 → {id: 퀘스트}.
     tarkov.dev 는 스토리 챕터를 이미 같은 모양(챕터별 tasks = 상인 퀘스트와 같은 필드)으로 만들지만 운영 데이터에서는
-    'not ready for prime time' 이라며 지운다(tarkov-data-manager update-quests.mjs, 2026-11 확인). 그래서 지금은 지도에
-    메인 퀘스트가 안 나온다(11-03 사용자 요청). 공개되면 바로 뜨도록 'story' 목록이 생기면 함께 읽는다. 상인 퀘스트와 id 가
+    'not ready for prime time' 이라며 지운다(tarkov-data-manager update-quests.mjs). 그래서 지금은 지도에
+    메인 퀘스트가 안 나온다. 공개되면 바로 뜨도록 'story' 목록이 생기면 함께 읽는다. 상인 퀘스트와 id 가
     겹치면 상인 퀘스트가 이긴다."""
     out = dict((tasks_doc or {}).get("tasks") or {})
     for ch in (tasks_doc or {}).get("story") or []:
         for t in (ch or {}).get("tasks") or []:
             if isinstance(t, dict) and t.get("id") and t["id"] not in out:
                 out[t["id"]] = t
-    # 12-16 피드백 #78: 받은 문서에서 빠진 퀘스트(data/missing_tasks.json)를 채운다 — 받은 문서에 그 id 가 있으면 받은 것
+    # 받은 문서에서 빠진 퀘스트(data/missing_tasks.json)를 채운다 — 받은 문서에 그 id 가 있으면 받은 것
     import missing_tasks
 
     out = missing_tasks.merge_tasks(out)
@@ -1665,8 +1663,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
                   key_names: Optional[dict] = None, lang: str = "", mode: str = "regular") -> list[dict]:
     """맵의 탈출구·트랜짓·진행 중 퀘스트 목표 → 내 위치 기준 거리·상대 각도·높이 차.
-    lang = 받기만 한다(12-02 탈출구 이름은 게임 표기 그대로 — _disp_name).
-    mode = 손으로 더한 탈출구(extract_current.extra_extracts)를 그 모드에서만 얹는 데 쓴다(12-18)."""
+    lang = 받기만 한다(탈출구 이름은 게임 표기 그대로 — _disp_name).
+    mode = 손으로 더한 탈출구(extract_current.extra_extracts)를 그 모드에서만 얹는 데 쓴다."""
     maps = maps_doc or {}
     by_slug = {m.get("normalizedName"): (mid, m) for mid, m in maps.items()}
     if map_slug not in by_slug:
@@ -1700,14 +1698,14 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
         # 조건은 extract_conditions 의 사실 자료(우리 문장 틀) — 데이터의 switches 는 맵 전체 스위치가 모든 탈출구에 붙어 있어 쓰면 틀린다
         tags, _text, _give = extract_conditions.conditions(map_slug, ex)
         if wkey and wkey in seen_ex:
-            # 11-27 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 PMC 줄에만 있는 조명탄 조건이 빠졌다
+            # 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 합치지 않으면 PMC 줄에만 있는 조명탄 조건이 빠진다
             prev = seen_ex[wkey]
             had_cond = bool(prev.get("cond"))
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
             prev["switch"] = "lever" in prev["cond"]
             prev["paid"] = "paid" in prev["cond"]
-            # 12-18 점검 재확인: 두 줄 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station') 사이트와 같은 줄의 이름.
-            # 12-19 점검(ru·zh 도 그 언어 표기): 영어판으로 돌리면 zh '老加油站'·ru 'Дорога на Таможню' 가 영어가 돼 사이트와 달랐다 →
+            # 두 줄 이름이 다르면(세관 스캐브 'Old Gas Station Gate' · PMC 'Old Gas Station') 사이트와 같은 줄의 이름.
+            # 영어판으로 돌리면 zh '老加油站'·ru 'Дорога на Таможню' 가 영어가 돼 사이트와 달라진다 →
             # 사이트 current_extracts(guide_static.py)와 같이 첫 줄을 쓰되, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — 한국어 결과는 같음
             if not had_cond and tags:
                 prev["name"] = _disp_name(loc_maps, loc_en, ex.get("name"), lang)
@@ -1718,7 +1716,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             en=_loc(loc_en or {}, ex.get("name"), ex.get("name")), faction=fac, switch="lever" in tags, paid="paid" in tags, cond=sorted(tags))
         if wkey and len(out) > n0:  # 좌표가 없어 안 들어간 줄은 기억하지 않는다(다음 줄이 대신 들어가게)
             seen_ex[wkey] = out[-1]
-    # 12-18 tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거와 좌표를 적어 더한 줄 — 등대 V-Ex 는 PvE 에서만)
+    # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거와 좌표를 적어 더한 줄 — 등대 V-Ex 는 PvE 에서만)
     for ex in extract_current.extra_extracts(map_slug, mode):
         if extract_current.norm(ex["name"]) not in seen_ex:
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
@@ -1744,18 +1742,18 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                 alts = [a for a in alts if a]
                 if alts:
                     keys.append(" / ".join(alts))
-            # 11-23 인게임: 같은 구역이 대표 맵·변형 맵(그라운드 제로↔21+, 공장↔야간 공장)에 0.3~1m 다른 좌표로 한 벌씩 적혀 있어
-            # 둘 다 읽으면 점이 두 개씩 겹쳐 찍혔다 → 지금 맵 구역을 먼저 놓고 아래에서 3m 안 사본을 버린다
+            # 같은 구역이 대표 맵·변형 맵(그라운드 제로↔21+, 공장↔야간 공장)에 0.3~1m 다른 좌표로 한 벌씩 적혀 있어
+            # 둘 다 읽으면 점이 두 개씩 겹쳐 찍힌다 → 지금 맵 구역을 먼저 놓고 아래에서 3m 안 사본을 버린다
             # (대표 맵에만 있는 떨어진 위치는 남긴다 — 그라운드 제로 '미심쩍은 하청업체' 차량 등은 21+ 자료에 한 곳이 빠져 있다)
             zs = o.get("zones") or []
             pts = [p for z in zs if z.get("map") == mid for p in _zone_spots(z)] + \
                   [p for z in zs if z.get("map") in ids and z.get("map") != mid for p in _zone_spots(z)]
             # 탈출 목표('차량 탈출구 이용하기' 등)는 구역 좌표가 없다 → exitName(탈출구 내부 이름)이 이 맵 탈출구와 맞으면 그 자리에
-            # (11-04 인게임: 그라운드 제로 '불타는 바퀴' = Sandbox_VExit 가 진행 중인데 지도에 안 보였다. 데이터에 앞 공백 섞인 이름도 있음)
+            # (그라운드 제로 '불타는 바퀴' = Sandbox_VExit. 데이터에 앞 공백 섞인 이름도 있음)
             exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
             if exit_name and (not o.get("maps") or ids & set(o.get("maps") or [])):
                 pts += [ex.get("position") for ex in m.get("extracts") or [] if (ex.get("name") or "").strip() == exit_name]
-                # 12-04 '○○로 지역 이동하기'는 이름이 'WOO_TRANSIT_17' 꼴 — 탈출구가 아니라 이 맵의 지역 이동(트랜짓) 번호다(자리가 없어 안 찍혔다)
+                # '○○로 지역 이동하기'는 이름이 'WOO_TRANSIT_17' 꼴 — 탈출구가 아니라 이 맵의 지역 이동(트랜짓) 번호다
                 tm = re.match(r"^[A-Z]+_TRANSIT_(\d+)$", exit_name)
                 if tm:
                     pts += [tr.get("position") for tr in m.get("transits") or [] if str(tr.get("id")) == tm.group(1)]
@@ -1785,8 +1783,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
 
 def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
     """같은 퀘스트의 서로 다른 목표가 같은 자리(3m·높이 2m 안)에 있으면 점 하나로 — 목표 문구는 ' / ' 로 잇고 목표 id 는 objs 에.
-    11-25 사용자 '퀘스트 겹치는 버그가 아직': 세관 '써스티 - 배달'(은닉 장소 찾기 + 프로판 탱크 숨기기, 0m)·'화학 - 파트 4'(차량 찾기 +
-    마커 설치, 0m) 등 6쌍이 점 둘로 찍혀 이름표가 점 양옆에 하나씩 붙고 목록도 두 줄이었다(2ce1c4f1a 는 같은 목표의 사본만 합쳤다).
+    세관 '써스티 - 배달'(은닉 장소 찾기 + 프로판 탱크 숨기기, 0m)·'화학 - 파트 4'(차량 찾기 +
+    마커 설치, 0m)처럼 따로 찍으면 이름표가 점 양옆에 하나씩 붙고 목록도 두 줄이 된다.
     스토리 목표(story_targets)도 같은 자리는 한 점으로 잇는다. 숨기기(✕)는 퀘스트(task) 단위라 합쳐도 그대로 된다."""
     out: list[dict] = []
     for t in targets:
@@ -1797,7 +1795,7 @@ def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
                 if t.get("objective") and t["objective"] not in (same.get("objective") or ""):
                     same["objective"] = f"{same['objective']} / {t['objective']}" if same.get("objective") else t["objective"]
                 same["optional"] = bool(same.get("optional")) and bool(t.get("optional"))
-                # 12-04 후보 자리끼리 합치면 하나라도 '가까운 곳'이면 가까운 곳, 후보가 아닌 목표와 합치면 후보 표시를 뗀다
+                # 후보 자리끼리 합치면 하나라도 '가까운 곳'이면 가까운 곳, 후보가 아닌 목표와 합치면 후보 표시를 뗀다
                 if same.get("cand") and t.get("cand"):
                     same["alt"] = bool(same.get("alt")) and bool(t.get("alt"))
                     same["cand"] = max(same["cand"], t["cand"])
@@ -1819,7 +1817,7 @@ GOONS_ESCORTS: set = {"followerBigPipe", "followerBirdEye"}
 
 def boss_name(m: dict, mob: str, loc_maps: dict, loc_en: Optional[dict] = None) -> str:
     """보스 표시 이름. Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵(세관·삼림·해안선·등대)에서는 세 명 무리의 통칭 'Goons' 로 낸다
-    (11-25 사용자 '나이트는 군즈 — 보스 3마리 중 한 마리'. 게임 번역표엔 개별 이름만 있어 통칭은 여기서 붙이고, 언어별 이름은 BOSS_NAME_FALLBACK).
+    (게임 번역표엔 개별 이름만 있어 통칭은 여기서 붙이고, 언어별 이름은 BOSS_NAME_FALLBACK).
     호위가 다른 맵(쇄빙선 — 로그만 데리고 나옴)에서는 Knight 그대로."""
     if mob == "bossKnight":
         b = next((x for x in m.get("bosses") or [] if x.get("mob") == mob), None)
@@ -1831,7 +1829,7 @@ def boss_name(m: dict, mob: str, loc_maps: dict, loc_en: Optional[dict] = None) 
 
 def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: bool = False) -> list:
     """맵의 보스 스폰 구역(tarkov.dev bosses[].spawnLocations) → 구역별로 합친 목록.
-    cult=True 면 광신도(CULT_MOBS)만, 아니면 광신도를 뺀 보스만(11-25 사용자 '광신도는 보스로 하지 말고 따로').
+    cult=True 면 광신도(CULT_MOBS)만, 아니면 광신도를 뺀 보스만(광신도는 보스와 따로 낸다).
     [{name: 구역 이름, pts: [[x, z]…], bosses: [{name, chance}]}]. PMC(pmcBEAR/pmcUSEC)는 보스가 아니라 뺀다.
     구역 좌표가 비어 있으면 spawns 에서 같은 zoneName 의 점들로 채운다(세관 기숙사·주유소). 그래도 없으면 그 구역은 생략."""
     def ok(p):
@@ -1842,7 +1840,7 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
         if zn and ok(s.get("position")):
             by_zone.setdefault(zn, []).append([round(float(s["position"]["x"]), 1), round(float(s["position"]["z"]), 1)])
     user = _user_boss_zones(m, loc_maps, loc_en, cult)
-    if user is not None:  # 사용자가 직접 찍은 맵은 게임 자료 계산 대신 그것만 쓴다(11-25)
+    if user is not None:  # 손으로 직접 찍은 구역이 있는 맵은 게임 자료 계산 대신 그것만 쓴다
         return user
     zones: dict = {}
     spots = BOSS_SPOTS.get(m.get("normalizedName") or "", {})
@@ -1874,7 +1872,7 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
             placed = True
             if not any(x["name"] == bname for x in z["bosses"]):
                 z["bosses"].append({"name": bname, "chance": round(chance * float(sl.get("chance") or 1), 2)})
-        # 스폰 장소 목록 자체가 빈 보스(파르티잔 — 맵을 돌아다님) → '맵 전역' 표식 하나(11-25 사용자 'Partisan 은 없네?').
+        # 스폰 장소 목록 자체가 빈 보스(파르티잔 — 맵을 돌아다님) → '맵 전역' 표식 하나.
         # 장소는 있는데 좌표만 없는 보스(터미널 타길라·쇄빙선 일부)는 정해진 자리에 나오므로 맵 전역으로 그리지 않는다(그대로 생략)
         if not placed and not (b.get("spawnLocations") or []) and chance > 0 and not cult:
             allp = [p for ps in by_zone.values() for p in ps]
@@ -1895,7 +1893,7 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
             z["bosses"].append({"name": bname, "chance": round(float(b.get("spawnChance") or 0), 2)})
     # 한 구역 이름 아래 점들이 지도 양 끝의 여러 무리로 갈라져 있는 경우가 있다(해안선 '온실' = 별장 4점 + 600m 떨어진 2점,
     # '기상 관측소' = 1km 떨어진 2무리, 삼림 제재소·폐허 마을, 리저브 K 건물). 지도는 구역을 점 전체를 감싸는 사각형으로
-    # 그리므로 무리가 갈라지면 지도 절반을 덮는 상자가 됐다(11-03 사용자 지적). 어느 무리가 맞는지는 데이터로 가릴 수 없어
+    # 그리므로 무리가 갈라지면 지도 절반을 덮는 상자가 된다. 어느 무리가 맞는지는 데이터로 가릴 수 없어
     # 점은 그대로 두고, BOSS_CLUSTER_M 안으로 이어지는 점끼리 묶어 무리마다 따로 낸다(이름·보스·확률은 같게).
     out = []
     for z in zones.values():
@@ -1904,9 +1902,9 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
             cx = sum(p[0] for p in z["pts"]) / len(z["pts"]); cz = sum(p[1] for p in z["pts"]) / len(z["pts"])
             out.append({**z, "pts": [[round(cx, 1), round(cz, 1)]], "main": True})
             continue
-        # main = 지도가 배지·이름표(보스·확률)를 다는 무리(무리마다 같은 표시가 반복되지 않게, 11-24·25).
+        # main = 지도가 배지·이름표(보스·확률)를 다는 무리(무리마다 같은 표시가 반복되지 않게).
         # 기준점이 있는 구역(BOSS_SPOTS)은 첫 기준점에 가장 가까운 무리 + 보탠 자리(add)가 든 무리, 없으면 점이 가장 많은 무리.
-        # (11-25 '점이 가장 많은 무리'만 쓰다가 삼림 슈트르만 배지가 USEC 캠프에, 해안선 군즈가 동쪽 마을 끝에 붙었다)
+        # ('점이 가장 많은 무리'만 쓰면 삼림 슈트르만 배지가 USEC 캠프에, 해안선 군즈가 동쪽 마을 끝에 붙는다)
         groups = _village_groups(z["pts"])
         spot = next((sp for k2, sp in spots.items() if zones.get(k2) is z), None)
         if spot:
@@ -1925,7 +1923,7 @@ _BOSS_USER: Optional[dict] = None
 
 
 def boss_user_doc() -> dict:
-    """사용자가 지도 QA 화면에서 직접 찍은 보스·광신도 구역 — data/boss_user.json (11-25 '보스 영역을 내가 수정할 수 있게').
+    """지도 편집 화면에서 손으로 직접 찍은 보스·광신도 구역 — data/boss_user.json.
     {maps: {맵: [{kind: boss|cult, mobs: [{mob, chance}], zone: 게임 구역 이름(번역 키), label: 직접 쓴 이름(한국어),
     pts: [[x, z]…], shape: poly(찍은 점을 이은 모양)|round(같은 모양 + 모서리 둥글게, r = 반경 m)|hull(점 둘레를 감쌈)|any(맵 전역), main: 아이콘 여부, at: 아이콘 자리}]}}.
     이 파일에 든 맵은 게임 자료 계산(boss_zones 아래쪽) 대신 이것만 쓴다. 파일이 없으면 전부 게임 자료."""
@@ -1948,7 +1946,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
     rows = (boss_user_doc().get("maps") or {}).get(m.get("normalizedName") or "")
     if not isinstance(rows, list):
         return None
-    # 12-18 주말 점검: 저장된 확률은 찍을 때 본 한 모드 값이라 PvE·PvP 가 같게 나왔다(세관 PvE 르샬라 0.75 → 0.2 등).
+    # 저장된 확률은 찍을 때 본 한 모드 값이라 그대로 쓰면 PvE·PvP 가 같게 나온다.
     # 구역(zone)이 지금 모드 문서의 그 보스 spawnLocations 에 있으면 boss_zones 와 같은 식(spawnChance × 구역 chance)으로 다시 계산,
     # 없으면 저장값 그대로. 모양·이름·층은 사용자 것 그대로(파일은 안 고침).
     live: dict = {}
@@ -1970,7 +1968,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         except (TypeError, ValueError):
             continue
     ok_rows = [z for z in rows if isinstance(z, dict) and (z.get("kind") == "cult") == cult]
-    # 사용자 파일의 'Goons'(묶음 이름) = tarkov.dev bossKnight(지도 대조 12-18)
+    # 손으로 찍은 파일의 'Goons'(묶음 이름) = tarkov.dev bossKnight
     alias = {"Goons": "bossKnight"}
     named = {alias.get(b.get("mob"), b.get("mob")) for z in ok_rows if z.get("zone") for b in z.get("mobs") or [] if isinstance(b, dict)}
 
@@ -2019,7 +2017,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         row = {"name": name, "pts": pts, "bosses": bosses, "anywhere": anywhere, "main": anywhere or z.get("main") is not False}
         if z.get("shape") in ("poly", "round") and len(pts) >= 3:
             row["poly"] = True
-            if z.get("shape") == "round":  # 모서리를 둥글게(반경 m, border-radius 처럼) — 11-25 사용자 '주변 14m 말고 찍은 모서리를 둥글게'
+            if z.get("shape") == "round":  # 모서리를 둥글게(반경 m, border-radius 처럼)
                 try:
                     row["round"] = round(min(80.0, max(1.0, float(z.get("r") or 12))), 1)
                 except (TypeError, ValueError):
@@ -2028,7 +2026,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
             row["at"] = at
         if z.get("label"):
             row["label"] = str(z["label"])[:40]
-        if z.get("floor"):  # 12-05 사용자: 리저브 글루하 하나는 벙커(지하)에 스폰 → 구역에 층(그림 층 id, "base" = 지상)
+        if z.get("floor"):  # 리저브 글루하 하나는 벙커(지하)에 스폰 → 구역에 층(그림 층 id, "base" = 지상)
             row["floor"] = str(z["floor"])[:40]
         out.append(row)
     return out
@@ -2046,10 +2044,10 @@ def _spot_pts(pts: list, spot: dict) -> list:
     return pts
 
 
-# 보스 구역 점 묶기(마을·구역 단위). 11-24 '보스 빨간 상자를 세밀하게' → 150m 를 60m 로 줄였더니 삼림에 배지가 15개(사용자 '왜 이렇게
-# 많냐', 11-25 '미터 기준이 아니라 마을 혹은 구역 느낌으로'). 그래서 BOSS_NEAR_M 로 이어지는 점을 한 마을로 묶고, 그 마을이 BOSS_WIDE_M
-# 보다 넓을 때만(여러 마을이 이어진 것) BOSS_CLUSTER_M 로 다시 나눈다. 배지·이름표는 구역마다 main 무리 하나 → 삼림 배지 15 → 2(상자 7),
-# 가장 큰 상자 180m(해안선). 점 자체는 게임 스폰 좌표 그대로. 지명 자료(tarkov.dev 사이트 maps.json labels)는 쓸 수 있는지 확인 전이라 안 씀.
+# 보스 구역 점 묶기(마을·구역 단위). 고정 반경으로 잘게 나누면 삼림에 배지가 15개나 생긴다.
+# 그래서 BOSS_NEAR_M 로 이어지는 점을 한 마을로 묶고, 그 마을이 BOSS_WIDE_M
+# 보다 넓을 때만(여러 마을이 이어진 것) BOSS_CLUSTER_M 로 다시 나눈다. 배지·이름표는 구역마다 main 무리 하나.
+# 점 자체는 게임 스폰 좌표 그대로. 지명 자료(tarkov.dev 사이트 maps.json labels)는 쓸 수 있는지 확인 전이라 안 씀.
 BOSS_NEAR_M = 100.0
 BOSS_WIDE_M = 220.0
 BOSS_CLUSTER_M = 60.0
@@ -2057,14 +2055,14 @@ BOSS_CLUSTER_M = 60.0
 CULT_MOBS: set = {"sectantPriest", "sectantWarrior"}
 # 언어 자료(maps_ko·ru)에 이름이 빠진 보스 — 영어 이름 → 그 언어 이름
 BOSS_NAME_FALLBACK: dict = {"ko": {"Partisan": "파르티잔", "Goons": "군즈",
-                                    # 12-01 1.3.8 QA '한국어 화면에 영어' — ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
+                                    # ko 자료가 영어 그대로인 보스. 카반·나이트·웨지는 게임 퀘스트 번역 표기
                                     "Kaban": "카반", "Knight": "나이트", "The Wedge": "웨지", "The Wedge (Labs)": "웨지 (연구소)",
                                     "Shadow of Tagilla": "타길라의 그림자", "Infected Tagilla": "감염된 타길라", "Kollontay": "콜론타이"},
                              "ru": {"Partisan": "Партизан", "Kollontay": "Коллонтай"}}
-# 12-01 1.3.8 QA: tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
+# tarkov.dev ko 자료가 영어 그대로인 지도 이름(보스·광신도 구역, BTR 정류장) → 한국어.
 # 영어 표시 이름 기준(구역 코드 뜻이 아니라 게임이 보여 주는 이름). 게임 퀘스트 한국어 번역에 나오는 표기를 먼저 씀
 # (기숙사·스캐브 요새·제재소·별장·부두·기상 관측소·서관·동관·막사·지휘 벙커·고샨·자동차 대리점·파인우드 호텔), 나머지는 뜻을 옮긴 우리 이름.
-# OLI·IDEA 는 게임 한국어 번역도 영어 그대로라 넣지 않음. 한글이 이미 있는 이름·사용자가 QA 에서 쓴 이름(label)은 건드리지 않는다.
+# OLI·IDEA 는 게임 한국어 번역도 영어 그대로라 넣지 않음. 한글이 이미 있는 이름·손으로 쓴 이름(label)은 건드리지 않는다.
 PLACE_NAME_FALLBACK: dict = {"ko": {
     # 세관
     "Dorms": "기숙사", "New Gas Station": "새 주유소", "Stronghold": "스캐브 요새",
@@ -2084,7 +2082,7 @@ PLACE_NAME_FALLBACK: dict = {"ko": {
     # 시내(보스 구역, BTR 정류장)
     "Car Dealership": "자동차 대리점", "Rodina Cinema": "로디나 영화관", "Tram": "트램", "Pinewood Hotel": "파인우드 호텔",
     "Old Scav Checkpoint": "옛 스캐브 검문소", "Collapsed Crane": "무너진 크레인", "City Center": "도심",
-    "Klimov Shopping Mall": "클리모프 쇼핑몰", "Ministry of the Interior Academy": "내무부 아카데미",  # 12-18 지도 점검: ko 화면에서 이 둘만 영어
+    "Klimov Shopping Mall": "클리모프 쇼핑몰", "Ministry of the Interior Academy": "내무부 아카데미",
     # 공장·연구소·쇄빙선
     "Any scav spawn": "아무 스캐브 스폰 자리", "First Floor": "1층", "Second Floor": "2층", "Basement": "지하",
     "Parking Gate": "주차장 출입구", "Hangar Gate": "격납고 출입구", "Armory": "무기고", "GreenOffice": "초록 사무실",
@@ -2104,7 +2102,7 @@ def _village_groups(pts: list) -> list:
         out.extend(_cluster_pts(g, BOSS_CLUSTER_M) if _extent(g) > BOSS_WIDE_M else [g])
     return out
 
-# tarkov.dev bosses[] 에 섞여 있지만 보스가 아닌 무리 — 보스 구역에 넣지 않는다(11-04 사용자 결정).
+# tarkov.dev bosses[] 에 섞여 있지만 보스가 아닌 무리 — 보스 구역에 넣지 않는다.
 # 'pmc' 로 시작하는 것(pmcBEAR·pmcUSEC·pmcBotBlackDiv)은 위에서 따로 뺀다.
 #   레이더(PmcBot) · 센트리(Sentry, 해안선 정문 망루) · 터미널 세력(blackDivision·vsRF·vsRFSniper) · 감염자(infected*, 감염 타길라는 보스라 남김)
 # 로그(ROGUE_MOBS)도 보스 구역에선 빼고, 대신 위험 구역 레이어에 저격수처럼 조준점 표식으로 낸다(rogue_spots).
@@ -2149,7 +2147,7 @@ def rogue_spots(m: dict, loc_maps: dict, loc_en: Optional[dict] = None) -> list:
             out.append({"name": name, "type": "rogue", "p": [round(cx, 1), round(cy, 1), round(cz, 1)], "outline": []})
     return out
 
-# 원본(tarkov.dev)에 좌표도, 같은 이름의 스폰 점도 없어 통째로 빠지던 보스 구역(11-03 전 맵 점검).
+# 원본(tarkov.dev)에 좌표도, 같은 이름의 스폰 점도 없어 통째로 빠지는 보스 구역.
 # 같은 맵의 열쇠 문·탈출구 위치로 '대략의 자리'만 잡는다 — 점 1~2개라 지도는 윤곽 없이 배지만 그린다(구역 넓이는 모름).
 #   세관 ZoneDormitory = 기숙사 방 열쇠 문 22개의 건물별 중심(2층 기숙사 x225~234·z134~160 / 3층 기숙사 x173~195·z149~184)
 #   세관 ZoneGasStation = 'Gas station office/storage room key' 문 2개(새 주유소)
@@ -2157,16 +2155,16 @@ def rogue_spots(m: dict, loc_maps: dict, loc_en: Optional[dict] = None) -> list:
 # 기준점을 못 찾은 구역(해안선 ZoneGateTowerRight·ZoneForestSpawn, 터미널·쇄빙선 내부 코드)은 그대로 생략.
 BOSS_ANCHORS: dict = {
     "customs": {"ZoneDormitory": [(229.8, 145.3), (180.6, 167.1)], "ZoneGasStation": [(415.6, 37.1)]},
-    # 11-25 부두 = 'Pier Boat' 탈출구(배, 물 위) → 퀘스트 '강 부두의 의료 컨테이너 표시' 자리(뭍, 77m 안쪽). 산차르 무리의 의료 컨테이너가 있는 곳
+    # 부두 = 'Pier Boat' 탈출구(배, 물 위) → 퀘스트 '강 부두의 의료 컨테이너 표시' 자리(뭍, 77m 안쪽). 산차르 무리의 의료 컨테이너가 있는 곳
     "shoreline": {"ZonePort": [(-305.4, 492.2)]},
 }
 
-# 구역 이름과 원본(tarkov.dev) 점이 어긋나는 구역 바로잡기(11-25 전 맵 보스 점검, 사용자 '제재소에 왜 슈트르만이 없어?').
+# 구역 이름과 원본(tarkov.dev) 점이 어긋나는 구역 바로잡기.
 # 원본은 구역 이름 하나에 다른 장소의 점까지 섞여 있다(삼림 '제재소' 12점 중 제재소는 1점 — 나머지는 USEC 캠프·산 밑 벙커,
 # 해안선 '기상 관측소' 10점은 전부 관측소가 아님, 인터체인지 '중앙'은 몰 밖 주차장). 점 개수로는 진짜 자리를 고를 수 없어서
 # 그 장소의 게임 자료 기준점(퀘스트 구역·열쇠 문·탈출구 좌표)을 두고 반경 r 안의 점만 쓴다. 안에 점이 없으면 기준점에 배지만.
 #   at  = 기준점(첫 번째가 배지 자리 기준) · r = 그 구역으로 치는 반경(m, 없으면 점은 안 거르고 배지 자리만 정함) · add = 원본에 없어 보태는 자리
-# 근거는 전부 게임 자료 좌표 — 위키 문장은 쓰지 않는다(11-10). 게임 안 확인 전인 것은 '?'.
+# 근거는 전부 게임 자료 좌표 — 위키 문장은 쓰지 않는다. 게임 안 확인 전인 것은 '?'.
 BOSS_SPOTS: dict = {
     "customs": {
         # 스캐브 기지 = 퀘스트 '세관 스캐브 기지'(요새). 원본 5점은 그 서쪽 80~160m('레샬라 간이 숙소' 열쇠 문 둘레) → 요새까지 한 구역으로
@@ -2199,7 +2197,7 @@ BOSS_SPOTS: dict = {
     },
 }
 
-# 원본 bosses[].spawnLocations 에 아예 없는 스폰 장소. 근거 = 사용자 게임 안 확인(11-04 지적) — 위키 문장은 근거로 쓰지 않음(11-10).
+# 원본 bosses[].spawnLocations 에 아예 없는 스폰 장소. 근거 = 게임 안 확인 — 위키 문장은 근거로 쓰지 않음.
 #   등대 군즈(Knight): 북쪽 정수장에서도 나온다. tarkov.dev 는 별장(Zone_Chalet)만 갖고 있어
 #   정수장 쪽 보스 범주 스폰 구역 셋(tarkov.dev spawns 의 zoneName)의 점으로 채운다(확률은 같은 보스의 맵 확률).
 # (맵, 보스 mob, 표시 이름, 스폰 zoneName 들)
@@ -2228,9 +2226,9 @@ def _cluster_pts(pts: list, th: float) -> list:
     return sorted(groups.values(), key=lambda g: pts.index(g[0]))
 
 
-# 루팅 상자 종류 → 묶음 한 글자(11-13 지도 기능 계획 4단계, 지도 '루팅 상자' 층의 묶음 필터).
+# 루팅 상자 종류 → 묶음 한 글자(지도 '루팅 상자' 층의 묶음 필터).
 #   w 무기·탄 · t 기술·공구 · m 의료 · v 금고·현금 · j 재킷 · s 캐리어 · f 서랍 · c 은닉처 · b 가방·상자 · d 시체. 모르는 종류는 b.
-# 바닥 아이템(lootLoose)은 뿌리가 SPT 서버 자료라 지도에 내지 않는다(11-13 사용자 결정).
+# 바닥 아이템(lootLoose)은 뿌리가 SPT 서버 자료라 지도에 내지 않는다.
 LOOT_GROUPS: dict = {
     "weapon-box": "w", "grenade-box": "w", "wooden-ammo-box": "w",
     "toolbox": "t", "technical-supply-crate": "t", "pc-block": "t",
@@ -2309,7 +2307,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if not keep:
             continue  # 개편 때 없어진 탈출구
         if wkey and wkey in seen_ex:
-            # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음, 12-19 점검)
+            # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음)
             prev = seen_ex[wkey]
             if not seen_cond.get(wkey) and extract_conditions.conditions(slug, e)[0]:
                 prev["name"] = _disp_name(loc_maps, loc_en, e.get("name"), lang)
@@ -2320,7 +2318,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
                    "faction": wfac or e.get("faction") or "shared",
                    "switch": "lever" in extract_conditions.conditions(m.get("normalizedName") or "", e)[0],
                    "outline": outline(e.get("outline"))}
-        # 레버·전원 탈출구: 눌러야 하는 스위치 좌표를 순서대로 붙인다(지도에서 탈출구를 누르면 강조) — 11-09
+        # 레버·전원 탈출구: 눌러야 하는 스위치 좌표를 순서대로 붙인다(지도에서 탈출구를 누르면 강조)
         steps = [{"id": sid, "kind": kind, "p": sw_pos[sid]} for sid, kind in extract_conditions.switches_for(slug, e.get("name") or "") if sid in sw_pos]
         if steps:
             ex_item["sw"] = steps
@@ -2334,7 +2332,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
             continue
         tr_item = {"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
                    "outline": outline(t.get("outline"))}
-        # 12-19 주말 점검: 게임 자료에 조건 키가 있는 환승(해안선 '터미널로'·'미궁?으로', 공장·시내 '연구소로', 등대 '쇄빙선으로')은
+        # 게임 자료에 조건 키가 있는 환승(해안선 '터미널로'·'미궁?으로', 공장·시내 '연구소로', 등대 '쇄빙선으로')은
         # 늘 열린 게 아니다 — 조건 문구는 4개 언어 자료 모두에 없어 뜻을 모르므로 '조건 있음' 표시만(문구를 짓지 않는다)
         if t.get("conditions"):
             tr_item["cond"] = 1
@@ -2342,8 +2340,8 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     hazards = []
     _bslug = EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName"))
     _bmaps = hazard_border_doc().get("maps") or {}
-    # 12-05: 변형 맵(그라운드 제로 21+)은 표에 따로 없으면 본 맵 표로 — 8c13716ea 로 그라운드 제로가 21+ 자료를 쓰게 된 뒤
-    # 맵 밖 저격 구역 3곳이 통째로 빠졌다(사용자 '4군데 했었는데 다 사라졌네')
+    # 변형 맵(그라운드 제로 21+)은 표에 따로 없으면 본 맵 표로 — 그라운드 제로는 21+ 자료를 쓰므로(HAZARDS_SAME_AS) 그러지 않으면
+    # 맵 밖 저격 구역이 통째로 빠진다
     border_of = _bmaps.get(_bslug) or _bmaps.get(MAP_BASE.get(_bslug) or "") or {}
     moved = _user_moved_hazards(EVENT_MAPS.get(m.get("normalizedName"), m.get("normalizedName")))
     for h in m.get("hazards") or []:
@@ -2353,28 +2351,28 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         item = {"name": _loc(loc_maps, h.get("name"), h.get("hazardType") or "hazard"),
                 "type": h.get("hazardType") or "", "p": note(pt(h["position"])) if ok(h.get("position")) else None,
                 "outline": ol}
-        # 11-30 사용자: '맵 밖으로 나가서 저격 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로, 게임 안 저격수 스캐브 스폰은 저격수로'.
+        # 맵 밖으로 나가면 저격을 맞는 곳(삼림 왼쪽·기찻길 등)은 위험 구역 표시로, 게임 안 저격수 스캐브 스폰은 저격수로 낸다.
         # tarkov.dev 의 sniper 구역은 이름이 다 Marksman 이라 data/hazard_border.json(사람들이 다닌 좌표로 가른 표)으로 맵 밖을 가린다.
-        # 고침 기록 키는 원래 종류(sniper)로 계속 붙게 ktype 을 남긴다(세관에서 사용자가 옮긴 저격수 4개).
+        # 고침 기록 키는 원래 종류(sniper)로 계속 붙게 ktype 을 남긴다.
         if item["type"] == "sniper" and item["p"]:
             if (border_of.get(f"{round(item['p'][0])},{round(item['p'][2])}") or {}).get("border"):
                 item.update({"type": "border", "ktype": "sniper"})  # 이름은 map_features 가 언어별로(BORDER_NAME)
             elif f"sniper:{round(item['p'][0])},{round(item['p'][2])}" not in moved:
-                # 12-01 사용자: '저격수 아이콘이 있는 건 실제 스캐브가 있어서 잡을 수 있는 것만 — 위험 지역은 이전이 맞아, 저격수만 없애라'
-                # (삼림 유섹 캠프·기찻길 13개). 맵 안 저격 구역은 아이콘도 영역도 없이 뺀다 — 저격수 아이콘은 아래 스폰 자료에서만.
-                # 사용자가 옮긴 것(세관 남쪽 구역 하나)은 저격수 자리로 쓴 것이라 남긴다.
+                # 저격수 아이콘은 실제 스캐브가 있어 잡을 수 있는 자리에만 쓴다.
+                # 맵 안 저격 구역은 아이콘도 영역도 없이 뺀다 — 저격수 아이콘은 아래 스폰 자료에서만.
+                # 고침 기록에서 자리를 옮긴 것은 저격수 자리로 쓴 것이라 남긴다.
                 continue
         hazards.append(item)
-    # 12-19 주말 점검(사용자 '판단 항목 추천대로'): 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 것 — 손 자료
+    # 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 것 — 손 자료
     for hh in HAND_HAZARDS.get(m.get("normalizedName") or "", ()):
         hazards.append({"name": _hazard_kind_name(hh["type"], lang, hazards), "type": hh["type"], "p": note(list(hh["p"])),
                         "outline": [list(q) for q in hh["outline"]]})
     # 저격 스캐브 자리: tarkov.dev 위험 구역(hazardType=sniper)은 맵 가장자리 저격 구역 위주라, 스폰 목록에만 있는
     # 저격 스캐브 자리(zoneName 에 'Snipe' — 해안선 요양원 북쪽 ZoneBunkeSniper 등, categories 에 sniper 가 빠진 경우가 많다)가
-    # 지도에 아예 안 나왔다(11-03 사용자 지적: 해안선 마스터키 퀘스트 쪽 저격수 표시 없음). 같은 '저격수' 표시로 합친다.
+    # 지도에 아예 안 나온다. 같은 '저격수' 표시로 합친다.
     # 서로 25m 안의 점·기존 저격 구역에서 25m 안의 점은 하나로(같은 자리 겹침 방지).
     snipe_name = _loc(loc_maps, "ScavRole/Marksman") or _loc(loc_en, "ScavRole/Marksman") or "Sniper"
-    snipe_pts: list = []  # 저격 구역(border)은 아이콘이 아니므로 스폰끼리만 25m 겹침을 합친다(12-01)
+    snipe_pts: list = []  # 저격 구역(border)은 아이콘이 아니므로 스폰끼리만 25m 겹침을 합친다
     for s in m.get("spawns") or []:
         if not ok(s.get("position")):
             continue
@@ -2386,7 +2384,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
             continue
         snipe_pts.append(q)
         hazards.append({"name": snipe_name, "type": "sniper", "p": note(q), "outline": []})
-    for h in rogue_spots(m, loc_maps, loc_en):  # 로그 = 저격수처럼 조준점(11-04 사용자 결정, 보스 구역에선 뺌)
+    for h in rogue_spots(m, loc_maps, loc_en):  # 로그 = 저격수처럼 조준점(보스 구역에선 뺌)
         h["p"] = note(h["p"])
         hazards.append(h)
     locks = [{"p": note(pt(lk["position"])), "type": lk.get("lockType") or "door", "key": lk.get("key") or None}  # key = 여는 열쇠 아이템 id(시세 조회한 열쇠 강조용)
@@ -2407,7 +2405,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         code = "b" if "boss" in cats else "n" if "sniper" in cats else "p" if "pmc" in sides else "s" if "scav" in sides else "o"
         spawns.append(note(pt(s["position"])) + [code])
     weapons = [note(pt(w["position"])) for w in m.get("stationaryWeapons") or [] if ok(w.get("position"))]
-    # 12-12 피드백 #76 '맵에 있는 스위치 표시' — 맵 전체 스위치를 '스위치' 층으로(미니맵도 같은 층 설정). 이름 = tarkov.dev 이름(한국어 자료도 영어 원문)
+    # 맵 전체 스위치를 '스위치' 층으로(미니맵도 같은 층 설정). 이름 = tarkov.dev 이름(한국어 자료도 영어 원문)
     # ex = 이 스위치로 여는 탈출구(extracts 안 번호, extract_conditions.SWITCHES 짝) — 누르면 그 탈출구 순서 강조를 같이 띄운다
     ex_of: dict[str, int] = {}
     for xi, x in enumerate(extracts):
@@ -2420,11 +2418,10 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if i in ex_of:
             row["ex"] = ex_of[i]
         switches.append(row)
-    # 11-28 BTR 정류장(삼림·시내). 12-18 주말 점검: 로케일을 먼저 써서 ru 화면에 'Кинотеатр «Родина»' 처럼 나와 BTR 예상 이름표(btr_model, 영어)와
-    # 같은 정류장이 두 언어로 보였다 → 그땐 영어 먼저로 바꿨다. 12-19 주말 점검 6차: 게임 자료(BTR 조종수 대화
-    # Trading/Dialog/PlayerTaxi/…/pN/Name)는 ru·zh 가 그 언어('КПП USEC'·'USEC检查站', 게임 내장 ru 번역과 14/14 같음)라 ru·zh 게임 화면과
-    # 어긋났다. 이름은 그 언어 자료 그대로로 되돌리고, 예상 이름표도 같은 번역으로 바꿔(_btr_model_loc) 두 이름표가 한 언어로 맞게 한다.
-    # 한국어 자료는 정류장이 영어 그대로라(12-09 사용자 "한국어여도 btr 정류장은 영어") 한국어 화면은 계속 영어.
+    # BTR 정류장(삼림·시내). 게임 자료(BTR 조종수 대화
+    # Trading/Dialog/PlayerTaxi/…/pN/Name)는 ru·zh 가 그 언어('КПП USEC'·'USEC检查站')라 이름은 그 언어 자료 그대로 쓰고,
+    # 예상 이름표(btr_model, 영어)도 같은 번역으로 바꿔(_btr_model_loc) 두 이름표가 한 언어로 맞게 한다.
+    # 한국어 자료는 정류장이 영어 그대로라 한국어 화면은 영어.
     btr = [{"name": _loc(loc_maps, b.get("name")) or _loc(loc_en or {}, b.get("name")) or "BTR", "p": note(pt(b))} for b in m.get("btrStops") or [] if ok(b)]
     # 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0) — 좌표 변환값은 data/td_maps.json(scripts/td_maps.py). bounds 는 좌표만의 경계(그림 경계는 img.bounds, '전체' 보기가 합친다)
     img = map_image_meta(slug)
@@ -2454,8 +2451,8 @@ def map_image_meta(slug: str) -> Optional[dict]:
         return None
     author = x.get("author") or "tarkov.dev"
     credit = "tarkov.dev (CC BY-NC-SA 4.0)" if author.lower() == "tarkov.dev" else f"{author} · tarkov.dev (CC BY-NC-SA 4.0)"
-    # 그림을 까는 사각형: SVG 맵은 svgBounds 가 있으면 그것(tarkov.dev src/pages/map/index.jsx 와 같음). 11-07 피드백 #56 '지도 좌표가
-    # 밀려 보임' 조사로 발견 — 리저브만 svgBounds([[289,-274],[-303,272]])가 bounds 와 달라 그림이 남북으로 19~28m 밀려 있었다.
+    # 그림을 까는 사각형: SVG 맵은 svgBounds 가 있으면 그것(tarkov.dev src/pages/map/index.jsx 와 같음).
+    # 리저브는 svgBounds([[289,-274],[-303,272]])가 bounds 와 달라 bounds 로 깔면 그림이 남북으로 19~28m 밀린다.
     # 타일 맵은 bounds 그대로(_tile_plan 도 bounds 로 자른다).
     img_bounds = (x.get("svgBounds") if x.get("svg") else None) or x["bounds"]
     return {"url": f"/radar/mapimg?map={slug}&v={MAP_IMG_REV}", "rot": x.get("rot") or 0, "bounds": img_bounds, "transform": x["transform"],
@@ -2463,7 +2460,7 @@ def map_image_meta(slug: str) -> Optional[dict]:
             "layers": [{k: v for k, v in l.items() if k != "tiles"} for l in x.get("layers") or []]}
 
 
-# ── 타일 지도(11-04): SVG 가 없는 맵(연구소·미궁·쇄빙선)은 tarkov.dev 사이트가 Leaflet 타일 PNG 로 그린다.
+# ── 타일 지도: SVG 가 없는 맵(연구소·미궁·쇄빙선)은 tarkov.dev 사이트가 Leaflet 타일 PNG 로 그린다.
 # 좌표는 SVG 맵과 같은 식(CRS.Simple + transform, 확대 z 에서 화면 px = 투영 px × 2^z, 타일 하나 = tileSize px).
 # 사이드카가 bounds 를 투영한 사각형만큼 타일을 받아 PNG 한 장으로 이어 붙여 캐시한다 → 프런트는 SVG 와 똑같이 그 사각형에 깐다.
 _TILE_TARGET_PX = 2400  # 이어 붙인 그림의 긴 변 목표(px) — 이 근처가 되는 확대 단계를 고른다
@@ -2536,7 +2533,7 @@ def map_tile_png(slug: str, layer: Optional[str] = None) -> Optional[Path]:
                     got += 1
         if not got:
             raise ValueError("no tiles")
-        # 12-22 점검: ① 바로 f 에 쓰면 쓰는 중에 다른 요청이 잘린 PNG 를 받아 간다 → 옆 파일에 쓰고 바꿔치기
+        # ① 바로 f 에 쓰면 쓰는 중에 다른 요청이 잘린 PNG 를 받아 간다 → 옆 파일에 쓰고 바꿔치기
         # ② 잠깐 실패한 타일이 있으면 구멍 난 그림이 7일 굳는다 → 그때는 10분 뒤 다시 받게 파일 시각을 당겨 둔다
         tmp = f.with_name(f.name + ".part")
         canvas.crop(p["crop"]).save(tmp, "PNG", optimize=True)
@@ -2568,8 +2565,8 @@ def map_image_bytes(slug: str, layer: Optional[str] = None) -> Optional[tuple]:
 _SVG_G_RE = re.compile(r"<g\b[^>]*\bid=\"([^\"]+)\"")
 
 
-# 12-04 사용자(삼림 USEC 캠프): '전체가 빨개 보여서 들어갈 수 없는 공간처럼 보인다'. tarkov.dev 그림에는 지뢰·저격 구역이 class="danger" 로
-# 따로 그려져 있어(삼림 Minefield·해안선 Mines·인터체인지 Danger·세관 Sniper …) 우리 위험 구역 표시와 이중으로 겹쳤고, 칩을 꺼도 남았다.
+# tarkov.dev 그림에는 지뢰·저격 구역이 class="danger" 로
+# 따로 그려져 있어(삼림 Minefield·해안선 Mines·인터체인지 Danger·세관 Sniper …) 우리 위험 구역 표시와 이중으로 겹치고, 칩을 꺼도 남는다.
 # 그림 쪽 표시는 숨기고 위험 구역은 우리 표시(합친 영역·가장자리 띠, 칩으로 켜고 끔) 하나로만 그린다.
 SVG_HIDE_CSS = ".danger, .danger_small { display: none !important }"
 MAP_IMG_REV = 2  # 그림 처리 방식이 바뀌면 올린다 — 앱 웹뷰가 하루 동안 옛 그림을 붙잡지 않게 주소에 붙임
@@ -2639,7 +2636,7 @@ LOCK_ROOM_DY = 3.0
 
 
 def annotate_locks(doc: dict, lang: str) -> None:
-    """잠긴 문에 열쇠 이름(kn)과 문 근처 상자 수(loot: {묶음: 개수})를 붙인다(11-13 열쇠 ↔ 문 ↔ 상자).
+    """잠긴 문에 열쇠 이름(kn)과 문 근처 상자 수(loot: {묶음: 개수})를 붙인다(열쇠 ↔ 문 ↔ 상자).
     이름 문서를 못 받으면 이름만 빠진다."""
     locks = doc.get("locks") or []
     ids = {lk.get("key") for lk in locks if lk.get("key")}
@@ -2684,37 +2681,36 @@ def annotate_loot(doc: dict, loc: dict, loc_en: dict) -> None:
 
 _MAP_USER: Optional[dict] = None
 MAP_USER_LAYERS = ("extracts", "transits", "hazards")
-# 11-27 사용자 결정(1.3.7 에서 뺌): 지도 고침 기록은 아직 편집 중이라 공개판에서는 파일이 있어도 읽지 않았다(빌드가 data 폴더를
-# 통째로 넣어 미커밋 파일도 섞이므로 스위치로 막음). 11-27 1.3.8 사용자 '뺐던 것 다시 넣어줘' → 기본 켜짐. 끄기 = TPO_MAP_USER=0.
-# 빌드 묶음 해시가 data/ 도 보게 됐으므로(51fe37108) 고친 자료가 커밋되면 다음 빌드에 그대로 실린다 — 릴리즈 전 data/ 가 커밋 상태인지 볼 것.
+# 지도 고침 기록(data/map_user.json)을 읽을지. 기본 켜짐. 끄기 = TPO_MAP_USER=0.
+# 빌드 묶음 해시가 data/ 도 보므로 고친 자료가 커밋되면 다음 빌드에 그대로 실린다 — 릴리즈 전 data/ 가 커밋 상태인지 볼 것.
 MAP_USER_ON = os.environ.get("TPO_MAP_USER", "1") != "0"
 
 
 _MOVED_HZ: dict = {}
-# 12-04 사용자: '그라운드 제로와 21+ 는 위험 구역이 같아야 한다(차이는 광신도뿐) — 21+ 기준으로'. 게임 자료(tarkov.dev)는 두 맵의
-# 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 서로 다르게 그려졌다.
+# 그라운드 제로와 21+ 는 위험 구역이 같아야 한다(차이는 광신도뿐) — 21+ 기준. 게임 자료(tarkov.dev)는 두 맵의
+# 위험 구역 목록이 조금 다르고(일반엔 맵 밖 저격 구역 4·작은 지뢰 2 가 더 있음), 그림 경계 맞춤 자료도 일반 맵에만 있어 그대로 두면 서로 다르게 그려진다.
 # 여기 적은 맵은 위험 구역을 기준 맵의 자료·규칙으로 만든다(저격수 스폰·로그 포함 — 두 맵에서 같다).
 HAZARDS_SAME_AS = {"ground-zero": "ground-zero-21"}
-# 12-19 주말 점검: 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 그라운드 제로 — 반지름 4m 팔각형 손 자료.
+# 게임 장면의 개별 지뢰(MineDirectional) 중 앱 지뢰 표시 밖인 그라운드 제로 — 반지름 4m 팔각형 손 자료.
 # (60,171) 은 1.7m 구역이 합치기 뒤 점 하나로 줄던 자리 · (92,-40) 은 자료에 없음. 장면엔 (-45,32) 도 있으나 그 자리(테라그룹)는
-# 12-05 사용자 결정 '지뢰는 테라그룹 것만 없고 엠파이어 것은 남는다'(test_hazards_same)로 일부러 뺀 곳이라 더하지 않는다. 두 맵 위험 구역은 같아야 하므로(12-04 사용자) 두 맵에 똑같이.
+# 일부러 뺀 곳이라 더하지 않는다(test_hazards_same). 두 맵 위험 구역은 같아야 하므로 두 맵에 똑같이.
 _GZ_MINES = (
     {"type": "minefield", "p": (60.4, 23.6, 170.8), "outline": ((64.4, 170.8), (63.2, 173.6), (60.4, 174.8), (57.6, 173.6), (56.4, 170.8), (57.6, 168.0), (60.4, 166.8), (63.2, 168.0))},
     {"type": "minefield", "p": (91.9, 22.9, -39.5), "outline": ((95.9, -39.5), (94.7, -36.7), (91.9, -35.5), (89.1, -36.7), (87.9, -39.5), (89.1, -42.3), (91.9, -43.5), (94.7, -42.3))},
 )
 HAND_HAZARDS = {"ground-zero": _GZ_MINES, "ground-zero-21": _GZ_MINES}
-# 12-05 사용자: '공장도 광신도가 리스폰되는데 야간만이다, 맵은 똑같으니 왼쪽 위 타길라 아래에 광신도(야간에만 리스폰)를 넣자'.
+# 공장은 야간에만 광신도가 나온다(맵은 같다).
 # 여기 적은 맵은 자기 자료에 광신도가 없으면 밤 맵의 광신도를 note="night" 로 가져온다(프런트가 '야간에만 리스폰'을 덧붙임).
 CULTISTS_FROM_NIGHT = {"factory": "night-factory"}
-# 12-05 사용자: '그라운드 제로도 21+ 랑 똑같으니 그라운드 제로만 남기고 광신도 사제 (맵 전역 · 21+ 이상 스폰) 이런 식으로'.
+# 그라운드 제로도 21+ 와 같은 지도라 그라운드 제로만 남기고 광신도에 '21+ 이상 스폰' 꼬리말을 붙인다.
 # 변형 맵의 광신도를 본 맵 지도에 꼬리말(note)과 함께 가져온다: night = 야간에만, lv21 = 21레벨 이상 레이드에서만.
 CULTISTS_FROM = {"factory": ("night-factory", "night"), "ground-zero": ("ground-zero-21", "lv21")}
-QA_RAW_HAZARDS = False  # 지도 QA 편집 화면(maps-preview/qa_server.base_doc)만 켠다
+QA_RAW_HAZARDS = False  # 지도 편집 화면만 켠다
 
 
 def _user_moved_hazards(slug: str) -> set:
-    """고침 기록(data/map_user.json)에서 사용자가 자리를 옮긴 위험 구역 키 — 맵 안 저격 구역을 뺄 때 이것만 남긴다(12-01).
-    QA 편집 화면은 고침 없는 문서(_MAP_USER = {})를 받으므로 그 덮어쓰기와 상관없이 파일을 직접 읽는다(스위치가 꺼져 있으면 없음)."""
+    """고침 기록(data/map_user.json)에서 자리를 옮긴 위험 구역 키 — 맵 안 저격 구역을 뺄 때 이것만 남긴다.
+    지도 편집 화면은 고침 없는 문서(_MAP_USER = {})를 받으므로 그 덮어쓰기와 상관없이 파일을 직접 읽는다(스위치가 꺼져 있으면 없음)."""
     if not MAP_USER_ON:
         return set()
     base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -2735,7 +2731,7 @@ def _user_moved_hazards(slug: str) -> set:
 
 
 def map_user_doc() -> dict:
-    """사용자가 지도 QA 화면에서 고친 탈출구·환승·위험 구역(지뢰·저격수·로그) — data/map_user.json (11-25 '탈출구나 위험지역 저격스나이퍼까지 전부 내가 수정').
+    """지도 편집 화면에서 손으로 고친 탈출구·환승·위험 구역(지뢰·저격수·로그) — data/map_user.json.
     {maps: {맵: {extracts|transits|hazards: {patch: {키: {p: [x, z], outline: [[x, z]…], hide, kind, label}}, add: [{id, kind, label, p, y, outline}]}}}}.
     보스 구역(boss_user.json)과 달리 항목별 고침 기록이다 — 손대지 않은 항목은 게임 자료 그대로(자료가 갱신되면 따라간다)."""
     global _MAP_USER
@@ -2754,13 +2750,13 @@ def map_user_doc() -> dict:
 
 
 _HAZARD_BORDER: Optional[dict] = None
-# 11-30 맵 밖 저격 구역(tarkov.dev sniper 중 사람들이 다닌 자리 바깥) 이름 — 게임 자료엔 없는 우리 말
+# 맵 밖 저격 구역(tarkov.dev sniper 중 사람들이 다닌 자리 바깥) 이름 — 게임 자료엔 없는 우리 말
 BORDER_NAME = {"ko": "맵 밖 저격 구역", "en": "Out-of-bounds sniper zone", "ru": "Снайпер за границей карты", "zh": "地图边界外狙击区"}
 SNIPER_NAME = {"ko": "저격수", "en": "Sniper", "ru": "Снайпер", "zh": "狙击手"}
 
 
 def _hazard_kind_name(kind: str, lang: str, others: list, it: Optional[dict] = None) -> str:
-    """고침 기록으로 종류를 바꾸거나 새로 넣은 위험 구역의 이름(12-01: 자기 자신의 옛 이름·영어 종류 이름이 그대로 뜨던 것).
+    """고침 기록으로 종류를 바꾸거나 새로 넣은 위험 구역의 이름(자기 자신의 옛 이름·영어 종류 이름이 그대로 뜨던 것).
     저격수·맵 밖 저격 구역은 우리 말 이름, 빨간 박스는 이름 없음, 그 밖은 같은 종류 다른 항목의 이름(없으면 종류)."""
     if kind == "zone":
         return ""
@@ -2803,7 +2799,7 @@ def _user_key(layer: str, it: dict, seen: dict) -> str:
         base = "ex:" + str(it.get("en") or it.get("name") or "")
     else:
         xz = _user_item_xz(it) or [0.0, 0.0]
-        # ktype = 원래 종류(11-30 맵 밖 저격 구역은 type 이 border 로 바뀌어도 키는 sniper 그대로 — 예전 고침 기록이 계속 붙게)
+        # ktype = 원래 종류(맵 밖 저격 구역은 type 이 border 로 바뀌어도 키는 sniper 그대로 — 예전 고침 기록이 계속 붙게)
         base = f"{'tr' if layer == 'transits' else (it.get('ktype') or it.get('type') or 'hz')}:{round(xz[0])},{round(xz[1])}"
     n = seen.get(base, 0)
     seen[base] = n + 1
@@ -2833,10 +2829,10 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                         it["p"] = [round(nx, 1), (it.get("p") or [0, 0.0, 0])[1], round(nz, 1)]
                     if pa.get("outline") is not None:
                         it["outline"] = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in pa["outline"]]
-                    drew = len(pa.get("outline") or []) >= 3  # 12-05 사용자: '맵 밖 저격수를 저격수 아이콘 말고 위험 구역처럼 빨간색으로' —
+                    drew = len(pa.get("outline") or []) >= 3
                     # 옮기면서 영역까지 그린 것(리저브 동쪽 띠)은 저격수 자리가 아니라 맵 밖 저격 구역 그대로(빨간 영역)
                     if layer == "hazards" and it.get("type") == "border" and pa.get("p") and not pa.get("kind") and not drew:
-                        # 11-30: 사용자가 옮긴 맵 밖 저격 구역 = 저격수로 쓴 것(세관 — 남쪽 가장자리 구역을 실제 저격수 자리로 옮김) → 저격수 표시로
+                        # 자리만 옮긴 맵 밖 저격 구역 = 저격수 자리로 쓴 것(세관 남쪽 가장자리 구역) → 저격수 표시로
                         it["type"] = "sniper"
                         it["outline"] = []
                         it["name"] = SNIPER_NAME.get(lang, SNIPER_NAME["en"])
@@ -2855,10 +2851,10 @@ def apply_map_user(doc: dict, slug: str, lang: str) -> dict:
                 p = [round(float(a["p"][0]), 1), round(float(a.get("y") or 0), 1), round(float(a["p"][1]), 1)]
                 ol = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in a.get("outline") or []]
                 name = str(a.get("label") or "")[:60]
-                # 12-19 주말 점검 10차: 사용자가 한국어로 적은 이름('로그')이 en·ru·zh 지도에도 그대로 떴다 — patch 이름처럼 한국어 화면에서만
+                # 한국어로 적은 이름('로그')이 en·ru·zh 지도에 그대로 뜨지 않게 — patch 이름처럼 한국어 화면에서만
                 if name and layer == "hazards" and lang != "ko" and _HANGUL.search(name):
                     # 같은 종류 다른 구역 이름('Rogue · Chalet 100%')의 자리·확률은 이 자리 것이 아니다 → 종류 이름만(한국어 '로그'와 같은 결).
-                    # 탈출구는 대신 쓸 이름이 없어 사용자 이름 그대로
+                    # 탈출구는 대신 쓸 이름이 없어 적은 이름 그대로
                     name = _hazard_kind_name(kind or "minefield", lang, out).split(" · ")[0]
                 name = name or (_hazard_kind_name(kind or "minefield", lang, out) if layer == "hazards" else kind or layer)
                 it = {"name": name, "p": p, "outline": ol, "k": "add:" + str(a.get("id") or len(out))}
@@ -2881,9 +2877,9 @@ HZ_MERGE_GAP = {"border": 25.0, "minefield": 8.0}
 
 
 def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
-    """11-30 사용자: '삼림 위험 구역에 너무 많은 글씨 — 하나로 만들어, 여러 개 겹쳐서 하지 말고'.
+    """위험 구역이 여러 개 겹쳐 이름표가 잔뜩 붙지 않게 하나로 합친다.
     같은 종류(맵 밖 저격 구역끼리 25 m·지뢰끼리 8 m) 윤곽이 겹치거나 그 안이면 한 영역으로 합친다(윤곽 = 합친 모양, 표시·이름표 하나 —
-    자리는 영역 안 가장 깊은 곳). 사용자가 그린 빨간 박스(zone)와 20% 넘게 겹치는 맵 밖 구역은 뺀다(직접 한 작업이 우선 — 세관).
+    자리는 영역 안 가장 깊은 곳). 손으로 그린 빨간 박스(zone)와 20% 넘게 겹치는 맵 밖 구역은 뺀다(손으로 그린 것이 우선).
     하나뿐인 구역은 그대로(고침 기록 키 유지). 합친 영역 키 = 'mz:종류:가장 작은 구성원 키' — 그 키로 숨김·윤곽·이름 고침 가능."""
     hz = doc.get("hazards") or []
     if not any(h.get("type") in HZ_MERGE_TYPES and len(h.get("outline") or []) >= 3 for h in hz):
@@ -2903,10 +2899,10 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
         if not items:
             continue
         allp = np.array([q for h in items for q in h["outline"]] + [q for z in zones for q in z["outline"]], float)
-        # 12-19 지도 점검: 격자 시작점은 손 자료(HAND_HAZARDS)를 뺀 점으로 정하고(1.4.1 과 같은 격자), 손 자료가 그 밖이면
-        # 정수 칸만큼만 넓힌다 — 전엔 손 지뢰가 최솟값을 바꿔 격자가 소수점만큼 밀려 기존 합친 윤곽이 2.8 m·이름표가 4.8 m 움직였다
-        # (그라운드 제로 엠파이어 지뢰). 시작점을 칸 배수로 고정하는 길은 모든 맵 구역이 한 번에 움직이고(이름표 최대 145 m) 시내 합친
-        # 구역 키가 바뀌어(사용자 고침 키) 버렸다.
+        # 격자 시작점은 손 자료(HAND_HAZARDS)를 뺀 점으로 정하고, 손 자료가 그 밖이면
+        # 정수 칸만큼만 넓힌다 — 손 지뢰가 최솟값을 바꾸면 격자가 소수점만큼 밀려 기존 합친 윤곽·이름표가 몇 m 움직인다
+        # (그라운드 제로 엠파이어 지뢰). 시작점을 칸 배수로 고정하면 모든 맵 구역이 한 번에 움직이고 합친
+        # 구역 키(고침 기록 키)가 바뀐다.
         base = [q for h in items if tuple(map(tuple, h["outline"])) not in hand_ol for q in h["outline"]] + [q for z in zones for q in z["outline"]]
         x0, z0 = (np.array(base, float).min(0) if base else allp.min(0)) - 10
         lo_x, lo_z = allp.min(0) - 10
@@ -2958,8 +2954,8 @@ def merge_hazards(doc: dict, slug: str, lang: str) -> dict:
 
 
 HZ_UNIFY_TYPES = ("border", "minefield", "zone")
-# 12-05 사용자: '그냥 진짜 자유롭게 아예 마우스로 칠하는 느낌으로 수정할 수 있게' → 지도 QA 화면의 붓(data/hazard_paint.json).
-# 같은 날 사용자: '기존에 위험구역 할 수 있는 건 냅둬야지, 색칠하듯이 하는 건 추가로' → 칠한 것은 기존 계산·편집(map_user.json)을 대신하지 않고
+# 위험 구역을 붓으로 칠하듯 고친 자료(data/hazard_paint.json).
+# 칠한 것은 기존 계산·편집(map_user.json)을 대신하지 않고
 # 그 결과 위에 얹는다: 덧칠한 곳(add)은 더하고 지운 곳(erase)은 뺀다. 기존 편집을 고치면 그대로 반영되고 칠한 차이는 그 위에 남는다.
 # {maps: {맵: {saved, add: [{outline: [[x, z]…], holes: […]}], erase: [같은 모양]}}}
 _PAINT: dict = {}
@@ -2983,7 +2979,7 @@ def hazard_paint_doc() -> dict:
     return _PAINT.get("maps") or {}
 
 
-PAINT_OFF = False  # 지도 QA 서버가 '칠하기 전(기존 편집까지만 반영한) 모양'을 얻을 때만 잠깐 켠다
+PAINT_OFF = False  # 지도 편집 도구가 '칠하기 전(기존 편집까지만 반영한) 모양'을 얻을 때만 잠깐 켠다
 
 
 def _rings_mask(areas: list, x0: float, z0: float, W: int, H: int):
@@ -3030,7 +3026,7 @@ def mask_to_areas(m, x0: float, z0: float, min_px: int = 12) -> list:
 
 
 def paint_deltas(doc: dict, mask, x0: float, z0: float) -> dict:
-    """칠한 판(최종으로 보이길 바라는 모양)과 칠하기 전 문서(doc)의 차이 → {add: 덧칠한 곳, erase: 지운 곳}. 지도 QA 서버가 저장할 때 쓴다."""
+    """칠한 판(최종으로 보이길 바라는 모양)과 칠하기 전 문서(doc)의 차이 → {add: 덧칠한 곳, erase: 지운 곳}. 지도 편집 도구가 저장할 때 쓴다."""
     import cv2
     import numpy as np
     H, W = mask.shape
@@ -3095,10 +3091,10 @@ HZ_UNIFY_GAP = 3.0  # 이만큼(m) 안으로 붙어 있으면 한 영역으로 �
 
 
 def unify_hazards(doc: dict) -> dict:
-    """12-04 사용자(삼림 스크린샷): '왜 이렇게 겹친 게 많아? 위험 구역은 무조건 하나로'. merge_hazards 는 같은 종류끼리만 합쳐서
-    맵 밖 저격 구역·지뢰·빨간 박스가 같은 자리에 겹쳐 그려졌다(삼림 왼쪽 띠). 종류와 상관없이 겹치거나 맞닿은(HZ_UNIFY_GAP) 위험 영역은
+    """위험 구역은 겹치지 않게 하나로 그린다. merge_hazards 는 같은 종류끼리만 합쳐서
+    맵 밖 저격 구역·지뢰·빨간 박스가 같은 자리에 겹쳐 그려진다(삼림 왼쪽 띠). 종류와 상관없이 겹치거나 맞닿은(HZ_UNIFY_GAP) 위험 영역은
     한 영역으로 합친다 — 윤곽 = 합친 모양, 표시 하나(영역 안 가장 깊은 곳), 종류 = 지뢰가 섞였으면 지뢰·아니면 맵 밖(kinds 에 원래 종류들). 혼자 떨어진 영역은 그대로.
-    지도 그림 경계 맞춤(fit_hazards_to_map) 뒤에 부른다. QA 편집용 문서(QA_RAW_HAZARDS)는 부르지 않는다."""
+    지도 그림 경계 맞춤(fit_hazards_to_map) 뒤에 부른다. 편집용 문서(QA_RAW_HAZARDS)는 부르지 않는다."""
     hz = doc.get("hazards") or []
     areas = [h for h in hz if h.get("type") in HZ_UNIFY_TYPES and len(h.get("outline") or []) >= 3]
     if len(areas) < 2:
@@ -3163,7 +3159,7 @@ def unify_hazards(doc: dict) -> dict:
 
 
 HZ_FIT_TYPES = ("border", "minefield")
-# 11-30 사용자(삼림): '맵 밖 위험 지역 중 지도 그림 밖이면 지도까지 다 빨간색으로 — 튀어나간 건 들어가게 하고 모자란 건 채우고'.
+# 맵 밖 위험 구역은 지도 그림에 맞춘다 — 그림 밖으로 튀어나간 부분은 잘라 내고 모자란 곳은 채운다.
 # 구역과 지도 그림 끝 사이 틈이 이보다 좁으면(m) 끝까지 채운다. 지뢰는 좁게(지뢰 없는 땅을 덮지 않게).
 HZ_FIT_GAP = {"border": 40.0, "minefield": 30.0}
 HZ_FIT_MIN_M2 = 25.0  # 그림 안에 남는 게 이보다 작으면(거의 다 그림 밖) 뺀다
@@ -3194,10 +3190,10 @@ def _map_limit(slug: str):
 
 
 def fit_hazards_to_map(doc: dict, slug: str) -> dict:
-    """맵 밖 저격 구역·지뢰 구역을 지도 그림에 맞춘다(11-30 사용자, 삼림) — 그림 밖(어두운 곳)으로 튀어나간 부분은 잘라 내고,
+    """맵 밖 저격 구역·지뢰 구역을 지도 그림에 맞춘다 — 그림 밖(어두운 곳)으로 튀어나간 부분은 잘라 내고,
     구역과 그림 끝 사이 틈이 HZ_FIT_GAP 보다 좁으면 그림 끝까지 채운다(맵 밖은 끝까지 다 위험). 잘라 내고 실선처럼 얇게 남거나
     통째로 그림 밖(끝에서 HZ_FIT_GAP 안)인 구역은 그 자리 그림 가장자리에 10 m 띠로 들여놓고, 더 먼 것은 뺀다.
-    표시 자리(p)는 맞춘 영역 안 가장 깊은 곳. 1 m 칸으로 그려 계산. 그림 경계(limits)가 없는 맵·사용자 빨간 박스는 그대로."""
+    표시 자리(p)는 맞춘 영역 안 가장 깊은 곳. 1 m 칸으로 그려 계산. 그림 경계(limits)가 없는 맵·손으로 그린 빨간 박스는 그대로."""
     hz = doc.get("hazards") or []
     if not any(h.get("type") in HZ_FIT_TYPES and len(h.get("outline") or []) >= 3 for h in hz):
         return doc
@@ -3270,8 +3266,8 @@ def fit_hazards_to_map(doc: dict, slug: str) -> dict:
 
 
 def _rejoin_fitted(hz: list, L, x0: float, z0: float) -> list:
-    """그림 끝까지 채우면서 넓어진 같은 종류 구역이 다시 겹치거나 HZ_MERGE_GAP 안으로 붙으면 한 영역으로(12-01 QA:
-    해안선 지뢰 두 개가 겹친 채 따로 남음 — 합칠 땐 8 m 넘게 떨어져 있었는데 둘 다 그림 끝으로 채워지며 겹침).
+    """그림 끝까지 채우면서 넓어진 같은 종류 구역이 다시 겹치거나 HZ_MERGE_GAP 안으로 붙으면 한 영역으로
+    (합칠 땐 8 m 넘게 떨어져 있던 해안선 지뢰 두 개가 둘 다 그림 끝으로 채워지며 겹친다).
     키는 merge_hazards 와 같은 식('mz:종류:가장 작은 구성원 키'), 표시 자리는 합친 영역 안 가장 깊은 곳. 영역은 그림 안으로 자름."""
     import cv2
     import numpy as np
@@ -3327,26 +3323,26 @@ def _rejoin_fitted(hz: list, L, x0: float, z0: float) -> list:
 
 def fallback_names(doc: dict, lang: str) -> dict:
     """언어 자료에 번역이 없어 영어로 남은 보스 이름(BOSS_NAME_FALLBACK)·구역 이름(PLACE_NAME_FALLBACK)을 그 언어로. BTR 정류장은 게임 표기(영어) 그대로.
-    사용자가 QA 에서 쓴 구역 이름(label)은 한국어일 때 그것이 우선."""
+    손으로 쓴 구역 이름(label)은 한국어일 때 그것이 우선."""
     fix = BOSS_NAME_FALLBACK.get(lang) or {}
     place = PLACE_NAME_FALLBACK.get(lang) or {}
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):
         for x in z["bosses"]:
             x["name"] = fix.get(x["name"], x["name"])
         z["name"] = place.get(z.get("name") or "", z.get("name") or "")
-        label = z.pop("label", None)  # 사용자가 직접 쓴 구역 이름(한국어) — 다른 언어에선 게임 자료 이름 그대로
+        label = z.pop("label", None)  # 손으로 쓴 구역 이름(한국어) — 다른 언어에선 게임 자료 이름 그대로
         if label and lang == "ko":
             z["name"] = label
-    # 12-09 사용자: "한국어여도 btr 정류장은 영어니까 영어로 표기해" — 게임 한국어판 BTR 조종수 목록이 영어(Pinewood Hotel·Tram 등)라
+    # 게임 한국어판 BTR 조종수 목록이 영어(Pinewood Hotel·Tram 등)라
     # 정류장 이름은 번역하지 않는다(탈출구 이름과 같은 원칙). 보스·광신도 구역 이름은 그대로 한국어.
     return doc
 
 
-# 12-04 사용자(삼림 USEC 캠프 스크린샷 + 다른 지도 도구 그림): '전체가 빨개 보여서 들어갈 수 없는 공간처럼 보인다 — 가장자리 띠처럼'.
+# 구역 전체를 빨갛게 칠하면 들어갈 수 없는 곳처럼 보인다 → 가장자리 띠로.
 # 게임 자료의 캠프 둘레 위험 상자는 50~100 m 짜리라 합치면 걸어 다니는 캠프 안까지 덮는다. 여기 적은 구역(게임 좌표 x0,z0,x1,z1) 안에서는
-# 위험 영역을 지도 그림 가장자리에서 HZ_RIM_M 안쪽까지만 남긴다(가장자리 띠). 구역 밖은 그대로. 다른 곳도 같은 지적이 나오면 여기에 보탠다.
+# 위험 영역을 지도 그림 가장자리에서 HZ_RIM_M 안쪽까지만 남긴다(가장자리 띠). 구역 밖은 그대로. 다른 곳도 필요하면 여기에 보탠다.
 HZ_RIM_M = 10.0
-HZ_RIM_BOXES = {"woods": [(-775.0, 15.0, -585.0, 235.0)]}  # USEC 캠프(기차 차량 기지) 본체만 — 본토와 잇는 입구 목(x -585~-537)은 전부 지뢰라 그대로 둔다(12-05 사용자)
+HZ_RIM_BOXES = {"woods": [(-775.0, 15.0, -585.0, 235.0)]}  # USEC 캠프(기차 차량 기지) 본체만 — 본토와 잇는 입구 목(x -585~-537)은 전부 지뢰라 그대로 둔다
 
 
 def rim_hazards(doc: dict, slug: str) -> dict:
@@ -3436,7 +3432,7 @@ def _fit_then_unify(doc: dict, slug: str) -> dict:
 
 def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional[dict]:
     """전체 지도용 정적 좌표 문서(맵·언어·모드별 캐시). 없는 맵이면 None.
-    mode="pve" 면 보스·광신도만 PVE 자료로 바꾼다(12-05 사용자 '시내에 콜론타이가 왜 없지' — PVE 자료에만 있는 보스·다른 확률:
+    mode="pve" 면 보스·광신도만 PVE 자료로 바꾼다(PVE 자료에만 있는 보스·다른 확률:
     시내 콜론타이 75%·카반 75% vs PVP 카반 60%). 좌표·탈출구 등은 모드와 상관없이 같아 일반 자료 그대로."""
     slug = EVENT_MAPS.get(slug, slug)
     pve = mode == "pve"
@@ -3451,8 +3447,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     if not m:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
-    doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기(영어) 그대로(12-02) · 사용자 고침 이름은 그 뒤 apply_map_user 가 덮음
-    # 12-18 tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
+    doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
+    # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
     have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
     for ex in extract_current.extra_extracts(slug, mode):
         if extract_current.norm(ex["name"]) not in have:
@@ -3467,7 +3463,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             doc["cultists"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {}, cult=True)
     li = {"ko": 0, "ru": 2}.get(lang, 1)
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):  # 언어 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로.
-        if z.get("name") in map_labels.ZONE_NAMES:  # 사용자가 저장한 구역(boss_user.json)은 PVP 에서도 나오므로 모드와 상관없이(12-05)
+        if z.get("name") in map_labels.ZONE_NAMES:  # 손으로 저장한 구역(boss_user.json)은 PVP 에서도 나오므로 모드와 상관없이
             z["name"] = map_labels.ZONE_NAMES[z["name"]][li]
     c_ref, c_note = CULTISTS_FROM.get(slug) or (None, None)
     if c_ref and not doc.get("cultists"):
@@ -3488,28 +3484,28 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     annotate_locks(doc, lang)
     annotate_loot(doc, loc_maps, _doc("regular/maps_en") or {})
     doc["zones"] = map_labels.zone_labels(m, lang)  # 구역 이름표(스폰 구역 코드에 붙인 우리 이름)
-    for h in doc.get("hazards") or []:  # 11-30 맵 밖 저격 구역 이름(게임 자료엔 없는 우리 말) — 사용자 고침 label 이 있으면 아래에서 덮음
+    for h in doc.get("hazards") or []:  # 맵 밖 저격 구역 이름(게임 자료엔 없는 우리 말) — 고침 기록에 label 이 있으면 아래에서 덮음
         if h.get("type") == "border":
             h["name"] = BORDER_NAME.get(lang, BORDER_NAME["en"])
-    # 언어 자료에 이름이 없는 보스(11-25 파르티잔 — ko·ru 자료에 없어 영어로 나옴)
-    apply_map_user(doc, slug, lang)  # 사용자가 고친 탈출구·환승·위험 구역(data/map_user.json)
-    if not QA_RAW_HAZARDS:  # 지도 QA 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(12-01 — 합친 키로는 고침 기록이 안 붙어 저장 때 지워짐)
-        merge_hazards(doc, slug, lang)  # 11-30 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
-        _fit_then_unify(doc, hz_ref or slug)  # 11-30 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
-        apply_hazard_paint(doc, hz_ref or slug)  # 12-05 붓으로 덧칠·지운 곳을 그 위에 얹는다(data/hazard_paint.json)
+    # 언어 자료에 이름이 없는 보스(파르티잔 — ko·ru 자료에 없어 영어로 나옴)
+    apply_map_user(doc, slug, lang)  # 손으로 고친 탈출구·환승·위험 구역(data/map_user.json)
+    if not QA_RAW_HAZARDS:  # 지도 편집 화면은 항목별로 고쳐야 하므로 합치기·잘라 맞추기 전 그대로(합친 키로는 고침 기록이 안 붙는다)
+        merge_hazards(doc, slug, lang)  # 겹치는 같은 종류 위험 구역은 한 영역·이름표 하나로
+        _fit_then_unify(doc, hz_ref or slug)  # 맵 밖·지뢰 구역은 지도 그림 경계로 자르고 그림 끝까지 채움
+        apply_hazard_paint(doc, hz_ref or slug)  # 붓으로 덧칠·지운 곳을 그 위에 얹는다(data/hazard_paint.json)
     fallback_names(doc, lang)
-    if _missed_since(missed0):  # 12-19 app-079: 뒤로 미룬 문서가 있으면 이번 결과는 캐시하지 않는다(6시간 동안 빈 채로 굳지 않게)
+    if _missed_since(missed0):  # 뒤로 미룬 문서가 있으면 이번 결과는 캐시하지 않는다(6시간 동안 빈 채로 굳지 않게)
         return doc
     with _data_lock:
         _map_cache[key] = (time.time(), doc)
     return doc
-# ── 열쇠 '나오는 곳'(11-08) ── 맵 문서 lootLoose = 바닥 루팅이 나올 수 있는 자리와 그 자리에 나오는 아이템 id 들.
-# regular·pve 문서의 lootLoose 가 19개 맵 모두 같아(11-08 비교) 이미 받는 regular 문서만 쓴다.
+# ── 열쇠 '나오는 곳' ── 맵 문서 lootLoose = 바닥 루팅이 나올 수 있는 자리와 그 자리에 나오는 아이템 id 들.
+# regular·pve 문서의 lootLoose 가 모든 맵에서 같아 이미 받는 regular 문서만 쓴다.
 # 변형 맵(밤 공장·어두운 연구소 등)은 같은 지형이라 본 맵(MAP_BASE)으로 합치고, 같은 자리(0.5m 안)는 하나로 센다.
 _spawn_cache: dict = {}
-# '열쇠 무더기' 지점: 한 자리에 후보 열쇠가 이만큼 이상이면 그 열쇠들의 전용 스폰 자리로 치지 않는다(11-08 사용자 제보 —
-# 기숙사 114호 열쇠가 시내 녹슨 피 묻은 열쇠 방 근처 '열쇠 63~81종' 자리로 찍힘). 실데이터 열쇠 지점 = 1~4종 249곳·5~15종 22곳
-# ·45종 이상 6곳으로 경계가 뚜렷하다. 가이드 사이트(tarkov-site guide_static.py KEY_PILE_MIN)와 같은 값.
+# '열쇠 무더기' 지점: 한 자리에 후보 열쇠가 이만큼 이상이면 그 열쇠들의 전용 스폰 자리로 치지 않는다 — 안 그러면
+# 기숙사 114호 열쇠가 시내의 '열쇠 63~81종' 자리로 찍힌다. 열쇠 지점은 1~4종·5~15종
+# ·45종 이상으로 경계가 뚜렷하다. 가이드 사이트와 같은 값.
 KEY_PILE_MIN = 20
 
 
@@ -3571,9 +3567,9 @@ def is_key_item(item_id: str) -> Optional[bool]:
     return "keys" in (types if isinstance(types, list) else str(types))
 
 
-# 12-05 직접 확인한 바닥 루팅 자리의 층(맵 층 범위로는 틀리게 나오는 곳) — 맵 → [(x, z, 반경 m, 아래 높이, 위 높이, 그림 층 id)].
-# 시내 파인우드 호텔: 2층 바닥이 높이 약 5 m 인데 지도 '2층' 범위가 7.5~10 m 부터라 지상으로 판정됐다.
-# 215호 열쇠(사용자 12-05 스크린샷 — 2층 엘리베이터 로비 안마 의자 옆, 사진 두 장 시선 교점 (-40.8, 42.0) 이 자료 자리와 0.1 m).
+# 직접 확인한 바닥 루팅 자리의 층(맵 층 범위로는 틀리게 나오는 곳) — 맵 → [(x, z, 반경 m, 아래 높이, 위 높이, 그림 층 id)].
+# 시내 파인우드 호텔: 2층 바닥이 높이 약 5 m 인데 지도 '2층' 범위가 7.5~10 m 부터라 지상으로 판정된다.
+# 215호 열쇠 자리(2층 엘리베이터 로비 안마 의자 옆).
 SPAWN_FLOOR_FIX: dict = {
     "streets-of-tarkov": [(-40.8, 42.0, 3.0, 3.5, 8.0, "Second_Floor")],
 }
@@ -3638,7 +3634,7 @@ class RadarService:
     def __init__(self) -> None:
         self._shots = _ShotWatcher()
         self._logs = _LogMaps()
-        self._clock = _RaidClock()  # 12-14 레이드 시계(output 로그)
+        self._clock = _RaidClock()  # 레이드 시계(output 로그)
         self._lock = threading.Lock()
         self._folder_override: Optional[Path] = None
         self._prune_keep: Optional[int] = None   # None=자동 정리 끔
@@ -3647,13 +3643,13 @@ class RadarService:
         self._exfil_lock = threading.Lock()
         self._exfil_seen: set[str] = set()
         self._exfil_busy = False
-        self._exfil_queue: list[tuple] = []  # 11-19 읽는 중에 들어온 스크린샷 — 건너뛰지 않고 차례로
+        self._exfil_queue: list[tuple] = []  # 읽는 중에 들어온 스크린샷 — 건너뛰지 않고 차례로
         self._my_exits: Optional[dict] = None  # {"slug", "raid", "names": set[str]}
         self._load_settings()
 
     def _start_exfil_check(self, path: Path, slug: str, raid: Optional[float], lang: str = "en", hinted: bool = False) -> None:
-        """hinted = 게임에서 O(탈출구 목록)를 누른 직후 찍은 사진 → 띠 판정 없이 바로 목록으로 읽는다(11-19 사용자).
-        11-19 실기: 한 장 읽는 데 1.5~2초인데 예전엔 읽는 중에 찍은 사진을 건너뛰어, 레이드 시작에 연달아 찍으면 목록 사진을 놓쳤다
+        """hinted = 게임에서 O(탈출구 목록)를 누른 직후 찍은 사진 → 띠 판정 없이 바로 목록으로 읽는다.
+        한 장 읽는 데 1.5~2초라, 읽는 중에 찍은 사진을 건너뛰면 레이드 시작에 연달아 찍을 때 목록 사진을 놓친다
         → 줄을 세워 차례로 읽는다(최대 20장)."""
         with self._exfil_lock:
             if path.name in self._exfil_seen:
@@ -3671,7 +3667,7 @@ class RadarService:
                     if not self._exfil_queue:
                         self._exfil_busy = False
                         return
-                    # 12-04 가장 새 사진부터 — O 를 한 번만 누른 첫 장(탈출구 하나)을 읽느라 목록이 다 나온 다음 장이 늦었다
+                    # 가장 새 사진부터 — O 를 한 번만 누른 첫 장(탈출구 하나)을 먼저 읽으면 목록이 다 나온 다음 장이 늦는다
                     path_, slug_, raid_, lang_, hinted_ = self._exfil_queue.pop()
                 try:
                     if not hinted_ and not exfil_banner(path_):
@@ -3779,7 +3775,7 @@ class RadarService:
         """빈 문자열이면 자동 탐색으로 되돌린다. 없는 폴더면 ValueError."""
         p = Path(path.strip().strip('"')).expanduser() if path and path.strip() else None
         if p is not None and not p.is_dir():
-            raise ValueError(str(p))  # 12-18 주말 점검: 문장은 화면(radarFolderInvalid, 4개 언어)이 붙인다 — 한국어 고정 문구가 다른 언어 화면에 섞이던 것
+            raise ValueError(str(p))  # 문장은 화면(radarFolderInvalid, 4개 언어)이 붙인다
         with self._lock:
             self._folder_override = p
             self._shots = _ShotWatcher()  # 폴더가 바뀌었으니 '마지막 샷' 캐시를 버린다
@@ -3862,23 +3858,23 @@ class RadarService:
         return res
 
     def _quest_mode(self, game_mode: str) -> str:
-        """11-23 지도 밖 퀘스트 계산(파티 같이 할 맵 추천)도 지도와 같은 '지금 하는 게임의 모드'로 —
+        """지도 밖 퀘스트 계산(파티 같이 할 맵 추천)도 지도와 같은 '지금 하는 게임의 모드'로 —
         지도 상태(state)가 마지막으로 정한 모드를 쓴다(로그를 다시 읽지 않음). 화면이 보낸 설정 모드가 그때와 다르면 설정 그대로."""
         q = getattr(self, "_qmode", None)
         return q[1] if q and q[0] == game_mode else game_mode
 
-    # ── 11-16 파티원 진행 퀘스트로 '같이 할 맵' 추천 ──
+    # ── 파티원 진행 퀘스트로 '같이 할 맵' 추천 ──
     def my_map_quests(self, game_mode: str = "regular") -> dict:
         """내 진행 중 퀘스트 중 지도 목표가 있는 것만(파티에 보낼 목록 — 맵 추천에 쓸 수 없는 퀘스트는 안 보낸다). {m, s}."""
-        game_mode = self._quest_mode(game_mode)  # 11-23 지도와 같은 모드
+        game_mode = self._quest_mode(game_mode)  # 지도와 같은 모드
         jmode = _mode_doc(game_mode)
-        # 12-18 주말 점검: 파티 Worker·앱(partyQuests.cleanList)은 모드를 regular·pve 만 받는다 — 시즌(pvp-season)을 그대로 보내면
-        # 목록이 버려져 '같이 할 맵'이 시즌에선 늘 빈 칸이었다. 시즌은 PvP 라 regular 로 보낸다(시즌·일반은 같은 파티로 못 들어간다고 봄 — 추정)
+        # 파티 Worker·앱(partyQuests.cleanList)은 모드를 regular·pve 만 받는다 — 시즌(pvp-season)을 그대로 보내면
+        # 목록이 버려져 '같이 할 맵'이 시즌에선 늘 빈 칸이 된다. 시즌은 PvP 라 regular 로 보낸다(시즌·일반은 같은 파티로 못 들어간다고 봄 — 추정)
         pm = "pve" if jmode == "pve" else "regular"
         try:
             import quest_tracker as qt
             st = qt.get_tracker().all_status(game_mode)
-            active = sorted({qid for qid, s in st.items() if s == "started"} | manual_live(game_mode, st))  # 11-23 손 표시도
+            active = sorted({qid for qid, s in st.items() if s == "started"} | manual_live(game_mode, st))  # 손 표시도
             maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
             tasks = all_tasks(_jdoc(jmode, "tasks") or {})
         except Exception:  # noqa: BLE001
@@ -3889,7 +3885,7 @@ class RadarService:
     def party_quests(self, members: list, lang: str = "ko", game_mode: str = "regular", top: int = 3) -> dict:
         """members = [{mid, s: [퀘스트 id]}](같은 모드 파티원만 — 앱이 거른다) + 나 → 맵 추천 상위 top 개.
         {maps: [{id, name, shared, full, people, quests: [이름 ≤3]}], members: 비교한 사람 수(나 포함)}"""
-        game_mode = self._quest_mode(game_mode)  # 11-23 지도와 같은 모드
+        game_mode = self._quest_mode(game_mode)  # 지도와 같은 모드
         jmode = _mode_doc(game_mode)
         mine = self.my_map_quests(game_mode)["s"]
         lists: dict = {"me": set(mine)}
@@ -3918,8 +3914,8 @@ class RadarService:
     def state(self, lang: str = "ko", game_mode: str = "regular", map_override: Optional[str] = None,
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
-        """lang = 앱 UI 언어(이름·문구), game_lang = 게임 클라이언트 언어(탈출구 목록 사진 OCR 에 — 11-09, 없으면 lang)."""
-        _tl.defer = True  # 12-19 app-079: 잠금 안에서는 지도 문서를 기다리지 않는다(_doc 이 뒤에서 받음)
+        """lang = 앱 UI 언어(이름·문구), game_lang = 게임 클라이언트 언어(탈출구 목록 사진 OCR 에 — 없으면 lang)."""
+        _tl.defer = True  # 잠금 안에서는 지도 문서를 기다리지 않는다(_doc 이 뒤에서 받음)
         try:
             return self._state_locked(lang, game_mode, map_override, full, story, game_lang, o_at)
         finally:
@@ -3947,7 +3943,7 @@ class RadarService:
             slug = map_override or None
             source = "manual" if slug else None
             raid_ts: Optional[float] = None  # 이번 레이드 로딩 시각(로그) — 내 탈출구 기억 열쇠
-            pre_raid = False  # 11-08 새 레이드 로딩 중·첫 스크린샷 전 — 맵만 알고 내 위치는 아직 모른다
+            pre_raid = False  # 새 레이드 로딩 중·첫 스크린샷 전 — 맵만 알고 내 위치는 아직 모른다
             folders: list = []
             try:
                 import quest_tracker as qt
@@ -3955,12 +3951,12 @@ class RadarService:
                 inst = tr._effective_install_path()
                 folders = qt._list_log_folders(inst)[-3:] if inst else []
                 evs = self._logs.events(folders)  # 파일 크기가 그대로면 다시 안 읽는다(0.4초 폴링도 가볍다)
-                rs = _game_alive.apply(self._logs.raid_state(folders))  # 11-28 #67 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
+                rs = _game_alive.apply(self._logs.raid_state(folders))  # 레이드 중/끝 — 가벼운 응답에도(앱이 레이드 끝에 미니맵을 숨긴다)
                 if rs:
                     res["raid"] = rs
                 rc = raid_clock_for(self._clock.latest(Path(folders[-1]) if folders else None), rs, time.time())
                 if rc:
-                    res["raid_clock"] = rc  # 12-14 레이드 시계 — 가벼운 응답에도(앱이 1초마다 줄이며 그린다)
+                    res["raid_clock"] = rc  # 레이드 시계 — 가벼운 응답에도(앱이 1초마다 줄이며 그린다)
                 now = time.time()
                 nxt = loading_after(evs, shot["ts"] if shot else None, now)
                 if nxt:
@@ -3985,7 +3981,7 @@ class RadarService:
                     raid_ts = ev[0] if ev else None
                     side = raid_side_at(self._logs.sides(folders), shot["ts"], since=raid_ts)
                     if side:
-                        res["raid_side"] = side  # 11-07 이번 레이드 PMC/스캐브 — 앱이 탈출구 칩을 자동으로 맞춘다
+                        res["raid_side"] = side  # 이번 레이드 PMC/스캐브 — 앱이 탈출구 칩을 자동으로 맞춘다
                     if raid_ts is not None:
                         res["raid_ts"] = raid_ts
                     res["preset"] = preset
@@ -3995,11 +3991,11 @@ class RadarService:
             if slug in EVENT_MAPS:  # 이벤트 변형은 데이터가 비어 있어 일반 맵으로(이름·대상·지도 전부)
                 slug = EVENT_MAPS[slug]
             if shot and slug and folder:
-                # 11-19 O(탈출구 목록)를 누르고 15초 안에 찍은 사진은 띠 판정 없이 목록으로
+                # O(탈출구 목록)를 누르고 15초 안에 찍은 사진은 띠 판정 없이 목록으로
                 hinted = bool(o_at) and -1.0 <= shot["ts"] - float(o_at) <= 15.0
                 self._start_exfil_check(Path(folder) / shot["name"], slug, raid_ts, game_lang or lang, hinted)  # 탈출구 목록 사진이면 백그라운드 OCR
-            # 11-23 지도 퀘스트는 '지금 하는 게임의 모드'를 따른다(디시 댓글 '사이트에선 되는데 앱은 진행 중 퀘스트를 못 찾는다' — 이 PC 로그
-            # 377개 측정: 원인은 설정 모드 ≠ 실제로 하는 모드, 시즌 포함). 가장 새 로그 폴더가 지금 켜진 게임이면 그 폴더의 마지막 모드 구간,
+            # 지도 퀘스트는 '지금 하는 게임의 모드'를 따른다(앱 설정 모드가 실제로 하는 모드와 다르면 진행 중 퀘스트를 못 찾는다,
+            # 시즌 포함). 가장 새 로그 폴더가 지금 켜진 게임이면 그 폴더의 마지막 모드 구간,
             # 아니면 앱 설정. 시세 등 다른 것은 그대로 설정 모드.
             mine = self.my_exits(slug, raid_ts)
             if mine:
@@ -4069,7 +4065,7 @@ class RadarService:
                     tracker_ok = True
                 except Exception:
                     pass
-                # 11-23 손으로 '진행 중' 표시한 퀘스트(manual_quests.py)를 더한다. 로그에 완료·실패가 온 것은 빼고 앱에 알려 지우게 한다
+                # 손으로 '진행 중' 표시한 퀘스트(manual_quests.py)를 더한다. 로그에 완료·실패가 온 것은 빼고 앱에 알려 지우게 한다
                 try:
                     import manual_quests
                     import quest_tracker as qt
@@ -4098,11 +4094,11 @@ class RadarService:
                 except Exception:
                     key_names = {}
                 try:
-                    # 12-18 주말 점검: 추적기가 실패했거나 퀘스트 자료를 못 읽은 응답은 싣지 않는다 — 빈 목록을 보내면 화면이
-                    # '진행 중 퀘스트 없음'으로 받아 자동 열쇠와 손으로 끈 기록을 지웠다(싣지 않으면 화면은 지난 목록 유지)
+                    # 추적기가 실패했거나 퀘스트 자료를 못 읽은 응답은 싣지 않는다 — 빈 목록을 보내면 화면이
+                    # '진행 중 퀘스트 없음'으로 받아 자동 열쇠와 손으로 끈 기록을 지운다(싣지 않으면 화면은 지난 목록 유지)
                     if tracker_ok and all_tasks(tasks_doc):
-                        res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 12-16 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
-                        res["quest_keys_optional"] = quest_key_optional(active, lang, all_tasks(tasks_doc))  # 12-21 자동에서 뺀 '필수 아님' 열쇠와 이유
+                        res["quest_keys"] = quest_key_ids(all_tasks(tasks_doc), active)  # 진행 중 퀘스트에 필요한 열쇠 → 앱 '내 열쇠' 자동
+                        res["quest_keys_optional"] = quest_key_optional(active, lang, all_tasks(tasks_doc))  # 자동에서 뺀 '필수 아님' 열쇠와 이유
                 except Exception:  # noqa: BLE001
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
@@ -4112,7 +4108,7 @@ class RadarService:
                     auto = story_auto_quests(game_mode) if story == "auto" else None
                     try:
                         import story_site
-                        # 11-20 B4: 사이트 체크 반영(story_sync)이 꺼진 판에서는 저장된 체크·챕터도 쓰지 않는다
+                        # 사이트 체크 반영(story_sync)이 꺼진 판에서는 저장된 체크·챕터도 쓰지 않는다
                         s_done, s_ch = (story_site.done_set(), story_site.recent_chapter()) if story_site.sync_on() else (set(), None)
                     except Exception:  # noqa: BLE001
                         s_done, s_ch = set(), None
@@ -4127,7 +4123,7 @@ class RadarService:
                         r["dist"], r["rel"], r["dy"] = None, None, None
                     res["targets"].sort(key=lambda r: (r.get("kind") != "quest", r.get("name") or ""))
                 res["active_quests"] = len(active)
-                # 11-23 디시 댓글('사이트에선 퀘스트가 자동으로 맞는데 앱은 진행 중 퀘스트를 못 찾는다'): 사이트는 사이트에서 고른 모드로
+                # 가이드 사이트는 사이트에서 고른 모드로
                 # 읽고 앱 지도는 앱 설정의 게임 모드로만 센다 — 설정이 실제로 하는 모드와 다르면 0개. 0개면 다른 모드의 진행 중 퀘스트 수를
                 # 같이 보내 앱이 '그 모드로 바꿔 주세요'라고 짚게 한다(설정은 바꾸지 않는다).
                 if not active:
@@ -4143,10 +4139,8 @@ class RadarService:
 
 
 def manual_live(game_mode: str, st: dict) -> set[str]:
-    """11-23 손으로 '진행 중' 표시한 퀘스트 중 로그에 완료·실패가 아직 안 온 것 — 지도 상태(state)와 같은 규칙.
-    파티에 보낼 내 퀘스트(my_map_quests)도 지도와 같은 집합이 되게 쓴다.
-    12-09 QA: 파티 퀘스트 공유를 옮길 때 이 함수가 빠져 my_map_quests 가 NameError 를 삼키고
-    늘 빈 목록을 돌려줬다 → 파티원에게 퀘스트를 한 개도 안 보내 맵 추천이 안 떴다."""
+    """손으로 '진행 중' 표시한 퀘스트 중 로그에 완료·실패가 아직 안 온 것 — 지도 상태(state)와 같은 규칙.
+    파티에 보낼 내 퀘스트(my_map_quests)도 지도와 같은 집합이 되게 쓴다."""
     try:
         import manual_quests
         import quest_tracker as qt
@@ -4158,11 +4152,10 @@ def manual_live(game_mode: str, st: dict) -> set[str]:
 
 
 def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None = None) -> list[dict]:
-    """12-11 '직접 퀘스트 추가하기'(사용자: "내가 안 깬 퀘스트들 중에 안 받은 퀘스트들 중에 셀프로 직접 추가") — 아직 끝내지 않았고
+    """직접 추가할 수 있는 퀘스트 목록 — 아직 끝내지 않았고
     (완료·실패 아님) 게임 로그에 받은 기록도 없는 퀘스트 전부 + 이미 직접 추가한 것. 맵과 상관없이 모두 넣고, 이 맵에 목표 자리가
     있으면 here=True(화면이 위로 올림). [{id, name, trader, here, manual}] 이름순. 스토리 목표는 따로라 넣지 않는다.
-    faction('BEAR'|'USEC') 을 알면 반대 진영 전용 퀘스트는 뺀다.
-    (11-23~12-10: 이 맵에 목표가 있는 퀘스트만 + 로그로 진행 중인 것도 회색으로 보였다 — 목표 자리가 없는 BTR 퀘스트 등이 빠졌다)"""
+    faction('BEAR'|'USEC') 을 알면 반대 진영 전용 퀘스트는 뺀다."""
     import manual_quests
     import quest_tracker as qt
 
@@ -4183,14 +4176,14 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
         loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
         pts = build_targets(maps_doc, slug, loc_maps, tasks, loc_tasks, open_ids, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
         here = {p["task"] for p in pts if p.get("kind") == "quest" and p.get("task")}
-        # 12-18 위치 점이 없어도 목표의 맵(objectives[].maps)에 이 맵이 있으면 이 맵 퀘스트로 — 보충 퀘스트(공장 Forklift
-        # Certified 등, 좌표 없음)·처치 목표처럼 점이 안 찍히는 퀘스트가 목록 위로 오게(다른 세션 12-18 실엔진 확인)
+        # 위치 점이 없어도 목표의 맵(objectives[].maps)에 이 맵이 있으면 이 맵 퀘스트로 — 보충 퀘스트(공장 Forklift
+        # Certified 등, 좌표 없음)·처치 목표처럼 점이 안 찍히는 퀘스트가 목록 위로 오게
         mid = next((m.get("id") or k for k, m in maps_doc.items() if isinstance(m, dict) and m.get("normalizedName") == slug), None)
         if mid:
             for tid in open_ids:
                 for o in (tasks.get(tid) or {}).get("objectives") or []:
                     oms = o.get("maps") or []
-                    # 맵이 5개 이상인 목표는 '아무 맵에서나'(퍼니셔·생존가의 길·데뷔 등, 12-18 세관 실측 맵 수 5~13) — 모든 맵에서 올라오면 안 됨
+                    # 맵이 5개 이상인 목표는 '아무 맵에서나'(퍼니셔·생존가의 길·데뷔 등, 맵 수 5~13) — 모든 맵에서 올라오면 안 됨
                     if not o.get("optional") and len(oms) <= 4 and any((mm.get("id") if isinstance(mm, dict) else mm) == mid for mm in oms):
                         here.add(tid)
                         break

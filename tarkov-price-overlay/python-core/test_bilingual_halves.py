@@ -1,4 +1,4 @@
-# 11-30 조회 전수 점검 — 한·영 반쪽 이름·단어 묶음 일치·80자 넘는 이름(tarkov_api._finish_install / _cache_lookup)
+# 한·영 반쪽 이름·단어 묶음 일치·80자 넘는 이름(tarkov_api._finish_install / _cache_lookup)
 #   python test_bilingual_halves.py
 import tarkov_api as T
 
@@ -54,7 +54,7 @@ eq("띄어쓰기만 다른 '개머리판 (빨간색)' 도 안 됨", "개머리�
 eq("반쪽은 퍼지 후보에서 뺌", "전선 묶음" in T._names_cache["ko"], False)
 eq("80자 넘는 정확한 이름", look(LONG), "ap")
 
-# 12-01 QA: 디스크 스냅샷을 거쳐도 반쪽은 반쪽 — 11-30 빌드는 반쪽까지 저장해 다시 읽으면 퍼지 후보에 섞였다
+# 디스크 스냅샷을 거쳐도 반쪽은 반쪽 — 반쪽까지 저장하면 다시 읽을 때 퍼지 후보에 섞인다
 # ('알 수 없는 아이템' → '알 수 없는 열쇠'). 저장엔 반쪽이 없어야 하고, 반쪽이 섞여 저장된 옛 스냅샷도 다시 반쪽으로 본다.
 import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402

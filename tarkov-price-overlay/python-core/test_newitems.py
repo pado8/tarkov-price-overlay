@@ -1,4 +1,4 @@
-"""패치 직후 새 아이템 대응 시험(11-04). 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_newitems.py
+"""패치 직후 새 아이템 대응 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_newitems.py
 ① 못 찾음 → 카탈로그 즉시 재갱신(5분 제한·진행 중·방금 갱신이면 생략) ② 플리 금지 표시(no_flea) ③ 게임 업데이트 뒤 시간."""
 import os
 import sys

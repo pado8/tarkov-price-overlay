@@ -1,4 +1,4 @@
-"""12-19 퀘스트 알림 로그 읽은 위치(_consumable_end) — 쉴 때 엔진 CPU 낭비와 반쯤 쓰인 알림 놓침.
+"""퀘스트 알림 로그 읽은 위치(_consumable_end) — 쉴 때 엔진 CPU 낭비와 반쯤 쓰인 알림 놓침.
 ① '}' 없는 꼬리 줄(Ping·WebSocket 취소)을 2.5초마다 옛 로그 수백 개에서 다시 열던 것
 ② 퀘스트 알림은 "message": {…} 가 겹친 블록 — 반쯤 쓰인 때 읽으면 안쪽 '}' 까지 넘겨 그 알림을 놓치던 것
 ③ 끝난 세션 폴더(12시간)는 끝까지 읽은 뒤 다시 안 봄
@@ -27,7 +27,7 @@ MECH = "5a7c2eca46aef81a7ca2145d"
 
 
 def block(qid: str, text: str, dt: int, mtype: int = 10) -> bytes:
-    # 이 PC 로그 실측 모양(12-18 'quest started' 알림, 머리 줄 + 들여 쓴 겹친 블록)
+    # 실제 로그 모양('quest started' 알림, 머리 줄 + 들여 쓴 겹친 블록)
     head = f"2026-12-18 03:08:48.894|1.3.5.1.49322|Info|push-notifications|Got notification | ChatMessageReceived\n"
     body = json.dumps({"type": "new_message", "eventId": "e", "dialogId": MECH, "message": {
         "_id": "6b242532aa1bb1d99708edb6", "uid": MECH, "type": mtype, "dt": dt, "text": text,

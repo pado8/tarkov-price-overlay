@@ -18,7 +18,7 @@ def test_layer_dims_base_and_shows_layer():
 
 
 def test_unknown_base_only_hides_danger():
-    # 12-04: 바탕 그룹을 몰라도 그림에 따로 그려진 위험 표시(.danger)는 숨긴다 — 층 켜고 끄기는 하지 않는다
+    # 바탕 그룹을 몰라도 그림에 따로 그려진 위험 표시(.danger)는 숨긴다 — 층 켜고 끄기는 하지 않는다
     out = radar.style_svg_layers(SVG, None, "Second_Floor")
     assert radar.SVG_HIDE_CSS.encode() in out and b"svg > g" not in out
     assert out.replace(f"<style>{radar.SVG_HIDE_CSS}</style>".encode(), b"") == SVG

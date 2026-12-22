@@ -1,4 +1,4 @@
-"""12-21 '필수 아님' 열쇠(data/optional_keys.json) — 진행 중 퀘스트 자동 '내 열쇠'에서 빼고, 이유는 따로 넘긴다.
+"""'필수 아님' 열쇠(data/optional_keys.json) — 진행 중 퀘스트 자동 '내 열쇠'에서 빼고, 이유는 따로 넘긴다.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_optional_keys.py"""
 import sys
 
@@ -28,7 +28,7 @@ eq("같은 열쇠를 꼭 쓰는 다른 퀘스트도 진행 중 — 남음", rada
 eq("이유(한국어)", radar.quest_key_optional({RED}, "ko"), [{"key": BELUGA, "task": RED, "why": "일기장이 나오는 4곳 중 잠긴 사무실 1곳에만 필요"}])
 eq("모르는 언어는 영어 이유", radar.quest_key_optional({RED}, "xx")[0]["why"].startswith("only 1 of the 4"), True)
 eq("진행 중이 아니면 이유 없음", radar.quest_key_optional({OTHER}, "ko"), [])
-# 12-21 자료에 '선택 목표'로 표시된 목표에만 붙은 열쇠 — 표 없이 자동으로 뺀다(neededKeys 에 같이 있어도)
+# 자료에 '선택 목표'로 표시된 목표에만 붙은 열쇠 — 표 없이 자동으로 뺀다(neededKeys 에 같이 있어도)
 TELLER = "5967725e86f774601a446662"  # 흔들리는 금고원(Shaking Up the Teller)
 K203, K214 = "5938504186f7740991483f30", "5780cf942459777df90dcb72"
 t2 = {TELLER: {"objectives": [{"requiredKeys": [[{"id": K203}]]}, {"optional": True, "requiredKeys": [[{"id": K214}]]}],

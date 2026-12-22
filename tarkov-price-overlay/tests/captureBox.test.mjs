@@ -13,7 +13,7 @@ const { captureScale, scaleGeo, defaultScaleOf, partScaleOf, boxTooSmall, nextSm
 
 // App.tsx DEFAULT_REGION 의 상자 값(1920×1080 기준)
 const BASE = { offsetX: 10, offsetY: -75, width: 300, height: 70, groundOffsetX: -80, groundOffsetY: 30, groundWidth: 160, groundHeight: 30 };
-// 11-07 전의 기본값 계산(가로만 봄) — 그때 설치한 사람들이 지금도 갖고 있는 상자
+// 옛 기본값 계산(가로만 봄) — 그때 설치한 사람들이 지금도 갖고 있는 상자
 const oldDefault = (w) => scaleGeo(BASE, Math.max(w / 1920, 1));
 const newDefault = (w, h) => scaleGeo(BASE, captureScale(w, h));
 
@@ -30,7 +30,7 @@ test("a box the user adjusted by hand is never treated as default", () => {
   assert.equal(defaultScaleOf({ ...d, width: d.width + 60 }, BASE), null);
   assert.equal(defaultScaleOf({ ...d, groundHeight: d.groundHeight + 8 }, BASE), null);
   assert.equal(defaultScaleOf({ ...BASE, width: 240, height: 56 }, BASE), null); // 직접 줄인 상자
-  // 12-19 손댄 위 상자는 그대로, 손대지 않은 아래 상자만 4K 기본값으로
+  // 손댄 위 상자는 그대로, 손대지 않은 아래 상자만 4K 기본값으로
   const moved = refitBox({ ...d, offsetX: d.offsetX + 5 }, BASE, 3840, 2160);
   const k4 = newDefault(3840, 2160);
   assert.deepEqual(moved, { ...d, offsetX: d.offsetX + 5, groundOffsetX: k4.groundOffsetX, groundOffsetY: k4.groundOffsetY, groundWidth: k4.groundWidth, groundHeight: k4.groundHeight });
@@ -93,7 +93,7 @@ test("a refit needs two lookups in a row on the same mismatched monitor", () => 
   assert.deepEqual([apply, prev], [false, null]);
 });
 
-// 11-19 넓은 범위 찾기로 읽은 툴팁 위치로 상자 옮기기
+// 넓은 범위 찾기로 읽은 툴팁 위치로 상자 옮기기
 const BOX = { offsetX: 13, offsetY: 150, width: 400, height: 93 }; // 툴팁과 동떨어진 상자
 const HIT = { dx: 18, dy: -74, w: 265, h: 58 };
 
@@ -137,7 +137,7 @@ test("no move with fewer than three hits, scattered hits, or a tooltip already i
   assert.equal(scanFitBox({ offsetX: 10, offsetY: -100, width: 400, height: 110 }, [HIT, HIT, HIT]), null);
 });
 
-// 11-19 '초기화' 버튼
+// '초기화' 버튼
 test("reset brings back the game monitor's default, and refit works again afterwards", () => {
   const d1440 = newDefault(2560, 1440);
   const before = { ...d1440, offsetY: d1440.offsetY + 30 }; // 위쪽 상자만 손댐

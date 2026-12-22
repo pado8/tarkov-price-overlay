@@ -1,4 +1,4 @@
-"""내 탈출구로 PMC/스캐브 판정(11-08) 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_raid_side_exits.py"""
+"""내 탈출구로 PMC/스캐브 판정 시험. 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_raid_side_exits.py"""
 import radar
 
 fails = 0
@@ -12,7 +12,7 @@ def eq(name, got, want):
     print(("OK   " if ok else "FAIL ") + name + ("" if ok else f"\n     got  {got!r}\n     want {want!r}"))
 
 
-# 11-08 실제 PMC 레이드(해안선)에서 읽힌 8개 — 'Lighthouse'(스캐브 전용)는 'Path to Lighthouse' 안에 든 이름
+# 실제 PMC 레이드(해안선)에서 읽힌 8개 — 'Lighthouse'(스캐브 전용)는 'Path to Lighthouse' 안에 든 이름
 real = ["Climber's Trail", "Lighthouse", "Path to Lighthouse", "Pier Boat", "Railway Bridge", "Road to Customs",
         "Road to North V-Ex", "Smugglers' Path (Co-op)"]
 eq("실측 PMC 해안선 → pmc", radar.side_from_exits("shoreline", real), "pmc")

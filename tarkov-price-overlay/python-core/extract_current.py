@@ -2,7 +2,7 @@
 
 tarkov.dev 지도 문서엔 1.0 개편 전 탈출구(세관 Old Road Gate·Sniper Roadblock·Factory Shacks…, 해안선 Rock Passage…)가
 그대로 남아 있고 그라운드 제로는 진영이 None 이다. 우리 표(data/extracts_ours.json, scripts/extracts_ours.py 로 생성 —
-tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외. 11-10 전엔 위키 Extractions 표였는데 CC BY-NC-SA 라 갈아냄)와
+tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외)와
 영어 이름으로 맞춰 ① 표에 없는 탈출구는 버리고 ② 진영은 표 값으로 바꾸고
 ③ 같은 탈출구가 PMC·스캐브 두 줄로 들어 있으면(표는 '모두' 하나) 호출 쪽이 정규 키로 하나만 남긴다.
 표에 없는 맵은 손대지 않는다(새 맵 대비). 좌표는 tarkov.dev 것을 그대로 쓴다(위치가 안 바뀐 것만 남으므로).
@@ -52,7 +52,7 @@ _extra: Optional[dict] = None
 
 
 def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
-    """12-18 tarkov.dev 문서에 없지만 게임에 있는 탈출구(표에 좌표 p 와 함께 손으로 더한 줄, scripts/extracts_ours.py ADDED) —
+    """tarkov.dev 문서에 없지만 게임에 있는 탈출구(표에 좌표 p 와 함께 손으로 더한 줄, scripts/extracts_ours.py ADDED) —
     tarkov.dev 탈출구와 같은 모양({name, faction, position})으로. modes 가 있으면 그 모드에서만(PvE 에서만 확인한 등대 V-Ex 등).
     mode = 'regular'·'pve'·'pvp-season'(시즌은 PvP 로 본다)."""
     global _extra
@@ -89,9 +89,8 @@ def lookup(map_slug: str, en_name: Optional[str]) -> tuple[bool, Optional[str], 
     for cand in (k, ALIASES.get(k, ""), k[3:] if k.startswith("the") else ""):
         if cand and cand in rows:
             return True, rows[cand], cand
-    # 11-27 시즌 2 대비: 전엔 표에 없는 탈출구를 모두 버려, 새 시즌·패치로 생긴 탈출구가 지도에서 사라졌다(표는 11-10 기준).
+    # 표에 없는 탈출구를 모두 버리면 새 시즌·패치로 생긴 탈출구가 지도에서 사라진다.
     # 없어졌다고 적어 둔 것(evidence.removed)만 버리고, 처음 보는 이름은 tarkov.dev 값 그대로 남긴다(진영은 문서 값).
-    # 11-27 대조: 지금 자료엔 표에도 없어진 목록에도 없는 탈출구가 0개라 오늘 지도는 그대로.
     if k in removed().get(map_slug or "", set()):
         return False, None, ""
     return True, None, k

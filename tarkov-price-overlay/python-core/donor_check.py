@@ -1,7 +1,7 @@
-"""후원 확인(12-10) — 확인 서버가 후원을 승인한 PC 에서만 가이드 사이트(tarkov.aquapado.com) 광고를 끈다.
+"""후원 확인 — 확인 서버가 후원을 승인한 PC 에서만 가이드 사이트(tarkov.aquapado.com) 광고를 끈다.
 
 - 주기적으로 묻는 설치 = 후원 창을 연 적 있는 설치(want_at) 또는 이미 승인 받은 설치뿐.
-- 12-15(1.4.1) 그 밖의 설치도 앱 버전마다 한 번(처음 켤 때·업데이트 뒤 첫 실행)은 묻는다 — 후원 창을 안 연 기존 후원자도
+- 그 밖의 설치도 앱 버전마다 한 번(처음 켤 때·업데이트 뒤 첫 실행)은 묻는다 — 후원 창을 안 연 기존 후원자도
   광고가 꺼지게. 명단에 없으면 그 결과만 남기고 다음 버전까지 다시 안 묻는다(연결 실패만 1시간 뒤 다시).
 - 후원 창을 처음 열 때 POST /code {iid, ver, bp} 로 송금 메모용 확인 코드(화면 donorCode.ts 와 같은 값)를 서버에 한 번 등록한다.
   관리자는 송금 메모의 코드로 이 설치를 찾아 승인한다.
@@ -10,7 +10,7 @@
 - 사이트 출처 /health 에 이용권이 있을 때만 features "noads" + pass. 사이트는 pass 를 확인 서버에 다시 물어(서명·명단·공식 빌드)
   광고를 끈다 — 앱이 noads 라고만 말해서는 안 꺼지므로 고친 앱이나 다른 PC 가 가로챌 수 없다.
 - dev = 이 PC 의 윈도우 MachineGuid 를 소금과 sha256 한 앞 32자(되돌릴 수 없음). 서버는 승인을 PC 한 대에 묶는다.
-  12-21: 후원 창을 안 연 설치의 자동 확인은 기기 값 없이 먼저 묻고, 명단에 있을 때(no_device)만 붙여 다시 묻는다.
+  후원 창을 안 연 설치의 자동 확인은 기기 값 없이 먼저 묻고, 명단에 있을 때(no_device)만 붙여 다시 묻는다.
 시험용 환경 변수: TPO_DONOR_URL(서버 주소) · TPO_MACHINE_KEY(기기 값 대신).
 """
 from __future__ import annotations
@@ -167,17 +167,17 @@ def register(idn: dict, timeout: float = 8.0) -> dict:
 
 def refresh(idn: dict, now: float | None = None, timeout: float = 8.0, with_dev: bool = True) -> dict:
     """서버에 한 번 묻는다. 승인이면 이용권 저장, 승인 아님이면 지움, 못 닿으면(429·네트워크) 그대로.
-    with_dev=False = 기기 값·처음 묶기 증명 없이(12-21 sec-028 — 명단 밖 설치의 자동 확인은 기기 값을 안 보낸다)."""
+    with_dev=False = 기기 값·처음 묶기 증명 없이(명단 밖 설치의 자동 확인은 기기 값을 안 보낸다)."""
     now = time.time() if now is None else now
     iid = _ok_iid(idn)
     if not iid:
         return {}
     st = _cur(iid)
     st["tried_at"] = now
-    st["auto_ver"] = str(idn.get("ver") or "")  # 12-15 이 앱 버전에서 물어봤음(_auto_left)
+    st["auto_ver"] = str(idn.get("ver") or "")  # 이 앱 버전에서 물어봤음(_auto_left)
     key = machine_key() if with_dev else None
     q = {"id": iid, "dev": key or "", "ver": str(idn.get("ver") or ""), "bp": str(idn.get("bp") or "")}
-    # 12-21 sec-010: 처음 묶기 전용 증명(lp, 기기 값까지 넣어 앱이 계산) — 1.4.1+ 는 이게 맞아야 서버가 아직 안 묶인 자리를 이 PC 에 묶는다
+    # 처음 묶기 전용 증명(lp, 기기 값까지 넣어 앱이 계산) — 1.4.1+ 는 이게 맞아야 서버가 아직 안 묶인 자리를 이 PC 에 묶는다
     if with_dev and idn.get("lp"):
         q["lp"] = str(idn.get("lp"))
     req = urllib.request.Request(_base() + "/check?" + urllib.parse.urlencode(q), headers={"User-Agent": "tarkov-price-overlay"})
@@ -233,7 +233,7 @@ def _next_wait(st: dict, now: float) -> float:
 
 
 def _auto_left(st: dict, ver: str, now: float) -> float | None:
-    """12-15(1.4.1) 묻는 설치가 아닐 때 — 이 앱 버전에서 아직 안 물었으면 0(지금), 연결 실패였으면 1시간 뒤까지 남은 초,
+    """묻는 설치가 아닐 때 — 이 앱 버전에서 아직 안 물었으면 0(지금), 연결 실패였으면 1시간 뒤까지 남은 초,
     이미 물었으면 None(다음 버전·후원 창 열기 전까지 요청 0)."""
     if st.get("auto_ver") != ver:
         return 0.0
@@ -249,7 +249,7 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
     iid = _ok_iid(idn)
     if not iid:
         return 30.0  # 앱이 아직 설치 ID 를 알리지 않음(/app/ident)
-    # 12-21 sec-010: 표식(bp)은 왔는데 처음 묶기 증명(lp)이 아직이면 엔진을 켠 뒤 2분까지만 기다린다
+    # 표식(bp)은 왔는데 처음 묶기 증명(lp)이 아직이면 엔진을 켠 뒤 2분까지만 기다린다
     # (앱이 두 값을 같은 요청으로 보내므로 보통 같이 온다 — 기기 값을 못 읽는 PC 는 lp 가 끝내 비어 2분 뒤 그대로 묻는다)
     if idn.get("bp") and not idn.get("lp") and time.time() - _T0 < 120:
         return 15.0
@@ -257,7 +257,7 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
     now = time.time()
     if wanted(st):
         last = st.get("tried_at")
-        # 12-10 앱을 켤 때마다 묻지 않게 — 마지막으로 물은 뒤 정해진 간격이 안 지났으면 남은 만큼만 기다린다(후원 창을 열면 바로)
+        # 앱을 켤 때마다 묻지 않게 — 마지막으로 물은 뒤 정해진 간격이 안 지났으면 남은 만큼만 기다린다(후원 창을 열면 바로)
         left = (float(last) + _next_wait(st, now) - now) if isinstance(last, (int, float)) and last <= now else 0.0
         if _force.is_set() or left <= 0:
             _force.clear()
@@ -268,8 +268,8 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
     left = _auto_left(st, ver, now)
     if left is None or left > 0:
         return left
-    # 12-15 기존 후원자 자동 확인 — 승인이면 이용권이 생겨 그 뒤로는 wanted 길(하루 1번)
-    # 12-21 보안 점검 sec-028: 먼저 기기 값 없이 묻는다. 서버는 명단 판정을 기기 값보다 먼저 해서, 명단 밖이면 그대로 '아님'이고
+    # 기존 후원자 자동 확인 — 승인이면 이용권이 생겨 그 뒤로는 wanted 길(하루 1번)
+    # 먼저 기기 값 없이 묻는다. 서버는 명단 판정을 기기 값보다 먼저 해서, 명단 밖이면 그대로 '아님'이고
     # 명단에 있으면 no_device 를 준다 → 그때만 기기 값(과 처음 묶기 증명)을 붙여 한 번 더. 후원자가 아닌 설치는 기기 값을 보내지 않는다.
     st = refresh(idn, with_dev=False)
     if st.get("reason") == "no_device" and not st.get("error"):
@@ -281,7 +281,7 @@ def _step(get_ident: Callable[[], dict]) -> float | None:
 
 def start_background(get_ident: Callable[[], dict]) -> None:
     """묻는 설치(후원 창을 열었거나 승인 받은 설치): 시작 뒤 한 번 + 주기적으로.
-    그 밖의 설치: 앱 버전마다 한 번만(12-15) — 그 뒤엔 register() 가 깨울 때까지 요청 0."""
+    그 밖의 설치: 앱 버전마다 한 번만 — 그 뒤엔 register() 가 깨울 때까지 요청 0."""
     global _started
     if _started:
         return

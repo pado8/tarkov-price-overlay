@@ -1,5 +1,5 @@
 """story_progress.py 시험 — 네트워크·게임 없이. 실행: .venv/Scripts/python.exe test_story_progress.py
-로그 줄은 2026-11-03 사용자 output_000.log 에서 모양 그대로 가져왔다."""
+로그 줄은 실제 게임 output_000.log 에서 모양 그대로 가져왔다."""
 import sys
 import tempfile
 from pathlib import Path
@@ -90,7 +90,7 @@ eq("지도 목표 있는 것만(C 는 없음) → A, B", sp.pick_auto(prog, rece
 eq("기본은 최근 1개(11-25 끝낸 앞 단계가 같이 나오던 것)", sp.pick_auto(prog), {"tour": [C], "fresh": []})
 prog_all = {"tour": {"all": [A, B], "missing": [], "entered": [{"id": A, "at": "1"}, {"id": B, "at": "2"}], "since": "0", "all_received": True}}
 eq("다 받은 챕터(all_received)도 진행 중으로 냄", sp.pick_auto(prog_all), {"tour": [B]})
-# 11-25 우연스런 목격자: 가장 최근 하위(C)의 목표 자료가 없어 앞 단계(B)로 내려감 → 흐림 대상. 최근 것에 자료가 있거나 받은 게 없으면 아님
+# 우연스런 목격자: 가장 최근 하위(C)의 목표 자료가 없어 앞 단계(B)로 내려감 → 흐림 대상. 최근 것에 자료가 있거나 받은 게 없으면 아님
 eq("최근 하위에 목표 자료 없음 → 앞 단계로 내려간 챕터", sp.stale_chapters(prog, {A, B}), {"tour"})
 eq("최근 하위에 자료 있음 → 아님", sp.stale_chapters(prog, {A, B, C}), set())
 eq("앞 단계에도 자료가 없으면 아님(지도에 낼 게 없음)", sp.stale_chapters(prog, set()), set())
@@ -101,7 +101,7 @@ eq("'다 받음' 추정으로 넣은 마지막 하위는 근거 아님", sp.stal
 allr = {"tour": {"all_received": True, "entered": [{"id": A, "at": "1"}, {"id": C, "at": "2"}]}}
 eq("다 받은 챕터는 뒤 단계에 목표가 없어도 아님(여정 — 마무리 단계는 대화)", sp.stale_chapters(allr, {A}), set())
 
-# 7) 11-24 한 번의 평가가 초 경계에 걸쳐 갈라짐(사용자 로그 바티야 26+6) → 한 묶음으로. 갈라진 앞 조각을 '받음'·뒤를 '리셋'으로 읽으면 안 된다
+# 7) 한 번의 평가가 초 경계에 걸쳐 갈라짐 → 한 묶음으로. 갈라진 앞 조각을 '받음'·뒤를 '리셋'으로 읽으면 안 된다
 def line(d, h, t, c=CH):
     return L.format(d=d, h=h, t=t, c=c)
 
@@ -121,7 +121,7 @@ s7.scan([g])
 p7b = s7.progress({CH: "tour"})["tour"]
 eq("갈라진 묶음 뒤에도 진행 유지(A 받음 · 시작 시각 그대로)", ([e["id"] for e in p7b["entered"]], p7b["since"]), ([A], "2026-11-08 01:40:00"))
 
-# 8) 11-24 게임 패치 뒤에도 구성이 같으면 받은 기록을 잇는다(전엔 새 버전 세션만 봐서 패치 전에 받은 것이 지워졌다)
+# 8) 게임 패치 뒤에도 구성이 같으면 받은 기록을 잇는다(새 버전 세션만 보면 패치 전에 받은 것이 지워진다)
 h1 = mk("log_2026.11.09_1-00-00_1.3.0.0.48484", [{CH: [A, B, C]}, {CH: [B, C]}])  # A 받음
 h2 = mk("log_2026.11.10_1-00-00_1.3.0.2.48779", [{CH: [B, C]}, {CH: [C]}])       # 패치 · 구성 같음 → 이어서 B 받음
 s8 = sp.StoryProgress(None)
@@ -137,12 +137,12 @@ k2 = mk("log_2026.11.12_1-00-00_1.3.0.2.48779", [{CH: [A, B]}])
 s9 = sp.StoryProgress(None)
 s9.scan([k1, k2])
 eq("가장 새 버전 세션에 안 나온 챕터는 뺌", sorted(s9.progress({CH: "tour", CH2: "batya"})), ["tour"])
-k3 = tmp / "log_2026.11.25_16-03-28_1.3.5.0.48914"  # 11-25 패치 뒤 첫 접속 — 경고가 찍히기 전(1분 반)
+k3 = tmp / "log_2026.11.25_16-03-28_1.3.5.0.48914"  # 패치 뒤 첫 접속 — 경고가 찍히기 전(1분 반)
 k3.mkdir()
 (k3 / "2026.11.25_16-03-28_1.3.5.0.48914 output_000.log").write_text("2026-11-25 16:03:30.000|x|Info|output|start", encoding="utf-8")
 s9.scan([k3])
 eq("새 버전에 아직 경고가 없으면 직전 버전 기준으로 냄", sorted(s9.progress({CH: "tour", CH2: "batya"})), ["tour"])
-# 10) 11-25 사용자 스크린샷(여정): 남은 하위가 1개로 줄고 경고가 끊겼는데 다른 챕터 경고는 계속 → 마지막 하위까지 받음 = 진행 중
+# 10) 남은 하위가 1개로 줄고 경고가 끊겼는데 다른 챕터 경고는 계속 → 마지막 하위까지 받음 = 진행 중
 m1 = mk("log_2026.11.02_1-00-00_1.3.0.0.48484", [{CH: [A, B], CH2: [C, D]}, {CH: [B], CH2: [C, D]}])  # tour: A 받음, B 하나 남음
 m2 = mk("log_2026.11.04_1-00-00_1.3.0.0.48484", [{CH2: [C, D]}])                                    # tour 경고 끊김(B 도 받음)
 m3 = mk("log_2026.11.25_1-00-00_1.3.5.0.48914", [{CH2: [C, D]}])

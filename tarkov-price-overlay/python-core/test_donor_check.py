@@ -1,6 +1,6 @@
-"""12-10 후원 확인(donor_check) 시험 — 이 PC 안의 가짜 확인 서버(진짜 HTTP)로.
+"""후원 확인(donor_check) 시험 — 이 PC 안의 가짜 확인 서버(진짜 HTTP)로.
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_donor_check.py
-① 후원 창을 안 연 새 설치 = 앱 버전마다 한 번만 확인(12-15, 명단 밖이면 그 뒤 요청 0) ② 후원 창 열기 = 코드 등록 1번 + 확인 1번(승인 전이면 noads 없음)
+① 후원 창을 안 연 새 설치 = 앱 버전마다 한 번만 확인(명단 밖이면 그 뒤 요청 0) ② 후원 창 열기 = 코드 등록 1번 + 확인 1번(승인 전이면 noads 없음)
 ③ 승인 = 이용권 저장 → 사이트 출처 /health 에 noads + pass ④ 다른 출처·다른 설치 ID 엔 안 실음
 ⑤ 승인 취소 = 이용권 지움 ⑥ 서버가 꺼지면 이용권 끝날 때까지 유지, 끝나면 없음 ⑦ 코드는 다시 등록 안 함.
 ⑨ 후원 창을 안 연 승인된 후원자 = 자동 확인으로 이용권 ⑩ 자동 확인이 연결 실패면 1시간 뒤에만 다시."""
@@ -79,7 +79,7 @@ tmp = Path(tempfile.mkdtemp(prefix="tpo-donor-"))
 import donor_check as D  # noqa: E402
 
 D._state_path = lambda: tmp / "donor_check.json"
-D._T0 = 0.0  # 12-21 sec-010: 엔진을 켠 지 2분 지난 것으로(처음 묶기 증명 lp 기다림은 ⑪ 에서 따로)
+D._T0 = 0.0  # 엔진을 켠 지 2분 지난 것으로(처음 묶기 증명 lp 기다림은 ⑪ 에서 따로)
 ident = {"iid": ID, "ver": "1.3.9", "bp": "bp-test"}
 
 
@@ -90,7 +90,7 @@ def wait(cond, sec=3.0):
     return cond()
 
 
-# ① 새 설치 — 12-15: 이 앱 버전에서 한 번은 묻는다(명단 밖이면 그 뒤 요청 0)
+# ① 새 설치 — 이 앱 버전에서 한 번은 묻는다(명단 밖이면 그 뒤 요청 0)
 D.start_background(lambda: ident)
 eq("① 새 설치 — 시작 뒤 자동 확인 1번(코드 등록 없음)", (wait(lambda: srv["check"] >= 1), srv["code"]), (True, 0))
 eq("① 12-21 sec-028 명단 밖 자동 확인 — 기기 값 안 보냄", "dev" in srv["last_q"], False)
@@ -136,7 +136,7 @@ with main._app_ident_lock:
     main._app_ident.update(ident)
 h = main.health(Req("https://tarkov.aquapado.com"))
 eq("③ 사이트 출처 /health — noads + pass", ("noads" in h["features"], h.get("pass")), (True, "body.sig.full"))
-# 12-21 sec-010: 처음 묶기 증명(lp)은 엔진이 받아 두어도 사이트 출처 /health 에 실리지 않는다(bp 만)
+# 처음 묶기 증명(lp)은 엔진이 받아 두어도 사이트 출처 /health 에 실리지 않는다(bp 만)
 with main._app_ident_lock:
     main._app_ident["lp"] = "lp-secret-test"
 h_lp = main.health(Req("https://tarkov.aquapado.com"))
@@ -213,7 +213,7 @@ c0 = srv["check"]
 eq("⑩ 1시간 지남 — 다시 묻고(명단 밖) 잠", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 eq("⑩ 그 뒤 요청 0", (D._step(lambda: ident4), srv["check"] - c0), (None, 1))
 
-# ⑪ 12-21 sec-010 처음 묶기 증명(lp) — 엔진을 막 켰는데 bp 만 오고 lp 가 아직이면 묻지 않고 15초 기다림(2분까지),
+# ⑪ 처음 묶기 증명(lp) — 엔진을 막 켰는데 bp 만 오고 lp 가 아직이면 묻지 않고 15초 기다림(2분까지),
 #    lp 가 오면 /check 에 lp 를 붙여 보냄, 2분이 지나면 lp 없이도 묻는다(기기 값을 못 읽는 PC)
 ID5 = "00000000-0000-4000-8000-00000000000e"
 srv.update(approved=True, down=False)  # 명단 안 — 두 번째 요청에 기기 값·lp

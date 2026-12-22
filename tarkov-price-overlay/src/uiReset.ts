@@ -1,4 +1,4 @@
-// 12-19 주말 점검 app-077: 화면 오류 경계(ErrorBoundary)의 '설정 초기화' — 시험할 수 있게 저장소를 인자로 받는 순수 함수로 뗌.
+// 화면 오류 경계(ErrorBoundary)의 '설정 초기화' — 시험할 수 있게 저장소를 인자로 받는 순수 함수.
 // 초기화해도 남기는 것: 설치 번호·통계 동의/안내·통계 대기열과 하루 요약(통계가 끊기거나 두 번 세지 않게).
 // + 지도 자료 보내기 동의(거절한 PC 가 초기화 뒤 다시 보내는 쪽이 되지 않게).
 export const KEEP_ON_RESET = /^tarkov\.(installId|statsConsent|statsNoticeShown|stats\.|mapShare\.)/;

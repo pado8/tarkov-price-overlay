@@ -1,4 +1,4 @@
-// 지도 '파티 방' — 친구끼리 스크린샷 위치 공유(11-05). 중계 = Cloudflare Workers + Durable Objects.
+// 지도 '파티 방' — 친구끼리 스크린샷 위치 공유. 중계 = Cloudflare Workers + Durable Objects.
 // 게임 메모리는 읽지 않는다: 각자 게임에서 스크린샷을 찍을 때(radar.py 가 파일명 좌표를 읽은 순간) 그 위치만 방으로 보낸다.
 // 웹소켓은 WebView 에서 바로 연다(사이드카·Rust 변경 없음). 프로토콜은 파티 서버 문서 참고.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,21 +13,21 @@ const K = {
   mid: "tarkov.party.mid",
   at: "tarkov.party.joinedAt", // 마지막으로 방에 있었던 시각 — 6시간 안이면 앱을 다시 켤 때 자동 재참가
   share: "tarkov.party.share",
-  alias: "tarkov.party.alias", // 11-07 파티원 별명 {mid: 별명} — 내 화면에서만
-  shareQ: "tarkov.party.shareQuests", // 11-16 내 진행 퀘스트 공유(같이 할 맵 추천) — "0" 이면 끔
+  alias: "tarkov.party.alias", // 파티원 별명 {mid: 별명} — 내 화면에서만
+  shareQ: "tarkov.party.shareQuests", // 내 진행 퀘스트 공유(같이 할 맵 추천) — "0" 이면 끔
 };
 export const PARTY_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // 헷갈리는 0/O/1/I/L 제외(서버와 같은 집합)
 const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const REJOIN_MS = 6 * 3600 * 1000;
 const PING = '{"t":"ping"}'; // 서버가 글자 그대로 자동 응답(객체를 깨우지 않음)
-// 60초마다 핑, 10초 안에 아무 메시지(퐁 포함)도 없으면 연결이 몰래 죽은 것으로 보고 바로 다시 접속(11-05).
-// 전엔 30초마다 보내기만 하고 답을 안 봐서, 공유기 등이 연결을 조용히 끊으면 위치가 죽은 연결로 사라졌다.
+// 60초마다 핑, 10초 안에 아무 메시지(퐁 포함)도 없으면 연결이 몰래 죽은 것으로 보고 바로 다시 접속.
+// 답을 안 보면 공유기 등이 연결을 조용히 끊었을 때 위치가 죽은 연결로 사라진다.
 // 시험용으로만 localStorage tarkov.party.pingMs 로 줄일 수 있다(2~60초).
 const PING_MS = 60000;
 const PONG_WAIT_MS = 10000;
-// 11-27 시즌 2 대비(1.3.8) 재접속 상한 — 전엔 실패하면 2·4·8…30초 간격으로 끝없이 다시 접속했다. 파티 서버(또는 DO 하루 한도)가
-// 고장 난 날 파티 중 30명이면 하루 ~8.6만 = Cloudflare Workers 하루 10만을 거의 다 써서 통계·지도 자료까지 같이 멈출 수 있었다.
-// 이제 간격은 5분까지 늘리고, 연속 10번 실패하면 멈춘 뒤 '다시 연결' 버튼을 보인다. '접속 받고 바로 끊기'가 되풀이돼도
+// 재접속 상한 — 끝없이 다시 접속하면 파티 서버가 고장 난 날 Cloudflare Workers 하루 한도를 다 써서
+// 통계·지도 자료까지 같이 멈출 수 있다.
+// 간격은 5분까지 늘리고, 연속 10번 실패하면 멈춘 뒤 '다시 연결' 버튼을 보인다. '접속 받고 바로 끊기'가 되풀이돼도
 // 간격이 0으로 돌아가지 않게, 연결이 1분 넘게 살아 있었을 때만 실패 횟수·간격을 되돌린다.
 const MAX_FAILS = 10;
 const RETRY_MAX_MS = 5 * 60 * 1000;
@@ -47,7 +47,7 @@ export type PartyStatus = "off" | "connecting" | "on" | "full" | "error" | "paus
 export type PartyPauseWhy = "fail" | "idle" | "server";
 export type Friend = {
   mid: string;
-  name: string; // 별명이 있으면 별명(11-07)
+  name: string; // 별명이 있으면 별명
   orig?: string; // 별명을 붙였을 때 서버가 준 원래 이름
   color: string;
   online: boolean;
@@ -59,7 +59,7 @@ export type Friend = {
   rx?: number; // 내가 받은 시각(ms) — 반짝임용
 };
 
-// 12-05 보안 점검: 방 코드는 예측하기 어려운 난수로(Math.random 대신). 32비트 값을 나눠 쓰므로 치우침은 무시할 만큼 작다.
+// 방 코드는 예측하기 어려운 난수로(Math.random 대신). 32비트 값을 나눠 쓰므로 치우침은 무시할 만큼 작다.
 const rand = (n: number) => {
   const a = new Uint32Array(n);
   crypto.getRandomValues(a);
@@ -96,7 +96,7 @@ export function defaultPartyName(): string {
   return `Player-${memberId().slice(-4).toUpperCase()}`;
 }
 
-// prx = 다시 접속 시도 · prg = 재접속을 멈춤(상한·오래 쉼·서버 끔) — 11-27 하루 요약 · pqs = 내 퀘스트 목록을 보낸 횟수(11-16)
+// prx = 다시 접속 시도 · prg = 재접속을 멈춤(상한·오래 쉼·서버 끔) · pqs = 내 퀘스트 목록을 보낸 횟수
 type Opts = { onCount?: (key: "pc" | "pj" | "ps" | "pr" | "prx" | "prg" | "pqs") => void; onHello?: () => void };
 /** 같이 할 맵 추천(사이드카 POST /radar/partyquests 응답) */
 export type PartyRec = { maps: { id: string; name: string; shared: number; full: number; people: number; quests: string[] }[]; members: number };
@@ -122,7 +122,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   const nameRef = useRef(name);
   nameRef.current = name;
   const connectedNameRef = useRef(""); // 지금 연결에 실어 보낸 이름 — 바뀌면 applyName 이 다시 접속
-  // 11-07 파티원 별명(내 화면에서만): {mid: 별명}
+  // 파티원 별명(내 화면에서만): {mid: 별명}
   const [aliases, setAliases] = useState<Record<string, string>>(() => {
     try {
       const o = JSON.parse(get(K.alias) || "{}");
@@ -132,7 +132,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     }
   });
 
-  // 11-16 진행 퀘스트 공유 → 같이 할 맵 추천. 서버는 넘기기만 하고 기억하지 않으므로: 들어갈 때(hello)·새 사람이 들어올 때(join)·
+  // 진행 퀘스트 공유 → 같이 할 맵 추천. 서버는 넘기기만 하고 기억하지 않으므로: 들어갈 때(hello)·새 사람이 들어올 때(join)·
   // 내 목록이 바뀔 때만 보낸다(5.5초에 1개, 그 안에 또 바뀌면 최신 것만). 내 목록은 앱이 setMyQuests 로 넣어 준다(추가 기능이 꺼져 있으면 null).
   const [shareQuests, setShareQuestsState] = useState<boolean>(() => get(K.shareQ) !== "0");
   const [friendQuests, setFriendQuests] = useState<Record<string, QuestList>>({});
@@ -208,8 +208,8 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     }
     setPauseWhy(null);
     setStatus("connecting");
-    // 12-18 주말 점검: 공식 빌드 표식이 아직 비어 있으면(앱 켠 직후 자동 재참가) 표식 없이 들어가지 않고 잠깐(최대 6초) 기다린다 —
-    // 서버는 표식 없는 입장을 옛 앱으로 보고 '가득 참'을 보내 방 코드가 지워졌다
+    // 공식 빌드 표식이 아직 비어 있으면(앱 켠 직후 자동 재참가) 표식 없이 들어가지 않고 잠깐(최대 6초) 기다린다 —
+    // 서버는 표식 없는 입장을 옛 앱으로 보고 '가득 참'을 보내 방 코드가 지워진다
     if (partyIdentShouldWait()) {
       void partyIdentReady(6000).then(() => {
         if (codeRef.current === c && !wsRef.current) connect(c);
@@ -221,7 +221,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     connectedNameRef.current = nm;
     let ws: WebSocket;
     try {
-      // 11-23 공식 빌드 확인 표식(buildIdent.ts — App 이 시작 때·30분마다 채움). 아직 비어 있으면 없이 들어간다
+      // 공식 빌드 확인 표식(buildIdent.ts — App 이 시작 때·30분마다 채움). 아직 비어 있으면 없이 들어간다
       ws = new WebSocket(`${base}/room/${c}?name=${encodeURIComponent(nm)}&mid=${encodeURIComponent(memberId())}${partyIdentQuery()}`);
     } catch {
       setStatus("error");
@@ -314,7 +314,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
             name: safeName(m.name),
             color: safeColor(m.color),
             online: true,
-            // 12-18 주말 점검: 마지막 위치도 'pos' 와 같은 검사(숫자·유한·맵 이름 글자) — 전엔 그대로 받아 NaN·글자가 지도에 들어갈 수 있었다
+            // 마지막 위치도 'pos' 와 같은 검사(숫자·유한·맵 이름 글자) — NaN·글자가 지도에 들어가지 않게
             ...(m.last && [m.last.x, m.last.z, m.last.yaw, m.last.at].every((v: unknown) => typeof v === "number" && Number.isFinite(v)) && typeof m.last.map === "string"
               ? { map: m.last.map, x: m.last.x, z: m.last.z, yaw: m.last.yaw, at: m.last.at }
               : {}),
@@ -391,7 +391,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
 
   /** 새 스크린샷 위치 — 방에 있고 공유가 켜져 있을 때만. yaw = 라디안 */
   // 서버는 멤버당 위치를 초당 1개만 받고 1초 안의 두 번째는 버린다 — 그 두 번째가 '더 새 위치'라 그대로 보내면
-  // 친구에게 옛 위치가 남는다(11-05 부하 시험에서 600개 중 52개 버려짐). 1.1초 안이면 모아 두었다가 최신 것만 보낸다.
+  // 친구에게 옛 위치가 남는다. 1.1초 안이면 모아 두었다가 최신 것만 보낸다.
   const lastSentRef = useRef(0);
   const pendingRef = useRef<string | null>(null);
   const pendTimerRef = useRef(0);
@@ -427,7 +427,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     setNameState(t);
     set(K.name, t);
   }, []);
-  // 11-07 방에 있는 동안 내 이름을 바꾸면 — 이름은 접속할 때만 서버로 가므로 같은 방에 다시 접속한다. 서버가 같은 mid 로
+  // 방에 있는 동안 내 이름을 바꾸면 — 이름은 접속할 때만 서버로 가므로 같은 방에 다시 접속한다. 서버가 같은 mid 로
   // 'join' 을 다시 알리고 친구 앱은 그 mid 의 이름만 바꾼다(위치는 pickPos 로 유지). 이름 칸 Enter·칸을 벗어날 때 부른다.
   const applyName = useCallback(() => {
     const c = codeRef.current;
@@ -437,7 +437,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
       connect(c);
     }
   }, [connect]);
-  // 11-27 멈춘 뒤 '다시 연결' 버튼 — 처음부터 다시 센다(서버가 꺼 둔 동안은 connect 가 다시 멈춤)
+  // 멈춘 뒤 '다시 연결' 버튼 — 처음부터 다시 센다(서버가 꺼 둔 동안은 connect 가 다시 멈춤)
   const resume = useCallback(() => {
     const c = codeRef.current;
     if (!c) return;
