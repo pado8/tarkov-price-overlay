@@ -6,3 +6,5 @@ easyocr==1.7.2
 opencv-python==4.10.0.84
 requests==2.34.2
 pydantic==2.9.2
+certifi==2026.11.20
+urllib3==2.8.1
