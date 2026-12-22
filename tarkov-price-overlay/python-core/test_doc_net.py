@@ -63,9 +63,9 @@ def bad_fetch(path):
 
 # 2) 레이더 잠금 안(_tl.defer)에서는 기다리지 않고 None + 뒤에서 받기 → 다음 호출엔 채워짐
 radar._doc_fetch = slow_fetch
-radar._tl.defer = True; radar._tl.missed = False
+radar._tl.defer = True; radar._tl.missed = 0
 t0 = time.time(); r = radar._doc("t/a"); dt = time.time() - t0
-eq("잠금 안 첫 호출은 바로 돌아옴(없는 대로)", (r, dt < 0.5, radar._tl.missed), (None, True, True))
+eq("잠금 안 첫 호출은 바로 돌아옴(없는 대로)", (r, dt < 0.5, radar._tl.missed > 0), (None, True, True))
 radar._tl.defer = False
 time.sleep(2.0)
 eq("뒤에서 받은 뒤엔 메모리에서", radar._doc("t/a"), {"v": "t/a"})
@@ -89,11 +89,15 @@ eq("7일 넘은 사본은 실패 때 대신", radar._doc("t/c"), {"old": 1})
 eq("그 뒤 60초 안에도 사본", radar._doc("t/c"), {"old": 1})
 
 # 5) 미룬 문서가 있었는지 표시
-radar._tl.missed = False
-eq("_missed_since: 시작 뒤 미룸 없음", radar._missed_since(False), False)
-radar._tl.missed = True
-eq("_missed_since: 시작 뒤 미룸 있음", radar._missed_since(False), True)
-eq("_missed_since: 시작 전부터 미룸(이번 것 아님)", radar._missed_since(True), False)
+radar._tl.missed = 0
+m0 = radar._missed_mark()
+eq("_missed_since: 시작 뒤 미룸 없음", radar._missed_since(m0), False)
+radar._note_missed()
+eq("_missed_since: 시작 뒤 미룸 있음", radar._missed_since(m0), True)
+m1 = radar._missed_mark()
+eq("_missed_since: 시작 전부터 미룸(이번 것 아님)", radar._missed_since(m1), False)
+radar._note_missed()  # 12-22: 전에 미룬 적이 있는 스레드에서도 이번에 또 미뤘으면 잡는다(전엔 늘 False)
+eq("_missed_since: 전에도 미뤘고 이번에도 미룸", radar._missed_since(m1), True)
 
 print("\n" + ("전부 통과" if not fails else f"실패 {fails}"))
 raise SystemExit(1 if fails else 0)

@@ -283,6 +283,43 @@ class _SafeParams:
 app.add_middleware(_SafeParams)
 
 
+class _BodyCap:
+    """12-22 점검: 본문이 있는 POST 는 출처 검사(의존성)보다 본문 읽기가 먼저라, 남의 웹페이지가 아주 큰 본문을 보내면 거절하기 전에
+    메모리에 다 올렸다. 이 엔진이 받는 가장 큰 본문은 백업(200KB)이라 1MB 를 넘으면 읽지 않고 413."""
+
+    LIMIT = 1024 * 1024
+
+    def __init__(self, app):  # noqa: D107
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+
+        async def too_large():
+            await send({"type": "http.response.start", "status": 413, "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+            await send({"type": "http.response.body", "body": b"too large"})
+
+        cl = dict(scope.get("headers") or []).get(b"content-length")
+        if cl and cl.isdigit() and int(cl) > self.LIMIT:
+            return await too_large()
+        seen = 0
+
+        async def capped():
+            nonlocal seen
+            m = await receive()
+            if m.get("type") == "http.request":
+                seen += len(m.get("body") or b"")
+                if seen > self.LIMIT:  # 길이를 안 밝힌(chunked) 큰 본문 — 끊긴 것으로 넘긴다
+                    return {"type": "http.disconnect"}
+            return m
+
+        return await self.app(scope, capped, send)
+
+
+app.add_middleware(_BodyCap)
+
+
 def _reject_foreign_origin(request: Request) -> None:
     """CSRF guard for state-changing endpoints. CORS stops a foreign page from
     *reading* a response, but a *simple* POST (no custom headers, text/plain
@@ -1977,12 +2014,16 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         ey = int(primary_y - req.height * 0.5)
         ew = int(req.width * 1.6)
         eh = int(req.height * 2.0)
-        if can_clamp:
-            ex, ey, ew, eh = _clamp_to_monitor(ex, ey, ew, eh, cursor_x, cursor_y)
-        wide_text, wide_price = _capture_and_lookup(
-            ex, ey, ew, eh, lang, game_mode, "wide", req.corrections,
-            rescue_pool=rescue_pool, mag=ocr_mag,
-        )
+        try:
+            if can_clamp:
+                ex, ey, ew, eh = _clamp_to_monitor(ex, ey, ew, eh, cursor_x, cursor_y)
+            wide_text, wide_price = _capture_and_lookup(
+                ex, ey, ew, eh, lang, game_mode, "wide", req.corrections,
+                rescue_pool=rescue_pool, mag=ocr_mag,
+            )
+        except Exception as e:  # noqa: BLE001 — 12-22 점검: 위 상자들과 같이, 캡처 실패(보안 화면 등)는 500 이 아니라 '못 찾음'으로
+            print(f"[lookup] wide capture/ocr failed: {e!r}")
+            wide_text, wide_price = "", {"name": None}
         # Adopt the wide result if it found a name — or at least read SOME
         # text (better diagnostics for the user than a silent blank). Tag the
         # response so telemetry can tell "rescued/read-by-wide" apart from a

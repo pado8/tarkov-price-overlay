@@ -152,14 +152,16 @@ _DIGITISH = r"[\dzZsSgiIlOo|]"
 _PRICE_STATUS_PATTERNS = [
     re.compile(r"^\d[\d,\.\s]*\s*[₽$€]$"),  # "98,000₽", "123 $"
     re.compile(r"^[₽$€]\s*\d"),  # "₽ 123"
-    re.compile(r"^#+\s*[₽$€]?"),  # "#####₽" (price masked by EFT)
+    # 12-22 점검: 끝 고정이 없어 '#' 으로 시작하는 이름('#FireKlean 총기 윤활유'·'#11SR' 등)까지 가격으로 봤다 → 가림 글자만일 때
+    re.compile(r"^#+\s*[₽$€]?$"),  # "#####₽" (price masked by EFT)
     # EFT's ₽ glyph very often OCRs as a Latin "P", so a trade price like
     # "₽27 356" comes back as "P27 356" and slips past the currency patterns
     # above. Catch P/₽/$/€ + a multi-digit run (≥4 digits with an internal
     # separator). The ≥4-digit floor keeps real short names like "P226" /
     # "PB" safe, and the per-call guard (drops only when SOME fragments
     # survive) protects a lone price-shaped name anyway.
-    re.compile(r"^[P₽$€]\s?\d[\d,\.\s]{2,}\d$"),  # "P27 356", "P12,345"
+    # 12-22 점검: 전엔 'P90 5.56'(이름 조각)도 맞았다 → 세 자리 묶음이 있거나 숫자 4개 이상이 붙어 있을 때만
+    re.compile(r"^[P₽$€]\s?(\d{1,3}([\s,\.]\d{3})+|\d{4,})$"),  # "P27 356", "P12,345"
     # 12-07 사용자 제보: 거래 화면 툴팁 '₽15 736' 이 'P1s 736' 으로 읽혀(5→s) 위 패턴을 빠져나가 이름 뒤에 붙었고,
     # 'ADAR 2-15 556x45 카반 P1s 736' 이 글자 수가 비슷한 'ADAR 2-15 5.56x45 카빈 PK-06'(프리셋, 시세 137,285)으로 퍼지 일치.
     # 숫자 자리에 OCR 이 흔히 헷갈리는 s/S/l/I/O/o 가 섞인 가격도 — 단 끝은 세 자리 숫자 묶음이어야 한다(이름 오인 방지).

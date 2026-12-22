@@ -868,12 +868,18 @@ _tl = threading.local()
 
 
 def _note_missed() -> None:
-    _tl.missed = True
+    # 12-22 점검: 전엔 True 로만 켜고 끄는 곳이 없어, 한 번 미룬 스레드에서는 아래 _missed_since 가 늘 False 였다
+    # (= 문서가 없을 때 만든 빈 결과가 6시간 캐시됨). 횟수로 세어 '시작 뒤에 늘었나'를 본다.
+    _tl.missed = int(getattr(_tl, "missed", 0)) + 1
 
 
-def _missed_since(mark: bool) -> bool:
-    """mark = 시작 때 _tl.missed 값. 그 뒤로 뒤로 미룬 문서가 있었으면 True(그 결과는 캐시하지 말 것)."""
-    return bool(getattr(_tl, "missed", False)) and not mark
+def _missed_mark() -> int:
+    return int(getattr(_tl, "missed", 0))
+
+
+def _missed_since(mark: int) -> bool:
+    """mark = 시작 때 _missed_mark() 값. 그 뒤로 뒤로 미룬 문서가 있었으면 True(그 결과는 캐시하지 말 것)."""
+    return _missed_mark() > mark
 _doc_refreshing: set[str] = set()
 
 
@@ -1164,7 +1170,7 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
             for grp in o.get("requiredKeys") or []:
                 ids.update(i for i in grp if isinstance(i, str))
     out: dict = {}
-    missed0 = bool(getattr(_tl, "missed", False))
+    missed0 = _missed_mark()
     if ids:
         try:
             items = (_jdoc(jmode, "items") or {}).get("items") or {}
@@ -2516,20 +2522,29 @@ def map_tile_png(slug: str, layer: Optional[str] = None) -> Optional[Path]:
             try:
                 r = sess.get(tpath.replace("{z}", str(z)).replace("{x}", str(tx)).replace("{y}", str(ty)), timeout=30)
                 if r.status_code != 200 or not r.content.startswith(b"\x89PNG"):
-                    return xy, None  # 바깥 타일은 없다(투명으로 둔다)
-                return xy, Image.open(io.BytesIO(r.content)).convert("RGBA")
+                    # 바깥 타일은 없다(404 — 투명으로 둔다). 서버 오류·너무 잦음은 '잠깐 실패'로 센다
+                    return xy, None, r.status_code >= 500 or r.status_code == 429
+                return xy, Image.open(io.BytesIO(r.content)).convert("RGBA"), False
             except Exception:  # noqa: BLE001
-                return xy, None
-        got = 0
+                return xy, None, True
+        got = flaky = 0
         with ThreadPoolExecutor(_TILE_WORKERS) as ex:
-            for (tx, ty), im in ex.map(fetch, [(tx, ty) for tx in range(X0, X1 + 1) for ty in range(Y0, Y1 + 1)]):
+            for (tx, ty), im, bad in ex.map(fetch, [(tx, ty) for tx in range(X0, X1 + 1) for ty in range(Y0, Y1 + 1)]):
+                flaky += bad
                 if im is not None:
                     canvas.paste(im.resize((ts, ts)) if im.size != (ts, ts) else im, ((tx - X0) * ts, (ty - Y0) * ts))
                     got += 1
         if not got:
             raise ValueError("no tiles")
-        canvas.crop(p["crop"]).save(f, "PNG", optimize=True)
-        log.info(f"[radar] 타일 지도 {f.name}: z{z} 타일 {got}개")
+        # 12-22 점검: ① 바로 f 에 쓰면 쓰는 중에 다른 요청이 잘린 PNG 를 받아 간다 → 옆 파일에 쓰고 바꿔치기
+        # ② 잠깐 실패한 타일이 있으면 구멍 난 그림이 7일 굳는다 → 그때는 10분 뒤 다시 받게 파일 시각을 당겨 둔다
+        tmp = f.with_name(f.name + ".part")
+        canvas.crop(p["crop"]).save(tmp, "PNG", optimize=True)
+        os.replace(tmp, f)
+        if flaky:
+            t = time.time() - _MAPIMG_TTL + 600
+            os.utime(f, (t, t))
+        log.info(f"[radar] 타일 지도 {f.name}: z{z} 타일 {got}개" + (f" · 잠깐 실패 {flaky}개(10분 뒤 다시)" if flaky else ""))
         return f
     except Exception as e:  # noqa: BLE001 — 옛 캐시라도 있으면 그걸로
         log.warning(f"[radar] 타일 지도 실패 {slug}/{layer}: {e}")
@@ -3430,7 +3445,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         hit = _map_cache.get(key)
         if hit and time.time() - hit[0] < _DATA_TTL:
             return hit[1]
-    missed0 = bool(getattr(_tl, "missed", False))
+    missed0 = _missed_mark()
     maps = (_doc("regular/maps") or {}).get("maps") or {}
     m = next((x for x in maps.values() if x.get("normalizedName") == slug), None)
     if not m:
