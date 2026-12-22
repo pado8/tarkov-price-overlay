@@ -5,7 +5,7 @@
   2. 우리 규칙: ① 같은 이름이 PMC·스캐브 두 줄로 있으면 '모두'(shared)
                 ② 변형 맵(밤 공장·GZ 21+·어두운 연구소)은 본 맵의 진영을 따름
                 ③ 진영이 비어 있으면(None) '모두'
-  3. 예외 목록(아래 REMOVED·SHARED) — 줄마다 근거를 적는다. 근거 = 공식 패치 노트·BSG 공지·사용자 게임 확인.
+  3. 예외 목록(아래 REMOVED·SHARED) — 줄마다 근거를 적는다. 근거 = 공식 패치 노트·BSG 공지·게임에서 확인.
      위키 문장·표는 근거로 쓰지 않는다.
 
 출력 = python-core/data/extracts_ours.json — 예전 위키 표(extracts_current.json)와 같은 모양({"maps": {slug: [{"name", "faction"}]}})이라
@@ -28,11 +28,11 @@ import radar as R  # noqa: E402
 
 OUT = ROOT / "python-core" / "data" / "extracts_ours.json"
 VARIANT_BASE = {"night-factory": "factory", "ground-zero-21": "ground-zero", "the-lab-dark": "the-lab"}
-TODO = "확인 필요"  # 근거를 아직 못 채운 줄 — 사용자 게임 확인 또는 공식 출처로 채울 것
+TODO = "확인 필요"  # 근거를 아직 못 채운 줄 — 게임에서 확인 또는 공식 출처로 채울 것
 # 공식 근거: BSG 가 1.0 패치 노트를 일부러 안 냄(news/id/363 "allowing you to explore the full range of changes by yourself")
 #   → 없어진 탈출구는 공식 근거 0 · 공용(shared)은 0.16.0.0 규칙 한 줄(news/id/323 "Hidden exfils are available for both PMCs
 #   and Player Scavs.")로 부분 근거. 어떤 탈출구가 '숨겨진 탈출구'인지 맞춘 건 비위키 가이드뿐이라 게임 안 확인이 남음.
-GAME = "사용자 게임 확인 필요(공식 노트에 없음)"
+GAME = "게임에서 확인 필요(공식 노트에 없음)"
 HIDDEN = "부분: 공식 0.16.0.0 규칙 news/id/323(숨겨진 탈출구=PMC·스캐브 공용) · 숨겨진 탈출구인지는 게임 확인 필요"
 CONTRA = "반대 근거 있음(비공식 가이드: PMC 전용·초록 조명탄) · 게임 확인 필요"
 

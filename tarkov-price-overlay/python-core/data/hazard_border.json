@@ -1,5 +1,5 @@
 {
- "_note": "tarkov.dev hazardType=sniper 가르기 — border=true 면 앱이 '맵 밖 저격 구역'(위험 구역)으로, false 면 저격수로 그림. 만든 도구: 우리 지도 넘김 11-12/code/hazard_border.py(사람들이 다닌 좌표 8방향·거리)",
+ "_note": "tarkov.dev hazardType=sniper 가르기 — border=true 면 앱이 '맵 밖 저격 구역'(위험 구역)으로, false 면 저격수로 그림.",
  "updated": "2026-11-30 15:58",
  "maps": {
   "customs": {

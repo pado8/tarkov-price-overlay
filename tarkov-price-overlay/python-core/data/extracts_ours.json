@@ -4,31 +4,31 @@
  "evidence": {
   "removed": {
    "factory": {
-    "Gate 2": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "Gate 2": "게임에서 확인 필요(공식 노트에 없음)"
    },
    "customs": {
-    "Factory Shacks": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Old Road Gate": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Passage Between Rocks": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "RUAF Roadblock": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Sniper Roadblock": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Warehouse 4": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "Factory Shacks": "게임에서 확인 필요(공식 노트에 없음)",
+    "Old Road Gate": "게임에서 확인 필요(공식 노트에 없음)",
+    "Passage Between Rocks": "게임에서 확인 필요(공식 노트에 없음)",
+    "RUAF Roadblock": "게임에서 확인 필요(공식 노트에 없음)",
+    "Sniper Roadblock": "게임에서 확인 필요(공식 노트에 없음)",
+    "Warehouse 4": "게임에서 확인 필요(공식 노트에 없음)"
    },
    "shoreline": {
-    "CCP Temporary": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Cliff Descent": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Rock Passage": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Ruined House Fence": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Svetliy Dead End": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "CCP Temporary": "게임에서 확인 필요(공식 노트에 없음)",
+    "Cliff Descent": "게임에서 확인 필요(공식 노트에 없음)",
+    "Rock Passage": "게임에서 확인 필요(공식 노트에 없음)",
+    "Ruined House Fence": "게임에서 확인 필요(공식 노트에 없음)",
+    "Svetliy Dead End": "게임에서 확인 필요(공식 노트에 없음)"
    },
    "streets-of-tarkov": {
-    "Basement Entrance": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Scav Checkpoint": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "Basement Entrance": "게임에서 확인 필요(공식 노트에 없음)",
+    "Scav Checkpoint": "게임에서 확인 필요(공식 노트에 없음)"
    },
    "ground-zero": {
-    "Pinewood Basement (Co-Op)": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "Scav Bunker": "사용자 게임 확인 필요(공식 노트에 없음)",
-    "UN Roadblock": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "Pinewood Basement (Co-Op)": "게임에서 확인 필요(공식 노트에 없음)",
+    "Scav Bunker": "게임에서 확인 필요(공식 노트에 없음)",
+    "UN Roadblock": "게임에서 확인 필요(공식 노트에 없음)"
    }
   },
   "shared": {
@@ -36,9 +36,9 @@
     "Smugglers' Passage": "부분: 공식 0.16.0.0 규칙 news/id/323(숨겨진 탈출구=PMC·스캐브 공용) · 숨겨진 탈출구인지는 게임 확인 필요"
    },
    "customs": {
-    "Railroad to Reserve": "사용자 게임 확인 필요(공식 노트에 없음)",
+    "Railroad to Reserve": "게임에서 확인 필요(공식 노트에 없음)",
     "Smugglers' Boat": "부분: 공식 0.16.0.0 규칙 news/id/323(숨겨진 탈출구=PMC·스캐브 공용) · 숨겨진 탈출구인지는 게임 확인 필요",
-    "Smugglers' Bunker (ZB-1012)": "사용자 게임 확인 필요(공식 노트에 없음)"
+    "Smugglers' Bunker (ZB-1012)": "게임에서 확인 필요(공식 노트에 없음)"
    },
    "woods": {
     "Railway Bridge to Tarkov": "부분: 공식 0.16.0.0 규칙 news/id/323(숨겨진 탈출구=PMC·스캐브 공용) · 숨겨진 탈출구인지는 게임 확인 필요"
@@ -64,7 +64,7 @@
   },
   "added": {
    "lighthouse": {
-    "Road to Military Base V-Ex": "사용자 게임 확인(12-18 지도 점검): PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · 게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"
+    "Road to Military Base V-Ex": "게임에서 확인: PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · 게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"
    }
   }
  },

@@ -35,7 +35,7 @@ def table() -> dict:
 
 def force_table() -> dict:
     """게임 화면 표기(game_screen) — 게임 화면에서 본 이름이 tarkov.dev 한국어 표와 다를 때 공식 값이 있어도 덮는다.
-    근거(누가·언제 게임에서 봤는지)는 quest_ko.json 의 _game_screen_note 에 남긴다. tarkov.dev 가 같은 값으로 바뀌면 지워도 됨."""
+    근거는 quest_ko.json 의 _game_screen_note 에 남긴다. tarkov.dev 가 같은 값으로 바뀌면 지워도 됨."""
     global _force
     if _force is None:
         try:
