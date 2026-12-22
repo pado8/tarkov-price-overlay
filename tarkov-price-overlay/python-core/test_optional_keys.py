@@ -37,6 +37,6 @@ eq("선택 목표에만 붙은 214 열쇠는 빠지고 203 은 남음", radar.qu
 eq("선택 목표 열쇠의 이유", radar.quest_key_optional({TELLER}, "ko", t2), [{"key": K214, "task": TELLER, "why": "선택 목표에만 쓰여 없어도 퀘스트 완료 가능"}])
 t3 = {TELLER: {"objectives": [{"requiredKeys": [[{"id": K214}]]}, {"optional": True, "requiredKeys": [[{"id": K214}]]}]}}
 eq("같은 열쇠가 필수 목표에도 있으면 남음", radar.quest_key_ids(t3, {TELLER}), [K214])
-eq("전수 조사 표 7줄 · 모두 4개 언어 이유", (len(radar.optional_keys()), all(all(k["why"].get(l) for l in ("ko", "en", "ru", "zh")) for k in radar.optional_keys())), (7, True))
+eq("표 7줄 · 모두 4개 언어 이유", (len(radar.optional_keys()), all(all(k["why"].get(l) for l in ("ko", "en", "ru", "zh")) for k in radar.optional_keys())), (7, True))
 print("전부 통과" if not fails else f"실패 {fails}")
 sys.exit(1 if fails else 0)

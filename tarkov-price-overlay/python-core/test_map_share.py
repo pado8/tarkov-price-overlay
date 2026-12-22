@@ -82,7 +82,7 @@ M.set_consent(True)
 r = M.send(force=True, lines=lines, http=http_ok, now=T0)
 eq("④ 보냄 2", r, {"ok": True, "sent": 2})
 body = calls[-1][2]
-eq("④ 본문 키(11-23 ver·bp = 공식 빌드 확인)", sorted(body), ["bp", "id", "shots", "v", "ver"])
+eq("④ 본문 키(ver·bp = 공식 빌드 확인)", sorted(body), ["bp", "id", "shots", "v", "ver"])
 eq("④ 표식 없이 보내면 빈 값", (body["ver"], body["bp"]), ("", ""))
 eq("④ 익명 ID·v2", (body["id"], body["v"]), (pv["anon_id"], 2))
 eq("④ 설치 ID 같은 값 없음", "install" in json.dumps(body), False)

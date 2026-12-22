@@ -77,7 +77,7 @@ if shots:
         got = radar.match_exfils(radar.read_exfil_lines(p, "ko"), all_names)
         eq(f"실제 사진 {p.name[:17]} 한국어 게임 → 6개 전부", got, truth)
 else:
-    print("   (11-08 실제 사진 없음 — 건너뜀)")
+    print("   (실제 사진 없음 — 건너뜀)")
 
 # 한국어판 O 목록은 ko 자료 문자열 — 영어판 이름으로만 맞추면 'Warehouse 17' 이 다른 탈출구 'Warehouse 4' 로 맞는다
 cus = ["Warehouse 4", "Gate Near Medblock", "Reserve Checkpoint", "Railroad to Reserve", "Crossroads"]
@@ -89,7 +89,7 @@ eq("영어 화면 이름은 별칭이 있어도 그대로", radar.match_exfils([
 loc_ko, loc_en = {"k1": "Scav checkpoint", "k2": "Klimov Street (조명탄 탈출구)"}, {"k1": "Reserve Checkpoint", "k2": "Klimov Street (Flare)"}
 eq("한국어 화면 표시 = ko 자료 문자열(한글 없어도)", [radar._disp_name(loc_ko, loc_en, "k1", "ko"), radar._disp_name(loc_ko, loc_en, "k2", "ko")],
    ["Scav checkpoint", "Klimov Street (조명탄 탈출구)"])
-eq("ru·zh 화면 = 그 언어 자료 문자열(12-19)", [radar._disp_name({"k1": "Старая заправка"}, loc_en, "k1", "ru"), radar._disp_name({"k1": "老加油站"}, loc_en, "k1", "zh")],
+eq("ru·zh 화면 = 그 언어 자료 문자열", [radar._disp_name({"k1": "Старая заправка"}, loc_en, "k1", "ru"), radar._disp_name({"k1": "老加油站"}, loc_en, "k1", "zh")],
    ["Старая заправка", "老加油站"])
 eq("자료가 비면 영어판", radar._disp_name({}, loc_en, "k1", "ru"), "Reserve Checkpoint")
 eq("다른 언어(예: de)는 예전대로 영어판", radar._disp_name({"k1": "Scav checkpoint"}, loc_en, "k1", "de"), "Reserve Checkpoint")

@@ -96,7 +96,7 @@ test("fitWideRect: 가운데가 모니터 밖이면 가장 많이 겹치는 모�
   assert.equal(fitWideRect({ x: 0, y: 0, w: 400, h: 300 }, []), null);
 });
 
-test("rectFillsMonitor(12-19 app-071): 저장값 없음 = 모니터 전체(기본)라 채움", () => {
+test("rectFillsMonitor: 저장값 없음 = 모니터 전체(기본)라 채움", () => {
   assert.equal(rectFillsMonitor(null, []), true);
 });
 test("rectFillsMonitor: 모니터 전체·작업 영역과 같으면(테두리 몫 4px 안) 채움, 줄어든 크기·다른 크기는 아님", () => {

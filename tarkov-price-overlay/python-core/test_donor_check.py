@@ -93,7 +93,7 @@ def wait(cond, sec=3.0):
 # ① 새 설치 — 이 앱 버전에서 한 번은 묻는다(명단 밖이면 그 뒤 요청 0)
 D.start_background(lambda: ident)
 eq("① 새 설치 — 시작 뒤 자동 확인 1번(코드 등록 없음)", (wait(lambda: srv["check"] >= 1), srv["code"]), (True, 0))
-eq("① 12-21 sec-028 명단 밖 자동 확인 — 기기 값 안 보냄", "dev" in srv["last_q"], False)
+eq("① 명단 밖 자동 확인 — 기기 값 안 보냄", "dev" in srv["last_q"], False)
 time.sleep(0.5)
 eq("① 명단 밖 — 더 묻지 않음", srv["check"], 1)
 eq("① 사이트에 실을 이용권 없음", D.site_pass(ID), "")

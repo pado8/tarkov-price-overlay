@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PyInstaller spec for tarkov-price-overlay Python sidecar.
-# Build with: pyinstaller tarkov-server.spec  (run from C:\project)
+# Build with: pyinstaller tarkov-server.spec  (run from the repository root)
 
 import os
 from PyInstaller.utils.hooks import collect_all
@@ -46,7 +46,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     # Use SPECPATH so the path resolves against the .spec file's location
-    # (C:\project\), not against `pathex` entries like python-core/.
+    # (the repository root), not against `pathex` entries like python-core/.
     runtime_hooks=[os.path.join(SPECPATH, "runtime-hook-torch.py")],
     excludes=[],
     noarchive=False,

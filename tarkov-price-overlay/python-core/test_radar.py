@@ -305,7 +305,7 @@ _hb = r.compact_map_features({"normalizedName": "hb", "hazards": [
     "spawns": [{"position": {"x": 110, "y": 5, "z": 205}, "categories": ["sniper"], "sides": ["scav"]},
                {"position": {"x": 310, "y": 5, "z": 5}, "categories": ["sniper"], "sides": ["scav"]}]},
     {"ScavRole/Marksman": "저격수", "Mines": "지뢰밭"})["hazards"]
-eq("맵 밖 저격 구역 = 위험 구역, 맵 안 저격 구역은 빠짐(12-01), 지뢰 그대로", [(h["type"], h.get("ktype")) for h in _hb[:2]], [("border", "sniper"), ("minefield", None)])
+eq("맵 밖 저격 구역 = 위험 구역, 맵 안 저격 구역은 빠짐, 지뢰 그대로", [(h["type"], h.get("ktype")) for h in _hb[:2]], [("border", "sniper"), ("minefield", None)])
 eq("저격수 아이콘은 스폰에서만 — 구역 옆 스폰도 남음", [(h["type"], h["p"][0]) for h in _hb[2:]], [("sniper", 110.0), ("sniper", 310.0)])
 _mv_saved = dict(r._MOVED_HZ)
 r._MOVED_HZ.update({"maps": {"hb": {"sniper:300,0"}}})
@@ -368,7 +368,7 @@ eq("그림 맞추기 뒤 겹친 같은 종류는 한 영역(키 = 가장 작은 
 r._HAZARD_BORDER = {}
 r._MAP_LIMIT = {}
 eq("그림 경계가 없는 맵은 그대로", r.fit_hazards_to_map({"hazards": [dict(_mid)]}, "lm")["hazards"][0]["outline"], _mid["outline"])
-eq("표에 맵 밖 판정이 없는 저격 구역은 빠짐(12-01)", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], [])
+eq("표에 맵 밖 판정이 없는 저격 구역은 빠짐", [h["type"] for h in r.compact_map_features({"normalizedName": "hb", "hazards": [{"name": "s", "hazardType": "sniper", "position": {"x": 100, "z": 200}}]}, {})["hazards"]], [])
 # BTR 정류장: 이름은 지금 언어 → 영어 → "BTR", 좌표 없는 것은 뺌
 eq("BTR 정류장", r.compact_map_features({"normalizedName": "x", "btrStops": [{"name": "k1", "x": 1, "y": 2, "z": 3}, {"name": "k2", "x": 5, "z": 6}, {"name": "k3", "x": None, "z": 1}, {"name": "k4", "x": 7, "z": 8}]},
                                        {"k1": "정류장"}, {"k2": "Stop"})["btr"],
@@ -402,7 +402,7 @@ eq("고침 기록 키는 영어 이름", [x["k"] for x in r.apply_map_user({"ext
 _xt = [t for t in r.build_targets({"M": {**_xm, "name": "M"}}, "x", _xko, {}, {}, set(), pose, loc_en=_xen, lang="ko") if t["kind"] == "extract"]
 eq("레이더 목록도 같은 이름 + 게임 표기", sorted((t["name"], t["en"]) for t in _xt),
    sorted((x["name"], x["en"]) for x in _xk))
-eq("한국어 보충 표는 없음(12-02)", hasattr(r, "EXTRACT_NAME_FALLBACK"), False)
+eq("한국어 보충 표는 없음", hasattr(r, "EXTRACT_NAME_FALLBACK"), False)
 # 군즈: Knight 가 Big Pipe·Birdeye 를 데리고 나오는 맵에서만 무리 이름으로
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],
        "spawnLocations": [{"spawnKey": "G", "name": "G", "chance": 1, "positions": [{"x": 1, "z": 1}]}]}]}
@@ -492,7 +492,7 @@ am = {"bosses": [{"mob": "sectantPriest", "spawnChance": 0.2, "spawnLocations": 
     {"mob": "bossKilla", "spawnChance": 0.8, "spawnLocations": [{"spawnKey": "2BDPort28", "name": "2BDPort28", "chance": 1, "positions": [{"x": 10, "z": 10}]}]}], "spawns": []}
 az = r.boss_zones(am, {}, {"Any scav spawn": "Any scav spawn", "2BDPort28": "2BDPort28"})
 eq("맵 전역은 점 하나·anywhere(광신도는 cultists 쪽)", [(z["anywhere"], z["pts"]) for z in r.boss_zones(am, {}, {"Any scav spawn": "Any scav spawn"}, cult=True)], [(True, [[200.0, 200.0]])])
-eq("코드형 구역 이름은 비움", [z["name"] for z in az if z["bosses"][0]["name"] == "bossKilla"], [""])  # 11-04: 블랙 디비전은 보스 구역에서 빠져 킬라로
+eq("코드형 구역 이름은 비움", [z["name"] for z in az if z["bosses"][0]["name"] == "bossKilla"], [""])  # 블랙 디비전은 보스 구역에서 빠져 킬라로
 # 원본에 없는 스폰 장소 보충(등대 군즈 정수장) — 같은 보스의 맵 확률, 정수장 스폰 구역 점들
 lh = {"normalizedName": "lighthouse",
       "spawns": [{"zoneName": "Zone_TreatmentBeach", "position": {"x": 59, "y": 0, "z": -610}},
@@ -674,7 +674,7 @@ eq("Forklift Certified: 진짜 게임 id(로그 자동 반영)·공장 목표 12
 eq("Capacity Check: 앞 퀘스트 = Forklift Certified 포함", "669fa394e0c9f9fafa082897" in [q["task"] for q in _mtt["669fa3a1c26f13bd04030f37"]["taskRequirements"]], True)
 eq("Capacity Check: 설치 목표 3개 = 공구 세트(카드 '퀘스트에 필요')", [o.get("items") for o in _mtt["669fa3a1c26f13bd04030f37"]["objectives"] if o["type"] == "plantItem"], [["590c2e1186f77425357b6124"]] * 3)
 eq("직접 추가: 물건 목표(giveItem·plantItem·findItem)에 items 빈 것 없음", [(k, o["id"]) for k, t in _mtt.items() for o in t["objectives"] if o["type"] in ("giveItem", "plantItem", "findItem") and not o.get("items")], [])
-eq("할로윈(11-24 종료) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
+eq("할로윈(끝난 행사) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
 eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
 _fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "factory")}
 eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 공장이면 공장에서 위로(here)", (_fc["669fa394e0c9f9fafa082897"]["here"], _fc["669fa3a1c26f13bd04030f37"]["here"]), (True, True))

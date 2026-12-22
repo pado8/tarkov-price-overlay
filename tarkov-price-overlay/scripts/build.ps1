@@ -1,6 +1,6 @@
 # Integrated build for tarkov-price-overlay (PyInstaller -> Tauri NSIS).
 #
-# Run from C:\project root in PowerShell:
+# Run from the repository root in PowerShell:
 #   pwsh -File scripts\build.ps1
 # or:
 #   powershell -ExecutionPolicy Bypass -File scripts\build.ps1

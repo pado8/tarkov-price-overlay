@@ -14,7 +14,7 @@ test("숫자 비교(문자열 함정 없음)", () => {
   assert.equal(cmpVersion("1.3.2", "1.3.2"), 0);
   assert.equal(cmpVersion("1.3", "1.3.0"), 0);
 });
-test("rc 끼리는 꼬리로 — 받아 둔 rc2 표시를 rc1 에서 지우면 안 된다(11-12 QA)", () => {
+test("rc 끼리는 꼬리로 — 받아 둔 rc2 표시를 rc1 에서 지우면 안 된다", () => {
   assert.equal(sign(cmpVersion("1.3.2-rc1", "1.3.2-rc2")), -1);
   assert.equal(sign(cmpVersion("1.3.2-rc2", "1.3.2-rc2")), 0);
   assert.equal(sign(cmpVersion("1.3.2-rc10", "1.3.2-rc2")), 1);

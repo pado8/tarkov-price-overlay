@@ -87,7 +87,7 @@ prog = {"tour": {"all": [A, B, C, D], "missing": [D], "entered": [{"id": A, "at"
         "fresh": {"all": [A], "missing": [A], "entered": [], "since": "3"}}
 eq("최근 2개 + 방금 시작은 빈 목록", sp.pick_auto(prog, recent=2), {"tour": [B, C], "fresh": []})
 eq("지도 목표 있는 것만(C 는 없음) → A, B", sp.pick_auto(prog, recent=2, has_marks={A, B}), {"tour": [A, B], "fresh": []})
-eq("기본은 최근 1개(11-25 끝낸 앞 단계가 같이 나오던 것)", sp.pick_auto(prog), {"tour": [C], "fresh": []})
+eq("기본은 최근 1개(끝낸 앞 단계가 같이 나오던 것)", sp.pick_auto(prog), {"tour": [C], "fresh": []})
 prog_all = {"tour": {"all": [A, B], "missing": [], "entered": [{"id": A, "at": "1"}, {"id": B, "at": "2"}], "since": "0", "all_received": True}}
 eq("다 받은 챕터(all_received)도 진행 중으로 냄", sp.pick_auto(prog_all), {"tour": [B]})
 # 우연스런 목격자: 가장 최근 하위(C)의 목표 자료가 없어 앞 단계(B)로 내려감 → 흐림 대상. 최근 것에 자료가 있거나 받은 게 없으면 아님

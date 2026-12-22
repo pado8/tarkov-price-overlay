@@ -59,7 +59,7 @@ radar.story_auto_quests = _boom
 eq("추정 실패 → 빈 목록(응답은 그대로)", (main.progress(None)["ok"], main.progress(None)["story"]), (True, {"started": []}))
 radar.story_auto_quests = _real_auto
 import story_site as _ss
-eq("/health 기능 목록(11-20 B4: story_sync 꺼짐 = story_progress 만)", main.health()["features"], ["story_progress"])
+eq("/health 기능 목록(story_sync 꺼짐 = story_progress 만)", main.health()["features"], ["story_progress"])
 _ss.SYNC_ON = True
 eq("/health 기능 목록(스위치 켠 판)", main.health()["features"], ["story_sync", "story_progress"])
 _ss.SYNC_ON = False
