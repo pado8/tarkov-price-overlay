@@ -16,10 +16,16 @@
 
 param(
     [Parameter(Mandatory=$true)] [string]$Version,
-    [Parameter(Mandatory=$true)] [string]$Notes
+    [Parameter(Mandatory=$true)] [string]$Notes,
+    # 1.4.1 부터 공식 릴리즈는 이 스크립트로 내지 않는다(릴리즈 절차 문서의 배포 스크립트를 쓴다).
+    # 실수로 한 줄 실행해 다른 판이 정식 릴리즈로 올라가는 것을 막는 잠금 - 정말 이 스크립트로 내야 할 때만 붙인다.
+    [switch]$IKnowThisIsTheOldPath
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $IKnowThisIsTheOldPath) {
+    throw "release.ps1 is the pre-1.4.1 release path and is locked. Official releases since 1.4.1 use the distribution release script in the release runbook. (Override: -IKnowThisIsTheOldPath)"
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
