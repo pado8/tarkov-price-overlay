@@ -1568,6 +1568,7 @@ const SOUND_KEY = "tarkov.soundOn";
 const PIN_KEY = "tarkov.pinned";
 // 11-07 사용자: "트레이로만 있으니 사람들이 찾기 어렵다" → 기본은 작업표시줄에 보이고, 설정에서 끄면 트레이로만(tauri.conf skipTaskbar=false)
 const TASKBAR_KEY = "tarkov.showInTaskbar";
+const ALWAYS_TOP_KEY = "tarkov.alwaysTop"; // "0" = 끔(12-22 피드백 #80, 기본 켬)
 const HISTORY_KEY = "tarkov.history";
 const SETTINGS_HEIGHT_KEY = "tarkov.settingsHeight";
 // 12-05 설정창 정리(1.3.9): 한 줄로 4.5장이던 설정을 탭 6개로. 마지막에 본 탭을 기억한다
@@ -2539,6 +2540,26 @@ function App() {
     } catch {}
     invoke("set_show_in_taskbar", { show: showInTaskbar }).catch((e) => log(`set_show_in_taskbar failed: ${String(e)}`));
   }, [showInTaskbar]);
+  // 12-22 피드백 #80 '항상 맨 위에 두기' — 끄면 다른 창이 카드 위로 올 수 있다(게임과 같은 모니터에서 게임 중일 때만 위, topmost.rs)
+  const [alwaysTop, setAlwaysTop] = useState<boolean>(() => localStorage.getItem(ALWAYS_TOP_KEY) !== "0");
+  useEffect(() => {
+    if (!alwaysTop) dailyAdd("aos"); // 하루 요약: 꺼 둔 채 쓴 실행
+    // 처음 한 번만 — 켜고 끈 횟수는 아래 pickAlwaysTop 이 센다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    invoke("set_always_top", { on: alwaysTop }).catch((e) => log(`set_always_top failed: ${String(e)}`));
+  }, [alwaysTop]);
+  const pickAlwaysTop = (on: boolean) => {
+    dailyAdd(on ? "aon" : "aof"); // 하루 요약: 다시 켬 · 끔
+    try {
+      localStorage.setItem(ALWAYS_TOP_KEY, on ? "1" : "0");
+    } catch {}
+    setAlwaysTop(on);
+  };
+  useEffect(() => {
+    if (cardVisible) void invoke("raise_overlay").catch(() => {}); // 카드를 다시 띄우면 가린 창 앞으로(항상 위면 아무 일 없음)
+  }, [cardVisible]);
   const [pinned, setPinned] = useState<boolean>(
     () => localStorage.getItem(PIN_KEY) === "true"
   );
@@ -6798,6 +6819,7 @@ function App() {
             }
           } catch {}
           showCard(); // bring card up + cancel any in-flight hide
+          void invoke("raise_overlay").catch(() => {}); // '항상 위'를 껐으면 가린 창 앞으로 한 번(포커스 없이)
           setShowSettings(false);
         };
         // F2는 시세 카드로. 단, 게임 스크린샷 키와 공유 중이면 지도를 띄워 둔 채 조회한다 —
@@ -8557,6 +8579,11 @@ function App() {
               <label>{t.showInTaskbar}</label>
               <input type="checkbox" checked={showInTaskbar} onChange={(e) => setShowInTaskbar(e.target.checked)} />
             </div>
+            <div className="settings-row" title={t.alwaysTopHint}>
+              <label htmlFor="always-top">{t.alwaysTop}</label>
+              <input id="always-top" type="checkbox" checked={alwaysTop} onChange={(e) => pickAlwaysTop(e.target.checked)} />
+            </div>
+            {!alwaysTop && <div className="settings-hint keep">{t.alwaysTopOff}</div>}
             </details>
             </>)}
             {settingsTab === "lookup" && (<>

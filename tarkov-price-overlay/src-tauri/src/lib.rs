@@ -12,6 +12,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 
+mod topmost;
 mod update_cache;
 mod build_proof;
 mod run_marker;
@@ -2605,6 +2606,8 @@ pub fn run() {
             relaunch_as_admin,
             set_tray_lang,
             show_overlay_passive,
+            topmost::set_always_top,
+            topmost::raise_overlay,
             set_maximizable_keep_visible,
             unmaximize_keep_visible
         ])
