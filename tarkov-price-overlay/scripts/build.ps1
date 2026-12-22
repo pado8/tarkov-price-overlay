@@ -10,7 +10,7 @@
 #                 (3-5 min saved; safe ONLY when no python-core/* changed)
 #   -SkipBundle   pass --no-bundle to tauri so NSIS isn't built
 #                 (~1 min saved; the local-test loop runs target\release\exe
-#                  directly anyway, so NSIS is only needed for release.ps1)
+#                  directly anyway, so NSIS is only needed for release builds)
 #   -SkipDeps     skip `pip install` step (no-op if requirements.txt unchanged
 #                 since last build — kept as an opt-in escape hatch)
 #
@@ -160,7 +160,7 @@ if ($SkipPython) {
 }
 
 # 4) Tauri build. --no-bundle skips NSIS (we run target\release\*.exe directly
-# during local testing). Full bundle is only needed for release.ps1 / signed
+# during local testing). Full bundle is only needed for release builds / signed
 # updater artifacts.
 if ($SkipBundle) {
     Write-Host "[build] running tauri build (--no-bundle)"
