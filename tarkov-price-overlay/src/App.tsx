@@ -2752,6 +2752,13 @@ function App() {
   };
   const toggleKeyPin = (id: string, name: string, short?: string | null) =>
     saveKeyPins(keyPins.some((p) => p.id === id) ? keyPins.filter((p) => p.id !== id) : [...keyPins, { id, name, short }].slice(-KEY_PINS_MAX));
+  // 지도 목록의 열쇠를 누름: 고정/풀기 + 방금 고정한 열쇠 자리로 지도를 한 번 맞춤
+  const [focusPin, setFocusPin] = useState<{ id: string; n: number } | null>(null);
+  const onPickKey = (id: string, name: string) => {
+    const was = keyPins.some((p) => p.id === id);
+    toggleKeyPin(id, name);
+    if (!was) setFocusPin({ id, n: Date.now() });
+  };
   const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
   const radarMapId = radarData?.map?.id ?? null;
   useEffect(() => {
@@ -9802,6 +9809,8 @@ function App() {
             pinnedSpawns={pinnedSpawns}
             keyPins={keyPins}
             onUnpinKey={(id) => saveKeyPins(keyPins.filter((p) => p.id !== id))}
+            onPickKey={onPickKey}
+            focusPin={focusPin}
             onSize={(px) => {
               setRadarSize(px);
               try {
@@ -11291,6 +11300,8 @@ ${t.fleaFeeHint}`}
             pinnedSpawns={pinnedSpawns}
             keyPins={keyPins}
             onUnpinKey={(id) => saveKeyPins(keyPins.filter((p) => p.id !== id))}
+            onPickKey={onPickKey}
+            focusPin={focusPin}
             onSize={() => {}}
             fill
           />

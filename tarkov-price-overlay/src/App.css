@@ -2219,6 +2219,9 @@ html, body, #root {
 .radar-guide { opacity: 0.75; font-size: var(--card-fs-xs); }
 .radar-guide:hover { color: var(--text-primary); }
 .radar-flag.radar-key { color: var(--gold-bright); white-space: normal; display: inline; overflow: visible; }
+.radar-keybtn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.radar-keybtn:hover { color: var(--text-primary); }
+.radar-keybtn.on { color: #4dd0e1; }
 /* 시세로 조회한 열쇠가 여는 문: 지도 강조(깜빡이는 금색 고리) + 카드 한 줄 */
 .radar-keyring { animation: radar-keyring 1.4s ease-in-out infinite; }
 @keyframes radar-keyring { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }

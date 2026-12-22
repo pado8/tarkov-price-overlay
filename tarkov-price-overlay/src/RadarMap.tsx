@@ -155,6 +155,7 @@ type Props = {
   size: number; // 지도 높이(px). 폭은 카드 폭을 따라간다
   fixed: boolean; // true = 지도 고정(↻ 90° 회전만) · false = 바라보는 쪽이 위
   keySpawns?: { map: string; pts: Pt[]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 바닥에 나올 수 있는 자리(청록 동그라미, 그 맵일 때만)
+  focusPin?: { id: string; n: number } | null; // 목록에서 방금 고정한 열쇠 — 그 자리들이 보이게 한 번 맞춘다
   pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
   highlightKey?: string | null; // 시세로 조회한 열쇠 아이템 id — 이 열쇠로 여는 문을 금색으로 강조(잠긴 문 레이어와 무관)
   bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈리지 않게
@@ -587,7 +588,9 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
   );
 }
 
-export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
+let focusPinDone = 0; // 처리한 '목록 열쇠로 맞추기' 번호(창마다)
+
+export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
   const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
@@ -1196,6 +1199,15 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
       fitTo([[s.p[0], s.p[2]], ...s.sw.map((w) => [w.p[0], w.p[2]] as [number, number])], false);
     }
   };
+  // 목록에서 고정한 열쇠: 자리 목록이 도착하면 한 번 맞춘다. 처리한 번호는 모듈 변수 — ref 면 지도를 다시 열 때마다 보기가 열쇠 자리로 튄다
+  useEffect(() => {
+    if (!focusPin || focusPinDone === focusPin.n) return;
+    if (!pinnedSpawns || pinnedSpawns.map !== slug) return;
+    const g = pinnedSpawns.groups.find((x) => x.id === focusPin.id);
+    if (!g) return; // 아직 못 받았거나 이 맵엔 없음(없으면 고정 줄이 흐리게 알려 준다)
+    focusPinDone = focusPin.n;
+    if (g.pts.length) fitTo(g.pts.map((p) => [p[0], p[2]] as [number, number]));
+  }, [focusPin?.n, pinnedSpawns]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSvgClick = (e: React.MouseEvent) => {
     if (labelMode && v && !movedRef.current) {
       // 화면 → 게임 좌표(toScreen 의 역변환)

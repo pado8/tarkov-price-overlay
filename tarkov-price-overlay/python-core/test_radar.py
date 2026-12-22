@@ -109,6 +109,14 @@ q = [t for t in tg if t["kind"] == "quest"]
 eq("다른 맵 목표는 빠짐", sorted(t["objective"] for t in q if not t.get("alt")), ["구역 방문", "상자 찾기"])
 eq("후보 위치 중 가까운 곳", next(t for t in q if t["objective"] == "상자 찾기")["dist"], round(math.hypot(5, 5), 1))
 eq("진행 중이 아닌 퀘스트(T2)는 빠짐", any(t.get("task") == "T2" for t in tg), False)
+# 목록의 열쇠를 누르려면 이름과 함께 id 가 온다(대체 열쇠는 각각 · 같은 열쇠는 한 번 · 이름을 모르는 열쇠는 빠짐 · 열쇠 없는 목표는 None)
+_tk = {"T1": {"name": "T1 name", "objectives": [
+    {"description": "o1", "requiredKeys": [["K1", "K2"], ["K1"], ["K9"]], "zones": [{"map": "M1", "position": {"x": 10, "y": 0, "z": 10}}]},
+    {"description": "o2", "zones": [{"map": "M1", "position": {"x": 90, "y": 0, "z": 10}}]}]}}
+_kq = {t["objective"]: t for t in r.build_targets(maps_doc, "factory", loc, _tk, loc_t, {"T1"}, pose, key_names={"K1": "열쇠1", "K2": "열쇠2"}) if t["kind"] == "quest"}
+eq("퀘스트 열쇠 이름", _kq["구역 방문"]["keys"], ["열쇠1 / 열쇠2", "열쇠1"])
+eq("퀘스트 열쇠 id", _kq["구역 방문"]["key_alts"], [{"id": "K1", "name": "열쇠1"}, {"id": "K2", "name": "열쇠2"}])
+eq("열쇠 없는 목표", _kq["상자 찾기"].get("key_alts"), None)
 ex_b = next(t for t in tg if t["name"] == "Office")
 eq("데이터 switches 는 조건으로 안 씀(맵 전체 스위치가 모든 탈출구에 붙어 있음)", (ex_b["faction"], ex_b["switch"], ex_b["cond"], ex_b["rel"], ex_b["dy"]), ("scav", False, [], 90.0, 5.0))
 gm = next(t for t in tg if t["name"] == "Gate m")

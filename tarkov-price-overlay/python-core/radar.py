@@ -1737,11 +1737,13 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             if not desc or desc == o.get("description"):
                 desc = ""
             keys: list[str] = []
+            key_alts: list[dict] = []  # 목록의 열쇠를 눌러 나오는 곳을 지도에 고정하려면 id 가 필요
             for grp in o.get("requiredKeys") or []:
-                alts = [(key_names or {}).get(i) for i in grp if isinstance(i, str)]
-                alts = [a for a in alts if a]
-                if alts:
-                    keys.append(" / ".join(alts))
+                pairs = [(i, (key_names or {}).get(i)) for i in grp if isinstance(i, str)]
+                pairs = [(i, n) for i, n in pairs if n]
+                if pairs:
+                    keys.append(" / ".join(n for _, n in pairs))
+                    key_alts.extend({"id": i, "name": n} for i, n in pairs if all(x["id"] != i for x in key_alts))
             # 같은 구역이 대표 맵·변형 맵(그라운드 제로↔21+, 공장↔야간 공장)에 0.3~1m 다른 좌표로 한 벌씩 적혀 있어
             # 둘 다 읽으면 점이 두 개씩 겹쳐 찍힌다 → 지금 맵 구역을 먼저 놓고 아래에서 3m 안 사본을 버린다
             # (대표 맵에만 있는 떨어진 위치는 남긴다 — 그라운드 제로 '미심쩍은 하청업체' 차량 등은 21+ 자료에 한 곳이 빠져 있다)
@@ -1774,6 +1776,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                 add("quest", tname, p, objective=desc, optional=bool(o.get("optional")), task=tid,
                     slug=t.get("normalizedName") or None,  # 가이드 상세(/guide/quest/<slug>/) 바로가기용
                     keys=keys or None,  # 목표에 필요한 열쇠 이름(대체 열쇠는 " / " 로)
+                    key_alts=key_alts or None,  # [{id, name}] — 목록의 열쇠 누르기용
                     obj=o.get("id"),
                     **({"cand": p["_cand"], "alt": bool(p.get("_alt"))} if p.get("_cand") else {}))  # 후보 n곳 중 하나 · alt = 가장 가까운 곳이 아님
     out = _merge_same_task_spots(out)
