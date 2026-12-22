@@ -11,14 +11,14 @@
 | 기능 | 출처 | 언제 | 실패하면 | 조건 | 근거 |
 |---|---|---|---|---|---|
 | 시세 카드(플리·24h·48h·크기·무게) | json.tarkov.dev `{mode}/items`·`items_{lang}` (mode = regular·pve·pvp-season) | 시작 직후 + 10분마다 ko·en·ru × 3모드, 못 찾으면 즉시 재갱신(5분 간격) | GitHub 미러(`data-mirror` 릴리즈, 매일) → GraphQL → 디스크 스냅샷(`%LOCALAPPDATA%\TarkovPriceOverlay\catalog`, 7일) | tarkov.dev 무료 공개(데이터 약관 없음) | `python-core/tarkov_api.py`, `tarkov_json_fallback.py` |
-| 첫 실행 직후 조회(카탈로그 없음) | 위와 같은 json 카탈로그를 그 자리에서 채움 | 조회 때 | GraphQL 단건 조회(마지막 예비) | 〃 | `tarkov_api._cold_warm` (11-06) |
+| 첫 실행 직후 조회(카탈로그 없음) | 위와 같은 json 카탈로그를 그 자리에서 채움 | 조회 때 | GraphQL 단건 조회(마지막 예비) | 〃 | `tarkov_api._cold_warm` |
 | 상인 판매·구매가 | json `{mode}/traders`·`traders_{lang}` | 카탈로그와 같이 | 카탈로그와 같음 | 〃 | `tarkov_json_fallback.py` |
 | 플리 수수료·판매 조언 | json items 의 `fleaMarket` 계수 + tarkov-api 공식을 옮김 | 〃 | 값 없으면 표시 안 함 | 공식 = GPL-3.0 코드 참고 | `src/sellAdvice.ts` |
 | 퀘스트 필요 표시 | json `{mode}/tasks`·`tasks_{lang}` + `data/quest_ko.json` | 〃 | 그 패널만 빈 값 | tarkov.dev / 자체 번역 | `tarkov_json_fallback.py`, `quest_ko.py` |
 | 퀘스트 진행(완료·진행 중) | 게임 로그 `Logs/log_*/*push-notifications*`·`application*`·`backend*` | 2.5초마다 로그 파일만 읽음 | — | 이 PC 로그(메모리 안 읽음) | `quest_tracker.py` |
 | 스토리 진행 추정 | 게임 `output_*.log` 경고 줄 | 런타임 | — | 〃 | `story_progress.py` |
 | 바터·제작 | json `{mode}/barters`·`{mode}/crafts` | 카탈로그와 같이 | 그 패널만 빈 값 | tarkov.dev | `tarkov_json_fallback.py` |
-| 은신처(재료 표시·시설 목록) | json `{mode}/hideout`·`hideout_{lang}` | 카탈로그와 같이 · 캐시 빔이면 즉시 | GraphQL(마지막 예비) → 빈 값 | 〃 | `tarkov_json_fallback.fetch_hideout_index` (11-06) |
+| 은신처(재료 표시·시설 목록) | json `{mode}/hideout`·`hideout_{lang}` | 카탈로그와 같이 · 캐시 빔이면 즉시 | GraphQL(마지막 예비) → 빈 값 | 〃 | `tarkov_json_fallback.fetch_hideout_index` |
 | 탄약표 | json items(구경·관통·피해) | 첫 요청 | GraphQL → 빈 표 | 〃 | `tarkov_api.py` `_ammo` |
 | 아이템 아이콘 | assets.tarkov.dev `gridImageLink` **핫링크** | 카드 그릴 때 | 아이콘 없이 표시 | 게임 이미지(BSG 저작물) | `src/App.tsx` |
 | 위키 링크 버튼 | tarkov.dev `wikiLink` | — | — | 링크만 | `tarkov_api.py` |
@@ -32,7 +32,7 @@
 | 지도: 탈출구·트랜짓·위험·자물쇠·상자·스폰·보스 좌표 | json `regular/maps`·`maps_{lang}` | 6시간 메모리 캐시 | GitHub 미러 → 문서 없음 | tarkov.dev | `radar.py` |
 | 지도: 지금 있는 탈출구·진영 | `data/extracts_ours.json` ← `scripts/extracts_ours.py`(tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외) | 번들 | 거르지 않음 | 자체 | `extract_current.py` |
 | 지도: 탈출 조건 문구 | `extract_conditions.py` — 사실 자료(FACTS) + 우리 문장 틀(_render) | 코드 | — | 자체 | |
-| 지도: 배틀 패스 문서 자리 | [szepiz/tarkov-quest-data](https://github.com/szepiz/tarkov-quest-data) `api/firstparty/battlepass.json` 좌표, 이름은 게임 아이템 이름 | 번들(12-09) | 자리가 있는 11개 맵만 | 좌표 **CC0** | `src/battlePassDocs.ts` |
+| 지도: 배틀 패스 문서 자리 | [szepiz/tarkov-quest-data](https://github.com/szepiz/tarkov-quest-data) `api/firstparty/battlepass.json` 좌표, 이름은 게임 아이템 이름 | 번들 | 자리가 있는 11개 맵만 | 좌표 **CC0** | `src/battlePassDocs.ts` |
 | 지도·카드: 열쇠가 바닥에 나올 수 있는 자리 | tarkov.dev API 맵 문서(`lootLoose`) | 실시간(지도 문서와 함께) | 열쇠 무더기 지점(20종 이상)은 뺌 | tarkov.dev 데이터 | `python-core/radar.py` `key_spawns` |
 | 지도: 퀘스트 목표·필요 열쇠 | json tasks·items | 6시간 캐시 | 열쇠만 빠짐 | tarkov.dev | `radar.py` |
 | 지도: 스토리 목표 위치 | `data/story_marks.json` ← szepiz/tarkov-quest-data | 번들(생성 스크립트 없음) | 빈 값 | **CC0** | `radar.py` |
