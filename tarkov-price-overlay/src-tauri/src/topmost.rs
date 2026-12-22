@@ -4,13 +4,13 @@
 //! 안 그러면 테두리 없는 창 모드 게임이 카드를 덮어 조회해도 안 보인다.
 //! tao 의 set_always_on_top 은 창을 활성화할 수 있어(apply_click_through 설명 참고) SetWindowPos 를 직접 쓴다.
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 use tauri::Manager;
 
 /// true = 항상 맨 위(기본)
 static ALWAYS: AtomicBool = AtomicBool::new(true);
 static WATCHING: AtomicBool = AtomicBool::new(false);
-static ORDER: Mutex<()> = Mutex::new(()); // 감시 스레드와 raise 가 순서를 섞지 않게
+// 잠금은 두지 않는다: 감시 스레드의 SetWindowPos 는 본 스레드가 메시지를 처리해야 끝나는데, 본 스레드에서 도는 아래 명령이
+// 같은 잠금을 기다리면 서로 멈춘다(12-22 점검). 본 스레드 안의 올림·내림은 그 사이 다른 스레드 요청이 끼어들지 않는다.
 
 /// 앞 창에 따라 지금 맨 위에 있어야 하나. None = 지금 그대로(우리 창이 앞이면 건드리지 않는다)
 fn want_topmost(fg: &str, same_monitor: bool) -> Option<bool> {
@@ -81,7 +81,6 @@ fn watch(hwnd: isize) {
                 last = (fg, crate::get_foreground_kind());
             }
             if let Some(want) = want_topmost(&last.1, win::same_monitor(hwnd, fg)) {
-                let _g = ORDER.lock();
                 if !ALWAYS.load(Ordering::SeqCst) && want != win::is_topmost(hwnd) {
                     if want {
                         win::up(hwnd)
@@ -107,7 +106,6 @@ pub fn set_always_top(app: tauri::AppHandle, on: bool) {
         let Some(hwnd) = main_hwnd(&app) else { return };
         ALWAYS.store(on, Ordering::SeqCst);
         if on {
-            let _g = ORDER.lock();
             if !win::is_topmost(hwnd) {
                 win::up(hwnd);
             }
@@ -127,7 +125,6 @@ pub fn raise_overlay(app: tauri::AppHandle) {
     #[cfg(windows)]
     if !ALWAYS.load(Ordering::SeqCst) {
         if let Some(hwnd) = main_hwnd(&app) {
-            let _g = ORDER.lock();
             if !win::is_topmost(hwnd) {
                 win::up(hwnd);
                 win::down(hwnd);
