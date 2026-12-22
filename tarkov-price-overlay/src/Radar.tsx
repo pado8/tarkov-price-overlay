@@ -158,6 +158,9 @@ export function loadRadarWidth(): number {
 }
 const WIDE_MAP_CAPW_KEY = "tarkov.wideMode.mapCapW"; // 나란히 보기에서 줄인 지도 가로(0·없음 = 목록 열을 뺀 나머지 전부)
 const WIDE_MAP_CAPW_MIN = 240;
+// 12-09 넓은 화면에서 오른쪽 목록·지도 아래 줄 접기(지도를 넓게).
+const HIDE_SIDE_KEY = "tarkov.radar.hideSide";
+const HIDE_UNDER_KEY = "tarkov.radar.hideBottom";
 const WIDE_SIDE_W = 300 + 12; // 오른쪽 목록 열 기본 폭 + 간격(App.css .radar-side·.radar-maprow)
 
 const STALE_SEC = 15 * 60;
@@ -300,6 +303,16 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     }, 400); // 첫 그리기·높이 맞춤이 끝난 뒤
     return () => window.clearTimeout(id);
   }, []);
+  const [hideSide, setHideSide] = useState<boolean>(() => localStorage.getItem(HIDE_SIDE_KEY) === "1");
+  const [hideUnder, setHideUnder] = useState<boolean>(() => localStorage.getItem(HIDE_UNDER_KEY) === "1");
+  const togglePanel = (key: string, set: (f: (o: boolean) => boolean) => void, statKey: string) =>
+    set((o) => {
+      if (!o) stat(statKey); // 하루 요약 mhs(오른쪽 목록 접음) · mhu(지도 아래 줄 접음)
+      try {
+        localStorage.setItem(key, o ? "0" : "1");
+      } catch {}
+      return !o;
+    });
   const measureFit = () => {
     const el = radarRef.current;
     if (!fill || !el) return;
@@ -326,7 +339,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     const row = el.querySelector(".radar-maprow") as HTMLElement | null;
     if (row) {
       const vertical = getComputedStyle(row).flexDirection === "column";
-      const wMax = Math.max(WIDE_MAP_CAPW_MIN, Math.floor(row.clientWidth - (vertical ? 0 : WIDE_SIDE_W)));
+      const wMax = Math.max(WIDE_MAP_CAPW_MIN, Math.floor(row.clientWidth - (vertical || hideSide ? 0 : WIDE_SIDE_W))); // 목록을 접으면 그 폭까지 지도
       setFitW((cur) => (cur != null && Math.abs(cur - wMax) <= 1 ? cur : wMax));
     }
   };
@@ -728,10 +741,25 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       <Icon name="map" /> {t.radarMini}
     </button>
   );
+  const panelBtns = fill && (
+    <>
+      <button type="button" className={`radar-mini-btn${hideUnder ? " on" : ""}`} aria-pressed={hideUnder} data-tool="hide-under"
+        title={(hideUnder ? t.radarPanelShow : t.radarPanelHide).replace("{name}", t.radarPanelUnder)}
+        onClick={() => togglePanel(HIDE_UNDER_KEY, setHideUnder, "mhu")}>
+        {hideUnder ? "▴" : "▾"} {t.radarPanelUnder}
+      </button>
+      <button type="button" className={`radar-mini-btn${hideSide ? " on" : ""}`} aria-pressed={hideSide} data-tool="hide-side"
+        title={(hideSide ? t.radarPanelShow : t.radarPanelHide).replace("{name}", t.radarPanelList)}
+        onClick={() => togglePanel(HIDE_SIDE_KEY, setHideSide, "mhs")}>
+        {hideSide ? "◂" : "▸"} {t.radarPanelList}
+      </button>
+    </>
+  );
   const sideBtns = (
     <>
       {partyBtn}
       {miniBtn}
+      {panelBtns}
     </>
   );
   const toolbarOf = (withBtns: boolean) => (
@@ -879,16 +907,18 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           <div className="radar-leftcol" style={leftW != null ? { flex: "0 0 auto", width: leftW } : undefined}>
             <RadarMap data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
               onSize={pickWideCap} sizeRange={[WIDE_MAP_CAP_MIN, fitSize ?? wideSize]} onWidth={pickWideCapW} widthRange={[WIDE_MAP_CAPW_MIN, fitW ?? WIDE_MAP_CAPW_MIN]} onSizeReset={resetWideMap} extraTools={sideBtns} />
-            <div className="radar-under">{controls}</div>
+            {!hideUnder && <div className="radar-under">{controls}</div>}
           </div>
-          <div className="radar-side">
-            <div className="radar-side-in">
-              {emptyHint}
-              {colLegend}
-              <FitList t={t}>{rows}</FitList>
-              {hiddenBlock}
+          {!hideSide && (
+            <div className="radar-side">
+              <div className="radar-side-in">
+                {emptyHint}
+                {colLegend}
+                <FitList t={t}>{rows}</FitList>
+                {hiddenBlock}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : (
         <>

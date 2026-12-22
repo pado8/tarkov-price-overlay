@@ -2197,6 +2197,11 @@ html, body, #root {
 .overlay.wide.stack.map-top.portrait .wide-pane { height: calc(100vh - 24px); }
 .overlay.wide.stack.map-top.portrait > .card:not(.wide-pane) { position: absolute; z-index: 5; left: 27px; top: calc(100vh - 23px - var(--side-h, 28vh)); max-height: var(--side-h, 28vh) !important; }
 .overlay.wide.stack.map-top.portrait .radar-side { margin-left: calc(var(--wide-card-w, 280px) + 12px); }
+/* 12-22 피드백 #80·#81: 목록을 접으면(또는 지도 자료가 아직 없으면) 겹쳐 놓을 띠가 없어 카드가 지도·버튼 줄을 덮고, 목록을 다시 펴는 버튼까지 가렸다
+   → 그때는 지도 패널을 줄여 카드 자리를 창 맨 아래에 따로 비운다. 접은 뜻(지도 넓게)대로 카드 자리는 목록 띠의 70% */
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) { --card-h: calc(var(--side-h, 28vh) * 0.7); }
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) .wide-pane { height: calc(100vh - 36px - var(--card-h)); }
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) > .card:not(.wide-pane) { left: 12px; top: calc(100vh - 12px - var(--card-h)); max-height: var(--card-h) !important; }
 .overlay.wide.portrait .radar-maprow { flex-direction: column; align-items: stretch; }
 .overlay.wide.portrait .radar-side { flex: 0 0 auto; height: var(--side-h, 28vh); max-height: var(--side-h, 28vh); }
 
