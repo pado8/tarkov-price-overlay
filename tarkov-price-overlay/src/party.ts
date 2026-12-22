@@ -133,7 +133,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   });
 
   // 진행 퀘스트 공유 → 같이 할 맵 추천. 서버는 넘기기만 하고 기억하지 않으므로: 들어갈 때(hello)·새 사람이 들어올 때(join)·
-  // 내 목록이 바뀔 때만 보낸다(5.5초에 1개, 그 안에 또 바뀌면 최신 것만). 내 목록은 앱이 setMyQuests 로 넣어 준다(추가 기능이 꺼져 있으면 null).
+  // 내 목록이 바뀔 때만 보낸다(5.5초에 1개, 그 안에 또 바뀌면 최신 것만). 내 목록은 앱이 setMyQuests 로 넣어 준다(넣어 준 것이 없으면 null).
   const [shareQuests, setShareQuestsState] = useState<boolean>(() => get(K.shareQ) !== "0");
   const [friendQuests, setFriendQuests] = useState<Record<string, QuestList>>({});
   const [rec, setRec] = useState<PartyRec | null>(null);
