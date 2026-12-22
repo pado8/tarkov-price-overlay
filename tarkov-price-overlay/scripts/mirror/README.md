@@ -1,4 +1,4 @@
-# json.tarkov.dev 일일 미러 (2026-11-03)
+# json.tarkov.dev 일일 미러
 
 - 왜: api.tarkov.dev GraphQL 이 2026-07-21부터 죽어(the-hideout/tarkov-api#474) json.tarkov.dev 가 시세의 단일 출처가 됐다.
 - 무엇: `data-mirror.yml` 을 PUBLIC 배포 저장소 `pado8/tarkov-price-overlay-releases` 의 `.github/workflows/` 에 두면

@@ -1,10 +1,10 @@
 # 데이터 출처 표 (기능별)
 
-2026-11-06 기준. 앱(Tauri 셸 + React + Python 사이드카)과 웹 가이드(생성기·결과물은 11-06부터 별도 저장소)가 **무엇을 어디서 언제 가져오는지**, 실패하면 무엇으로 버티는지, 라이선스 조건이 무엇인지 한 곳에 모은다. 출처를 바꾸거나 기능을 추가하면 이 표부터 고친다.
+앱(Tauri 셸 + React + Python 사이드카)과 웹 가이드(생성기·결과물은 별도 저장소)가 **무엇을 어디서 언제 가져오는지**, 실패하면 무엇으로 버티는지, 라이선스 조건이 무엇인지 한 곳에 모은다. 출처를 바꾸거나 기능을 추가하면 이 표부터 고친다.
 
 라이선스 약칭: **NC** = CC BY-NC-SA(비영리·출처 표시·동일 조건) · **자체** = 이 저장소에서 직접 만든 데이터.
 
-11-13 출처·라이선스 정리: **tarkov.dev 자료(api.tarkov.dev·json.tarkov.dev·assets.tarkov.dev)에는 데이터 라이선스가 명시돼 있지 않다** — MIT 는 사이트 코드 저장소(the-hideout/tarkov-dev)에만, API 코드(tarkov-api·tarkov-data-manager)는 GPL-3.0, API 문서의 자료 출처에 EFT 위키가 들어 있다. MIT 자료 2건(eft-where-am-i 프리셋 표, tarkov-dev maps.json 변환값)의 저작권 줄·전문은 `THIRD_PARTY_NOTICES.txt`(설치본·포터블에 포함). 앱 표기 = 설정 맨 아래 copyrightLine3~5(지도 그림·타일·자료·위키·스토리 CC0·상표 고지).
+**tarkov.dev 자료(api.tarkov.dev·json.tarkov.dev·assets.tarkov.dev)에는 데이터 라이선스가 명시돼 있지 않다** — MIT 는 사이트 코드 저장소(the-hideout/tarkov-dev)에만, API 코드(tarkov-api·tarkov-data-manager)는 GPL-3.0, API 문서의 자료 출처에 EFT 위키가 들어 있다. MIT 자료 2건(eft-where-am-i 프리셋 표, tarkov-dev maps.json 변환값)의 저작권 줄·전문은 `THIRD_PARTY_NOTICES.txt`(설치본·포터블에 포함). 앱 표기 = 설정 맨 아래 copyrightLine3~5(지도 그림·타일·자료·위키·스토리 CC0·상표 고지).
 
 ## 1. 앱
 
@@ -30,8 +30,8 @@
 | 지도: 내 위치·방향 | 게임 스크린샷 파일명의 좌표·쿼터니언 | 스크린샷 때 | — | 이 PC 파일 | `radar.py` |
 | 지도: 현재 맵 | 게임 application 로그 `scene preset path` (표는 eft-where-am-i MIT 참고) | 런타임 | 이름 단어로 추측 | MIT 참고 | `radar.py` |
 | 지도: 탈출구·트랜짓·위험·자물쇠·상자·스폰·보스 좌표 | json `regular/maps`·`maps_{lang}` | 6시간 메모리 캐시 | GitHub 미러 → 문서 없음 | tarkov.dev | `radar.py` |
-| 지도: 지금 있는 탈출구·진영 | `data/extracts_ours.json` ← `scripts/extracts_ours.py`(tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외, 11-13 위키 표에서 바꿈) | 번들 | 거르지 않음 | 자체 | `extract_current.py` |
-| 지도: 탈출 조건 문구 | `extract_conditions.py` — 사실 자료(FACTS) + 우리 문장 틀(_render), 11-13 위키 문장에서 바꿈 | 코드 | — | 자체 | |
+| 지도: 지금 있는 탈출구·진영 | `data/extracts_ours.json` ← `scripts/extracts_ours.py`(tarkov.dev 목록 + 우리 규칙 + 근거 적은 예외) | 번들 | 거르지 않음 | 자체 | `extract_current.py` |
+| 지도: 탈출 조건 문구 | `extract_conditions.py` — 사실 자료(FACTS) + 우리 문장 틀(_render) | 코드 | — | 자체 | |
 | 지도: 배틀 패스 문서 자리 | [szepiz/tarkov-quest-data](https://github.com/szepiz/tarkov-quest-data) `api/firstparty/battlepass.json` 좌표, 이름은 게임 아이템 이름 | 번들(12-09) | 자리가 있는 11개 맵만 | 좌표 **CC0** | `src/battlePassDocs.ts` |
 | 지도·카드: 열쇠가 바닥에 나올 수 있는 자리 | tarkov.dev API 맵 문서(`lootLoose`) | 실시간(지도 문서와 함께) | 열쇠 무더기 지점(20종 이상)은 뺌 | tarkov.dev 데이터 | `python-core/radar.py` `key_spawns` |
 | 지도: 퀘스트 목표·필요 열쇠 | json tasks·items | 6시간 캐시 | 열쇠만 빠짐 | tarkov.dev | `radar.py` |
@@ -62,13 +62,3 @@
 | 프로모 코드 | 자체 목록 + 정리 사이트 6곳 확인(`promo_check.py`) | 매주 | 사실 정보 |
 | 패치·게임 버전·이벤트 | 자체 작성(위키로 경고만) | 빌드 | 자체 |
 | 정확성 검증 | 위키 api.php + json.tarkov.dev | 빌드 뒤 | 검증용 |
-
-## 3. 표기·정리 필요 (11-06 조사에서 나온 것)
-
-- ~~앱 화면·`README.md` 에 위키 출처·CC BY-NC-SA 표기가 없다~~ → 1.3.1 에 표기, 11-13 출처 정리(tarkov.dev 데이터 라이선스 없음·타일·MIT 고지 파일·상표 고지)로 마무리. 위키 유래 3종(탈출구 표·조건 문구·보스 근거)을 우리 자료로 바꾸는 일은 1.3.3(사이트와 같이).
-- `radar.py`·`src/RadarMap.tsx` 머리 주석의 "SVG 는 쓰지 않는다"는 옛 내용 — 10-27부터 SVG 를 쓴다.
-- `README.md`·`CLAUDE.md`·`python-core/README.md` 의 "tarkov.dev GraphQL API 호출" 설명은 옛 내용 — 1순위는 json.tarkov.dev.
-- EasyOCR 모델 파일의 라이선스 표기가 저장소에 없다.
-- `data/story_marks.json` 을 만든 스크립트가 저장소에 없다.
-
-자가 수급(외부 의존 줄이기) 계획은 [data-independence-plan.md](data-independence-plan.md).
