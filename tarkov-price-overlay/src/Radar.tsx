@@ -307,7 +307,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const [hideUnder, setHideUnder] = useState<boolean>(() => localStorage.getItem(HIDE_UNDER_KEY) === "1");
   const togglePanel = (key: string, set: (f: (o: boolean) => boolean) => void, statKey: string) =>
     set((o) => {
-      if (!o) stat(statKey); // 하루 요약 mhs(오른쪽 목록 접음) · mhu(지도 아래 줄 접음)
+      if (!o) stat(statKey); // 하루 요약 mfs(오른쪽 목록 접음) · mhu(지도 아래 줄 접음)
       try {
         localStorage.setItem(key, o ? "0" : "1");
       } catch {}
@@ -750,7 +750,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       </button>
       <button type="button" className={`radar-mini-btn${hideSide ? " on" : ""}`} aria-pressed={hideSide} data-tool="hide-side"
         title={(hideSide ? t.radarPanelShow : t.radarPanelHide).replace("{name}", t.radarPanelList)}
-        onClick={() => togglePanel(HIDE_SIDE_KEY, setHideSide, "mhs")}>
+        onClick={() => togglePanel(HIDE_SIDE_KEY, setHideSide, "mfs")}>
         {hideSide ? "◂" : "▸"} {t.radarPanelList}
       </button>
     </>
