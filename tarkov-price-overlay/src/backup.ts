@@ -11,7 +11,7 @@ export const BACKUP_KEYS: readonly string[] = [
   "tarkov.cardWidth", "tarkov.cardHeight", "tarkov.settingsHeight",
   "tarkov.history", "tarkov.pinned", "tarkov.questDisplayMode", "tarkov.manualQuestDone", "tarkov.manualQuestStarted",
   "tarkov.hideoutLevels", "tarkov.hideoutMgmtLevel",
-  "tarkov.soundOn", "tarkov.showInTaskbar", "tarkov.hoverDodge", "tarkov.hoverDodgeMod", "tarkov.dodgeAnyWindow",
+  "tarkov.soundOn", "tarkov.showInTaskbar", "tarkov.alwaysTop", "tarkov.hoverDodge", "tarkov.hoverDodgeMod", "tarkov.dodgeAnyWindow",
   "tarkov.autoCheckUpdate", "tarkov.autoInstallUpdate",
   // 알림
   "tarkov.priceAlarmOn", "tarkov.priceAlarms",

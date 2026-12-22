@@ -36,6 +36,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode; 
     const name = error instanceof Error ? error.name : typeof error;
     invoke("log_msg", { msg: `React: ErrorBoundary(${this.props.where}) caught ${name}` }).catch(() => {});
     stat("ueb");
+    // 클릭 투과는 App 안에서만 켜고 끈다 — App 이 떨어져 나가면 켜진 채 남아 아래 단추가 안 눌린다
+    invoke("set_click_through", { ignore: false }).catch(() => {});
   }
 
   render() {

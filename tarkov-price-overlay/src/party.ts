@@ -490,7 +490,9 @@ export function useParty({ onCount, onHello }: Opts = {}) {
     };
   }, [connect]);
 
-  const shown = friends.map((f) => (aliases[f.mid] ? { ...f, name: aliases[f.mid], orig: f.name } : f));
+  // 남이 보낸 mid 가 "__proto__" 같은 이름이면 aliases[mid] 가 객체를 집어 화면이 죽는다 — 내가 적어 둔 글자일 때만 쓴다
+  const aliasOf = (mid: string) => (Object.prototype.hasOwnProperty.call(aliases, mid) && typeof aliases[mid] === "string" ? aliases[mid] : "");
+  const shown = friends.map((f) => (aliasOf(f.mid) ? { ...f, name: aliasOf(f.mid), orig: f.name } : f));
   return { code, name, setName, applyName, share, setShare, status, pauseWhy, resume, me, friends: shown, setAlias, create, join, leave, sendPos,
     shareQuests, setShareQuests, friendQuests, setMyQuests, questsOn, rec, setRec };
 }

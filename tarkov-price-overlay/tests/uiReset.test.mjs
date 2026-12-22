@@ -36,3 +36,12 @@ test("두 번 눌러도 사본 키는 지우지 않고 새로 덮는다", () => 
   assert.equal(JSON.parse(s.getItem(SNAPSHOT_KEY)).at, 2);
   assert.equal(s.getItem("tarkov.installId"), "iid");
 });
+
+test("퀘스트 진행·은신처·지도 자료 동의는 남기고, 깨진 진행 값은 지운다(12-22)", () => {
+  const s = new MemStore({
+    "tarkov.hideoutLevels": "{\"a\":2}", "tarkov.manualQuestDone": "[\"q1\"]", "tarkov.mapShare.asked": "1", "tarkov.mapShare.on": "0",
+    "tarkov.radar.myLabels": "{broken", "tarkov.manualQuestStarted": "null", "tarkov.hotkey": "F2",
+  });
+  assert.equal(resetUiSettings(s, 1), 3);
+  assert.deepEqual([...s.m.keys()].sort(), ["tarkov.crashResetSnapshot", "tarkov.hideoutLevels", "tarkov.manualQuestDone", "tarkov.mapShare.asked", "tarkov.mapShare.on"]);
+});

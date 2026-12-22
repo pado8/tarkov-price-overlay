@@ -1136,6 +1136,12 @@ export function RadarMap({ data, lang, t, showScav, onToggleScav, layers, onTogg
   const onMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d || !v) return;
+    // 아이콘을 잡고 끌다 지도 밖에서 놓으면 놓음(pointerup)이 여기로 안 온다 — 단추가 안 눌린 채 움직이면 끌기를 끝낸다
+    if (e.buttons === 0) {
+      dragRef.current = null;
+      setDragging(false);
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;

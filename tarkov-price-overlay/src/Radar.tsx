@@ -730,6 +730,8 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     <button type="button" className={`radar-mini-btn radar-party-btn${showParty || party.code ? " on" : ""}`} onClick={() => {
       if (!showParty) stat("pbc");
       if (!showParty && fill) setShowHelp(false);
+      // 아래 줄을 접어 둔 채 누르면 파티 창이 그 안에 있어 안 보인다 — 접힌 것을 펴고 연다
+      if (fill && hideUnder) { try { localStorage.setItem(HIDE_UNDER_KEY, "0"); } catch {} setHideUnder(false); setShowParty(true); return; }
       setShowParty((v) => !v);
     }} aria-expanded={showParty} data-tool="party">
       👥 {t.partyBtn}

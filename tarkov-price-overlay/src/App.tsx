@@ -3338,6 +3338,8 @@ function App() {
           misses++;
           return;
         }
+        // 위 await 두 번 사이에 F2 조회가 시작됐으면 물러난다 — 안 그러면 자동 조회가 그 조회를 끊고, 못 읽으면 '조회 중'만 남는다
+        if (lookupInFlightRef.current) return;
         armed = false;
         lookedAt = { x: c.x, y: c.y };
         // 멈춘 뒤 툴팁이 보이기까지(0.25초 단위) — EFT 툴팁 지연 실측용. 처음 확인에 이미 있었으면 'already'
@@ -5747,16 +5749,15 @@ function App() {
             void downloadUpdateQuietly(update);
           }
         }
+      } else if (decision.kind === "held") {
+        // 아직 차례가 아닌 새 버전 — 이미 안내 중이거나 받아 둔 앞 버전은 그대로 둔다(지우면 받아 둔 업데이트가 사라진다)
+        log(`update: ${offered?.version} is rolling out (${decision.rollout}%) — not this install yet`);
+        reportUpdateCheck(`held:${(offered?.version ?? "").slice(0, 16)}`);
       } else {
         pendingUpdateRef.current = null;
         setUpdateInfo(null);
-        if (decision.kind === "held") {
-          log(`update: ${offered?.version} is rolling out (${decision.rollout}%) — not this install yet`);
-          reportUpdateCheck(`held:${(offered?.version ?? "").slice(0, 16)}`);
-        } else {
-          log(`update: up to date (${APP_VERSION})`);
-          reportUpdateCheck("none");
-        }
+        log(`update: up to date (${APP_VERSION})`);
+        reportUpdateCheck("none");
         invoke("update_clear_saved").catch(() => {}); // 받아 둔 옛 파일이 남아 있으면 지운다
       }
     } catch (e) {
