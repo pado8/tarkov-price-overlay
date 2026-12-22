@@ -597,7 +597,7 @@ export const T = {
     clearHistory: "전체 기록 지우기",
     updateAvailable: "새 버전",
     updateOpen: "다운로드",
-    rollbackAvailable: "v{cur} 에 문제가 있어 v{to} 버전으로 되돌리는 것을 권해요",
+    rollbackAvailable: "v{cur}에 문제가 있어 v{to} 버전으로 되돌리는 것을 권해요",
     rollbackBtn: "이전 버전으로 되돌리기",
     updateInstall: "지금 설치",
     updateStartTitle: "업데이트 시작",
