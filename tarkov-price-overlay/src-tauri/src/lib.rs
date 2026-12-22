@@ -2581,6 +2581,7 @@ pub fn run() {
             update_cache::update_install_saved,
             update_cache::update_saved_version,
             update_cache::update_clear_saved,
+            update_cache::update_rollback_ok,
             register_lookup_mouse,
             register_toggle_mouse,
             set_hotkey_passthrough,

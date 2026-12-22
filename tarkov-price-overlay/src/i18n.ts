@@ -593,6 +593,8 @@ export const T = {
     clearHistory: "전체 기록 지우기",
     updateAvailable: "새 버전",
     updateOpen: "다운로드",
+    rollbackAvailable: "v{cur} 에 문제가 있어 v{to} 버전으로 되돌리는 것을 권해요",
+    rollbackBtn: "이전 버전으로 되돌리기",
     updateInstall: "지금 설치",
     updateStartTitle: "업데이트 시작",
     updateStartGuide:
@@ -1377,6 +1379,8 @@ export const T = {
     clearHistory: "Clear all history",
     updateAvailable: "New version",
     updateOpen: "Download",
+    rollbackAvailable: "v{cur} has a problem — we recommend going back to v{to}",
+    rollbackBtn: "Go back to the previous version",
     updateInstall: "Install now",
     updateStartTitle: "Starting update",
     updateStartGuide:
@@ -2160,6 +2164,8 @@ export const T = {
     clearHistory: "Очистить всю историю",
     updateAvailable: "Новая версия",
     updateOpen: "Скачать",
+    rollbackAvailable: "В v{cur} обнаружена проблема — рекомендуем вернуться к v{to}",
+    rollbackBtn: "Вернуться к прошлой версии",
     updateInstall: "Установить сейчас",
     updateStartTitle: "Запуск обновления",
     updateStartGuide:
@@ -2939,6 +2945,8 @@ export const T = {
     clearHistory: "清除全部记录",
     updateAvailable: "新版本",
     updateOpen: "下载",
+    rollbackAvailable: "v{cur} 存在问题，建议退回到 v{to}",
+    rollbackBtn: "退回上一版本",
     updateInstall: "立即安装",
     updateStartTitle: "开始更新",
     updateStartGuide: "程序现在将关闭并自动更新。\n\n安装程序（setup）需要一些时间下载并启动——请等待安装窗口出现！",

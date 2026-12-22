@@ -5,7 +5,8 @@
 //! `updates\setup-<버전>.bin` 에 두고, 설치 직전과 다음 실행 때 같은 공개 키로 서명을 다시 검증한 뒤에만 설치한다.
 //! 플러그인의 `install` 은 서명을 검증하지 않으므로(검증은 `download` 안에서만) 이 검증을 빼면 안 된다.
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine;
@@ -78,6 +79,32 @@ pub fn check_signed_version(signature_b64: &str, version: &str) -> Result<(), St
     }
 }
 
+/// 되돌리기 허가 글(1.4.3) — 배포 서명 키로 이 글에 서명한 것만 낮은 버전 설치를 허락한다. scripts/release-rollback.ps1 이 같은 글을 만든다.
+/// from 이 들어 있어 다른 버전을 쓰는 사람에게 옮겨 쓸 수 없다.
+pub fn rollback_text(from: &str, to: &str) -> String {
+    format!("tpo-rollback\nfrom={from}\nto={to}\n")
+}
+
+/// latest.json 의 rollback 목록에서 from → to 허가를 찾아 서명을 확인한다. 없거나 틀리면 Err(낮은 버전은 설치하지 않음).
+pub fn check_rollback(raw: &serde_json::Value, from: &str, to: &str, pubkey_b64: &str) -> Result<(), String> {
+    let sig = raw
+        .get("rollback")
+        .and_then(|r| r.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|x| x.get("from").and_then(|v| v.as_str()) == Some(from) && x.get("to").and_then(|v| v.as_str()) == Some(to))
+        .find_map(|x| x.get("sig").and_then(|v| v.as_str()))
+        .ok_or_else(|| "rollback_not_allowed".to_string())?;
+    verify(rollback_text(from, to).as_bytes(), sig, pubkey_b64)
+}
+
+/// 되돌리기 배너를 띄우기 전에 허가 서명을 확인한다(가짜 안내가 뜨지 않게). 설치 때 update_download 가 다시 확인한다.
+#[tauri::command]
+pub fn update_rollback_ok(app: AppHandle, to: String, sig: String) -> bool {
+    let from = env!("CARGO_PKG_VERSION");
+    pubkey(&app).and_then(|k| verify(rollback_text(from, &to).as_bytes(), &sig, &k)).is_ok()
+}
+
 /// keep 버전 파일만 남기고 지운다(None 이면 전부).
 fn clear_except(app: &AppHandle, keep: Option<&str>) {
     let Ok(d) = dir(app) else { return };
@@ -112,8 +139,15 @@ pub async fn update_download(app: AppHandle, version: String) -> Result<bool, St
     // 12-18 주말 점검 6차 ④: 플러그인 기본은 시간 제한 없음(reqwest timeout·read_timeout None) — 연결만 잡고 응답을 안 주는
     // 서버(프록시·백신)면 확인·받기가 끝나지 않아 그 실행 동안 업데이트가 전부 멈췄다. 전체 시간 제한은 느린 회선의 291MB 받기를
     // 끊으니 '연결 15초 · 아무것도 안 오는 60초'만. configure_client 는 받은 Update 에도 그대로 넘어가 설치 파일 받기까지 적용된다.
+    // 1.4.3 되돌리기: 낮은 버전도 일단 받아 보고(비교 함수), 낮으면 서명된 허가가 있을 때만 이어 간다.
+    let lower = Arc::new(AtomicBool::new(false));
+    let seen = lower.clone();
     let upd = app
         .updater_builder()
+        .version_comparator(move |cur, rel| {
+            seen.store(rel.version < cur, Ordering::Relaxed);
+            rel.version != cur
+        })
         .configure_client(|c| c.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)))
         .build()
         .map_err(|e| e.to_string())?
@@ -127,6 +161,10 @@ pub async fn update_download(app: AppHandle, version: String) -> Result<bool, St
     check_signed_version(&upd.signature, &upd.version)?; // 12-19 app-074 — 받기 전에(291MB 를 헛받지 않게)
     let path = file_for(&app, &upd.version)?;
     let key = pubkey(&app)?;
+    if lower.load(Ordering::Relaxed) {
+        check_rollback(&upd.raw_json, &upd.current_version, &upd.version, &key)?;
+        println!("[update] rollback {} -> {} allowed by signature", upd.current_version, upd.version);
+    }
     let mut fresh = true;
     if let Ok(bytes) = std::fs::read(&path) {
         if verify(&bytes, &upd.signature, &key).is_ok() {
@@ -230,6 +268,25 @@ mod tests {
         };
         assert!(super::check_signed_version(sig.trim(), "1.4.0").is_ok());
         assert!(super::check_signed_version(sig.trim(), "9.9.9").unwrap_err().contains("version_mismatch"));
+    }
+
+    /// 되돌리기 허가 — 시험용 키로 만든 진짜 서명(tests/fixtures/rollback.json). from·to 를 바꾸거나 다른 키면 거부.
+    #[test]
+    fn rollback_needs_matching_signature() {
+        use super::{check_rollback as c, rollback_text};
+        let fx: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/rollback.json")).unwrap();
+        let key = fx["pubkey"].as_str().unwrap();
+        assert_eq!(rollback_text("1.4.3", "1.4.2"), "tpo-rollback\nfrom=1.4.3\nto=1.4.2\n");
+        assert!(c(&fx, "1.4.3", "1.4.2", key).is_ok());
+        assert_eq!(c(&fx, "1.4.4", "1.4.2", key).unwrap_err(), "rollback_not_allowed");
+        assert_eq!(c(&serde_json::json!({}), "1.4.3", "1.4.2", key).unwrap_err(), "rollback_not_allowed");
+        // 남의 허가 서명을 다른 버전에 옮겨 붙임
+        let sig = fx["rollback"][0]["sig"].as_str().unwrap();
+        let moved = serde_json::json!({ "rollback": [{ "from": "1.4.4", "to": "1.3.0", "sig": sig }] });
+        assert!(c(&moved, "1.4.4", "1.3.0", key).unwrap_err().starts_with("sig:"));
+        // 앱에 든 진짜 공개 키로는 시험용 서명이 통하지 않는다
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert!(c(&fx, "1.4.3", "1.4.2", conf["plugins"]["updater"]["pubkey"].as_str().unwrap()).is_err());
     }
 
     /// 실제 릴리즈 설치 파일·서명으로(빌드 폴더에 있을 때만): 그대로면 통과, 다른 버전 서명·1바이트 변조는 거부.

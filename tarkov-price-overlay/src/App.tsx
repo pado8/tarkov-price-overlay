@@ -31,6 +31,7 @@ import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partS
 import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
+import { decideUpdate } from "./updatePolicy";
 import { MINI_LABEL, type MiniPayload } from "./MiniWindow";
 import { PEEK_OFF, peekModRecord, peekStep, type PeekEvent, type PeekMode, type PeekState } from "./miniPeek";
 import { sellAdvice, stillNeeded, WEAK_ALTERNATIVES, type AdviceQuest, type AdviceHideout } from "./sellAdvice";
@@ -162,7 +163,7 @@ async function fetchDiagnostics(): Promise<Diagnostics | null> {
   }
 }
 
-type UpdateInfo = { version: string; notes: string | null };
+type UpdateInfo = { version: string; notes: string | null; rollback?: boolean }; // rollback = 이전 버전으로 되돌리기 안내
 
 // Phases for the in-app updater UI:
 //   idle       — no update or user hasn't clicked Install yet
@@ -2940,6 +2941,7 @@ function App() {
   }, [autoInstallUpdate]);
   // 서버 공지의 min_version 보다 낮은 버전이면 차단 화면(11-03 최소 버전 레버)
   const [forcedMinVersion, setForcedMinVersion] = useState<string | null>(null);
+  const forcedMinRef = useRef<string | null>(null);
   // 11-20 옛 버전 안내 칸: 공지 응답의 notice_below {version, ko, en, ru, zh} — 내 버전이 더 낮으면 조회 카드에 한 줄.
   // 닫으면 그 조회에서만 숨고 다음 조회에 다시 보인다. 칸이 없으면 아무것도 안 한다(서버 쪽은 필요할 때 추가)
   const [noticeBelow, setNoticeBelow] = useState<Partial<Record<Lang, string>> | null>(null);
@@ -5654,7 +5656,8 @@ function App() {
   useEffect(() => {
     updatePhaseRef.current = updatePhase;
   }, [updatePhase]);
-  const checkForUpdate = async () => {
+  // manual = 설정의 '지금 확인' — 나눠서 배포(rollout) 차례가 아니어도 새 버전을 보여 준다
+  const checkForUpdate = async (manual = false) => {
     // Block only while an install is genuinely in progress. "error" must
     // NOT block: otherwise one failed download froze update checks forever
     // (4h ticks + the manual button all silently no-oped until restart).
@@ -5677,8 +5680,29 @@ function App() {
     try {
       // 12-18 6차 ④: 시간 제한이 없어 연결만 잡고 응답을 안 주는 서버(프록시·백신)면 그 실행 동안 확인·설치가 전부 멈췄다.
       // latest.json 은 작으니 요청 전체 30초. (설치 파일 받기의 제한은 Rust update_cache.rs — 연결 15초·무응답 60초)
-      const update = await checkForAppUpdate({ timeout: 30000 });
+      // 1.4.3 allowDowngrades: 되돌리기 안내를 위해 낮은 버전도 받아 본다 — 서명된 허가가 없으면 아래에서 '없음'으로 친다(updatePolicy.ts)
+      const offered = await checkForAppUpdate({ timeout: 30000, allowDowngrades: true });
       setUpdateCheckedAt(Date.now());
+      const decision = offered
+        ? decideUpdate({
+            current: APP_VERSION,
+            offered: offered.version,
+            raw: offered.rawJson,
+            installId: ensureInstallId(),
+            skipRollout:
+              manual || !!forcedMinRef.current || pendingUpdateRef.current?.version === offered.version || readPendingUpdate() === offered.version,
+          })
+        : ({ kind: "none" } as const);
+      if (offered && decision.kind === "rollback" && (await invoke<boolean>("update_rollback_ok", { to: offered.version, sig: decision.sig }).catch(() => false))) {
+        // 되돌리기는 스스로 받거나 설치하지 않는다 — 배너에서 누른 사람만
+        pendingUpdateRef.current = offered;
+        setUpdateInfo({ version: offered.version, notes: null, rollback: true });
+        setUpdatePhase("idle");
+        log(`update: rollback ${APP_VERSION} -> ${offered.version} offered`);
+        reportUpdateCheck(`rollback:${offered.version.slice(0, 16)}`);
+        return;
+      }
+      const update = decision.kind === "update" ? offered : null;
       if (update) {
         if (updatePhaseRef.current === "downloaded" && pendingUpdateRef.current?.version === update.version) return; // 이미 받아 둔 그 버전
         pendingUpdateRef.current = update;
@@ -5705,8 +5729,13 @@ function App() {
       } else {
         pendingUpdateRef.current = null;
         setUpdateInfo(null);
-        log(`update: up to date (${APP_VERSION})`);
-        reportUpdateCheck("none");
+        if (decision.kind === "held") {
+          log(`update: ${offered?.version} is rolling out (${decision.rollout}%) — not this install yet`);
+          reportUpdateCheck(`held:${(offered?.version ?? "").slice(0, 16)}`);
+        } else {
+          log(`update: up to date (${APP_VERSION})`);
+          reportUpdateCheck("none");
+        }
         invoke("update_clear_saved").catch(() => {}); // 받아 둔 옛 파일이 남아 있으면 지운다
       }
     } catch (e) {
@@ -5721,6 +5750,16 @@ function App() {
       setUpdateChecking(false);
     }
   };
+
+  // 최소 버전에 걸렸는데 첫 확인이 '아직 차례가 아님'으로 끝났으면 차단 화면에 설치 버튼이 없다 — 비율을 무시하고 다시 확인
+  useEffect(() => {
+    forcedMinRef.current = forcedMinVersion;
+    if (!forcedMinVersion) return;
+    const id = window.setTimeout(() => {
+      if (!pendingUpdateRef.current) void checkForUpdate();
+    }, 8000);
+    return () => clearTimeout(id);
+  }, [forcedMinVersion]);
 
   const reportUpdateCheck = (detail: string) => {
     if (updateCheckReportedRef.current === detail) return;
@@ -5826,7 +5865,7 @@ function App() {
     if (nextLaunch) {
       reportEvent("update_apply", "install_next_launch");
     } else if (!portableSwitch) {
-      reportEvent("update_apply", "install_now");
+      reportEvent("update_apply", updateInfo?.rollback ? `rollback_from:${APP_VERSION}` : "install_now");
       // Tell the user what's about to happen: the app closes and the installer
       // downloads + launches with a gap before the setup window appears. Without
       // this, that silent gap reads like the update stalled. (t is the active
@@ -7820,7 +7859,10 @@ function App() {
             {updatePhase === "idle" && (
               <>
                 <span className="update-text">
-                  <Icon name="update" /> {t.updateAvailable} <strong>v{updateInfo.version}</strong>
+                  <Icon name="update" />{" "}
+                  {updateInfo.rollback
+                    ? t.rollbackAvailable.replace("{cur}", APP_VERSION).replace("{to}", updateInfo.version)
+                    : <>{t.updateAvailable} <strong>v{updateInfo.version}</strong></>}
                   {/* One-line release notes: seeing WHAT the update brings is
                       the cheapest adoption nudge there is. */}
                   {updateInfo.notes && (
@@ -7828,7 +7870,7 @@ function App() {
                       {" "}— {updateInfo.notes.split("\n")[0].slice(0, 120)}
                     </span>
                   )}
-                  {isPortable && (
+                  {isPortable && !updateInfo.rollback && (
                     <span className="update-portable-hint">
                       {" "}— {t.updatePortableHint}
                     </span>
@@ -7838,9 +7880,11 @@ function App() {
                   // 1.2.7: 포터블도 같은 설치 파일로 '설치판으로 전환'(동의 후). 포터블 폴더는 그대로 남고
                   // 설정·진행은 이어진다. 새 포터블 ZIP 을 직접 받고 싶은 사람을 위해 페이지 버튼도 남긴다.
                   <>
-                    <button className="reset-btn update-btn" onClick={startPortableSwitch} title={t.updatePortableHint}>
-                      {t.portableSwitchBtn}
-                    </button>
+                    {!updateInfo.rollback && (
+                      <button className="reset-btn update-btn" onClick={startPortableSwitch} title={t.updatePortableHint}>
+                        {t.portableSwitchBtn}
+                      </button>
+                    )}
                     <button
                       className="reset-btn"
                       onClick={() =>
@@ -7857,7 +7901,7 @@ function App() {
                     className="reset-btn update-btn"
                     onClick={installUpdate}
                   >
-                    {t.updateInstall}
+                    {updateInfo.rollback ? t.rollbackBtn : t.updateInstall}
                   </button>
                 )}
                 <button
@@ -9343,7 +9387,7 @@ function App() {
                   // otherwise the banner stays muted (updateInfo.version ===
                   // dismissedUpdate) and the click looks like it did nothing.
                   setDismissedUpdate(null);
-                  checkForUpdate();
+                  checkForUpdate(true);
                 }}
                 disabled={updateChecking}
               >
