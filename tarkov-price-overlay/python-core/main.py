@@ -2118,7 +2118,7 @@ def radar_map(map: str, lang: str = "ko", game_mode: str = "regular") -> dict:
     """전체 지도(2단계)용 정적 좌표: 탈출구·트랜짓·위험 구역(윤곽)·잠긴 문·상자·스폰·고정 무기·스위치.
     tarkov.dev API 좌표만 쓴다(SVG 지도 없음). 맵·언어별 캐시."""
     from radar import map_features
-    doc = map_features(map, lang, "pve" if game_mode == "pve" else "regular")  # 보스·광신도는 모드별
+    doc = map_features(map, lang, game_mode if game_mode in ("pve", "pvp-season") else "regular")  # 보스·광신도는 모드별, 시즌은 그 모드에만 있는 탈출구도
     if doc is None:
         raise HTTPException(status_code=404, detail="unknown_map")
     return doc

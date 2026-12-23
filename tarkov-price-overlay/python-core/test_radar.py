@@ -428,10 +428,17 @@ r._BOSS_USER = {"maps": {"woods": [
     {"kind": "boss", "mobs": [{"mob": "bossPartisan", "chance": 0.25}], "pts": [[0, 0], [100, 50]], "shape": "any", "main": False, "at": [1, 1]},
     {"kind": "cult", "mobs": [{"mob": "sectantPriest", "chance": 0.2}], "zone": "Zone9", "pts": [[50, 50]], "shape": "hull"},
     {"kind": "cult", "mobs": [{"mob": "sectantWarrior", "chance": 0.1}], "pts": [], "shape": "any"},
-    {"kind": "cult", "mobs": [{"mob": "sectantPriest", "chance": 0.3}], "pts": [[0, 0], [40, 0], [40, 40], [0, 40]], "shape": "round", "r": 300}]}}
+    {"kind": "cult", "mobs": [{"mob": "sectantPriest", "chance": 0.3}], "pts": [[0, 0], [40, 0], [40, 40], [0, 40]], "shape": "round", "r": 300}],
+    "reserve": [{"kind": "boss", "mobs": [{"mob": "bossKojaniy", "chance": 1}], "pts": [[0, 0]], "shape": "any"}]}}
 _um = {"normalizedName": "woods", "spawns": [], "bosses": [{"mob": "bossKojaniy", "spawnChance": 1, "spawnLocations": [{"spawnKey": "ZoneWoodCutter", "name": "W", "chance": 1, "positions": [{"x": -2, "z": -75}]}]}]}
 _uz = r.boss_zones(_um, {"bossBully": "르샬라", "ZoneDorm": "기숙사"}, {})
 eq("사용자 구역: 그 맵은 게임 자료 대신 사용자 것만(보스·점이 빈 구역은 건너뜀)", len(_uz), 3)
+# 표를 만든 뒤 생긴 보스(표 어느 맵에도 없는 코드)만 게임 자료로 더한다 — 표의 다른 맵에 있는 보스(위 bossKojaniy)는 더하지 않는다
+_um2 = dict(_um, bosses=_um["bosses"] + [{"mob": "bossNewOne", "spawnChance": 0.4, "spawnLocations": [{"spawnKey": "ZoneNew", "name": "N", "chance": 0.5, "positions": [{"x": 7, "z": 8}]}]},
+                                         {"mob": "pmcBotNew", "spawnChance": 1, "spawnLocations": []}, {"mob": "Sentry", "spawnChance": 1, "spawnLocations": []}])
+_uz2 = r.boss_zones(_um2, {"bossBully": "르샬라", "ZoneDorm": "기숙사"}, {})
+eq("사용자 구역: 표에 없는 새 보스만 더함(사용자 구역은 그대로 앞에)", (_uz2[:3] == _uz, [(z["pts"], z["bosses"]) for z in _uz2[3:]]), (True, [([[7.0, 8.0]], [{"name": "bossNewOne", "chance": 0.2}])]))
+eq("사용자 구역: 광신도는 새 보스를 더하지 않음", len(r.boss_zones(_um2, {}, {}, cult=True)), len(r.boss_zones(_um, {}, {}, cult=True)))
 eq("사용자 구역: 찍은 점 그대로 + 다각형·아이콘 자리·이름 키 번역·확률 큰 순", _uz[0],
    {"name": "기숙사", "pts": [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], "bosses": [{"name": "bossKnight", "chance": 0.5}, {"name": "르샬라", "chance": 0.3}],
     "anywhere": False, "main": True, "poly": True, "at": [5.0, 5.0], "label": "기숙사 뒤"})

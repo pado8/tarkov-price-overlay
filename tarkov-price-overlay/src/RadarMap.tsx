@@ -223,6 +223,8 @@ const floorFor = (slug: string | null | undefined, raid: number | null | undefin
 let warmImg: HTMLImageElement | null = null; // 디코드가 끝나기 전에 GC 되지 않게 붙잡아 둔다
 // '내 탈출구만'을 새로 읽은 목록마다 한 번 켠다(아래 RadarMap) — 패널이 다시 만들어져도 같은 목록엔 다시 켜지 않게 모듈에 둔다
 let exitsAppliedFor: string | null = null;
+// 맵 문서를 모드별로 따로 받는 열쇠 — PVE·시즌은 보스 목록(시즌은 그 모드에만 있는 탈출구도)이 다를 수 있다
+const mapModeKey = (mode: string): string => (mode === "pve" || mode === "pvp-season" ? mode : "");
 export function prefetchMap(slug: string, lang: string, mode = "regular"): void {
   const warm = (d: MapDoc) => {
     if (!d.img) return;
@@ -233,13 +235,13 @@ export function prefetchMap(slug: string, lang: string, mode = "regular"): void 
     warmImg = im;
     im.decode?.().catch(() => {});
   };
-  const key = `${slug}|${lang}|${mode === "pve" ? "pve" : ""}`;
+  const key = `${slug}|${lang}|${mapModeKey(mode)}`;
   const hit = cache.get(key);
   if (hit) {
     warm(hit);
     return;
   }
-  fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mode === "pve" ? "pve" : "regular"}`)
+  fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mapModeKey(mode) || "regular"}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d: MapDoc) => {
       cache.set(key, d);
@@ -371,7 +373,7 @@ function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
 // mode: 보스·광신도는 PVE 자료가 따로 있다(예: 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
 function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean } {
-  const mk = mode === "pve" ? "pve" : "";
+  const mk = mapModeKey(mode);
   const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}|${mk}`) ?? null : null);
   const [err, setErr] = useState(false);
   useEffect(() => {

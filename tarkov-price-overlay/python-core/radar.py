@@ -1843,8 +1843,12 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
         if zn and ok(s.get("position")):
             by_zone.setdefault(zn, []).append([round(float(s["position"]["x"]), 1), round(float(s["position"]["z"]), 1)])
     user = _user_boss_zones(m, loc_maps, loc_en, cult)
-    if user is not None:  # 손으로 직접 찍은 구역이 있는 맵은 게임 자료 계산 대신 그것만 쓴다
-        return user
+    if user is not None:  # 손으로 직접 찍은 구역이 있는 맵은 게임 자료 계산 대신 그것을 쓴다
+        fresh = set() if cult else _new_boss_mobs(m)
+        if not fresh:
+            return user
+        # 표를 만든 뒤 게임에 새로 생긴 보스(표 어느 맵에도 없는 코드)는 표에 자리가 없어 통째로 빠진다 → 그 보스만 게임 자료 계산으로 더한다
+        m = dict(m, bosses=[b for b in m.get("bosses") or [] if b.get("mob") in fresh])
     zones: dict = {}
     spots = BOSS_SPOTS.get(m.get("normalizedName") or "", {})
     for b in m.get("bosses") or []:
@@ -1919,7 +1923,18 @@ def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: boo
             mains = {max(range(len(groups)), key=lambda k: len(groups[k]))}
         for k, grp in enumerate(groups):
             out.append({**z, "pts": grp, "main": k in mains})
-    return out
+    return (user or []) + out
+
+
+def _new_boss_mobs(m: dict) -> set:
+    """이 맵 게임 자료의 보스 가운데 boss_user.json 어느 맵에도 없는 코드(= 표를 만든 뒤 생긴 보스).
+    PMC·보스 아닌 무리·광신도는 뺀다. 표에 있는 보스를 이 맵에서 일부러 뺀 경우는 건드리지 않는다(표 전체 기준이라)."""
+    known = {"bossKnight" if b.get("mob") == "Goons" else b.get("mob")
+             for rows in (boss_user_doc().get("maps") or {}).values() if isinstance(rows, list)
+             for z in rows if isinstance(z, dict) for b in z.get("mobs") or [] if isinstance(b, dict)}
+    return {mob for b in m.get("bosses") or []
+            if (mob := b.get("mob")) and not mob.startswith("pmc") and mob not in NON_BOSS_MOBS
+            and mob not in CULT_MOBS and mob not in known}
 
 
 _BOSS_USER: Optional[dict] = None
@@ -3433,13 +3448,22 @@ def _fit_then_unify(doc: dict, slug: str) -> dict:
     return rim_hazards(unify_hazards(doc), slug)
 
 
+def _with_mode_extracts(m: dict, m_mode: dict) -> tuple[dict, int]:
+    """일반 맵 자료에 그 모드 문서에만 있는 탈출구를 더한 사본과 더한 개수. 같은 탈출구 = 이름 키·진영이 같은 줄.
+    일반 자료 줄은 그대로 둔다(좌표·조건을 손본 기록이 그 줄에 붙어 있다)."""
+    have = {(e.get("name"), e.get("faction")) for e in m.get("extracts") or []}
+    only = [e for e in m_mode.get("extracts") or [] if isinstance(e, dict) and (e.get("name"), e.get("faction")) not in have]
+    return (dict(m, extracts=list(m.get("extracts") or []) + only), len(only)) if only else (m, 0)
+
+
 def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional[dict]:
     """전체 지도용 정적 좌표 문서(맵·언어·모드별 캐시). 없는 맵이면 None.
     mode="pve" 면 보스·광신도만 PVE 자료로 바꾼다(PVE 자료에만 있는 보스·다른 확률:
     시내 콜론타이 75%·카반 75% vs PVP 카반 60%). 좌표·탈출구 등은 모드와 상관없이 같아 일반 자료 그대로."""
     slug = EVENT_MAPS.get(slug, slug)
     pve = mode == "pve"
-    key = (slug, lang, pve)
+    season = mode == "pvp-season"
+    key = (slug, lang, mode if (pve or season) else "")
     with _data_lock:
         hit = _map_cache.get(key)
         if hit and time.time() - hit[0] < _DATA_TTL:
@@ -3447,10 +3471,21 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     missed0 = _missed_mark()
     maps = (_doc("regular/maps") or {}).get("maps") or {}
     m = next((x for x in maps.values() if x.get("normalizedName") == slug), None)
+    # PVE·시즌 문서의 같은 맵 — 보스 목록·확률은 그쪽 것, 시즌은 그 모드에만 있는 탈출구도 더한다
+    m_mode = (next((x for x in ((_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
+              if (pve or season) else None)
+    if not m and season:
+        m = m_mode  # 시즌 문서에만 있는 맵
     if not m:
         return None
     loc_maps = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
-    doc = compact_map_features(m, loc_maps, _doc("regular/maps_en") or {}, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
+    loc_en = _doc("regular/maps_en") or {}
+    if season and m_mode:
+        m, only = _with_mode_extracts(m, m_mode)
+        if only or m is m_mode:  # 일반 번역에 없는 이름만 시즌 번역으로 채운다(일반 번역이 우선)
+            loc_maps = {**(_doc(f"pvp-season/maps_{lang}") or _doc("pvp-season/maps_en") or {}), **loc_maps}
+            loc_en = {**(_doc("pvp-season/maps_en") or {}), **loc_en}
+    doc = compact_map_features(m, loc_maps, loc_en, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
     have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
     for ex in extract_current.extra_extracts(slug, mode):
@@ -3458,12 +3493,10 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             p_ = ex["position"]
             doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
                                                    "faction": ex["faction"], "switch": False, "outline": []})
-    if pve:
-        m_pve = next((x for x in ((_doc("pve/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
-        if m_pve and m_pve.get("bosses"):
-            src = dict(m, bosses=m_pve["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 PVE
-            doc["bosses"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {})
-            doc["cultists"] = boss_zones(src, loc_maps, _doc("regular/maps_en") or {}, cult=True)
+    if m_mode and m_mode is not m and m_mode.get("bosses"):
+        src = dict(m, bosses=m_mode["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
+        doc["bosses"] = boss_zones(src, loc_maps, loc_en)
+        doc["cultists"] = boss_zones(src, loc_maps, loc_en, cult=True)
     li = {"ko": 0, "ru": 2}.get(lang, 1)
     for z in (doc.get("bosses") or []) + (doc.get("cultists") or []):  # 언어 자료에 없는 구역은 이름이 내부 코드로 남는다(ZoneClimova) → 우리 구역 이름표로.
         if z.get("name") in map_labels.ZONE_NAMES:  # 손으로 저장한 구역(boss_user.json)은 PVP 에서도 나오므로 모드와 상관없이
@@ -3471,8 +3504,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     c_ref, c_note = CULTISTS_FROM.get(slug) or (None, None)
     if c_ref and not doc.get("cultists"):
         m_c = next((x for x in maps.values() if x.get("normalizedName") == c_ref), None)
-        if m_c and pve:  # 확률은 모드별 자료로(구역 좌표는 일반 자료)
-            m_cp = next((x for x in ((_doc("pve/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == c_ref), None)
+        if m_c and (pve or season):  # 확률은 모드별 자료로(구역 좌표는 일반 자료)
+            m_cp = next((x for x in ((_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == c_ref), None)
             if m_cp and m_cp.get("bosses"):
                 m_c = dict(m_c, bosses=m_cp["bosses"])
         if m_c:
