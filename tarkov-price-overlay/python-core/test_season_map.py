@@ -78,6 +78,24 @@ try:
     clear()
     none = R.map_features("customs", "en", "pvp-season")
     eq("시즌 문서가 없으면 일반과 같음", (names(none), none["bosses"]), (names(reg), reg["bosses"]))
+
+    # 시즌 문서 받기가 실패해도(시즌 사이에 문서가 내려감·시간 초과) 일반 자료로 지도가 나오고, 그 결과는 캐시에 굳지 않는다
+    calls = []
+
+    def broken(path):
+        if path.startswith("pvp-season/"):
+            calls.append(path)
+            raise RuntimeError("mapdata fetch failed")
+        return real_doc(path)
+
+    R._doc = broken
+    clear()
+    err = R.map_features("customs", "en", "pvp-season")
+    eq("시즌 문서 받기 실패 = 일반과 같은 지도", (names(err), err["bosses"]), (names(reg), reg["bosses"]))
+    n1 = len(calls)
+    R.map_features("customs", "en", "pvp-season")
+    eq("받기 실패한 결과는 캐시하지 않음(다음에 다시 받으러 감)", len(calls) > n1, True)
+    eq("일반 문서는 받기 실패와 무관", names(R.map_features("customs", "en")), names(reg))
 finally:
     R._doc = real_doc
     clear()

@@ -881,6 +881,16 @@ def _missed_since(mark: int) -> bool:
 _doc_refreshing: set[str] = set()
 
 
+def _doc_soft(path: str):
+    """없어도 지도를 그릴 수 있는 문서(시즌 문서) — 못 받으면 None. 빠진 것으로 적어 두어 이번 결과가 캐시에 굳지 않게 한다."""
+    try:
+        return _doc(path)
+    except Exception as e:  # noqa: BLE001
+        log.warning("mapdata optional doc failed (%s): %r", path, e)
+        _note_missed()
+        return None
+
+
 def _doc_file(path: str) -> Path:
     from quest_tracker import _state_dir  # 순환 import 방지
 
@@ -1807,6 +1817,9 @@ def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
                     same.pop("alt", None)
                 if t.get("keys"):
                     same["keys"] = list(dict.fromkeys((same.get("keys") or []) + t["keys"]))
+                if t.get("key_alts"):  # 화면은 key_alts 가 있으면 그것으로 칩을 그린다 — keys 와 같이 합쳐야 열쇠가 빠지지 않는다
+                    have = {a.get("id") for a in same.get("key_alts") or []}
+                    same["key_alts"] = (same.get("key_alts") or []) + [a for a in t["key_alts"] if a.get("id") not in have]
                 same.setdefault("objs", [same.get("obj")] if same.get("obj") else [])
                 if t.get("obj") and t["obj"] not in same["objs"]:
                     same["objs"].append(t["obj"])
@@ -3472,7 +3485,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     maps = (_doc("regular/maps") or {}).get("maps") or {}
     m = next((x for x in maps.values() if x.get("normalizedName") == slug), None)
     # PVE·시즌 문서의 같은 맵 — 보스 목록·확률은 그쪽 것, 시즌은 그 모드에만 있는 탈출구도 더한다
-    m_mode = (next((x for x in ((_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
+    mode_doc = _doc_soft if season else _doc  # 시즌 문서는 시즌 사이에 내려갈 수 있다 — 못 받아도 일반 자료로 지도를 그린다
+    m_mode = (next((x for x in ((mode_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == slug), None)
               if (pve or season) else None)
     if not m and season:
         m = m_mode  # 시즌 문서에만 있는 맵
@@ -3483,8 +3497,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     if season and m_mode:
         m, only = _with_mode_extracts(m, m_mode)
         if only or m is m_mode:  # 일반 번역에 없는 이름만 시즌 번역으로 채운다(일반 번역이 우선)
-            loc_maps = {**(_doc(f"pvp-season/maps_{lang}") or _doc("pvp-season/maps_en") or {}), **loc_maps}
-            loc_en = {**(_doc("pvp-season/maps_en") or {}), **loc_en}
+            loc_maps = {**(_doc_soft(f"pvp-season/maps_{lang}") or _doc_soft("pvp-season/maps_en") or {}), **loc_maps}
+            loc_en = {**(_doc_soft("pvp-season/maps_en") or {}), **loc_en}
     doc = compact_map_features(m, loc_maps, loc_en, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
     have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
@@ -3505,7 +3519,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     if c_ref and not doc.get("cultists"):
         m_c = next((x for x in maps.values() if x.get("normalizedName") == c_ref), None)
         if m_c and (pve or season):  # 확률은 모드별 자료로(구역 좌표는 일반 자료)
-            m_cp = next((x for x in ((_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == c_ref), None)
+            m_cp = next((x for x in ((mode_doc(f"{mode}/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == c_ref), None)
             if m_cp and m_cp.get("bosses"):
                 m_c = dict(m_c, bosses=m_cp["bosses"])
         if m_c:

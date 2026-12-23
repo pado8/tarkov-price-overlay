@@ -2759,7 +2759,7 @@ function App() {
     toggleKeyPin(id, name);
     if (!was) setFocusPin({ id, n: Date.now() });
   };
-  const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
+  const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; ids: string[]; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
   const radarMapId = radarData?.map?.id ?? null;
   useEffect(() => {
     if (!radarMapId || !keyPins.length || !radarEnabled) {
@@ -2778,7 +2778,7 @@ function App() {
           .catch(() => ({ ...base, short: shortOf(null), pts: [] as [number, number, number][] }));
       })
     ).then((groups) => {
-      if (!dead) setPinnedSpawns({ map: radarMapId, groups: groups.filter((g) => g.pts.length) });
+      if (!dead) setPinnedSpawns({ map: radarMapId, ids: groups.map((g) => g.id), groups: groups.filter((g) => g.pts.length) });
     });
     return () => {
       dead = true;

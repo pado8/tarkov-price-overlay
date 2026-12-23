@@ -208,7 +208,7 @@ type Props = {
   fill?: boolean; // 패널이 크기를 정한다 — 크기 슬라이더 숨김
   highlightKey?: string | null; // 시세로 조회한 열쇠 — 지도에서 여는 문 강조
   keySpawns?: { map: string; pts: [number, number, number][]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 나올 수 있는 자리
-  pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들의 자리(지금 맵)
+  pinnedSpawns?: { map: string; ids?: string[]; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들의 자리(지금 맵)
   keyPins?: { id: string; name: string; short?: string | null }[];
   onUnpinKey?: (id: string) => void;
   onPickKey?: (id: string, name: string) => void; // 목록의 열쇠를 누름 → 나오는 곳을 지도에 고정/풀기

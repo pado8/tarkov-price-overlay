@@ -418,6 +418,12 @@ eq("군즈: 호위가 Big Pipe·Birdeye 면 'Goons'", [b["name"] for z in r.boss
 _gm["bosses"][0]["escorts"] = [{"mob": "ExUsec"}]
 eq("군즈: 호위가 다르면(쇄빙선) Knight 그대로", [b["name"] for z in r.boss_zones(_gm, {"bossKnight": "Knight"}, {}) for b in z["bosses"]], ["Knight"])
 eq("군즈: 한국어 이름", r.BOSS_NAME_FALLBACK["ko"]["Goons"], "군즈")
+# 같은 자리 목표를 합칠 때 열쇠 id 목록(key_alts)도 합친다 — 화면은 key_alts 로 칩을 그려, 안 합치면 둘째 목표의 열쇠가 목록에서 빠진다
+_mk = r._merge_same_task_spots([
+    {"kind": "quest", "task": "T", "x": 0.0, "y": 0.0, "z": 0.0, "objective": "A", "obj": "o1", "keys": ["열쇠1"], "key_alts": [{"id": "K1", "name": "열쇠1"}]},
+    {"kind": "quest", "task": "T", "x": 1.0, "y": 0.5, "z": 1.0, "objective": "B", "obj": "o2", "keys": ["열쇠2", "열쇠1"], "key_alts": [{"id": "K2", "name": "열쇠2"}, {"id": "K1", "name": "열쇠1"}]},
+    {"kind": "quest", "task": "T", "x": 1.0, "y": 0.5, "z": 1.5, "objective": "C", "obj": "o3"}])
+eq("같은 자리 목표 합치기: 열쇠 이름과 열쇠 id 가 같이 합쳐짐", (len(_mk), _mk[0]["keys"], [a["id"] for a in _mk[0]["key_alts"]]), (1, ["열쇠1", "열쇠2"], ["K1", "K2"]))
 # 사용자가 직접 찍은 구역(boss_user.json) — 그 맵은 게임 자료 계산 대신 이것만
 r._BOSS_USER = {"maps": {"woods": [
     {"kind": "boss", "mobs": [{"mob": "bossBully", "chance": 0.3}, {"mob": "bossKnight", "chance": 0.5}], "zone": "ZoneDorm", "label": "기숙사 뒤",

@@ -156,7 +156,7 @@ type Props = {
   fixed: boolean; // true = 지도 고정(↻ 90° 회전만) · false = 바라보는 쪽이 위
   keySpawns?: { map: string; pts: Pt[]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 바닥에 나올 수 있는 자리(청록 동그라미, 그 맵일 때만)
   focusPin?: { id: string; n: number } | null; // 목록에서 방금 고정한 열쇠 — 그 자리들이 보이게 한 번 맞춘다
-  pinnedSpawns?: { map: string; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
+  pinnedSpawns?: { map: string; ids?: string[]; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
   highlightKey?: string | null; // 시세로 조회한 열쇠 아이템 id — 이 열쇠로 여는 문을 금색으로 강조(잠긴 문 레이어와 무관)
   bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈리지 않게
   mini?: boolean; // 미니맵 모드 — 정사각형 지도만(칩·층·안내 줄 없음), 도구 버튼은 마우스를 올렸을 때만(CSS)
@@ -1206,7 +1206,11 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     if (!focusPin || focusPinDone === focusPin.n) return;
     if (!pinnedSpawns || pinnedSpawns.map !== slug) return;
     const g = pinnedSpawns.groups.find((x) => x.id === focusPin.id);
-    if (!g) return; // 아직 못 받았거나 이 맵엔 없음(없으면 고정 줄이 흐리게 알려 준다)
+    if (!g) {
+      // 받은 목록에 그 열쇠가 있는데 자리가 없으면 이 맵엔 안 나오는 열쇠 — 여기서 끝낸다(안 끝내면 나중에 다른 맵에서 보기가 열쇠 자리로 튄다)
+      if (pinnedSpawns.ids?.includes(focusPin.id)) focusPinDone = focusPin.n;
+      return; // 아직 못 받았으면 다음 목록을 기다린다(이 맵에 없으면 고정 줄이 흐리게 알려 준다)
+    }
     focusPinDone = focusPin.n;
     if (g.pts.length) fitTo(g.pts.map((p) => [p[0], p[2]] as [number, number]));
   }, [focusPin?.n, pinnedSpawns]); // eslint-disable-line react-hooks/exhaustive-deps
