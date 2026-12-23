@@ -1177,8 +1177,11 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
         for o in t.get("objectives") or []:
             for grp in o.get("requiredKeys") or []:
                 ids.update(i for i in grp if isinstance(i, str))
+    if not ids:  # 퀘스트 문서가 아직 안 왔거나 비었다 — 빈 결과를 기억하면 문서가 온 뒤에도 6시간 동안 열쇠가 안 나온다
+        return {}
     out: dict = {}
     missed0 = _missed_mark()
+    failed = False
     if ids:
         try:
             items = (_jdoc(jmode, "items") or {}).get("items") or {}
@@ -1187,12 +1190,13 @@ def quest_key_names(jmode: str, lang: str, tasks: dict) -> dict:
         except Exception as e:
             log.warning(f"[radar] 열쇠 이름 문서 로드 실패: {e}")
             items, loc, loc_en = {}, {}, {}
+            failed = True
         for i in ids:
             it = items.get(i) or {}
             nm = _loc(loc, it.get("name")) or _loc(loc_en, it.get("name")) or _loc(loc, it.get("shortName")) or _loc(loc_en, it.get("shortName"))
             if nm:
                 out[i] = nm
-    if _missed_since(missed0):  # 문서를 뒤로 미뤘으면 캐시하지 않음
+    if failed or _missed_since(missed0):  # 문서를 못 받았거나 뒤로 미뤘으면 캐시하지 않음
         return out
     with _data_lock:
         _key_names_cache[key] = (time.time(), out)

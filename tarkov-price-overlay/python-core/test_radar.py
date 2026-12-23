@@ -418,6 +418,21 @@ eq("군즈: 호위가 Big Pipe·Birdeye 면 'Goons'", [b["name"] for z in r.boss
 _gm["bosses"][0]["escorts"] = [{"mob": "ExUsec"}]
 eq("군즈: 호위가 다르면(쇄빙선) Knight 그대로", [b["name"] for z in r.boss_zones(_gm, {"bossKnight": "Knight"}, {}) for b in z["bosses"]], ["Knight"])
 eq("군즈: 한국어 이름", r.BOSS_NAME_FALLBACK["ko"]["Goons"], "군즈")
+# 열쇠 이름 표: 퀘스트 문서가 아직 없을 때(빈 dict)나 아이템 문서를 못 받았을 때의 빈 결과는 기억하지 않는다 — 기억하면 문서가 온 뒤에도 열쇠가 안 나온다
+_kn_jdoc, _kn_tasks = r._jdoc, {"t": {"objectives": [{"requiredKeys": [["KID"]]}]}}
+r._jdoc = lambda jm, suf: {"items": {"KID": {"name": "KID Name", "shortName": "KID ShortName"}}} if suf == "items" else {"KID Name": "열쇠 이름"}
+r._key_names_cache.clear()
+eq("열쇠 이름: 퀘스트 문서가 비었으면 빈 결과", r.quest_key_names("qa", "ko", {}), {})
+eq("열쇠 이름: 빈 결과를 기억하지 않아 문서가 오면 나온다", r.quest_key_names("qa", "ko", _kn_tasks), {"KID": "열쇠 이름"})
+r._key_names_cache.clear()
+def _kn_fail(jm, suf):
+    raise RuntimeError("mapdata fetch failed")
+r._jdoc = _kn_fail
+eq("열쇠 이름: 아이템 문서를 못 받으면 빈 결과", r.quest_key_names("qa", "ko", _kn_tasks), {})
+r._jdoc = lambda jm, suf: {"items": {"KID": {"name": "KID Name", "shortName": "KID ShortName"}}} if suf == "items" else {"KID Name": "열쇠 이름"}
+eq("열쇠 이름: 받기 실패도 기억하지 않는다", r.quest_key_names("qa", "ko", _kn_tasks), {"KID": "열쇠 이름"})
+r._jdoc = _kn_jdoc
+r._key_names_cache.clear()
 # 같은 자리 목표를 합칠 때 열쇠 id 목록(key_alts)도 합친다 — 화면은 key_alts 로 칩을 그려, 안 합치면 둘째 목표의 열쇠가 목록에서 빠진다
 _mk = r._merge_same_task_spots([
     {"kind": "quest", "task": "T", "x": 0.0, "y": 0.0, "z": 0.0, "objective": "A", "obj": "o1", "keys": ["열쇠1"], "key_alts": [{"id": "K1", "name": "열쇠1"}]},
