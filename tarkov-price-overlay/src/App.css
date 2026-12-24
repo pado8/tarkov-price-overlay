@@ -2295,6 +2295,11 @@ html, body, #root {
 /* 미니맵 잠깐 가리기 — 창은 그대로, 그림만(클릭은 App·MiniWindow 가 게임으로 흘려보낸다) */
 .overlay.pip.peeked > .card { opacity: 0 !important; transition: none !important; pointer-events: none !important; }
 .overlay.pip > .card { max-height: none !important; height: auto; }
+/* 따로 뜬 지도 창(MiniWindow 의 큰 지도 모양) — 나란히 보기의 지도 칸을 창 하나에 꽉 채운다. 지도 이름 줄이 창 손잡이 */
+.overlay.mapwin .radar-head { cursor: move; }
+.overlay.mapwin .radar-head button { cursor: pointer; }
+.overlay.mapwin.peeked > .card { opacity: 0 !important; transition: none !important; pointer-events: none !important; }
+.overlay.mapwin.peeked > .wide-resize-handle { display: none; }
 
 /* 파티 방 친구 점 — 배정 색 원 + 방향 + 이름·경과 시간. 새 위치는 2초 반짝 */
 .radar-friendlabel { font-size: calc(10px * var(--map-ts, 1)); font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, 0.9); stroke-width: 2.8px; pointer-events: none; }

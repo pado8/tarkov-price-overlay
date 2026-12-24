@@ -32,7 +32,7 @@ import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMa
 import { snapToWorkArea } from "./miniSnap";
 import { cmpVersion } from "./version";
 import { decideUpdate } from "./updatePolicy";
-import { MINI_LABEL, type MiniPayload } from "./MiniWindow";
+import { MINI_LABEL, MAPWIN_ON_KEY, MAPWIN_RECT_KEY, type MiniPayload, type MapWinAct } from "./MiniWindow";
 import { PEEK_OFF, peekModRecord, peekStep, type PeekEvent, type PeekMode, type PeekState } from "./miniPeek";
 import { sellAdvice, stillNeeded, WEAK_ALTERNATIVES, type AdviceQuest, type AdviceHideout } from "./sellAdvice";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
@@ -1502,6 +1502,9 @@ const RADAR_MIN_OPACITY = 90;
 // 지도 나란히 모드: 창을 지금 있는 모니터에 꽉 채우고 왼쪽 카드 + 오른쪽 전체 지도. 끄면 저장해 둔 위치·원래 크기로
 const WIDE_KEY = "tarkov.wideMode";
 const MINI_WITH_WIDE_KEY = "tarkov.radar.miniWithWide"; // "1" = 나란히 보기 중에 게임 화면에도 미니맵 창(기본 끔)
+const MAPWIN_MIN_W = 420; // 따로 뜬 지도 창 최소 크기(논리 px)
+const MAPWIN_MIN_H = 360;
+const MAP_WINDOW_KEY = "tarkov.radar.mapWindow"; // "1" = 지도를 따로 뜨는 창으로(시세 카드와 다른 모니터에 둘 수 있다, 기본 끔)
 const MINI_SNAP_KEY = "tarkov.radar.miniSnap"; // "0" = 미니맵 자석 끔(기본 켬)
 // "0" = 레이드가 끝나도 미니맵 그대로(기본 = 레이드 끝에 숨기고 다음 레이드 로딩 때 다시 띄움)
 const MINI_AUTO_HIDE_KEY = "tarkov.radar.miniAutoHide";
@@ -2731,7 +2734,7 @@ function App() {
     radarMapRef.current = map;
     pickKeySpawnsOn(true);
     setKeySpawnTick((n) => n + 1);
-    if (wideModeRef.current) void loadRadar();
+    if (wideModeRef.current || detachedRef.current) void loadRadar(); // 지도가 이미 옆(나란히·따로 뜬 지도 창)에 있음 — 자료만
     else void openRadar(false, false);
   };
   // 열쇠 지도에 고정: 카드가 바뀌어도·앱을 다시 켜도 지금 보는 맵에 그 열쇠가 나오는 자리를 계속 그린다(여러 개)
@@ -2924,6 +2927,18 @@ function App() {
   // 미니맵 모드와 PiP 는 하나다 — 미니맵 모드를 켜면 늘 이 방식(창 = 지도 크기, 따로 둔 자리, 자동으로 안 숨김).
   // F2 조회 땐 원래 카드 자리·크기로 시세를 보여 주고, 카드 숨김 시간이 지나면 작은 지도로 돌아온다(miniReturnRef).
   const pipActive = radarMini && radarActive && !showSettings && !wideMode;
+  // 지도 창 따로 띄우기: 시세 카드는 본 창 그대로 두고, 전체 지도만 다른 창(미니맵 창을 크게 쓴다)에 — 다른 모니터에 둘 수 있다.
+  // 나란히 보기 중에는 지도가 이미 본 창 옆에 있으므로 쓰지 않는다
+  const [mapWindow, setMapWindow] = useState<boolean>(() => localStorage.getItem(MAP_WINDOW_KEY) === "1");
+  const pickMapWindow = (v: boolean) => {
+    setMapWindow(v);
+    try {
+      localStorage.setItem(MAP_WINDOW_KEY, v ? "1" : "0");
+    } catch {}
+  };
+  const detachedOn = IS_MAIN_WINDOW && mapWindow && !wideMode && radarEnabled;
+  const detachedRef = useRef(detachedOn);
+  detachedRef.current = detachedOn;
   const pipActiveRef = useRef(pipActive);
   pipActiveRef.current = pipActive;
   const pipPrevRef = useRef<{ x: number; y: number } | null>(null); // PiP 들어가기 전 창 위치(물리 px)
@@ -3379,7 +3394,7 @@ function App() {
     try {
       head.push("설정 " + Object.entries(region).filter(([, v]) => typeof v !== "object").map(([k, v]) => `${k}=${v}`).join(",").slice(0, 700));
     } catch {}
-    head.push(`단축키=${hotkey} 공유=${hotkeyPassthrough ? 1 : 0} 나란히=${wideMode ? 1 : 0} 미니맵=${radarMini ? 1 : 0} 지도열림=${radarActive ? 1 : 0}`);
+    head.push(`단축키=${hotkey} 공유=${hotkeyPassthrough ? 1 : 0} 나란히=${wideMode ? 1 : 0} 지도창=${mapWindow ? 1 : 0} 미니맵=${radarMini ? 1 : 0} 지도열림=${radarActive ? 1 : 0}`);
     try {
       const mons = await availableMonitors();
       head.push("모니터 " + mons.map((m) => `${m.size.width}x${m.size.height}@${Math.round(m.scaleFactor * 100)}%(${m.position.x},${m.position.y})`).join(" "));
@@ -4641,7 +4656,7 @@ function App() {
   }, [pipActive, miniSize]);
   // 나란히 보기와 함께 띄우는 미니맵 창 — 켜지면 저장한 미니맵 자리(없으면 나란히 창이 없는 모니터 오른쪽 위)에 포커스 없이 띄우고
   // 지도 데이터를 이벤트로 넘긴다(미니맵 창은 사이드카를 따로 부르지 않음). 꺼지면 숨김
-  const companionOn = IS_MAIN_WINDOW && wideMode && miniWithWide && radarEnabled;
+  const companionOn = (IS_MAIN_WINDOW && wideMode && miniWithWide && radarEnabled) || detachedOn;
   const companionOnRef = useRef(companionOn);
   companionOnRef.current = companionOn;
   // 미니맵을 잠깐 가리는 단축키: 본 창 미니맵·나란히와 함께 띄운 미니맵 창의 그림만 감춘다(창·자동 숨김 상태는 그대로).
@@ -4708,6 +4723,23 @@ function App() {
   }, [cardVisible]);
   const miniPayloadRef = useRef<MiniPayload | null>(null);
   miniPayloadRef.current = { data: radarData, lang: region.lang, showScav: radarShowScav, snap: miniSnap, fontSize: region.fontSize, opacity: region.opacity, bgOpacity: region.bgOpacity, peek: peek.hidden };
+  // 따로 뜬 지도 창은 전체 지도(나란히 보기의 지도 칸과 같은 것)를 그린다 — 그 칸이 쓰는 값도 같이 넘긴다
+  const mapWinExtra: NonNullable<MiniPayload["big"]> | null = detachedOn
+    ? {
+        loading: radarLoading,
+        story: radarStory,
+        mapAlpha,
+        textScale: mapTextScale,
+        highlightKey: keyLocks ? result?.item_id ?? null : null,
+        keySpawns: keySpawnPts ?? null,
+        pinnedSpawns: pinnedSpawns ?? null,
+        keyPins,
+        focusPin,
+        friends: party.friends,
+      }
+    : null;
+  const mapWinExtraKey = mapWinExtra ? JSON.stringify(mapWinExtra) : "";
+  if (mapWinExtra) miniPayloadRef.current.big = mapWinExtra;
   const sendMini = () => {
     if (miniPayloadRef.current) emitTo(MINI_LABEL, "mini-data", miniPayloadRef.current).catch(() => {});
   };
@@ -4722,6 +4754,9 @@ function App() {
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     companionAutoHiddenRef.current = false; // 켜고 끌 때(설정·나란히 전환)는 처음부터
+    try {
+      localStorage.setItem(MAPWIN_ON_KEY, detachedOn ? "1" : "0"); // 지도 창이 지금 어느 모양인지(작은 미니맵 · 따로 뜬 큰 지도) — 그 창이 크기를 정할 때 본다
+    } catch {}
     if (!companionOn) {
       invoke("hide_preview_rect", { label: MINI_LABEL }).catch(() => {});
       return;
@@ -4732,6 +4767,42 @@ function App() {
         const mw = await TauriWindow.getByLabel(MINI_LABEL);
         if (!mw || dead) return;
         const mons = await availableMonitors();
+        if (detachedOn) {
+          // 따로 뜬 지도 창: 저장한 자리·크기(물리 px)가 연결된 모니터 안이면 그대로, 아니면 본 창이 없는 모니터(없으면 같은 모니터) 가운데에
+          let rect: { x: number; y: number; w: number; h: number } | null = null;
+          try {
+            const r = JSON.parse(localStorage.getItem(MAPWIN_RECT_KEY) || "null");
+            if (r && [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n)) && r.w >= 200 && r.h >= 200 && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) rect = r;
+          } catch {}
+          if (!rect) {
+            const [me, pm] = await Promise.all([currentMonitor(), primaryMonitor()]);
+            const other = (m: { name: string | null } | null) => !!m && (!me || m.name !== me.name);
+            const mon = mons.find(other) ?? me ?? pm;
+            if (mon) {
+              const w = Math.round(Math.min(mon.size.width * 0.8, 1100 * mon.scaleFactor));
+              const h = Math.round(Math.min(mon.size.height * 0.8, 820 * mon.scaleFactor));
+              rect = { x: mon.position.x + Math.round((mon.size.width - w) / 2), y: mon.position.y + Math.round((mon.size.height - h) / 2), w, h };
+            }
+          }
+          if (dead) return;
+          // 모서리·가장자리로 크기를 바꿀 수 있게(미니맵 모양일 땐 다시 잠근다)
+          await mw.setResizable(true).catch(() => {});
+          await mw.setMinSize(new LogicalSize(MAPWIN_MIN_W, MAPWIN_MIN_H)).catch(() => {});
+          if (rect) {
+            // 자리를 먼저(배율이 다른 모니터로 넘어가면 윈도우가 창 크기를 바꾼다) → 그 모니터에서 크기를 맞춘다
+            await mw.setPosition(new PhysicalPosition(rect.x, rect.y));
+            await mw.setSize(new PhysicalSize(rect.w, rect.h));
+          }
+          await showMiniOnScreen(MINI_LABEL);
+          sendMini();
+          dailyAdd("mdw"); // 하루 요약: 지도를 따로 뜨는 창으로 띄운 횟수
+          log(`map window: on @ ${rect?.x},${rect?.y} ${rect?.w}x${rect?.h}`);
+          return;
+        }
+        // 미니맵 모양: 크기는 미니맵 크기 그대로, 가장자리로 못 바꾸게(따로 뜬 큰 지도로 쓰다 돌아온 경우 포함)
+        await mw.setMinSize(null).catch(() => {});
+        await mw.setResizable(false).catch(() => {});
+        await mw.setSize(new LogicalSize(loadMiniSize(), loadMiniSize())).catch(() => {});
         let target: { x: number; y: number } | null = null;
         try {
           const r = JSON.parse(localStorage.getItem(RADAR_PIP_POS_KEY) || "null");
@@ -4775,23 +4846,55 @@ function App() {
       window.clearInterval(watch);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companionOn]);
+  }, [companionOn, detachedOn]);
   useEffect(() => {
     if (companionOn) sendMini();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companionOn, radarData, region.lang, radarShowScav, miniSnap, region.fontSize, region.opacity, region.bgOpacity]);
+  }, [companionOn, radarData, region.lang, radarShowScav, miniSnap, region.fontSize, region.opacity, region.bgOpacity, mapWinExtraKey]);
+  // 따로 뜬 지도 창을 켰는데 지도 자료를 아직 안 받았으면 한 번 받는다(카드 안 지도를 연 적이 없는 경우)
+  useEffect(() => {
+    if (detachedOn && !radarDataRef.current) void loadRadarRef.current();
+  }, [detachedOn]);
+  // 따로 뜬 지도 창에서 누른 것(스캐브 칩·스토리·열쇠 고정·투명도·글자 크기) — 그 창은 그리기만 하고 상태는 본 창이 가진다
+  const mapWinActRef = useRef<(a: MapWinAct) => void>(() => {});
+  mapWinActRef.current = (a) => {
+    if (!a || typeof a !== "object" || !detachedRef.current) return;
+    if (a.k === "scav" && typeof a.v === "boolean") {
+      setRadarShowScav(a.v);
+      localStorage.setItem(RADAR_SCAV_KEY, String(a.v));
+    } else if (a.k === "story" && typeof a.v === "string" && a.v.length <= 60) {
+      radarStoryRef.current = a.v;
+      setRadarStory(a.v);
+      try {
+        localStorage.setItem(RADAR_STORY_KEY, a.v);
+      } catch {}
+      void loadRadarRef.current();
+    } else if (a.k === "unpin" && typeof a.id === "string") saveKeyPins(keyPins.filter((p) => p.id !== a.id));
+    else if (a.k === "pickkey" && typeof a.id === "string" && typeof a.name === "string") onPickKey(a.id, a.name);
+    else if (a.k === "alpha" && typeof a.v === "number" && a.v >= 0 && a.v <= 100) pickMapAlpha(a.v);
+    else if (a.k === "text" && typeof a.v === "number" && a.v >= 80 && a.v <= 200) pickMapTextScale(a.v);
+  };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     const ready = listen("mini-ready", () => {
       if (companionOnRef.current) sendMini();
     });
     const close = listen("mini-close", () => {
+      if (detachedRef.current) {
+        dailyAdd("mdx"); // 하루 요약: 따로 뜬 지도 창을 그 창의 닫기로 끔
+        setMapWindow(false);
+        try {
+          localStorage.setItem(MAP_WINDOW_KEY, "0");
+        } catch {}
+        return;
+      }
       dailyAdd("mwx"); // 통계: 미니맵 창의 ✕ 로 끔
       setMiniWithWide(false);
       try {
         localStorage.setItem(MINI_WITH_WIDE_KEY, "0");
       } catch {}
     });
+    const act = listen<MapWinAct>("mapwin-act", (e) => mapWinActRef.current(e.payload));
     const snapped = listen("mini-snapped", () => dailyAdd("msn")); // 미니맵 창이 모서리에 붙음(본 창 미니맵과 같은 키)
     // 미니맵 창에서 맵을 고름 — 미니맵 창은 본 창 지도 자료를 받아 그리기만 하므로 본 창이 고른 맵으로 다시 읽어 보낸다(나란히 큰 지도도 같이 바뀜)
     const pickMap = listen<string | null>("mini-pick-map", (e) => {
@@ -4809,6 +4912,7 @@ function App() {
     return () => {
       ready.then((f) => f());
       close.then((f) => f());
+      act.then((f) => f());
       snapped.then((f) => f());
       dadd.then((f) => f());
       pickMap.then((f) => f());
@@ -5094,7 +5198,7 @@ function App() {
         const rsState = d.raid?.state ?? null;
         if (curData && (curData.raid?.state ?? null) !== rsState && d.raid) setRadarData((p) => (p ? { ...p, raid: d.raid } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
-        if (wideModeRef.current && !radarDataRef.current && !radarLoading) void loadRadar();
+        if ((wideModeRef.current || detachedRef.current) && !radarDataRef.current && !radarLoading) void loadRadar();
         // 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
         // 마지막 스크린샷 뒤의 새 로딩이 보이면 그 맵 지도를 미리 받아 그려 두고 지도 데이터만 조용히 바꾼다(창은 안 띄움).
         // 첫 스크린샷 전엔 사이드카가 지난 레이드 스크린샷을 빼고 맵·탈출구·퀘스트 위치만 준다(pre_raid).
@@ -5186,7 +5290,7 @@ function App() {
             radarMapRef.current = null; // 새 레이드일 수 있으니 수동 선택은 풀고 로그로 다시 감지(못 찾으면 loadRadar 가 되돌린다)
             log(`radar: new screenshot ${id}`);
             const act = shotAction({
-              wideMode: wideModeRef.current,
+              wideMode: wideModeRef.current || detachedRef.current, // 따로 뜬 지도 창도 지도가 늘 떠 있다 — 카드에 지도를 띄우지 않고 자료만
               passthrough: hotkeyPassthroughRef.current,
               lookupInFlight: lookupInFlightRef.current,
               msSincePress: performance.now() - sharedPressAtRef.current,
@@ -7159,6 +7263,24 @@ function App() {
         localStorage.setItem(RADAR_ENABLED_KEY, "true");
       } catch {}
     };
+    if (detachedOn) {
+      // 따로 뜬 지도 창: 설정은 그대로 두고 창만 감췄다 띄운다(감춘 창은 다음 레이드 로딩 때도 다시 뜬다)
+      const mw = await TauriWindow.getByLabel(MINI_LABEL);
+      const shown = !!mw && (await mw.isVisible()) && !companionAutoHiddenRef.current;
+      if (shown) {
+        companionAutoHiddenRef.current = true;
+        await invoke("hide_preview_rect", { label: MINI_LABEL });
+        dailyAdd("mhh");
+        log("mini hotkey: off (map window hidden)");
+      } else {
+        companionAutoHiddenRef.current = false;
+        await showMiniOnScreen(MINI_LABEL);
+        sendMini();
+        dailyAdd("mhs");
+        log("mini hotkey: on (map window shown again)");
+      }
+      return;
+    }
     if (wideMode) {
       let shown = false;
       if (companionOn) {
@@ -8756,6 +8878,11 @@ function App() {
               <input id="mini-with-wide" type="checkbox" checked={miniWithWide} onChange={(e) => pickMiniWithWide(e.target.checked)} />
             </div>
             <div className="settings-sub">{t.radarMiniWithWideHint}</div>
+            <div className="settings-row" title={t.mapWindowHint}>
+              <label htmlFor="map-window">{t.mapWindow}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input id="map-window" type="checkbox" checked={mapWindow} onChange={(e) => pickMapWindow(e.target.checked)} />
+            </div>
+            <div className="settings-sub">{wideMode && mapWindow ? t.mapWindowWideNote : t.mapWindowHint}</div>
             <div className="settings-section-header">{t.setGrpMini}</div>
             <div className="settings-row" title={t.radarMiniAutoHideHint}>
               <label htmlFor="mini-autohide">{t.radarMiniAutoHide}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
@@ -10164,7 +10291,7 @@ function App() {
                   <Icon name="map" /> {t.keyLocksLine.replace("{map}", keyLocks.map.name).replace("{n}", String(keyLocks.locks.length))}
                   {keyLocks.locks[0]?.dist != null && ` · ${t.keyLocksNearest.replace("{d}", String(Math.round(keyLocks.locks[0].dist)))}`}
                 </span>
-                {!wideMode && !radarActive && (
+                {!wideMode && !detachedOn && !radarActive && (
                   <button
                     className="link-btn"
                     onClick={() => void openRadar(false)}
@@ -10202,7 +10329,7 @@ function App() {
                     onClick={() => {
                       if (keySpawnsOn) return pickKeySpawnsOn(false);
                       pickKeySpawnsOn(true);
-                      if (!wideMode && !radarActive) void openRadar(false);
+                      if (!wideMode && !detachedOn && !radarActive) void openRadar(false);
                     }}
                   >
                     {keySpawnsOn ? t.keySpawnsHide : t.keySpawnsShow}

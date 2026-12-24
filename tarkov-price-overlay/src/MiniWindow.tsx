@@ -5,12 +5,28 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { availableMonitors, getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
+import type React from "react";
 import { RadarPanel, type RadarState, RADAR_MAP_ALPHA_KEY, RADAR_MINI_SIZE_KEY, RADAR_PIP_POS_KEY, loadMapAlpha, loadMiniSize } from "./Radar";
 import { T, type Lang } from "./i18n";
 import { snapToWorkArea } from "./miniSnap";
 import { useStorageSync } from "./storageSync";
 
 export const MINI_LABEL = "minimap";
+// 이 창은 두 모양으로 쓴다: 작은 미니맵(나란히 보기와 함께) · 따로 뜬 큰 지도(시세 카드와 다른 모니터에 두는 전체 지도).
+// 지금 어느 모양인지는 본 창이 적어 둔다 — 자료가 오기 전에도 크기·자리 저장을 맞는 쪽으로 하려고
+export const MAPWIN_ON_KEY = "tarkov.radar.mapWindow.on"; // "1" = 따로 뜬 큰 지도
+export const MAPWIN_RECT_KEY = "tarkov.radar.mapWindow.rect"; // 따로 뜬 큰 지도의 자리·크기(물리 px)
+const MAPWIN_MIN_OPACITY = 90; // 본 창의 지도 칸과 같은 하한(%)
+
+type PanelProps = Parameters<typeof RadarPanel>[0];
+/** 따로 뜬 큰 지도 창 → 본 창: 그 창에서 누른 것(상태는 본 창이 가진다) */
+export type MapWinAct =
+  | { k: "scav"; v: boolean }
+  | { k: "story"; v: string }
+  | { k: "unpin"; id: string }
+  | { k: "pickkey"; id: string; name: string }
+  | { k: "alpha"; v: number }
+  | { k: "text"; v: number };
 
 /** 본 창 → 미니맵 창 */
 export type MiniPayload = {
@@ -22,6 +38,15 @@ export type MiniPayload = {
   opacity: number; // %
   bgOpacity: number; // %
   peek?: boolean; // 잠깐 가리기 — 지금 가려진 상태
+  // 있으면 따로 뜬 큰 지도 모양 — 전체 지도 칸이 쓰는 값
+  big?: { loading: boolean; story: string; mapAlpha: number; textScale: number } & Pick<PanelProps, "highlightKey" | "keySpawns" | "pinnedSpawns" | "keyPins" | "focusPin" | "friends">;
+};
+const mapWinOn = () => {
+  try {
+    return localStorage.getItem(MAPWIN_ON_KEY) === "1";
+  } catch {
+    return false;
+  }
 };
 
 export function MiniWindow() {
@@ -49,10 +74,31 @@ export function MiniWindow() {
     };
   }, []);
 
-  // 창 크기 = 지도 크기(본 창 미니맵과 같은 정사각형)
+  const big = !!p?.big;
+  // 창 크기 = 지도 크기(본 창 미니맵과 같은 정사각형). 따로 뜬 큰 지도일 땐 본 창이 저장한 크기로 맞춘다
   useEffect(() => {
+    if (mapWinOn()) return;
     getCurrentWindow().setSize(new LogicalSize(miniSize, miniSize)).catch(() => {});
-  }, [miniSize]);
+  }, [miniSize, big]);
+  // 따로 뜬 큰 지도: 창이 세로로 길면 목록을 지도 밑으로(나란히 보기와 같은 기준)
+  const [portrait, setPortrait] = useState(false);
+  const [paneSize, setPaneSize] = useState(400);
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!big || !el) return;
+    const read = () => {
+      const v = window.innerHeight > window.innerWidth * 1.05;
+      const side = v ? Math.round(Math.min(window.innerHeight * 0.33, 520)) : 0;
+      setPortrait(v);
+      el.style.setProperty("--side-h", side ? `${side}px` : "");
+      setPaneSize(Math.max(200, el.clientHeight - 150 - (v ? side + 12 : 0)));
+    };
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    read();
+    return () => ro.disconnect();
+  }, [big]);
 
   // 끌기가 멈추면(0.25초, 버튼을 놓은 뒤) 자리 저장 + 자석 — 본 창 미니맵과 같은 자리 키(RADAR_PIP_POS_KEY)
   useEffect(() => {
@@ -67,6 +113,11 @@ export function MiniWindow() {
           return;
         }
         const [pos, size] = await Promise.all([win.outerPosition(), win.outerSize()]);
+        if (mapWinOn()) {
+          // 따로 뜬 큰 지도: 자석 없이 자리·크기만 기억(미니맵 자리와 따로)
+          if (await win.isVisible()) localStorage.setItem(MAPWIN_RECT_KEY, JSON.stringify({ x: pos.x, y: pos.y, w: size.width, h: size.height }));
+          return;
+        }
         const at = snapRef.current ? snapToWorkArea(pos, size, await availableMonitors()) : { x: pos.x, y: pos.y };
         if (at.x !== pos.x || at.y !== pos.y) {
           armedAt = Date.now() + 400;
@@ -76,14 +127,19 @@ export function MiniWindow() {
         localStorage.setItem(RADAR_PIP_POS_KEY, JSON.stringify(at));
       } catch {}
     };
-    const un = win.onMoved(() => {
+    const arm = () => {
       if (Date.now() < armedAt) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void settle(), 250);
+    };
+    const un = win.onMoved(arm);
+    const unSize = win.onResized(() => {
+      if (mapWinOn()) arm(); // 크기는 따로 뜬 큰 지도만 기억한다(미니맵 크기는 − ＋ 단추가 저장)
     });
     return () => {
       window.clearTimeout(timer);
       un.then((f) => f());
+      unSize.then((f) => f());
     };
   }, []);
 
@@ -108,8 +164,10 @@ export function MiniWindow() {
           shown = v;
         }
         if (!shown) return;
-        const [c, pos, size] = await Promise.all([invoke<{ x: number; y: number }>("get_cursor_position"), win.outerPosition(), win.outerSize()]);
-        const ignore = peekRef.current || !(c.x >= pos.x && c.x < pos.x + size.width && c.y >= pos.y && c.y < pos.y + size.height);
+        const [c, pos, size] = await Promise.all([invoke<{ x: number; y: number; left?: boolean }>("get_cursor_position"), win.outerPosition(), win.outerSize()]);
+        let ignore = peekRef.current || !(c.x >= pos.x && c.x < pos.x + size.width && c.y >= pos.y && c.y < pos.y + size.height);
+        // 따로 뜬 큰 지도를 끌어 옮기거나 크기를 바꾸는 중(누른 채 커서가 잠깐 창 밖으로 나감)에는 그대로 둔다
+        if (ignore && last === false && c.left && !peekRef.current && mapWinOn()) ignore = false;
         since++;
         if (ignore !== last || since >= 5) {
           last = ignore;
@@ -123,6 +181,70 @@ export function MiniWindow() {
 
   if (!p) return null;
   const t = T[p.lang];
+  if (p.big) {
+    const b = p.big;
+    const act = (a: MapWinAct) => void emitTo("main", "mapwin-act", a);
+    return (
+      <div
+        className={`overlay wide mapwin${portrait ? " portrait" : ""}${peek ? " peeked" : ""}`}
+        // 지도 이름 줄을 끌어 창을 옮긴다(단추는 그대로 눌린다) — data-tauri-drag-region 은 두 번 누르면 창을 최대화해서 안 쓴다
+        onMouseDown={(e) => {
+          const el = e.target as HTMLElement;
+          if (e.button !== 0 || e.detail !== 1 || !el.closest(".radar-head") || el.closest("button, select, input, a")) return;
+          getCurrentWindow().startDragging().catch(() => {});
+        }}
+      >
+        <div
+          ref={paneRef}
+          className="card wide-pane"
+          style={
+            {
+              "--card-fs": `${p.fontSize}px`,
+              opacity: Math.max(p.opacity, MAPWIN_MIN_OPACITY) / 100,
+              ["--card-bg-alpha" as string]: String(p.bgOpacity / 100),
+            } as React.CSSProperties
+          }
+        >
+          <RadarPanel
+            data={p.data}
+            loading={b.loading}
+            t={{ ...t, radarClose: t.mapWindowClose }}
+            lang={p.lang}
+            showScav={p.showScav}
+            onToggleScav={(v) => act({ k: "scav", v })}
+            onPickMap={(id) => void emitTo("main", "mini-pick-map", id)}
+            onClose={() => void emitTo("main", "mini-close")}
+            story={b.story}
+            onPickStory={(id) => act({ k: "story", v: id })}
+            size={paneSize}
+            onSize={() => {}}
+            mapAlpha={b.mapAlpha}
+            onMapAlpha={(v) => act({ k: "alpha", v })}
+            textScale={b.textScale}
+            onTextScale={(v) => act({ k: "text", v })}
+            highlightKey={b.highlightKey}
+            keySpawns={b.keySpawns}
+            pinnedSpawns={b.pinnedSpawns}
+            keyPins={b.keyPins}
+            onUnpinKey={(id) => act({ k: "unpin", id })}
+            onPickKey={(id, name) => act({ k: "pickkey", id, name })}
+            focusPin={b.focusPin}
+            friends={b.friends}
+            fill
+          />
+        </div>
+        <div
+          className="card-resize-handle wide-resize-handle"
+          title={t.mapWindowResize}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            getCurrentWindow().startResizeDragging("SouthEast").catch(() => {});
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div className={`overlay pip${peek ? " peeked" : ""}`}>
       <div
