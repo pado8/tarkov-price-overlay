@@ -1541,10 +1541,32 @@ async function clampRectOnScreen(x: number, y: number, w: number, h: number): Pr
   }
 }
 // 숨겨 둔 미니맵 창(나란히와 함께 띄운 것)을 다시 띄울 때 — 숨긴 사이 그 모니터를 뺐으면 주 모니터 오른쪽 위로 옮긴 뒤 띄운다
-async function showMiniOnScreen(label: string): Promise<void> {
+// 따로 뜬 지도 창의 자리가 쓸 만한가: 지도 이름 줄(창 맨 위 띠 — 끌어 옮기는 손잡이)이 어느 모니터 안에 충분히 보이면 된다.
+// 왼쪽·아래로 걸쳐 두거나 두 모니터에 걸쳐 둔 자리는 그대로 둔다(미니맵처럼 한 모니터 안으로 당기지 않는다)
+function mapWinRectUsable(r: { x: number; y: number; w: number; h: number }, mons: { position: { x: number; y: number }; size: { width: number; height: number } }[]): boolean {
+  if (![r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n)) || r.w < 200 || r.h < 200) return false;
+  if (!mons.length) return true;
+  return mons.some((m) => {
+    const ox = Math.min(r.x + r.w, m.position.x + m.size.width) - Math.max(r.x, m.position.x);
+    return ox >= 160 && r.y >= m.position.y - 8 && r.y <= m.position.y + m.size.height - 80;
+  });
+}
+async function showMiniOnScreen(label: string, big = false): Promise<void> {
   try {
     const mw = await TauriWindow.getByLabel(label);
-    if (mw) {
+    if (mw && big) {
+      // 큰 지도 창: 손잡이가 화면 밖일 때만 주 모니터 가운데로(크기는 그 모니터에 맞게 줄인다)
+      const [p, sz, mons] = await Promise.all([mw.outerPosition(), mw.outerSize(), availableMonitors()]);
+      if (!mapWinRectUsable({ x: p.x, y: p.y, w: sz.width, h: sz.height }, mons)) {
+        const pm = (await primaryMonitor()) ?? mons[0];
+        if (pm) {
+          const w = Math.min(sz.width, Math.round(pm.size.width * 0.9));
+          const h = Math.min(sz.height, Math.round(pm.size.height * 0.9));
+          await mw.setPosition(new PhysicalPosition(pm.position.x + Math.round((pm.size.width - w) / 2), pm.position.y + Math.round((pm.size.height - h) / 2)));
+          await mw.setSize(new PhysicalSize(w, h));
+        }
+      }
+    } else if (mw) {
       const p = await mw.outerPosition();
       const back = await onScreenOrPrimary(p.x, p.y);
       const sz = await mw.outerSize();
@@ -2939,6 +2961,7 @@ function App() {
   const detachedOn = IS_MAIN_WINDOW && mapWindow && !wideMode && radarEnabled;
   const detachedRef = useRef(detachedOn);
   detachedRef.current = detachedOn;
+  const mapWinUserHiddenRef = useRef(false); // 따로 뜬 지도 창을 사용자가 미니맵 키로 감춤(레이드 끝에 우리가 숨긴 것과 구분)
   const pipActiveRef = useRef(pipActive);
   pipActiveRef.current = pipActive;
   const pipPrevRef = useRef<{ x: number; y: number } | null>(null); // PiP 들어가기 전 창 위치(물리 px)
@@ -4745,15 +4768,17 @@ function App() {
   };
   const companionAutoShow = (why: string) => {
     if (!companionAutoHiddenRef.current) return;
+    if (mapWinUserHiddenRef.current) return; // 사용자가 미니맵 키로 감춘 지도 창 — 같은 키로 다시 띄울 때까지 그대로
     companionAutoHiddenRef.current = false;
     if (!companionOnRef.current) return;
     log(`mini window: auto-show (${why})`);
     dailyAdd("mcs"); // 하루 요약: 다음 레이드에 그 미니맵 창을 다시 띄움
-    showMiniOnScreen(MINI_LABEL).then(sendMini).catch(() => {});
+    showMiniOnScreen(MINI_LABEL, detachedRef.current).then(sendMini).catch(() => {});
   };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
     companionAutoHiddenRef.current = false; // 켜고 끌 때(설정·나란히 전환)는 처음부터
+    mapWinUserHiddenRef.current = false;
     try {
       localStorage.setItem(MAPWIN_ON_KEY, detachedOn ? "1" : "0"); // 지도 창이 지금 어느 모양인지(작은 미니맵 · 따로 뜬 큰 지도) — 그 창이 크기를 정할 때 본다
     } catch {}
@@ -4772,7 +4797,7 @@ function App() {
           let rect: { x: number; y: number; w: number; h: number } | null = null;
           try {
             const r = JSON.parse(localStorage.getItem(MAPWIN_RECT_KEY) || "null");
-            if (r && [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n)) && r.w >= 200 && r.h >= 200 && mons.some((m) => r.x >= m.position.x && r.x < m.position.x + m.size.width && r.y >= m.position.y && r.y < m.position.y + m.size.height)) rect = r;
+            if (r && mapWinRectUsable(r, mons)) rect = r;
           } catch {}
           if (!rect) {
             const [me, pm] = await Promise.all([currentMonitor(), primaryMonitor()]);
@@ -4793,7 +4818,12 @@ function App() {
             await mw.setPosition(new PhysicalPosition(rect.x, rect.y));
             await mw.setSize(new PhysicalSize(rect.w, rect.h));
           }
-          await showMiniOnScreen(MINI_LABEL);
+          if (dead) return; // 그 사이 꺼졌으면 띄우지 않는다(끈 쪽이 이미 숨겼다)
+          await showMiniOnScreen(MINI_LABEL, true);
+          if (dead) {
+            await invoke("hide_preview_rect", { label: MINI_LABEL }).catch(() => {});
+            return;
+          }
           sendMini();
           dailyAdd("mdw"); // 하루 요약: 지도를 따로 뜨는 창으로 띄운 횟수
           log(`map window: on @ ${rect?.x},${rect?.y} ${rect?.w}x${rect?.h}`);
@@ -4835,7 +4865,7 @@ function App() {
         if (!mw || dead || companionAutoHiddenRef.current) return;
         const [mainVis, miniVis] = await Promise.all([getCurrentWindow().isVisible(), mw.isVisible()]);
         if (dead || !mainVis || miniVis || companionAutoHiddenRef.current) return;
-        await showMiniOnScreen(MINI_LABEL);
+        await showMiniOnScreen(MINI_LABEL, detachedRef.current);
         stepPeekRef.current("reset");
         sendMini();
         log("mini window: shown again (main visible)");
@@ -7035,7 +7065,7 @@ function App() {
           const view = viewAfterLookup({
             passthrough: hotkeyPassthroughRef.current,
             matched: data.item_name != null,
-            wideMode: wideModeRef.current,
+            wideMode: wideModeRef.current || detachedRef.current, // 따로 뜬 지도 창: 못 읽은 조회가 카드 자리에 지도를 띄우지 않게
             prev: prevStatus,
             hasResult: hasResultRef.current,
           });
@@ -7263,18 +7293,27 @@ function App() {
         localStorage.setItem(RADAR_ENABLED_KEY, "true");
       } catch {}
     };
+    if (mapWindow && !wideMode && !radarEnabled) {
+      // 지도 창 설정은 켜져 있는데 지도 기능이 꺼져 있음 — 지도 기능만 켜면 지도 창이 뜬다(본 창 미니맵까지 같이 켜지 않게)
+      enableRadar();
+      dailyAdd("mhs");
+      log("mini hotkey: on (map feature on → map window)");
+      return;
+    }
     if (detachedOn) {
-      // 따로 뜬 지도 창: 설정은 그대로 두고 창만 감췄다 띄운다(감춘 창은 다음 레이드 로딩 때도 다시 뜬다)
+      // 따로 뜬 지도 창: 설정은 그대로 두고 창만 감췄다 띄운다(감춘 창은 같은 키로 다시 띄울 때까지 그대로 — 스크린샷·레이드 로딩에도 안 뜬다)
       const mw = await TauriWindow.getByLabel(MINI_LABEL);
       const shown = !!mw && (await mw.isVisible()) && !companionAutoHiddenRef.current;
       if (shown) {
         companionAutoHiddenRef.current = true;
+        mapWinUserHiddenRef.current = true;
         await invoke("hide_preview_rect", { label: MINI_LABEL });
         dailyAdd("mhh");
         log("mini hotkey: off (map window hidden)");
       } else {
         companionAutoHiddenRef.current = false;
-        await showMiniOnScreen(MINI_LABEL);
+        mapWinUserHiddenRef.current = false;
+        await showMiniOnScreen(MINI_LABEL, true);
         sendMini();
         dailyAdd("mhs");
         log("mini hotkey: on (map window shown again)");

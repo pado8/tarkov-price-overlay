@@ -16,6 +16,7 @@ export const MINI_LABEL = "minimap";
 // 지금 어느 모양인지는 본 창이 적어 둔다 — 자료가 오기 전에도 크기·자리 저장을 맞는 쪽으로 하려고
 export const MAPWIN_ON_KEY = "tarkov.radar.mapWindow.on"; // "1" = 따로 뜬 큰 지도
 export const MAPWIN_RECT_KEY = "tarkov.radar.mapWindow.rect"; // 따로 뜬 큰 지도의 자리·크기(물리 px)
+const MAPWIN_CAP_KEYS: [string, string] = ["tarkov.radar.mapWindow.mapCap", "tarkov.radar.mapWindow.mapCapW"]; // 이 창에서 줄인 지도 높이·가로(나란히 보기 것과 따로)
 const MAPWIN_MIN_OPACITY = 90; // 본 창의 지도 칸과 같은 하한(%)
 
 type PanelProps = Parameters<typeof RadarPanel>[0];
@@ -105,8 +106,10 @@ export function MiniWindow() {
     const win = getCurrentWindow();
     let timer = 0;
     let armedAt = 0;
+    let armedBig = false; // 끌기 시작할 때의 모양 — 멈추기 전에 모양이 바뀌면(나란히 보기 전환) 그 자리는 저장하지 않는다
     const settle = async () => {
       try {
+        if (mapWinOn() !== armedBig) return;
         const cur = await invoke<{ left?: boolean }>("get_cursor_position").catch(() => ({ left: false }));
         if (cur.left) {
           timer = window.setTimeout(() => void settle(), 250);
@@ -115,7 +118,7 @@ export function MiniWindow() {
         const [pos, size] = await Promise.all([win.outerPosition(), win.outerSize()]);
         if (mapWinOn()) {
           // 따로 뜬 큰 지도: 자석 없이 자리·크기만 기억(미니맵 자리와 따로)
-          if (await win.isVisible()) localStorage.setItem(MAPWIN_RECT_KEY, JSON.stringify({ x: pos.x, y: pos.y, w: size.width, h: size.height }));
+          if (pos.x > -30000 && pos.y > -30000 && (await win.isVisible())) localStorage.setItem(MAPWIN_RECT_KEY, JSON.stringify({ x: pos.x, y: pos.y, w: size.width, h: size.height }));
           return;
         }
         const at = snapRef.current ? snapToWorkArea(pos, size, await availableMonitors()) : { x: pos.x, y: pos.y };
@@ -130,6 +133,7 @@ export function MiniWindow() {
     const arm = () => {
       if (Date.now() < armedAt) return;
       window.clearTimeout(timer);
+      armedBig = mapWinOn();
       timer = window.setTimeout(() => void settle(), 250);
     };
     const un = win.onMoved(arm);
@@ -230,6 +234,7 @@ export function MiniWindow() {
             onPickKey={(id, name) => act({ k: "pickkey", id, name })}
             focusPin={b.focusPin}
             friends={b.friends}
+            capKeys={MAPWIN_CAP_KEYS}
             fill
           />
         </div>

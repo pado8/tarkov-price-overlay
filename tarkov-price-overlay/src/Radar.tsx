@@ -227,6 +227,7 @@ type Props = {
   onMiniClose?: () => void; // 나란히 보기와 함께 띄운 미니맵 창(MiniWindow.tsx) — '펼치기' 대신 ✕(큰 지도는 이미 옆에 있다)
   party?: PartyApi; // 파티 방(친구 위치 공유) — 없으면 버튼도 없음
   friends?: Friend[]; // 파티 방 없이 친구 위치만 그릴 때(따로 뜬 지도 창 — 파티 방 조작은 본 창에서)
+  capKeys?: [string, string]; // fill 일 때 줄인 지도 높이·가로를 기억하는 키(기본 = 나란히 보기 것). 따로 뜬 지도 창은 제 키를 쓴다
 };
 
 const BIGME_KEY = "tarkov.radar.bigMe"; // "1" = 내 위치 크게
@@ -235,7 +236,8 @@ const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 
 // 레이드 진영 자동: 이 레이드(raid_ts)에 칩을 이미 맞췄는가 — 지도를 다시 열면 패널이 새로 만들어지므로 모듈에 둔다
 let sideAppliedFor: string | null = null;
 
-export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, onPickKey, focusPin, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, friends, onMiniClose }: Props) {
+export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, onPickKey, focusPin, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, friends, capKeys, onMiniClose }: Props) {
+  const [capKey, capWKey] = capKeys ?? [WIDE_MAP_CAP_KEY, WIDE_MAP_CAPW_KEY];
   const openedAt = useRef(Date.now()); // 지도를 연 시각(10초 안에 닫으면 mcq)
   const [showParty, setShowParty] = useState(false);
   const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다
@@ -254,7 +256,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   // 나란히 보기 지도 크기 −/＋: 패널에 맞는 크기(fitSize)가 최대, 사용자가 줄인 높이(px)를 따로 기억한다(0 = 최대)
   const [wideCap, setWideCap] = useState<number>(() => {
     try {
-      const n = parseInt(localStorage.getItem(WIDE_MAP_CAP_KEY) ?? "", 10);
+      const n = parseInt(localStorage.getItem(capKey) ?? "", 10);
       return Number.isFinite(n) && n > 0 ? n : 0;
     } catch {
       return 0;
@@ -265,7 +267,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     const v = px >= max - 9 ? 0 : Math.max(WIDE_MAP_CAP_MIN, px); // 막대는 10px 단위라 최대값에 딱 닿지 않는다 — 한 칸 안이면 최대(0)
     setWideCap(v);
     try {
-      localStorage.setItem(WIDE_MAP_CAP_KEY, String(v));
+      localStorage.setItem(capKey, String(v));
     } catch {}
   };
   const wideSize = Math.min(fitSize ?? size, wideCap > 0 ? wideCap : Infinity);
@@ -273,7 +275,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const [fitW, setFitW] = useState<number | null>(null);
   const [wideCapW, setWideCapW] = useState<number>(() => {
     try {
-      const n = parseInt(localStorage.getItem(WIDE_MAP_CAPW_KEY) ?? "", 10);
+      const n = parseInt(localStorage.getItem(capWKey) ?? "", 10);
       return Number.isFinite(n) && n > 0 ? n : 0;
     } catch {
       return 0;
@@ -284,15 +286,15 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
     const v = px >= max - 4 ? 0 : Math.max(WIDE_MAP_CAPW_MIN, px);
     setWideCapW(v);
     try {
-      localStorage.setItem(WIDE_MAP_CAPW_KEY, String(v));
+      localStorage.setItem(capWKey, String(v));
     } catch {}
   };
   const resetWideMap = () => {
     setWideCap(0);
     setWideCapW(0);
     try {
-      localStorage.setItem(WIDE_MAP_CAP_KEY, "0");
-      localStorage.setItem(WIDE_MAP_CAPW_KEY, "0");
+      localStorage.setItem(capKey, "0");
+      localStorage.setItem(capWKey, "0");
     } catch {}
   };
   const leftW = wideCapW > 0 ? Math.min(wideCapW, fitW ?? wideCapW) : null;
