@@ -468,7 +468,7 @@ type StatsEvent =
   | "install_mode" // 세션당 1회. detail = portable | installer
   | "backup_restore" // 데이터 백업 복원 수락. 번호를 이어받으면 새 번호로 detail = prev:<바꾸기 전 이 PC 번호>, 못 이어받으면 from:<백업한 PC 번호>
   | "update_check" // 확인 결과. detail = available:<ver> | none | error (세션 안에서 결과가 바뀔 때만)
-  | "update_apply" // detail = downloaded | install_now | install_quit | install_next_launch | banner_shown | banner_dismiss | error | blocked:<min>
+  | "update_apply" // detail = downloaded | install_now | install_quit | install_next_launch | install_game_exit | defer:<game|tried|window> | banner_shown | banner_dismiss | error | blocked:<min>
   // 아래는 전부 실행당 1회 또는 하루 1회라 행 수 영향이 작다.
   | "sidecar_fail" // 사이드카가 끝내 안 뜸. detail = probe_refused|probe_timeout|probe_http_<n>|dead:<이유>
   | "display" // 실행당 1회. detail = <가로>x<세로>@<배율%> (물리 픽셀, 예 2560x1440@125)
@@ -5814,6 +5814,8 @@ function App() {
   // mid-download (a tick during "downloading" reset the phase to idle,
   // killing the progress bar and re-arming the install button).
   const updateCheckingRef = useRef(false);
+  const gameSeenRef = useRef(false); // 이번 실행에서 게임이 켜져 있는 것을 봤는지(받아 둔 업데이트를 게임 뒤에 설치)
+  const deferReportedRef = useRef(false);
   const updatePhaseRef = useRef<UpdatePhase>("idle");
   useEffect(() => {
     updatePhaseRef.current = updatePhase;
@@ -5876,11 +5878,17 @@ function App() {
         // 포터블은 exe 교체가 안 되니 기존대로 배너에서 페이지로 보낸다.
         if (autoInstallRef.current && !isPortableRef.current) {
           // 지난번에 받아 두고 설치 못 한 그 버전 + 켠 직후 + 게임이 꺼져 있음 → 지금 설치(모르면 게임 중으로 보고 미룬다)
-          const nextLaunch =
-            readPendingUpdate() === update.version &&
-            !pendingUpdateTried(update.version) &&
-            Date.now() - APP_STARTED_AT < NEXT_LAUNCH_WINDOW_MS &&
-            !(await invoke<boolean>("game_running").catch(() => true));
+          const savedLast = readPendingUpdate() === update.version;
+          const tried = pendingUpdateTried(update.version);
+          const inWindow = Date.now() - APP_STARTED_AT < NEXT_LAUNCH_WINDOW_MS;
+          const gameOn = savedLast && !tried && inWindow ? await invoke<boolean>("game_running").catch(() => true) : false;
+          if (gameOn) gameSeenRef.current = true;
+          const nextLaunch = savedLast && !tried && inWindow && !gameOn;
+          // 받아 둔 것을 이번에도 못 깐 까닭을 실행마다 한 번 남긴다(게임 중·이미 한 번 시도·켠 지 오래)
+          if (savedLast && !nextLaunch && !deferReportedRef.current) {
+            deferReportedRef.current = true;
+            reportEvent("update_apply", `defer:${tried ? "tried" : !inWindow ? "window" : "game"}`);
+          }
           if (nextLaunch) {
             log(`update: installing ${update.version} on launch (downloaded last session)`);
             void installSavedOnLaunch(update);
@@ -5962,10 +5970,11 @@ function App() {
   };
 
   // 다음 실행 설치: 디스크에 받아 둔 파일이 있으면 다시 받지 않고(서명 재검증) 바로 설치한다. 없으면 받아서 설치.
-  const installSavedOnLaunch = async (update: Update) => {
+  // how = 계측 이름. 게임이 꺼진 뒤 설치(install_game_exit)는 디스크에 그 버전이 없으면 하지 않는다(다시 받느라 확인 창이 뜨지 않게)
+  const installSavedOnLaunch = async (update: Update, how: "install_next_launch" | "install_game_exit" = "install_next_launch") => {
     const saved = await invoke<string | null>("update_saved_version").catch(() => null);
-    if (saved !== update.version) return runInstall(false, true);
-    reportEvent("update_apply", "install_next_launch");
+    if (saved !== update.version) return how === "install_next_launch" ? runInstall(false, true) : undefined;
+    reportEvent("update_apply", how);
     setUpdatePhase("ready");
     let quitPrepared = false;
     try {
@@ -6123,6 +6132,31 @@ function App() {
       un.then((f) => f());
     };
   }, []);
+
+  // 받아 둔 업데이트를 게임이 꺼진 뒤에 설치한다 — 게임을 먼저 켜고 앱을 켜면 '켠 직후 설치'가 매번 미뤄져
+  // 받아만 두고 옛 버전에 남았다. 이번 실행에서 게임이 켜져 있는 것을 본 뒤, 꺼진 채로 세 번(1분~1분 30초) 이어지면 설치한다.
+  // 게임을 한 번도 못 본 실행에서는 하지 않는다(오래 켜 둔 앱이 갑자기 재시작하지 않게). 레이드 중에는 게임이 켜져 있으니 건드리지 않는다.
+  useEffect(() => {
+    if (updatePhase !== "downloaded") return;
+    let off = 0;
+    let started = false;
+    const iv = window.setInterval(async () => {
+      const update = pendingUpdateRef.current;
+      if (started || !update || !autoInstallRef.current || isPortableRef.current) return;
+      if (updatePhaseRef.current !== "downloaded" || pendingUpdateTried(update.version)) return;
+      if (await invoke<boolean>("game_running").catch(() => true)) {
+        gameSeenRef.current = true;
+        off = 0;
+        return;
+      }
+      if (!gameSeenRef.current || ++off < 3 || updatePhaseRef.current !== "downloaded") return;
+      started = true;
+      log(`update: installing ${update.version} after the game closed`);
+      void installSavedOnLaunch(update, "install_game_exit");
+    }, 30000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updatePhase]);
 
   // Auto-check shortly after mount, then every 4h while running. The overlay
   // is tray-resident and often stays up for DAYS — a single startup check
