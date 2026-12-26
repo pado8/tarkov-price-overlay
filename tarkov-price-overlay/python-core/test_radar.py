@@ -415,6 +415,9 @@ eq("한국어 보충 표는 없음", hasattr(r, "EXTRACT_NAME_FALLBACK"), False)
 _gm = {"normalizedName": "x", "spawns": [], "bosses": [{"mob": "bossKnight", "spawnChance": 0.2, "escorts": [{"mob": "followerBigPipe"}, {"mob": "followerBirdEye"}],
        "spawnLocations": [{"spawnKey": "G", "name": "G", "chance": 1, "positions": [{"x": 1, "z": 1}]}]}]}
 eq("군즈: 호위가 Big Pipe·Birdeye 면 'Goons'", [b["name"] for z in r.boss_zones(_gm, {"bossKnight": "Knight"}, {}) for b in z["bosses"]], ["Goons"])
+_s2 = {"normalizedName": "end-of-the-line", "spawns": [], "bosses": [{"mob": mb, "spawnChance": 1, "spawnLocations": [{"spawnKey": "Z", "name": "Z", "chance": 1, "positions": [{"x": 1, "z": 2}]}]} for mb in ("untarPatrolman", "untarQRF", "untarSecurity", "untarSniper", "gifter", "followerPovadyr", "followerPovadyrPhantom", "bossPovadyr")]}
+eq("시즌 2: UN 병사·산타·새 보스 호위는 보스 구역에 없고, 번역이 코드 그대로인 새 보스는 공지의 이름", sorted({b["name"] for z in r.boss_zones(_s2, {"bossPovadyr": "bossPovadyr", "followerPovadyr": "경호원"}, {"bossPovadyr": "bossPovadyr"}) for b in z["bosses"]}), ["Povodyr"])
+eq("시즌 2: 번역이 생기면 그 이름", r.boss_name({}, "bossPovadyr", {"bossPovadyr": "포보디르"}, {}), "포보디르")
 _gm["bosses"][0]["escorts"] = [{"mob": "ExUsec"}]
 eq("군즈: 호위가 다르면(쇄빙선) Knight 그대로", [b["name"] for z in r.boss_zones(_gm, {"bossKnight": "Knight"}, {}) for b in z["bosses"]], ["Knight"])
 eq("군즈: 한국어 이름", r.BOSS_NAME_FALLBACK["ko"]["Goons"], "군즈")

@@ -1917,7 +1917,11 @@ def boss_name(m: dict, mob: str, loc_maps: dict, loc_en: Optional[dict] = None) 
         esc = {(e.get("mob") if isinstance(e, dict) else e) for e in ((b or {}).get("escorts") or [])}
         if GOONS_ESCORTS <= esc:
             return "Goons"
-    return _loc(loc_maps, mob) or _loc(loc_en, mob) or mob
+    # 번역표가 아직 코드 그대로 돌려주는 새 보스는 게임 공지의 이름으로
+    for name in (_loc(loc_maps, mob), _loc(loc_en, mob)):
+        if name and name != mob:
+            return name
+    return MOB_NAME_FALLBACK.get(mob, mob)
 
 
 def boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, cult: bool = False) -> list:
@@ -2215,8 +2219,12 @@ def _village_groups(pts: list) -> list:
 #   레이더(PmcBot) · 센트리(Sentry, 해안선 정문 망루) · 터미널 세력(blackDivision·vsRF·vsRFSniper) · 감염자(infected*, 감염 타길라는 보스라 남김)
 # 로그(ROGUE_MOBS)도 보스 구역에선 빼고, 대신 위험 구역 레이어에 저격수처럼 조준점 표식으로 낸다(rogue_spots).
 ROGUE_MOBS: set = {"exUsec", "exUsecFree", "ExUsec"}
+# 시즌 2 에서 지도 자료의 보스 목록에 같이 올라오는 것: UN 병사(untar*, PMC 에게 기본 중립) · 산타(gifter) · 새 보스의 호위(followerPovadyr*)
 NON_BOSS_MOBS: set = {"PmcBot", "Sentry", "blackDivision", "vsRF", "vsRFSniper",
-                      "infectedScreamer", "infectedAssault", "infectedPmc"} | ROGUE_MOBS
+                      "infectedScreamer", "infectedAssault", "infectedPmc",
+                      "untarPatrolman", "untarQRF", "untarSecurity", "untarSniper", "gifter",
+                      "followerPovadyr", "followerPovadyrPhantom"} | ROGUE_MOBS
+MOB_NAME_FALLBACK: dict = {"bossPovadyr": "Povodyr"}  # 번역표에 이름이 아직 없는 보스 코드 → 게임 공지의 이름
 ROGUE_CLUSTER_M = 40.0  # 로그 스폰 점 묶기 — 무리마다 표식 하나(저격수 표식처럼 점 하나씩)
 
 
