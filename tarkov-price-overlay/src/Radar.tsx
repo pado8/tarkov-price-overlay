@@ -485,7 +485,31 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const header = (
     <div className="radar-head">
       <span className="radar-title">
-        <Icon name="map" /> {data?.map ? data.map.name : t.radarTitle}
+        <Icon name="map" />{" "}
+        {/* 맵 이름이 곧 맵 고르는 칸 — 지도 아래 칸은 조작부를 접으면 같이 사라져 못 찾는다는 건의. 맨 위 항목 = 로그로 감지로 되돌리기 */}
+        {data && data.maps.length > 0 ? (
+          <select
+            className="radar-head-pick"
+            value={data.map ? data.map.id : ""}
+            onChange={(e) => {
+              if (e.target.value) stat("mpk");
+              onPickMap(e.target.value || null);
+            }}
+            title={t.radarPickMap}
+            aria-label={t.radarPickMap}
+          >
+            <option value="">{data.map ? `↺ ${t.radarFromLog}` : t.radarPickMap}</option>
+            {data.maps.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+            {/* 목록에 없는 맵(자료가 아직 없는 새 맵)도 이름은 보이게 */}
+            {data.map && !data.maps.some((m) => m.id === data.map!.id) && <option value={data.map.id}>{data.map.name}</option>}
+          </select>
+        ) : (
+          data?.map ? data.map.name : t.radarTitle
+        )}
         {data?.map_source === "manual" && <span className="radar-src"> · {t.radarManual}</span>}
       </span>
       {data?.shot && (

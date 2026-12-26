@@ -1938,6 +1938,11 @@ html, body, #root {
 .radar-head { display: flex; align-items: center; gap: var(--sp-2); }
 .radar-title { font-weight: 700; color: var(--gold-text); flex: 1; min-width: 4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 최소 폭: 작은 크기·긴 언어에서도 맵 이름 일부는 보이게 */
 .radar-age { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.radar-title:has(.radar-head-pick) { display: flex; align-items: center; gap: 4px; }
+.radar-title:has(.radar-head-pick) > svg { flex: none; }
+.radar-title:has(.radar-head-pick) > .radar-src { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.radar-head-pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 3em; font: inherit; font-weight: 700; color: var(--gold-text); background: transparent; border: 0; border-bottom: 1px dotted var(--border-default); padding: 0 1px; cursor: pointer; text-overflow: ellipsis; }
+.radar-head-pick option { color: #e8e0cc; background: #1b1a17; font-weight: 400; }
 .radar-src { font-weight: 400; color: var(--text-muted); font-size: var(--card-fs-xs); }
 .radar-age { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .radar-age.stale { color: var(--warning); }
