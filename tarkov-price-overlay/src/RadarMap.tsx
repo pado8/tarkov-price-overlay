@@ -146,7 +146,7 @@ export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
   if (r.solo) out.push(t.exRuleSolo);
   if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", r.skill.name).replace("{n}", String(r.skill.level)));
-  if (r.gear) out.push(r.gear);
+  if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear);
   if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : ""}${r.pay.amount.toLocaleString()}`));
   return out.join(" · ");
 }

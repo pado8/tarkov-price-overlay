@@ -18,6 +18,10 @@
    {
     "name": "Bridge V-Ex",
     "untar": true
+   },
+   {
+    "name": "Northern UN Roadblock",
+    "gear": "nopack"
    }
   ],
   "interchange": [

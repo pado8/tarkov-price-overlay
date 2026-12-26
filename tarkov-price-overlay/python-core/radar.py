@@ -485,15 +485,30 @@ def exfil_names(slug: str) -> list[str]:
     return []
 
 
+# 게임 탈출구 목록에 지도 자료와 다른 이름으로 나오는 탈출구: {맵: {화면 이름: 탈출구 표의 이름}}
+EXFIL_SCREEN_NAMES: dict[str, dict[str, str]] = {
+    "woods": {"Abandoned UN Post": "northernunroadblock"},
+}
+
+
 def exfil_aliases(slug: str, lang: str) -> dict:
     """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 한국어판 O 목록은 ko 자료 문자열
     ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
-    if not lang or lang == "en":
-        return {}
     maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc = _doc(f"regular/maps_{lang}") or {}
     loc_en = _doc("regular/maps_en") or {}
     out: dict = {}
+    screen = EXFIL_SCREEN_NAMES.get(slug) or {}
+    for m in maps_doc.values() if screen else []:
+        if m.get("normalizedName") != slug:
+            continue
+        for ex in m.get("extracts") or []:
+            en = _loc(loc_en, ex.get("name"), ex.get("name"))
+            for shown, key in screen.items():
+                if en and extract_current.lookup(slug, en)[2] == key:
+                    out.setdefault(shown, en)
+    if not lang or lang == "en":
+        return out
+    loc = _doc(f"regular/maps_{lang}") or {}
     for m in maps_doc.values():
         if m.get("normalizedName") != slug:
             continue
