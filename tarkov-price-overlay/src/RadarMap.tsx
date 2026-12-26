@@ -2047,6 +2047,8 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           </svg>
         )}
         {!doc && <div className="radar-mapmsg">{err === "nomap" ? t.radarMapNotReady : err ? t.radarMapError : t.radarMapLoading}</div>}
+        {/* 지도 자료에 이름만 올라오고 그림도 탈출구도 아직 없는 새 맵 — 빈 화면 대신 알린다 */}
+        {doc && !doc.img && doc.extracts.length === 0 && (doc.transits?.length ?? 0) === 0 && <div className="radar-mapmsg">{t.radarMapNotReady}</div>}
         {sizeEdit && onSize && !mini && (
           <>
             <div
