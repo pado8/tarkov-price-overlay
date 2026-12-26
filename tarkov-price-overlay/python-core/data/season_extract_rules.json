@@ -9,6 +9,26 @@
     "name": "Crossroads",
     "untar": true
    }
+  ],
+  "woods": [
+   {
+    "name": "UN Roadblock",
+    "untar": true
+   },
+   {
+    "name": "Bridge V-Ex",
+    "untar": true
+   }
+  ],
+  "interchange": [
+   {
+    "name": "Power Station V-Ex",
+    "untar": true
+   },
+   {
+    "name": "Emercom Checkpoint",
+    "untar": true
+   }
   ]
  }
 }

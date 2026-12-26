@@ -18,6 +18,15 @@ from typing import Optional
 
 # 정규화 이름 별칭(표 이름 ↔ 다른 곳에서 읽힌 이름). 우리 표는 tarkov.dev 이름 그대로라 지금은 비어 있음
 ALIASES: dict[str, str] = {}
+# 게임 1.4.0.0 에서 영어 이름이 바뀐 탈출구(맵마다 다르다): {맵: {새 이름: 표의 이름}}. 같은 탈출구라 표의 진영을 그대로 쓴다.
+MAP_ALIASES: dict[str, dict[str, str]] = {
+    "customs": {"uncheckpoint": "crossroads"},
+    "woods": {"unroadblocksouth": "unroadblock", "unroadblocknorth": "northernunroadblock"},
+    "interchange": {"uncheckpoint": "emercomcheckpoint"},
+    "shoreline": {"uncheckpoint": "roadtocustoms"},
+    "lighthouse": {"uncheckpointnorth": "northerncheckpoint"},
+    "streets-of-tarkov": {"unexpocheckpoint": "expocheckpoint", "cardinalparking": "cardinalapartmentcomplexparking"},
+}
 
 
 def _data_path(name: str = "extracts_ours.json") -> Path:
@@ -112,7 +121,7 @@ def lookup(map_slug: str, en_name: Optional[str]) -> tuple[bool, Optional[str], 
     k = norm(en_name)
     if not k:
         return False, None, ""
-    for cand in (k, ALIASES.get(k, ""), k[3:] if k.startswith("the") else ""):
+    for cand in (k, MAP_ALIASES.get(map_slug or "", {}).get(k, ""), ALIASES.get(k, ""), k[3:] if k.startswith("the") else ""):
         if cand and cand in rows:
             return True, rows[cand], cand
     # 표에 없는 탈출구를 모두 버리면 새 시즌·패치로 생긴 탈출구가 지도에서 사라진다.

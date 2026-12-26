@@ -3572,7 +3572,8 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
         s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
         for ex in (doc.get("extracts") or []) if s_rules else []:
-            r = s_rules.get(extract_current.norm(ex.get("en")))
+            # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
+            r = s_rules.get(extract_current.norm(ex.get("en"))) or s_rules.get(extract_current.lookup(MAP_BASE.get(slug, slug), ex.get("en"))[2])
             if r:
                 ex["rules"] = r
     if m_mode and m_mode is not m and m_mode.get("bosses"):

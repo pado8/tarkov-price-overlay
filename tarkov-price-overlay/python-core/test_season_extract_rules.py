@@ -28,10 +28,21 @@ except Exception as e:  # noqa: BLE001
 
 real_rules = E.season_rules("customs")
 eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}})
+eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
+   (["bridgevex", "unroadblock"], ["emercomcheckpoint", "powerstationvex"]))
+eq("자료에 없는 맵은 조건 없음", E.season_rules("factory"), {})
+# 1.4.0.0 에서 영어 이름이 바뀐 탈출구는 표의 옛 이름과 같은 것으로 본다(맵마다 따로)
+eq("세관 UN Checkpoint = Crossroads", E.lookup("customs", "UN Checkpoint")[2], "crossroads")
+eq("인터체인지 UN Checkpoint = Emercom Checkpoint", E.lookup("interchange", "UN Checkpoint")[2], "emercomcheckpoint")
+eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1:], E.lookup("woods", "UN Roadblock North")[1:]),
+   (("shared", "unroadblock"), ("pmc", "northernunroadblock")))
+eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
-doc = R.map_features("customs", "en", "pvp-season")
-eq("실린 자료가 시즌 세관 지도에 붙음", sorted(x["en"] for x in doc["extracts"] if x.get("rules")), ["Crossroads", "Dorms V-Ex"])
-eq("자료에 없는 맵은 조건 없음", E.season_rules("woods"), {})
+for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex"}), ("interchange", {"emercomcheckpoint", "powerstationvex"})):
+    doc = R.map_features(slug, "en", "pvp-season")
+    eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if x.get("rules")}, want)
+    doc = R.map_features(slug, "en", "regular")
+    eq(f"일반 {slug} 지도에는 안 붙음", [x["en"] for x in doc["extracts"] if x.get("rules")], [])
 
 names = [x["en"] for x in base["extracts"]]
 a, b, c = names[0], names[1], names[2]
