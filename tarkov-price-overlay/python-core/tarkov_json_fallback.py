@@ -399,13 +399,33 @@ def _remember_flea_fee_rates(mode: str, items_doc: dict) -> None:
 _market_ts: dict[str, float] = {}
 
 # 시즌 플리마켓 화폐. 게임 1.4.0.0 부터 시즌 모드 플리는 유로로 거래한다. 자료가 유로 숫자로 오는지 루블 환산으로
-# 오는지는 자료에 적혀 있지 않아 값으로 가린다: 플리 값은 보통 기준가(basePrice, 루블)의 두 배쯤인데(중앙값 2 안팎),
-# 최근에 수집된 아이템들의 '플리 값 ÷ 기준가' 중앙값이 0.15 아래면 루블일 수 없다 → 유로로 보고 루블로 환산한다.
-# 환율은 같은 모드 자료의 유로 아이템을 상인이 파는 루블 값. 환율을 못 구하면 틀린 ₽ 를 보이느니 플리 값을 비운다.
+# 오는지는 자료에 적혀 있지 않아 값으로 가린다: 플리 값은 보통 기준가(basePrice, 루블)의 두 배쯤이다(중앙값 2 안팎).
+# 최근에 수집된 아이템들의 '플리 값 ÷ 기준가' 중앙값이 뚜렷이 낮고(0.4 아래), 유로 환율을 곱하면 보통 범위(0.5~8)로
+# 돌아오면 유로로 보고 루블로 환산한다. 환율은 그 모드 자료에서 상인이 유로로 파는 줄들의
+# '루블 환산값 ÷ 유로 값' 중앙값(모드마다 다르다 — 일반 180 안팎, 시즌은 훨씬 낮을 수 있다).
+# 환율이 없거나 곱해도 보통 범위가 안 되는데 값이 루블일 수 없게 낮으면(0.15 아래) 틀린 ₽ 를 보이느니 플리 값을 비운다.
 EUR_ITEM_ID = "569668774bdc2da2298b4568"
-FLEA_EUR_RATIO = 0.15
+FLEA_EUR_RATIO = 0.4
+FLEA_EUR_RATIO_NORATE = 0.15
+FLEA_RATIO_OK = (0.5, 8.0)
 FLEA_EUR_MIN_SAMPLES = 50
 _flea_currency: dict[str, tuple[str, float | None]] = {}
+
+
+def _eur_rate(items: dict) -> float | None:
+    """그 모드 자료에서 1유로의 루블 값 — 상인이 유로로 파는 줄들의 '루블 환산값 ÷ 유로 값' 중앙값. 줄이 모자라면 None."""
+    rs: list[float] = []
+    for it in (items or {}).values():
+        for b_ in (it.get("buyFromTrader") or []) if isinstance(it, dict) else []:
+            if isinstance(b_, dict) and b_.get("currency") == "EUR":
+                pr, rub = b_.get("price"), b_.get("priceRUB")
+                if isinstance(pr, (int, float)) and isinstance(rub, (int, float)) and pr >= 5 and rub > 0:
+                    rs.append(rub / pr)
+    if len(rs) < 5:
+        return None
+    rs.sort()
+    r = rs[len(rs) // 2]
+    return float(r) if r > 1.5 else None  # 1 안팎이면 환산이 안 된 자료다
 
 
 def _detect_flea_eur(mode: str, items: dict) -> tuple[str, float | None] | None:
@@ -428,14 +448,21 @@ def _detect_flea_eur(mode: str, items: dict) -> tuple[str, float | None] | None:
         return None
     newest = max(ts for ts, _ in rows)
     recent = sorted(r for ts, r in rows if ts >= newest - 3 * 86400)  # 지난 시즌에 멈춘 값은 빼고 본다
-    if len(recent) < FLEA_EUR_MIN_SAMPLES or recent[len(recent) // 2] >= FLEA_EUR_RATIO:
+    if len(recent) < FLEA_EUR_MIN_SAMPLES:
         return None
-    rate = None
-    for b in ((items.get(EUR_ITEM_ID) or {}).get("buyFromTrader") or []):
-        p = b.get("priceRUB") if isinstance(b, dict) else None
-        if isinstance(p, (int, float)) and p >= 50 and (rate is None or p < rate):  # 50 미만은 유로 값일 수 없다(지난 시즌 자료 등)
-            rate = float(p)
-    return ("EUR", rate)
+    med = recent[len(recent) // 2]
+    if med >= FLEA_EUR_RATIO:
+        return None
+    rate = _eur_rate(items)
+    if rate is not None and FLEA_RATIO_OK[0] <= med * rate <= FLEA_RATIO_OK[1]:
+        return ("EUR", rate)
+    return ("EUR", None) if med < FLEA_EUR_RATIO_NORATE else None
+
+
+def flea_currency(game_mode: str) -> tuple[str, float | None] | None:
+    """그 모드 플리 값을 유로로 판정했으면 ("EUR", 환율 또는 None). 루블이거나 아직 모르면 None. 네트워크를 타지 않는다."""
+    mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
+    return _flea_currency.get(mode)
 
 
 _flea_priced: dict[str, int] = {}
@@ -446,12 +473,6 @@ def flea_empty(game_mode: str) -> bool:
     목록을 아직 안 받았으면 False. 네트워크를 타지 않는다."""
     mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
     return _flea_priced.get(mode) == 0
-
-
-def flea_currency(game_mode: str) -> tuple[str, float | None] | None:
-    """그 모드 플리 값을 유로로 판정했으면 ("EUR", 환율 또는 None). 루블이거나 아직 모르면 None. 네트워크를 타지 않는다."""
-    mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
-    return _flea_currency.get(mode)
 
 
 def _remember_market_ts(mode: str, items: dict) -> None:

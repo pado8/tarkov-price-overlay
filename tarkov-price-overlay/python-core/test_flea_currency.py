@@ -29,7 +29,7 @@ sample = priced[0]
 
 
 def variant(scale: float, fresh: int, rate):
-    """앞에서 fresh 개 아이템을 '방금 수집 + 값 × scale' 로 바꾼 자료. rate = 유로 아이템을 상인이 파는 루블 값."""
+    """앞에서 fresh 개 아이템을 '방금 수집 + 값 × scale' 로 바꾼 자료. rate = 상인이 유로로 파는 줄들의 '루블 환산값 ÷ 유로 값'(None 이면 유로 줄 없음)."""
     d = copy.deepcopy(items)
     for k in priced[fresh:]:
         d[k]["lastScan"] = "2026-12-05T10:00:00.000Z"  # 나머지는 지난 시즌에 멈춘 값인 것처럼
@@ -39,7 +39,12 @@ def variant(scale: float, fresh: int, rate):
         for f in ("avg24hPrice", "low24hPrice", "high24hPrice", "lastLowPrice"):
             if it.get(f):
                 it[f] = max(1, round(it[f] * scale))
-    d[F.EUR_ITEM_ID]["buyFromTrader"] = [] if rate is None else [{"trader": "x", "price": rate, "priceRUB": rate, "currency": "RUB"}]
+    for it in d.values():
+        if isinstance(it, dict) and it.get("buyFromTrader"):
+            it["buyFromTrader"] = [b for b in it["buyFromTrader"] if b.get("currency") != "EUR"]
+    if rate is not None:
+        for n, k in enumerate(priced[:9]):  # 환율이 줄마다 조금씩 다른 실제 자료처럼 — 중앙값이 rate
+            d[k]["buyFromTrader"] = [{"trader": "x", "price": 100, "priceRUB": round(100 * rate * (0.8 + 0.05 * n)), "currency": "EUR"}]
     return d
 
 
@@ -47,7 +52,10 @@ eq("손대지 않은 루블 자료 → 루블", F._detect_flea_eur("pvp-season",
 eq("새로 수집된 루블 값 → 루블", F._detect_flea_eur("pvp-season", variant(1.0, 800, 150)), None)
 eq("새로 수집된 값이 1/150 → 유로 + 환율", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 150)), ("EUR", 150.0))
 eq("유로인데 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, None)), ("EUR", None))
-eq("유로인데 환율 칸이 터무니없이 작음(19) → 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 19)), ("EUR", None))
+eq("환율을 곱해도 보통 값이 안 됨(1/150 인데 환율 19) → 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 19)), ("EUR", None))
+eq("시즌 환율이 낮은 자료(1/19, 환율 19) → 유로 + 환율", F._detect_flea_eur("pvp-season", variant(1 / 19, 800, 19)), ("EUR", 19.0))
+eq("값이 1/19 인데 유로 줄 없음 → 환율 없음(비움)", F._detect_flea_eur("pvp-season", variant(1 / 19, 800, None)), ("EUR", None))
+eq("환산이 안 된 유로 줄(배수 1)은 환율로 안 씀", F._eur_rate(variant(1.0, 800, 1)), None)
 eq("새 수집이 너무 적음(30개) → 판정 안 함", F._detect_flea_eur("pvp-season", variant(1 / 150, 30, 150)), None)
 eq("일반 모드는 값이 작아도 판정 안 함", F._detect_flea_eur("regular", variant(1 / 150, 800, 150)), None)
 eq("값이 절반으로 떨어진 것(폭락)은 유로가 아님", F._detect_flea_eur("pvp-season", variant(0.5, 800, 150)), None)
