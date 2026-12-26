@@ -74,6 +74,32 @@ def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
     return out
 
 
+_season_rules: Optional[dict] = None
+_RULE_KEYS = ("untar", "late_min", "solo", "skill", "gear", "pay")
+
+
+def season_rules(map_slug: str) -> dict[str, dict]:
+    """{정규화한 탈출구 영어 이름: 조건} — 시즌 모드에서만 걸리는 탈출구 조건(data/season_extract_rules.json).
+    조건 칸: untar(UNTAR 통제) · late_min(레이드 시작 뒤 몇 분부터) · solo(솔로 전용) · skill{name, level} ·
+    gear(장비 조건 글) · pay{cur, amount}(차량 탈출 결제). 값이 비어 있는 칸은 빼고 돌려준다. 자료가 없으면 {}."""
+    global _season_rules
+    if _season_rules is None:
+        try:
+            raw = json.loads(_data_path("season_extract_rules.json").read_text(encoding="utf-8")).get("maps") or {}
+        except Exception:  # noqa: BLE001 — 자료가 없거나 깨졌으면 조건 없이
+            raw = {}
+        out: dict[str, dict[str, dict]] = {}
+        for slug, rows in raw.items():
+            for r in rows if isinstance(rows, list) else []:
+                if not isinstance(r, dict) or not r.get("name"):
+                    continue
+                rule = {k: r[k] for k in _RULE_KEYS if r.get(k) not in (None, False, "", {}, [])}
+                if rule:
+                    out.setdefault(slug, {})[norm(r["name"])] = rule
+        _season_rules = out
+    return _season_rules.get(map_slug or "") or {}
+
+
 def norm(s: Optional[str]) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("co-op", "coop"))
 

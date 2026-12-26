@@ -3520,6 +3520,12 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             p_ = ex["position"]
             doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
                                                    "faction": ex["faction"], "switch": False, "outline": []})
+    if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
+        s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
+        for ex in (doc.get("extracts") or []) if s_rules else []:
+            r = s_rules.get(extract_current.norm(ex.get("en")))
+            if r:
+                ex["rules"] = r
     if m_mode and m_mode is not m and m_mode.get("bosses"):
         src = dict(m, bosses=m_mode["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
         doc["bosses"] = boss_zones(src, loc_maps, loc_en)

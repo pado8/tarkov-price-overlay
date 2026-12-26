@@ -118,7 +118,7 @@ export type MapDoc = {
     base: string | null; // SVG 바탕 그룹 id(지상)
     layers: { name: string; g: string; ext: { h: [number, number]; b: number[][] }[] }[]; // 층: 그룹 id + 높이·구역(x1,z1,x2,z2)
   } | null;
-  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[] }[]; // en = 영어 원문(내 탈출구 맞춤) · sw = 열려면 눌러야 하는 스위치(순서대로)
+  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[]; rules?: ExRules }[]; // rules = 시즌에만 걸리는 조건 · en = 영어 원문(내 탈출구 맞춤) · sw = 열려면 눌러야 하는 스위치(순서대로)
   transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승
   hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍 // nomark = 가장자리 띠로 줄이며 나뉜 조각 — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
@@ -138,6 +138,18 @@ export type MapDoc = {
 };
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
+// 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
+export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; gear?: string; pay?: { cur: string; amount: number } };
+export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
+  const out: string[] = [];
+  if (r.untar) out.push(t.exRuleUntar);
+  if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
+  if (r.solo) out.push(t.exRuleSolo);
+  if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", r.skill.name).replace("{n}", String(r.skill.level)));
+  if (r.gear) out.push(r.gear);
+  if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : ""}${r.pay.amount.toLocaleString()}`));
+  return out.join(" · ");
+}
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(예: 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(예: 공장의 광신도)
 export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean; btrGuess: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다
 export const DEFAULT_LAYERS: Layers = { pmc: true, transits: true, quests: true, hazards: true, spawns: false, cult: false, locks: false, trail: true, names: true, btr: false, bpdocs: false, switches: true, btrGuess: true }; // btrGuess = BTR 예상 위치(레이드 시계가 있을 때만 그림) // switches = 맵에 있는 스위치 표시(수가 적어 기본 켬) // 추가 3종은 기본 끔
@@ -890,7 +902,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
   // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(게임 한국어판은 탈출구 이름을 영어로 보여 줌)
-  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null>(null);
+  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
@@ -1192,7 +1204,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[] } | null) => {
+  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
@@ -1770,7 +1782,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                   const s = toScreen(x.p[0], x.p[2]);
                   const c = x.faction === "scav" ? SCAV_COLOR : "#6fbf73";
                   return (
-                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.faction === "shared" ? `${x.name} · ${t.radarExtractShared}` : x.name, en: x.en && x.en !== x.name ? x.en : undefined, p: x.p, sw: x.sw })} data-faction={x.faction} opacity={op(x.p[0], x.p[1], x.p[2])}>
+                    <g key={`ex${i}`} className="radar-edex" onClick={() => pick({ name: x.faction === "shared" ? `${x.name} · ${t.radarExtractShared}` : x.name, en: x.en && x.en !== x.name ? x.en : undefined, p: x.p, sw: x.sw, rules: x.rules })} data-faction={x.faction} opacity={op(x.p[0], x.p[1], x.p[2])}>
                       {x.outline.length >= 3 && <polygon points={poly(x.outline)} fill="rgba(111,191,115,0.15)" stroke={c} strokeWidth={1} />}
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                       {x.faction === "shared" && <circle cx={s.x} cy={s.y} r={5.6} fill="none" stroke={SCAV_COLOR} strokeWidth={1.6} />}
@@ -2204,6 +2216,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           <b>{sel.name}</b>
           {sel.en && <span style={{ opacity: 0.7 }}> ({sel.en})</span>}
           {sel.sw && sel.sw.length > 0 && <> · ⚡ {sel.sw.map((w, i) => (sel.sw!.length > 1 ? `${i + 1} ` : "") + swKind(w.kind, t)).join(" → ")}</>}
+          {sel.rules && <span className="radar-note"> · ⚠ {exRulesText(sel.rules, t)}</span>}
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
