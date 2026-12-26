@@ -398,6 +398,51 @@ def _remember_flea_fee_rates(mode: str, items_doc: dict) -> None:
 
 _market_ts: dict[str, float] = {}
 
+# 시즌 플리마켓 화폐. 게임 1.4.0.0 부터 시즌 모드 플리는 유로로 거래한다. 자료가 유로 숫자로 오는지 루블 환산으로
+# 오는지는 자료에 적혀 있지 않아 값으로 가린다: 플리 값은 보통 기준가(basePrice, 루블)의 두 배쯤인데(중앙값 2 안팎),
+# 최근에 수집된 아이템들의 '플리 값 ÷ 기준가' 중앙값이 0.15 아래면 루블일 수 없다 → 유로로 보고 루블로 환산한다.
+# 환율은 같은 모드 자료의 유로 아이템을 상인이 파는 루블 값. 환율을 못 구하면 틀린 ₽ 를 보이느니 플리 값을 비운다.
+EUR_ITEM_ID = "569668774bdc2da2298b4568"
+FLEA_EUR_RATIO = 0.15
+FLEA_EUR_MIN_SAMPLES = 50
+_flea_currency: dict[str, tuple[str, float | None]] = {}
+
+
+def _detect_flea_eur(mode: str, items: dict) -> tuple[str, float | None] | None:
+    """시즌 자료의 플리 값이 유로면 ("EUR", 1유로의 루블 값 또는 None), 루블이면 None."""
+    if mode != "pvp-season":
+        return None
+    from datetime import datetime
+    rows: list[tuple[float, float]] = []
+    for it in (items or {}).values():
+        if not isinstance(it, dict):
+            continue
+        avg, base, scan = it.get("avg24hPrice"), it.get("basePrice"), it.get("lastScan")
+        if not avg or not base or base < 100 or not isinstance(scan, str) or len(scan) < 19:
+            continue
+        try:
+            rows.append((datetime.fromisoformat(scan.replace("Z", "+00:00")).timestamp(), avg / base))
+        except ValueError:
+            continue
+    if not rows:
+        return None
+    newest = max(ts for ts, _ in rows)
+    recent = sorted(r for ts, r in rows if ts >= newest - 3 * 86400)  # 지난 시즌에 멈춘 값은 빼고 본다
+    if len(recent) < FLEA_EUR_MIN_SAMPLES or recent[len(recent) // 2] >= FLEA_EUR_RATIO:
+        return None
+    rate = None
+    for b in ((items.get(EUR_ITEM_ID) or {}).get("buyFromTrader") or []):
+        p = b.get("priceRUB") if isinstance(b, dict) else None
+        if isinstance(p, (int, float)) and p >= 50 and (rate is None or p < rate):  # 50 미만은 유로 값일 수 없다(지난 시즌 자료 등)
+            rate = float(p)
+    return ("EUR", rate)
+
+
+def flea_currency(game_mode: str) -> tuple[str, float | None] | None:
+    """그 모드 플리 값을 유로로 판정했으면 ("EUR", 환율 또는 None). 루블이거나 아직 모르면 None. 네트워크를 타지 않는다."""
+    mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
+    return _flea_currency.get(mode)
+
 
 def _remember_market_ts(mode: str, items: dict) -> None:
     """그 모드 시장 가격이 마지막으로 갱신된 때를 기억한다.
@@ -464,6 +509,18 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         raise RuntimeError("json.tarkov.dev returned no items")
     _remember_flea_fee_rates(mode, items_doc)
     _remember_market_ts(mode, items)
+    eur = _detect_flea_eur(mode, items)
+    if eur:
+        _flea_currency[mode] = eur
+        print(f"[fallback] {mode} flea prices look like EUR (rate={eur[1]})")
+    else:
+        _flea_currency.pop(mode, None)
+
+    def flea_rub(v):
+        """플리 값을 루블로. 유로 자료면 환산하고, 환율을 모르면 비운다."""
+        if not eur or not isinstance(v, (int, float)):
+            return v
+        return round(v * eur[1]) if eur[1] else None
 
     # Name/shortName/description are translation KEYS; resolve via the locale
     # file. English is the universal fallback for a missing locale.
@@ -573,10 +630,11 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
             "properties": gql_props,
             "containsItems": contains,
             "basePrice": it.get("basePrice"),  # 플리 수수료 계산용(게임 내부 기준가)
-            "avg24hPrice": it.get("avg24hPrice"),
-            "low24hPrice": it.get("low24hPrice"),
-            "high24hPrice": it.get("high24hPrice"),
-            "lastLowPrice": it.get("lastLowPrice"),
+            "avg24hPrice": flea_rub(it.get("avg24hPrice")),
+            "low24hPrice": flea_rub(it.get("low24hPrice")),
+            "high24hPrice": flea_rub(it.get("high24hPrice")),
+            "lastLowPrice": flea_rub(it.get("lastLowPrice")),
+            "fleaEur": it.get("avg24hPrice") if eur else None,  # 유로로 판정한 자료의 원래 값(카드에 '€' 로 덧붙임)
             "lastOfferCount": it.get("lastOfferCount"),
             "changeLast48hPercent": it.get("changeLast48hPercent"),
             "sellFor": sell_for,

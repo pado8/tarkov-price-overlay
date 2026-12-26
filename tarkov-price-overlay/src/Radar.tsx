@@ -89,6 +89,7 @@ export type RadarState = {
   shot: { id: string; ts: number; age: number; x: number; y: number; z: number; heading: number | null } | null;
   map: { id: string; name: string; rot?: number } | null; // rot = tarkov.dev 지도 기준 기본 회전
   map_source: "log" | "manual" | null;
+  unknown_preset?: string | null; // 로그에 찍힌 맵 이름을 앱이 모름(새 맵일 수 있음)
   targets: RadarTarget[];
   maps: { id: string; name: string }[];
   light?: boolean;
@@ -524,7 +525,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   if (mini) {
     // 지도만 남긴 미니맵 — 상태 안내도 지도 자리 안에서 한 줄로. 도구(옮기기·작게·크게·펼치기)는 마우스를 올렸을 때만(CSS)
     const ready = !!(data && data.folder && (data.shot || data.pre_raid) && data.map);
-    const msg = !data ? (loading ? t.hintLoading : t.radarNoShot) : !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : t.radarNoMap;
+    const msg = !data ? (loading ? t.hintLoading : t.radarNoShot) : !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : data.unknown_preset ? t.radarNewMap : t.radarNoMap;
     if (data && !ready) statEmpty(emptyKey(data));
     const step = (d: number) => onMiniSize?.(Math.max(RADAR_MINI_MIN, Math.min(RADAR_MINI_MAX, miniSize + d)));
     return (
@@ -928,7 +929,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   if (story === "auto" && data.story_auto) statEmpty(data.story_auto.length ? "sau" : "sa0");
   // 스크린샷 폴더·스크린샷·맵이 아직 없어도 안내 문구 아래에
   // 맵 선택·크기·고정·내 위치 크게·불투명도·파티·미니맵을 그대로 보여 준다(레이드 전에 파티 방부터 들어가는 경우 등).
-  const noMapHint = !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : !data.map ? t.radarNoMap : null;
+  const noMapHint = !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : !data.map ? (data.unknown_preset ? t.radarNewMap : t.radarNoMap) : null;
   if (noMapHint) {
     statEmpty(emptyKey(data));
     return (

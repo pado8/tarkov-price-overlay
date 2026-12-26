@@ -1,0 +1,80 @@
+"""시즌 플리마켓 화폐 판정: 시즌 자료의 플리 값이 유로 숫자로 오면 루블로 환산하고,
+환율을 모르면 틀린 루블 값을 보이지 않게 비운다. 루블 자료·지난 시즌에 멈춘 자료·다른 모드는 그대로.
+실제 자료를 받아 값만 바꿔 시험한다(받지 못하면 건너뜀)."""
+import copy
+
+import tarkov_json_fallback as F
+
+fails = 0
+
+
+def eq(name, got, want):
+    global fails
+    ok = got == want
+    fails += not ok
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f"  {got!r} != {want!r}"))
+
+
+try:
+    real = copy.deepcopy(F._get_cached("pvp-season/items"))
+    assert real["data"]["items"]
+except Exception as e:  # noqa: BLE001
+    print("건너뜀 — 시즌 자료를 받지 못함:", repr(e))
+    raise SystemExit(0)
+
+items = real["data"]["items"]
+NOW = "2026-12-28T10:00:00.000Z"
+priced = [k for k, v in items.items() if isinstance(v, dict) and v.get("avg24hPrice") and (v.get("basePrice") or 0) >= 100]
+sample = priced[0]
+
+
+def variant(scale: float, fresh: int, rate):
+    """앞에서 fresh 개 아이템을 '방금 수집 + 값 × scale' 로 바꾼 자료. rate = 유로 아이템을 상인이 파는 루블 값."""
+    d = copy.deepcopy(items)
+    for k in priced[:fresh]:
+        it = d[k]
+        it["lastScan"] = NOW
+        for f in ("avg24hPrice", "low24hPrice", "high24hPrice", "lastLowPrice"):
+            if it.get(f):
+                it[f] = max(1, round(it[f] * scale))
+    d[F.EUR_ITEM_ID]["buyFromTrader"] = [] if rate is None else [{"trader": "x", "price": rate, "priceRUB": rate, "currency": "RUB"}]
+    return d
+
+
+eq("지금 자료(지난 시즌에 멈춘 루블 값) → 루블", F._detect_flea_eur("pvp-season", items), None)
+eq("새로 수집된 루블 값 → 루블", F._detect_flea_eur("pvp-season", variant(1.0, 800, 150)), None)
+eq("새로 수집된 값이 1/150 → 유로 + 환율", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 150)), ("EUR", 150.0))
+eq("유로인데 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, None)), ("EUR", None))
+eq("유로인데 환율 칸이 터무니없이 작음(19) → 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 19)), ("EUR", None))
+eq("새 수집이 너무 적음(30개) → 판정 안 함", F._detect_flea_eur("pvp-season", variant(1 / 150, 30, 150)), None)
+eq("일반 모드는 값이 작아도 판정 안 함", F._detect_flea_eur("regular", variant(1 / 150, 800, 150)), None)
+eq("값이 절반으로 떨어진 것(폭락)은 유로가 아님", F._detect_flea_eur("pvp-season", variant(0.5, 800, 150)), None)
+
+# 카탈로그까지: 환산값·원래 유로 값·판정 기억
+real_get = F._get_cached
+
+
+def run(doc_items):
+    fake = {"data": dict(real["data"], items=doc_items)}
+    F._get_cached = lambda path: fake if path == "pvp-season/items" else real_get(path)
+    try:
+        out, _, _ = F.fetch_catalog("en", "pvp-season")
+    finally:
+        F._get_cached = real_get
+    return {x["id"]: x for x in out}
+
+
+eur_doc = variant(1 / 150, 800, 150)
+cat = run(eur_doc)
+raw = eur_doc[sample]["avg24hPrice"]
+eq("유로 자료: 카드 값은 루블 환산", cat[sample]["avg24hPrice"], round(raw * 150))
+eq("유로 자료: 원래 유로 값 보존", cat[sample]["fleaEur"], raw)
+eq("유로 자료: 판정 기억", F.flea_currency("pvp-season"), ("EUR", 150.0))
+cat = run(variant(1 / 150, 800, None))
+eq("환율 없음: 플리 값을 비움", (cat[sample]["avg24hPrice"], cat[sample]["lastLowPrice"]), (None, None))
+eq("환율 없음: 판정 기억", F.flea_currency("pvp-season"), ("EUR", None))
+cat = run(variant(1.0, 800, 150))
+eq("루블 자료: 값 그대로", cat[sample]["avg24hPrice"], items[sample]["avg24hPrice"])
+eq("루블 자료: 유로 칸 없음·판정 지움", (cat[sample]["fleaEur"], F.flea_currency("pvp-season")), (None, None))
+print("실패", fails)
+raise SystemExit(1 if fails else 0)

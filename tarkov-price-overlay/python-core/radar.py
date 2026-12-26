@@ -94,7 +94,15 @@ PRESET_MAP = {
     "laboratory_preset": "the-lab", "laboratory": "the-lab",
     "labyrinth_preset": "the-labyrinth", "labyrinth": "the-labyrinth",
 }
-# 처음 보는 프리셋은 이름에 든 단어로 추측한다(신규 맵·프리셋 이름 변경 대비).
+# 새 맵이 나오면 여기에 '<로그의 프리셋 이름>': '<맵 slug>' 한 줄을 넣는다. 지도 자료 문서에 아직 없는 맵은
+# 아래 NEW_MAP_NAMES 에 보일 이름도 넣는다(없으면 slug 가 그대로 보인다).
+NEW_MAP_NAMES: dict[str, str] = {
+    "end-of-the-line": "End of the Line",  # 게임 1.4.0.0 새 맵 — 프리셋 이름은 게임이 열린 뒤 로그로 확인해 PRESET_MAP 에 넣는다
+}
+# 처음 보는 프리셋은 이름에 든 단어로 추측한다(프리셋 이름 변경·같은 맵의 변형 대비).
+# 다만 그 단어가 이름의 한 토막이고 나머지가 '변형' 낱말뿐일 때만 — 새 맵 이름에 옛 맵 낱말이 섞여 있으면
+# (예: 리저브와 이어진 새 벙커) 엉뚱한 맵 지도가 뜨는 것보다 '맵 모름'이 낫다.
+_PRESET_VARIANT_WORDS = {"preset", "day", "night", "event", "dark", "start", "high", "base", "new", "old", "v"}
 _PRESET_HINTS = [("labyrinth", "the-labyrinth"), ("terminal", "terminal"), ("icebreaker", "icebreaker"),
                  ("laboratory", "the-lab"), ("lighthouse", "lighthouse"), ("shoreline", "shoreline"),
                  ("rezerv", "reserve"), ("woods", "woods"), ("customs", "customs"), ("city", "streets-of-tarkov"),
@@ -106,8 +114,9 @@ def map_from_preset(preset: str) -> Optional[str]:
     p = (preset or "").lower()
     if p in PRESET_MAP:
         return PRESET_MAP[p]
+    parts = [x for x in re.split(r"[_\d]+", p) if x]
     for word, slug in _PRESET_HINTS:
-        if word in p:
+        if word in parts and all(x == word or x in _PRESET_VARIANT_WORDS for x in parts):
             return slug
     return None
 
@@ -4042,6 +4051,8 @@ class RadarService:
                     source = "log" if slug else None
             except Exception as e:  # 로그를 못 읽어도 레이더는 수동 선택으로 쓸 수 있다
                 log.warning(f"[radar] 로그 맵 판정 실패: {e}")
+            if not slug and res.get("preset") and map_from_preset(res["preset"]) is None:
+                res["unknown_preset"] = res["preset"]  # 처음 보는 맵 이름 — 앱이 '새 맵일 수 있음'으로 안내하고 통계에 이름을 남긴다
             if slug in EVENT_MAPS:  # 이벤트 변형은 데이터가 비어 있어 일반 맵으로(이름·대상·지도 전부)
                 slug = EVENT_MAPS[slug]
             if shot and slug and folder:
@@ -4095,7 +4106,7 @@ class RadarService:
             if slug:
                 mm = next((x for x in maps_doc.values() if x.get("normalizedName") == slug), None)
                 # rot = tarkov.dev 지도 그림 기준 기본 회전(coordinateRotation) — 지도 탭·고정 레이더가 그 지도와 같은 방향으로 보이게
-                res["map"] = {"id": slug, "name": _loc(loc_maps, (mm or {}).get("name"), slug),
+                res["map"] = {"id": slug, "name": _loc(loc_maps, (mm or {}).get("name"), NEW_MAP_NAMES.get(slug, slug)),
                               "rot": (map_image_meta(slug) or {}).get("rot", 0)}
                 res["map_source"] = source
                 mine = self.my_exits(slug, raid_ts)

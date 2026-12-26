@@ -522,6 +522,8 @@ class LookupResponse(BaseModel):
     flea_low_24h: int | None = None
     flea_high_24h: int | None = None
     flea_last_low: int | None = None
+    flea_eur: float | None = None  # 시즌 플리가 유로일 때 원래 유로 값(flea 는 루블 환산)
+    flea_currency: str | None = None  # "EUR" = 그 모드 플리를 유로로 판정, "EUR?" = 유로인데 환율을 몰라 플리 값을 비움
     flea_last_offer_count: int | None = None
     flea_change_48h_pct: float | None = None
     trader_price: int | None
@@ -561,6 +563,14 @@ class LookupResponse(BaseModel):
     # 계측: 매칭 방식(c 정확·f 정규화·p 퍼지·k 앞부분, tarkov_api._cache_lookup) · 조회 때 시세 목록이 있었는지
     match_kind: str | None = None
     catalog_ready: bool | None = None
+
+
+def _flea_currency_for(game_mode: str) -> str | None:
+    try:
+        c = tarkov_json_fallback.flea_currency(game_mode)
+    except Exception:  # noqa: BLE001
+        return None
+    return None if not c else (c[0] if c[1] else c[0] + "?")
 
 
 def _flea_fee_rates_for(game_mode: str) -> list[float] | None:
@@ -677,6 +687,8 @@ def _build_response(
         flea_low_24h=price.get("flea_low_24h"),
         flea_high_24h=price.get("flea_high_24h"),
         flea_last_low=price.get("flea_last_low"),
+        flea_eur=price.get("flea_eur"),
+        flea_currency=_flea_currency_for(game_mode) or ("EUR" if price.get("flea_eur") is not None else None),
         flea_last_offer_count=price.get("flea_last_offer_count"),
         flea_change_48h_pct=price.get("flea_change_48h_pct"),
         trader_price=price.get("trader"),

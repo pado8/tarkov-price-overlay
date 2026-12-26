@@ -1260,6 +1260,8 @@ type LookupResult = {
   flea_low_24h: number | null;
   flea_high_24h: number | null;
   flea_last_low: number | null;
+  flea_eur?: number | null; // 시즌 플리가 유로일 때 원래 유로 값(flea 는 루블 환산)
+  flea_currency?: string | null; // "EUR" | "EUR?"(환율을 몰라 플리 값을 비움)
   flea_last_offer_count: number | null;
   flea_change_48h_pct: number | null;
   trader_price: number | null;
@@ -2042,6 +2044,14 @@ function App() {
       dailyAdd("ssf"); // 하루 요약: 시즌 시세 멈춤 안내를 본 세션
     }
   }, [seasonFrozen]);
+  // 시즌 플리를 유로로 판정한 것을 통계에 한 번(실행당) — 판정이 실제로 도는지 본다
+  const fleaCurSentRef = useRef(false);
+  useEffect(() => {
+    const c = result?.flea_currency;
+    if (!c || fleaCurSentRef.current) return;
+    fleaCurSentRef.current = true;
+    reportEvent("help", c === "EUR" ? "flea_cur:eur" : "flea_cur:eur_norate");
+  }, [result?.flea_currency]);
   // tarkov.dev 가 시즌 자료를 아예 내리면(시즌 종료 뒤) 시즌 목록을 못 받아 목록 나이·출처가 없는 채
   // 못 찾음만 나온다 — 위 안내는 찾은 카드에만 있어 여기엔 설명이 없다. 그 못 찾음 카드에 일반 안내 대신 이것.
   const seasonMissing =
@@ -2655,6 +2665,14 @@ function App() {
   useEffect(() => {
     sendShotRef.current(false);
   }, [radarData?.shot?.id, radarData?.map?.id]);
+  // 로그의 맵 이름을 앱이 모를 때(새 맵) 그 이름을 통계에 한 번 — 다음 판에서 맵으로 넣을 근거
+  const unknownPresetSent = useRef<string | null>(null);
+  useEffect(() => {
+    const p = radarData?.unknown_preset;
+    if (!p || unknownPresetSent.current === p) return;
+    unknownPresetSent.current = p;
+    reportEvent("quest_unknown", `preset:${p}`.slice(0, 64));
+  }, [radarData?.unknown_preset]);
   const [radarLoading, setRadarLoading] = useState(false);
   // ── 파티 방(친구 위치 공유) — 스크린샷을 찍을 때마다 내 위치를 방으로(party.ts) ──
   const sendShotRef = useRef<(force: boolean) => void>(() => {});
@@ -10548,6 +10566,11 @@ function App() {
                       </div>
                     );
                   })()}
+                  {((result.flea_currency === "EUR" && result.flea_eur != null) || result.flea_currency === "EUR?") && (
+                    <div className="price-modehint">
+                      {result.flea_eur != null ? t.fleaEurNote.replace("{eur}", fmt(result.flea_eur)) : t.fleaEurNoRate}
+                    </div>
+                  )}
                   {seasonFrozen && (() => {
                     const hours = Math.floor((result.market_age_sec ?? 0) / 3600);
                     const toMode = (g: GameMode, key: string) => (

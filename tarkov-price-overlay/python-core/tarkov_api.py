@@ -1035,6 +1035,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
         # 포스터·돋을새김(은신처 장식 — 상인 판매가도 없어 늘 시세 없음 카드) → 쓰임새 한 줄(item_usage.POSTER_USE)
         "poster": "poster" in (item.get("types") or []),
         "flea": item.get("avg24hPrice"),
+        "flea_eur": item.get("fleaEur"),  # 시즌 플리가 유로일 때의 원래 값(없으면 None)
         "flea_low_24h": item.get("low24hPrice"),
         "flea_high_24h": item.get("high24hPrice"),
         "flea_last_low": item.get("lastLowPrice"),
