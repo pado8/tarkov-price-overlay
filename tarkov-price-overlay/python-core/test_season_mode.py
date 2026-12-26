@@ -70,5 +70,21 @@ t._restart_hits["season"] = {"a": (T0 + 90 * 86400, 0), "b": (T0 + 90 * 86400 + 
 eq("그보다 새 초기화는 감지", t._apply_detected_restart(), True)
 eq("상태 응답에 reset_by_mode", "reset_by_mode" in t.get_status(), True)
 
+# 새 시즌 기준선(_apply_season_start) — 개막 시각 전의 시즌 모드 기록은 지난 시즌 것
+S2 = qt.SEASON_STARTS[-1]
+t3 = qt.QuestTracker()
+t3._ignore_before["season"] = t3._reset_detected["season"] = 0  # 앞 시험이 저장한 기준선을 지우고 시작
+t3._status["season"] = {"old1": "started", "old2": "completed"}
+t3._status["pvp"] = {"p1": "completed"}
+eq("개막 전에는 안 함", (t3._apply_season_start(now=S2 - 10), t3._ignore_before["season"]), (False, 0))
+eq("개막 뒤 한 번 적용", (t3._apply_season_start(now=S2 + 3600), t3._ignore_before["season"], t3._reset_detected["season"]), (True, S2, S2))
+eq("시즌 기록은 비우고 다른 모드는 그대로", (dict(t3._status["season"]), dict(t3._status["pvp"]), t3._ignore_before["pvp"]), ({}, {"p1": "completed"}, 0))
+eq("두 번째는 안 함", t3._apply_season_start(now=S2 + 7200), False)
+t3._ignore_before["season"] = 0
+eq("사용자가 되돌리면 다시 안 함", (t3._apply_season_start(now=S2 + 9000), t3._ignore_before["season"]), (False, 0))
+t4 = qt.QuestTracker()
+t4._reset_detected["season"] = 0
+t4._ignore_before["season"] = S2 + 500
+eq("이미 더 늦은 기준선이 있으면 그대로", (t4._apply_season_start(now=S2 + 9000), t4._ignore_before["season"]), (False, S2 + 500))
 print(f"\n{'전부 통과' if not fails else str(fails) + '건 실패'}")
 raise SystemExit(1 if fails else 0)

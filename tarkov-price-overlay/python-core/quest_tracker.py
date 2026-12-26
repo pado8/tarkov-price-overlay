@@ -57,6 +57,11 @@ MSG_STARTED = 10
 RESTART_MIN_QUESTS = 3
 RESTART_WINDOW_SEC = 6 * 3600
 RESTART_SLACK_SEC = 300
+# 시즌이 새로 열린 때(epoch 초, 개막 점검이 시작된 시각). 시즌 모드 캐릭터는 시즌마다 새로 시작하므로
+# 그 전의 시즌 모드 퀘스트 기록은 지난 시즌 것이다. 새 시즌이 열리면 여기에 한 줄 더한다.
+SEASON_STARTS: tuple[int, ...] = (
+    1798268400,  # 시즌 2 — 2026-12-26 07:00 UTC
+)
 MSG_FAILED = 11
 MSG_COMPLETED = 12
 
@@ -1054,6 +1059,30 @@ class QuestTracker:
             )
             self._save_state()
 
+    def _apply_season_start(self, now: Optional[float] = None) -> bool:
+        """이미 지난 가장 새 시즌 개막 시각(SEASON_STARTS)을 시즌 모드 기준선으로 삼는다 — 지난 시즌에 받았거나 끝낸 퀘스트가
+        새 시즌 카드·지도에 남지 않게. 아래 자동 감지는 완료했던 퀘스트 3개가 다시 시작돼야 돌아서, 그 전까지와
+        지난 시즌에 조금만 한 사람에게는 기록이 남는다. 먼저 백업하고, 이미 반영했거나 사용자가 되돌린 것은 다시 안 한다."""
+        now = time.time() if now is None else now
+        past = [s for s in SEASON_STARTS if s <= now]
+        if not past:
+            return False
+        ts = max(past)
+        with self._lock:
+            apply = ts > self._ignore_before["season"] and ts > self._reset_detected["season"]
+        if not apply:
+            return False
+        self._backup_pre_wipe()
+        with self._lock:
+            self._status["season"].clear()
+            self._ignore_before["season"] = ts
+            self._reset_detected["season"] = ts
+            self._file_offsets.clear()
+            self._push_done.clear()
+        print(f"[quest] new season - season progress restarts from {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ts))}")
+        self._save_state()
+        return True
+
     def _apply_detected_restart(self) -> bool:
         """같은 모드에서 '완료였던 퀘스트가 다시 시작됨'이 RESTART_WINDOW_SEC 안에 RESTART_MIN_QUESTS 개 이상이면
         초기화(와이프·새 시즌·프로필 초기화)로 보고 그 모드 기록을 그 무렵부터 새로 센다(프레스티지 자동 처리와 같은 방식, 먼저 백업).
@@ -1141,6 +1170,7 @@ class QuestTracker:
             return 0
         new_events = 0
         folders = _list_log_folders(install)
+        self._apply_season_start()  # 새 시즌 기준선 — 이어지는 이벤트 패스가 이 기준선으로 다시 읽는다
         # 프레스티지를 먼저 반영해야 이어지는 이벤트 패스가 새 기준선으로 읽는다.
         self._apply_detected_prestige(folders)
         for folder in folders:
