@@ -34,5 +34,25 @@ eq("빈 값", R.map_from_preset(""), None)
 eq("새 맵 이름 자리", R.NEW_MAP_NAMES.get("end-of-the-line"), "End of the Line")
 lines = R.parse_preset_lines("2026-12-27 00:10:00.123|1.4.0.0|Info|application|scene preset path:maps/rezerv_bunker_preset.bundle rcid:x")
 eq("로그 줄: 프리셋 이름은 남기고 맵은 비움", [(x[1], x[2]) for x in lines], [("rezerv_bunker_preset", "")])
+# 번역 문서에 이름이 아직 없는 새 맵도 맵 목록에 slug 대신 이름으로 보인다
+real_doc = R._doc
+
+
+def fake_doc(path):
+    d = real_doc(path)
+    if path == "regular/maps" and d:
+        return dict(d, maps=dict(d.get("maps") or {}, zz_new={"normalizedName": "end-of-the-line", "name": "zz_new Name"}))
+    return d
+
+
+try:
+    R._doc = fake_doc
+    st = R.RadarService().state("en", "regular", full=True)
+finally:
+    R._doc = real_doc
+if st and st.get("maps"):
+    eq("맵 목록의 새 맵 이름", [m["name"] for m in st["maps"] if m["id"] == "end-of-the-line"], ["End of the Line"])
+else:
+    print("건너뜀 — 맵 목록을 만들 자료 없음")
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

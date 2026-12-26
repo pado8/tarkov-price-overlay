@@ -4097,7 +4097,7 @@ class RadarService:
                 res["error"] = f"지도 데이터를 받지 못했습니다: {e}"
                 return res
             res["maps"] = sorted(
-                ({"id": mm.get("normalizedName"), "name": _loc(loc_maps, mm.get("name"), mm.get("normalizedName"))}
+                ({"id": mm.get("normalizedName"), "name": _loc(loc_maps, mm.get("name"), NEW_MAP_NAMES.get(mm.get("normalizedName"), mm.get("normalizedName")))}
                  for mm in maps_doc.values()
                  if mm.get("normalizedName") != "ground-zero-tutorial" and mm.get("normalizedName") not in EVENT_MAPS and mm.get("normalizedName") not in MAP_LIST_HIDE),
                 key=lambda x: x["name"] or "")
