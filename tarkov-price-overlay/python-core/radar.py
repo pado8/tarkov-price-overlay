@@ -93,11 +93,12 @@ PRESET_MAP = {
     "sandbox_high_preset": "ground-zero-21", "sandbox_high": "ground-zero-21",
     "laboratory_preset": "the-lab", "laboratory": "the-lab",
     "labyrinth_preset": "the-labyrinth", "labyrinth": "the-labyrinth",
+    "end_of_line_preset": "end-of-the-line",  # 게임 1.4.0.0 새 맵(게임 맵 묶음 파일 이름)
 }
 # 새 맵이 나오면 여기에 '<로그의 프리셋 이름>': '<맵 slug>' 한 줄을 넣는다. 지도 자료 문서에 아직 없는 맵은
 # 아래 NEW_MAP_NAMES 에 보일 이름도 넣는다(없으면 slug 가 그대로 보인다).
 NEW_MAP_NAMES: dict[str, str] = {
-    "end-of-the-line": "End of the Line",  # 게임 1.4.0.0 새 맵 — 프리셋 이름은 게임이 열린 뒤 로그로 확인해 PRESET_MAP 에 넣는다
+    "end-of-the-line": "End of the Line",  # 게임 1.4.0.0 새 맵
 }
 # 처음 보는 프리셋은 이름에 든 단어로 추측한다(프리셋 이름 변경·같은 맵의 변형 대비).
 # 다만 그 단어가 이름의 한 토막이고 나머지가 '변형' 낱말뿐일 때만 — 새 맵 이름에 옛 맵 낱말이 섞여 있으면

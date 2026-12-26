@@ -384,10 +384,10 @@ function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
 
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
 // mode: 보스·광신도는 PVE 자료가 따로 있다(예: 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
-function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean } {
+function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean | "nomap" } {
   const mk = mapModeKey(mode);
   const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}|${mk}`) ?? null : null);
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState<false | true | "nomap">(false); // "nomap" = 엔진이 이 맵의 지도 자료를 모름(새 맵)
   useEffect(() => {
     if (!slug) return;
     const key = `${slug}|${lang}|${mk}`;
@@ -407,8 +407,8 @@ function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: 
         cache.set(key, d);
         if (!dead) setDoc(d);
       })
-      .catch(() => {
-        if (!dead) setErr(true);
+      .catch((e) => {
+        if (!dead) setErr(e instanceof Error && e.message === "404" ? "nomap" : true);
       });
     return () => {
       dead = true;
@@ -2044,7 +2044,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
             })()}
           </svg>
         )}
-        {!doc && <div className="radar-mapmsg">{err ? t.radarMapError : t.radarMapLoading}</div>}
+        {!doc && <div className="radar-mapmsg">{err === "nomap" ? t.radarMapNotReady : err ? t.radarMapError : t.radarMapLoading}</div>}
         {sizeEdit && onSize && !mini && (
           <>
             <div

@@ -24,6 +24,9 @@ NOW = {
 }
 for p, want in NOW.items():
     eq(f"지금 있는 이름 {p}", R.map_from_preset(p), want)
+eq("새 맵 End of the Line", R.map_from_preset("end_of_line_preset"), "end-of-the-line")
+eq("새 맵: 지도 자료가 아직 없어도 오류 없이 None", R.map_features("end-of-the-line", "en", "regular") if not any(
+    m.get("normalizedName") == "end-of-the-line" for m in ((R._doc("regular/maps") or {}).get("maps") or {}).values()) else None, None)
 eq("대문자", R.map_from_preset("Customs_Preset"), "customs")
 eq("변형 낱말 + 숫자", R.map_from_preset("woods2_night_preset"), "woods")
 # 새 맵일 수 있는 이름 — 옛 맵 낱말이 들어 있어도 추측하지 않는다

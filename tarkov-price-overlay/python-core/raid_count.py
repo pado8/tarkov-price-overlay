@@ -18,6 +18,7 @@ MAP_KEY = {
     "customs": "cu", "factory": "fa", "night-factory": "fa", "woods": "wo", "shoreline": "sl",
     "interchange": "in", "reserve": "rs", "lighthouse": "lh", "streets-of-tarkov": "st", "the-lab": "lb",
     "ground-zero": "gz", "ground-zero-21": "gz", "the-labyrinth": "ly", "terminal": "tm", "icebreaker": "ib",
+    "end-of-the-line": "el",
 }
 MODE_KEY = {"pvp": "rmp", "pve": "rmv", "season": "rmz"}
 LOAD_WINDOW_SEC = 30 * 60  # 레이드 시작보다 이만큼 넘게 앞선 로딩은 그 레이드 맵으로 보지 않는다(→ rqxx)
