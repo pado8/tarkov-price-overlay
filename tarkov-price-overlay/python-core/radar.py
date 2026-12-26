@@ -703,6 +703,21 @@ CLOCK_TIMER_RE = re.compile(_CLK_TS + r".*?GameTimer utcNow:(\S+ \S+) start:\S+ 
 CLOCK_ESC_RE = re.compile(_CLK_TS + r".*?Escape dateTime update to:(\S+ \S+) from:")
 _CLK_FMTS = ("%m/%d/%Y %H:%M:%S", "%d.%m.%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S")
 CLOCK_MAX_SEC = 3 * 3600  # 이보다 긴 남은 시간은 잘못 읽은 것
+# 시즌 특성으로 그 판에 PMC 에게 열린 스캐브 탈출구 — 레이드가 시작될 때 output 로그에
+#   [exfiltration] PMC scav exits applied (<프로필>): [ex_customs_scav_milbase_cp]
+# 가 찍힌다(대괄호 안 = 탈출구 내부 이름, 여러 개면 쉼표). 프로필 번호는 읽지 않는다.
+PMC_SCAV_EXITS_RE = re.compile(_CLK_TS + r".*?PMC scav exits applied \([^)]*\): \[([^\]]*)\]")
+
+
+def parse_pmc_scav_exits(text: str) -> list[tuple[float, list[str]]]:
+    """[(줄 시각, [탈출구 내부 이름])] — 시각 순."""
+    out = []
+    for ln in text.splitlines():
+        m = PMC_SCAV_EXITS_RE.match(ln)
+        ts = _clk_line_epoch(m.group(1)) if m else None
+        if ts is not None:
+            out.append((ts, [x.strip() for x in m.group(2).split(",") if x.strip()]))
+    return sorted(out)
 
 
 def _clk_line_epoch(ts: str) -> Optional[float]:
@@ -803,6 +818,7 @@ class _RaidClock:
 
     def __init__(self) -> None:
         self._files: dict[str, dict] = {}
+        self.pex: list[tuple[float, list[str]]] = []  # PMC 에게 열린 스캐브 탈출구 줄(시각, 내부 이름들)
 
     def latest(self, folder: Optional[Path]) -> Optional[dict]:
         if not folder:
@@ -827,6 +843,9 @@ class _RaidClock:
                             c, st["base"] = parse_clock_lines(b"\n".join(keep).decode("utf-8", "ignore"), st["base"])
                             if c:
                                 st["clock"] = c
+                        pex = [ln for ln in chunk[:cut].split(b"\n") if b"PMC scav exits applied" in ln]
+                        if pex:
+                            st["pex"] = ((st.get("pex") or []) + parse_pmc_scav_exits(b"\n".join(pex).decode("utf-8", "ignore")))[-8:]
                         deps, st["tail"] = btr_departures_in(chunk[:cut], st.get("tail"))
                         if deps:
                             st["deps"] = (st.get("deps") or [])[-BTR_DEP_KEEP:] + deps
@@ -834,10 +853,20 @@ class _RaidClock:
             except OSError:
                 continue
             self._files[key] = st
+            if st.get("pex"):
+                self.pex = st["pex"]
             c = st["clock"]
             if c and (best is None or c["ts"] > best["ts"]):
                 best = dict(c, deps=[d for d in (st.get("deps") or []) if d >= c["ts"] - 5])  # 이 레이드 시계 뒤의 출발 신호만
         return best
+
+
+def pmc_scav_exits_for(rows: list, rs: Optional[dict]) -> list[str]:
+    """이번 레이드(로딩 뒤)에 찍힌 마지막 'PMC 에게 열린 스캐브 탈출구' 줄의 내부 이름들. 레이드 중이 아니면 []."""
+    if not rows or not rs or rs.get("state") != "raid" or rs.get("ts") is None:
+        return []
+    hit = [names for ts, names in rows if ts >= float(rs["ts"]) - 2]
+    return list(hit[-1]) if hit else []
 
 
 def raid_clock_for(clock: Optional[dict], rs: Optional[dict], now: float) -> Optional[dict]:
@@ -854,6 +883,25 @@ def raid_clock_for(clock: Optional[dict], rs: Optional[dict], now: float) -> Opt
     deps = [round(d, 1) for d in (clock.get("deps") or []) if d <= now + 5][-40:]
     if deps:
         out["btr_dep"] = deps  # BTR 출발 신호(epoch 초) — 앱이 노선 시간표를 맞춘다(btrModel.ts)
+    return out
+
+
+def pmc_scav_exit_names(slug: str, internal: list[str]) -> list[str]:
+    """탈출구 내부 이름 → 지도 자료의 영어 원문 이름(지도 탈출구의 en 과 같은 값). 자료에 없는 이름은 뺀다."""
+    try:
+        maps = (_doc("regular/maps") or {}).get("maps") or {}
+        loc_en = _doc("regular/maps_en") or {}
+    except Exception:  # noqa: BLE001
+        return []
+    base = MAP_BASE.get(slug, slug)
+    m = next((x for x in maps.values() if x.get("normalizedName") == base), None) or {}
+    want = {x.lower() for x in internal}
+    out = []
+    for e in m.get("extracts") or []:
+        if (e.get("name") or "").lower() in want:
+            n = _loc(loc_en, e.get("name"), e.get("name"))
+            if n and n not in out:
+                out.append(n)
     return out
 
 
@@ -4013,6 +4061,7 @@ class RadarService:
             slug = map_override or None
             source = "manual" if slug else None
             raid_ts: Optional[float] = None  # 이번 레이드 로딩 시각(로그) — 내 탈출구 기억 열쇠
+            pex_raw: list[str] = []  # 이번 판에 PMC 에게 열린 스캐브 탈출구(내부 이름)
             pre_raid = False  # 새 레이드 로딩 중·첫 스크린샷 전 — 맵만 알고 내 위치는 아직 모른다
             folders: list = []
             try:
@@ -4025,6 +4074,7 @@ class RadarService:
                 if rs:
                     res["raid"] = rs
                 rc = raid_clock_for(self._clock.latest(Path(folders[-1]) if folders else None), rs, time.time())
+                pex_raw = pmc_scav_exits_for(self._clock.pex, rs)
                 if rc:
                     res["raid_clock"] = rc  # 레이드 시계 — 가벼운 응답에도(앱이 1초마다 줄이며 그린다)
                 now = time.time()
@@ -4072,6 +4122,10 @@ class RadarService:
             mine = self.my_exits(slug, raid_ts)
             if mine:
                 res["my_exits"] = mine  # 가벼운 응답에도 — 앱이 읽기가 끝난 순간을 알고 지도를 다시 받는다
+            if pex_raw and slug:
+                names = pmc_scav_exit_names(slug, pex_raw)
+                if names:
+                    res["pmc_scav_exits"] = names  # 이번 판에 PMC 도 쓸 수 있는 스캐브 탈출구(영어 원문 이름)
             qmode, qsrc = game_mode, "setting"
             try:
                 import quest_tracker as qt

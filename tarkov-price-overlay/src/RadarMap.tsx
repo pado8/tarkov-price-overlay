@@ -1366,7 +1366,9 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   const mineOn = !!mine && myExitsOnly;
   // '내 탈출구만'이면 PMC/스캐브 칩과 상관없이 내 탈출구는 다 보이게 — 진영 칩이 지난 레이드 그대로거나(스캐브 켜진 채
   // PMC 레이드) 진영 판정이 늦어도 내 탈출구가 칩에 걸려 사라지지 않는다. 내 탈출구를 모르면 예전처럼 칩대로.
-  const showEx = (x: { faction: string; en?: string }) => (mineOn ? !!x.en && mine!.has(x.en) : showExtract(x.faction));
+  // 이번 판에 PMC 에게 열린 스캐브 탈출구(시즌 특성)는 스캐브 탈출구를 꺼 둔 PMC 지도에도 보인다
+  const pmcScavEx = data.pmc_scav_exits && data.pmc_scav_exits.length ? new Set(data.pmc_scav_exits) : null;
+  const showEx = (x: { faction: string; en?: string }) => (!!pmcScavEx && !!x.en && pmcScavEx.has(x.en)) || (mineOn ? !!x.en && mine!.has(x.en) : showExtract(x.faction));
 
   // 이름표 자리 잡기: 가까운 것부터 놓고, 먼저 놓인 이름표·내 마커와 겹치거나 화면 밖이면 생략
   const floorName = (g: string | null) => {
@@ -2216,6 +2218,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           <b>{sel.name}</b>
           {sel.en && <span style={{ opacity: 0.7 }}> ({sel.en})</span>}
           {sel.sw && sel.sw.length > 0 && <> · ⚡ {sel.sw.map((w, i) => (sel.sw!.length > 1 ? `${i + 1} ` : "") + swKind(w.kind, t)).join(" → ")}</>}
+          {pmcScavEx && pmcScavEx.has(sel.en ?? sel.name) && <span className="radar-note"> · {t.radarPmcScavExit}</span>}
           {sel.rules && <span className="radar-note"> · ⚠ {exRulesText(sel.rules, t)}</span>}
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
