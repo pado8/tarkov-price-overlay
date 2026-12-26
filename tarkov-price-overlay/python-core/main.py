@@ -542,6 +542,7 @@ class LookupResponse(BaseModel):
     # 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(원본 updated 최댓값 기준, 모르면 None).
     # 받은 시각(price_age_sec)은 새로워도 시장이 멈췄을 수 있다 — 시즌 모드가 닫히면 시즌 시세가 그렇게 된다.
     market_age_sec: int | None = None
+    flea_empty: bool = False  # 그 모드 목록에 플리 값이 하나도 없음(새 시즌 — 플리마켓이 아직 안 열림)
     # Caliber for ammo / weapons. Raw is the tarkov.dev id ("Caliber545x39");
     # display is the human-friendly form ("5.45x39"). Both None for non-
     # weapon, non-ammo items, which suppresses the ammo-matrix panel.
@@ -563,6 +564,13 @@ class LookupResponse(BaseModel):
     # 계측: 매칭 방식(c 정확·f 정규화·p 퍼지·k 앞부분, tarkov_api._cache_lookup) · 조회 때 시세 목록이 있었는지
     match_kind: str | None = None
     catalog_ready: bool | None = None
+
+
+def _flea_empty_for(game_mode: str) -> bool:
+    try:
+        return bool(tarkov_json_fallback.flea_empty(game_mode))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _flea_currency_for(game_mode: str) -> str | None:
@@ -810,6 +818,7 @@ def _build_response(
         price_age_sec=_catalog_age(lang, game_mode)[0],
         price_source=_catalog_age(lang, game_mode)[1],
         market_age_sec=(lambda a: None if a is None else int(a))(_market_age(lang, game_mode)),
+        flea_empty=_flea_empty_for(game_mode),
         caliber=price.get("caliber"),
         caliber_display=price.get("caliber_display"),
         ammo_pack_round_id=price.get("ammo_pack_round_id"),

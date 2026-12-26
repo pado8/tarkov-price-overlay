@@ -1,6 +1,6 @@
 """시즌 플리마켓 화폐 판정: 시즌 자료의 플리 값이 유로 숫자로 오면 루블로 환산하고,
 환율을 모르면 틀린 루블 값을 보이지 않게 비운다. 루블 자료·지난 시즌에 멈춘 자료·다른 모드는 그대로.
-실제 자료를 받아 값만 바꿔 시험한다(받지 못하면 건너뜀)."""
+실제 자료를 받아 값만 바꿔 시험한다(받지 못하면 건너뜀). 플리 값이 하나도 없는 새 시즌 자료도 알아본다."""
 import copy
 
 import tarkov_json_fallback as F
@@ -16,10 +16,10 @@ def eq(name, got, want):
 
 
 try:
-    real = copy.deepcopy(F._get_cached("pvp-season/items"))
+    real = copy.deepcopy(F._get_cached("regular/items"))  # 값이 채워진 일반 자료를 시즌 자료인 것처럼 넣어 시험한다(새 시즌 초에는 시즌 자료에 값이 없다)
     assert real["data"]["items"]
 except Exception as e:  # noqa: BLE001
-    print("건너뜀 — 시즌 자료를 받지 못함:", repr(e))
+    print("건너뜀 — 자료를 받지 못함:", repr(e))
     raise SystemExit(0)
 
 items = real["data"]["items"]
@@ -31,6 +31,8 @@ sample = priced[0]
 def variant(scale: float, fresh: int, rate):
     """앞에서 fresh 개 아이템을 '방금 수집 + 값 × scale' 로 바꾼 자료. rate = 유로 아이템을 상인이 파는 루블 값."""
     d = copy.deepcopy(items)
+    for k in priced[fresh:]:
+        d[k]["lastScan"] = "2026-12-05T10:00:00.000Z"  # 나머지는 지난 시즌에 멈춘 값인 것처럼
     for k in priced[:fresh]:
         it = d[k]
         it["lastScan"] = NOW
@@ -41,7 +43,7 @@ def variant(scale: float, fresh: int, rate):
     return d
 
 
-eq("지금 자료(지난 시즌에 멈춘 루블 값) → 루블", F._detect_flea_eur("pvp-season", items), None)
+eq("손대지 않은 루블 자료 → 루블", F._detect_flea_eur("pvp-season", items), None)
 eq("새로 수집된 루블 값 → 루블", F._detect_flea_eur("pvp-season", variant(1.0, 800, 150)), None)
 eq("새로 수집된 값이 1/150 → 유로 + 환율", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, 150)), ("EUR", 150.0))
 eq("유로인데 환율 없음", F._detect_flea_eur("pvp-season", variant(1 / 150, 800, None)), ("EUR", None))
@@ -76,5 +78,15 @@ eq("환율 없음: 판정 기억", F.flea_currency("pvp-season"), ("EUR", None))
 cat = run(variant(1.0, 800, 150))
 eq("루블 자료: 값 그대로", cat[sample]["avg24hPrice"], items[sample]["avg24hPrice"])
 eq("루블 자료: 유로 칸 없음·판정 지움", (cat[sample]["fleaEur"], F.flea_currency("pvp-season")), (None, None))
+# 새 시즌: 플리 값이 하나도 없으면 '플리마켓이 아직 안 열림'으로 안다
+eq("값이 있는 자료: 비어 있지 않음", F.flea_empty("pvp-season"), False)
+blank = copy.deepcopy(items)
+for it in blank.values():
+    if isinstance(it, dict):
+        for f in ("avg24hPrice", "low24hPrice", "high24hPrice", "lastLowPrice"):
+            it[f] = None
+run(blank)
+eq("플리 값이 하나도 없는 시즌 자료", F.flea_empty("pvp-season"), True)
+eq("받은 적 없는 모드는 False", F.flea_empty("pve") if "pve" not in F._flea_priced else False, False)
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

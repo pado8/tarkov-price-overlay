@@ -438,6 +438,16 @@ def _detect_flea_eur(mode: str, items: dict) -> tuple[str, float | None] | None:
     return ("EUR", rate)
 
 
+_flea_priced: dict[str, int] = {}
+
+
+def flea_empty(game_mode: str) -> bool:
+    """그 모드 목록에 플리 값이 있는 아이템이 하나도 없다(시즌이 새로 열려 플리마켓이 아직 닫혀 있을 때).
+    목록을 아직 안 받았으면 False. 네트워크를 타지 않는다."""
+    mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
+    return _flea_priced.get(mode) == 0
+
+
 def flea_currency(game_mode: str) -> tuple[str, float | None] | None:
     """그 모드 플리 값을 유로로 판정했으면 ("EUR", 환율 또는 None). 루블이거나 아직 모르면 None. 네트워크를 타지 않는다."""
     mode = game_mode if game_mode in ("pve", "pvp-season") else "regular"
@@ -509,6 +519,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
         raise RuntimeError("json.tarkov.dev returned no items")
     _remember_flea_fee_rates(mode, items_doc)
     _remember_market_ts(mode, items)
+    _flea_priced[mode] = sum(1 for it in items.values() if isinstance(it, dict) and it.get("avg24hPrice"))
     eur = _detect_flea_eur(mode, items)
     if eur:
         _flea_currency[mode] = eur

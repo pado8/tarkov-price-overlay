@@ -1286,6 +1286,7 @@ type LookupResult = {
   catalog_refreshing?: boolean;
   game_updated_hours?: number | null;
   live_game_mode?: GameMode | null; // 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
+  flea_empty?: boolean; // 그 모드 목록에 플리 값이 하나도 없음(새 시즌 — 플리마켓이 아직 안 열림)
   market_age_sec?: number | null; // 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
   price_source?: string | null;
   // Caliber for ammo / weapons. Drives auto-expansion of the Ammo Matrix
@@ -10627,7 +10628,7 @@ function App() {
                   {noMarketPrice ? (
                     <div className="no-market-note">
                       {/* 플리 금지가 아닌데 시세가 비었으면 새 아이템이거나 거래가 적은 것 — '거래 불가'로 단정하지 않는다 */}
-                      {result.no_flea === false ? t.noPriceYet : t.noMarketPrice}
+                      {result.no_flea === false ? (result.flea_empty && region.gameMode === "pvp-season" ? t.seasonFleaClosed : t.noPriceYet) : t.noMarketPrice}
                       {result.is_event && <span className="usage-event">{t.usageEvent}</span>}
                       {result.no_flea === false && result.game_updated_hours != null && (
                         <div>{t.recentPatchHint.replace("{h}", String(result.game_updated_hours))}</div>
