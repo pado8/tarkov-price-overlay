@@ -1,3 +1,14 @@
 {
- "maps": {}
+ "maps": {
+  "customs": [
+   {
+    "name": "Dorms V-Ex",
+    "untar": true
+   },
+   {
+    "name": "Crossroads",
+    "untar": true
+   }
+  ]
+ }
 }

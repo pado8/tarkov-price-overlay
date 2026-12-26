@@ -1,5 +1,5 @@
 """시즌 모드 탈출구 조건: 자료(data/season_extract_rules.json)에 적힌 탈출구에만 조건이 붙고,
-비어 있는 칸은 빠지며, 일반·PVE 지도에는 붙지 않는다. 자료가 비어 있으면 아무것도 안 붙는다.
+비어 있는 칸은 빠지며, 일반·PVE 지도에는 붙지 않는다. 자료에 없는 맵·탈출구에는 아무것도 안 붙는다.
 캐시 자료가 없으면 건너뜀."""
 import extract_current as E
 import radar as R
@@ -26,10 +26,12 @@ except Exception as e:  # noqa: BLE001
     print("건너뜀 — 지도 자료 없음:", repr(e))
     raise SystemExit(0)
 
-eq("실린 자료는 비어 있음(조건을 추측으로 넣지 않는다)", E.season_rules("customs"), {})
+real_rules = E.season_rules("customs")
+eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}})
 clear()
 doc = R.map_features("customs", "en", "pvp-season")
-eq("빈 자료: 시즌 지도에 조건 없음", [x["en"] for x in doc["extracts"] if x.get("rules")], [])
+eq("실린 자료가 시즌 세관 지도에 붙음", sorted(x["en"] for x in doc["extracts"] if x.get("rules")), ["Crossroads", "Dorms V-Ex"])
+eq("자료에 없는 맵은 조건 없음", E.season_rules("woods"), {})
 
 names = [x["en"] for x in base["extracts"]]
 a, b, c = names[0], names[1], names[2]
