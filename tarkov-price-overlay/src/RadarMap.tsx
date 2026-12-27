@@ -139,17 +139,19 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 // 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
-export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   const out: string[] = [];
   if (r.untar) out.push(t.exRuleUntar);
   if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
+  else if (r.late) out.push(t.exRuleLateAny);
   if (r.solo) out.push(t.exRuleSolo);
-  if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", r.skill.name).replace("{n}", String(r.skill.level)));
+  if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", t[`exSkill${r.skill.name}`] ?? r.skill.name).replace("{n}", String(r.skill.level)));
   if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear);
   if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : r.pay.cur === "RUB" ? "₽" : ""}${r.pay.amount.toLocaleString()}`));
   if (r.need?.name) out.push(t.exRuleNeed.replace("{name}", r.need.n > 1 ? `${r.need.name} ×${r.need.n}` : r.need.name));
-  return out.join(" · ");
+  const text = out.join(" · ");
+  return r.unsure && text ? `${text} (${t.exRuleUnsure})` : text;
 }
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(예: 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(예: 공장의 광신도)
 export type Layers = { pmc: boolean; transits: boolean; quests: boolean; hazards: boolean; spawns: boolean; cult: boolean; locks: boolean; trail: boolean; names: boolean; btr: boolean; bpdocs: boolean; switches: boolean; btrGuess: boolean }; // 스캐브 탈출구는 showScav 로 켜고 끈다. 상태는 RadarPanel 이 갖고(목록·지도가 같은 필터) 여기엔 props 로 온다

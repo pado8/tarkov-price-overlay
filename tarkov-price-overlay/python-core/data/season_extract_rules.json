@@ -12,6 +12,17 @@
    {
     "name": "Trailer Park",
     "gear": "gps"
+   },
+   {
+    "name": "ZB-1011",
+    "late": true,
+    "unsure": true
+   },
+   {
+    "name": "Railroad to Reserve",
+    "solo": true,
+    "late_min": 10,
+    "unsure": true
    }
   ],
   "woods": [
@@ -30,6 +41,16 @@
    {
     "name": "Outskirts",
     "gear": "gps"
+   },
+   {
+    "name": "ZB-016",
+    "late": true,
+    "unsure": true
+   },
+   {
+    "name": "RUAF Gate",
+    "late": true,
+    "unsure": true
    }
   ],
   "interchange": [
@@ -40,6 +61,15 @@
    {
     "name": "Emercom Checkpoint",
     "untar": true
+   },
+   {
+    "name": "Roadside Pipeline",
+    "gear": "nopack"
+   },
+   {
+    "name": "Railway Exfil",
+    "late_min": 15,
+    "unsure": true
    }
   ],
   "shoreline": [
@@ -50,6 +80,24 @@
    {
     "name": "Road to Customs",
     "untar": true
+   },
+   {
+    "name": "Tunnel",
+    "skill": {
+     "name": "Intellect",
+     "level": 7
+    },
+    "unsure": true
+   },
+   {
+    "name": "Railway Bridge",
+    "late_min": 10,
+    "unsure": true
+   },
+   {
+    "name": "Pier Boat",
+    "late": true,
+    "unsure": true
    }
   ],
   "ground-zero": [
@@ -60,6 +108,43 @@
    {
     "name": "Meat Truck Hatch",
     "gear": "nopack"
+   },
+   {
+    "name": "Nakatani Basement Stairs",
+    "skill": {
+     "name": "Endurance",
+     "level": 5
+    },
+    "unsure": true
+   },
+   {
+    "name": "Emercom Checkpoint",
+    "late_min": 15,
+    "unsure": true
+   }
+  ],
+  "streets-of-tarkov": [
+   {
+    "name": "UN Expo Checkpoint",
+    "untar": true,
+    "unsure": true
+   },
+   {
+    "name": "UN Primorsky V-Ex",
+    "untar": true,
+    "unsure": true
+   }
+  ],
+  "lighthouse": [
+   {
+    "name": "UN Checkpoint North",
+    "untar": true,
+    "unsure": true
+   },
+   {
+    "name": "UN Road to Reserve V-Ex",
+    "untar": true,
+    "unsure": true
    }
   ]
  }
