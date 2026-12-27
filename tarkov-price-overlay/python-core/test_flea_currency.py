@@ -112,5 +112,20 @@ eq("원본은 안 바뀜", _mix["e1"]["avg24hPrice"], 101)
 _open = dict(_echo, **{f"p{i}": _it(500 + i, 480, 100) for i in range(30)})
 eq("플레이어 매물이 충분하면 상인 줄만 비움", sum(1 for v in F._drop_trader_echo("pvp-season", _open).values() if v.get("avg24hPrice")), 30)
 eq("다른 모드는 손대지 않음", F._drop_trader_echo("regular", _mix) is _mix, True)
+# 조회 응답을 만드는 쪽(main)이 같은 판정을 실제로 받아 가는지 — 이름을 못 찾아 늘 꺼져 있던 적이 있다
+import main as _M
+_keep_p, _keep_c = dict(F._flea_priced), dict(F._flea_currency)
+F._flea_priced["pvp-season"] = 0
+F._flea_currency.pop("pvp-season", None)
+eq("main: 플리 값 0 → 미개방", _M._flea_empty_for("pvp-season"), True)
+F._flea_priced["pvp-season"] = 300
+eq("main: 플리 값 있음 → 미개방 아님", _M._flea_empty_for("pvp-season"), False)
+F._flea_currency["pvp-season"] = ("EUR", 184.0)
+eq("main: 유로 + 환율", _M._flea_currency_for("pvp-season"), "EUR")
+F._flea_currency["pvp-season"] = ("EUR", None)
+eq("main: 유로인데 환율 없음", _M._flea_currency_for("pvp-season"), "EUR?")
+F._flea_currency.pop("pvp-season", None)
+eq("main: 판정 없음 · 일반 모드", (_M._flea_currency_for("pvp-season"), _M._flea_currency_for("regular"), _M._flea_empty_for("regular") if "regular" not in _keep_p else False), (None, None, False))
+F._flea_priced.clear(); F._flea_priced.update(_keep_p); F._flea_currency.clear(); F._flea_currency.update(_keep_c)
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

@@ -10572,6 +10572,10 @@ function App() {
                       {result.flea_eur != null ? t.fleaEurNote.replace("{eur}", fmt(result.flea_eur)) : t.fleaEurNoRate}
                     </div>
                   )}
+                  {/* 상인 값이 있는 카드에도: 시즌 플리마켓이 아직 닫혀 있어 플리 값이 없는 것임을 알린다 */}
+                  {result.flea_empty && region.gameMode === "pvp-season" && result.no_flea === false && !noMarketPrice && (
+                    <div className="price-modehint">{t.seasonFleaClosed}</div>
+                  )}
                   {seasonFrozen && (() => {
                     const hours = Math.floor((result.market_age_sec ?? 0) / 3600);
                     const toMode = (g: GameMode, key: string) => (

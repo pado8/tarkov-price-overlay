@@ -568,6 +568,8 @@ class LookupResponse(BaseModel):
 
 def _flea_empty_for(game_mode: str) -> bool:
     try:
+        import tarkov_json_fallback
+
         return bool(tarkov_json_fallback.flea_empty(game_mode))
     except Exception:  # noqa: BLE001
         return False
@@ -575,6 +577,8 @@ def _flea_empty_for(game_mode: str) -> bool:
 
 def _flea_currency_for(game_mode: str) -> str | None:
     try:
+        import tarkov_json_fallback
+
         c = tarkov_json_fallback.flea_currency(game_mode)
     except Exception:  # noqa: BLE001
         return None
