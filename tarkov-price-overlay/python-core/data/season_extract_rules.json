@@ -47,6 +47,16 @@
     "name": "Road to Customs",
     "untar": true
    }
+  ],
+  "ground-zero": [
+   {
+    "name": "Police Cordon V-Ex",
+    "untar": true
+   },
+   {
+    "name": "Meat Truck Hatch",
+    "gear": "nopack"
+   }
   ]
  }
 }

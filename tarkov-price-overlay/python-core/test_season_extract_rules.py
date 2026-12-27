@@ -45,7 +45,8 @@ eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1
 eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
 for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"}),
-                   ("shoreline", {"roadtonorthvex", "roadtocustoms"})):
+                   ("shoreline", {"roadtonorthvex", "roadtocustoms"}),
+                   ("ground-zero", {"policecordonvex", "meattruckhatch"})):
     doc = R.map_features(slug, "en", "pvp-season")
     eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if x.get("rules")}, want)
     doc = R.map_features(slug, "en", "regular")
