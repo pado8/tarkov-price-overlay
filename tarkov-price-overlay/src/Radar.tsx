@@ -632,7 +632,15 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const listMax = fill ? 40 : 8;
   // 목표에 필요한 열쇠 — id 를 알면 누를 수 있게(📌 = 지금 지도에 고정됨), 모르면 글자만
   const pinnedIds = new Set((keyPins ?? []).map((p) => p.id));
-  const keyChips = (names: string[] | undefined, alts: { id: string; name: string }[] | undefined) => {
+  // 고정한 열쇠가 이 맵에 몇 곳 나오는지, 없으면 어디에 나오는지 — 아래 줄을 접어 두어도 누른 칩에서 바로 보이게
+  const pinWhere = (id: string) => {
+    const n = pinnedSpawns?.groups.find((x) => x.id === id)?.pts.length ?? 0;
+    if (n) return ` ${n}`;
+    const aw = pinnedSpawns?.away?.[id];
+    if (!aw) return "";
+    return ` → ${aw.others.length ? aw.others.slice(0, 2).map((o) => `${o.name} ${o.n}`).join("·") : t.keyPinNoFloor}`;
+  };
+  const keyChips =(names: string[] | undefined, alts: { id: string; name: string }[] | undefined) => {
     if (alts?.length && onPickKey) {
       return alts.map((k) => {
         const on = pinnedIds.has(k.id);
@@ -651,7 +659,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           >
             {" "}
             <Icon name="key" /> {k.name}
-            {on ? " 📌" : ""}
+            {on ? ` 📌${pinWhere(k.id)}` : ""}
           </button>
         );
       });
