@@ -118,6 +118,6 @@ eq("합칠 때 옛 이름 줄에만 적힌 요금이 남음", (len(_m2["extracts
 E.RUNTIME_ALIASES.clear()
 # 게임 화면으로 직접 보지 못한 줄은 표시가 붙는다(화면에 '확인 중')
 eq("직접 본 줄에는 표시 없음", [n for n, r in E.season_rules("woods").items() if r.get("unsure") and n in ("outskirts", "northernunroadblock", "unroadblock", "bridgevex")], [])
-eq("등대 UN 탈출구는 확인 중 표시, 화면으로 본 시내는 표시 없음", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [False, False, False, False]])
+eq("등대 UN 탈출구는 확인 중 표시, 화면으로 본 시내는 표시 없음", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [False, False, False, False, False]])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

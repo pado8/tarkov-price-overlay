@@ -142,6 +142,10 @@
    {
     "name": "Damaged House",
     "late": true
+   },
+   {
+    "name": "Stylobate Building Elevator",
+    "late": true
    }
   ],
   "lighthouse": [
