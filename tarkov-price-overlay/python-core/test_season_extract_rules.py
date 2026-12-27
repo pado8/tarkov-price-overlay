@@ -35,7 +35,7 @@ real_rules = E.season_rules("customs")
 eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}, E.norm("Trailer Park"): {"gear": "gps"},
      E.norm("ZB-1011"): {"late": True, "unsure": True}, E.norm("Railroad to Reserve"): {"late_min": 10, "solo": True, "unsure": True}})
 eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
-   (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "zb016"], ["emercomcheckpoint", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
+   (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "zb016"], ["emercomcheckpoint", "exittorailway", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
 eq("우즈 Outskirts: GPS 아이템 조건", E.season_rules("woods")["outskirts"], {"gear": "gps"})
 eq("우즈 Outskirts: 탈출구 표의 키와 같음", E.lookup("woods", "Outskirts")[2], "outskirts")
@@ -52,7 +52,7 @@ eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock
 clear()
 for slug, want in (("customs", {"crossroads", "dormsvex", "trailerpark", "zb1011", "railroadtoreserve"}),
                    ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts", "zb016", "ruafgate"}),
-                   ("interchange", {"emercomcheckpoint", "powerstationvex", "roadsidepipeline", "railwayexfil"}),
+                   ("interchange", {"emercomcheckpoint", "powerstationvex", "roadsidepipeline", "railwayexfil", "exittorailway"}),
                    ("shoreline", {"roadtonorthvex", "roadtocustoms", "tunnel", "railwaybridge", "pierboat"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch", "nakatanibasementstairs", "emercomcheckpoint"})):
     doc = R.map_features(slug, "en", "pvp-season")
@@ -118,6 +118,6 @@ eq("합칠 때 옛 이름 줄에만 적힌 요금이 남음", (len(_m2["extracts
 E.RUNTIME_ALIASES.clear()
 # 게임 화면으로 직접 보지 못한 줄은 표시가 붙는다(화면에 '확인 중')
 eq("직접 본 줄에는 표시 없음", [n for n, r in E.season_rules("woods").items() if r.get("unsure") and n in ("outskirts", "northernunroadblock", "unroadblock", "bridgevex")], [])
-eq("등대·시내 UN 탈출구는 확인 중 표시", [sorted(r.get("unsure") for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [True, True]])
+eq("등대 UN 탈출구는 확인 중 표시, 화면으로 본 시내는 표시 없음", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [False, False, False, False]])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

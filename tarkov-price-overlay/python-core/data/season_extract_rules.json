@@ -70,6 +70,13 @@
     "name": "Railway Exfil",
     "late_min": 15,
     "unsure": true
+   },
+   {
+    "name": "Exit to Railway",
+    "skill": {
+     "name": "Strength",
+     "level": 7
+    }
    }
   ],
   "shoreline": [
@@ -86,18 +93,15 @@
     "skill": {
      "name": "Intellect",
      "level": 7
-    },
-    "unsure": true
+    }
    },
    {
     "name": "Railway Bridge",
-    "late_min": 10,
-    "unsure": true
+    "late": true
    },
    {
     "name": "Pier Boat",
-    "late": true,
-    "unsure": true
+    "late": true
    }
   ],
   "ground-zero": [
@@ -114,8 +118,7 @@
     "skill": {
      "name": "Endurance",
      "level": 5
-    },
-    "unsure": true
+    }
    },
    {
     "name": "Emercom Checkpoint",
@@ -126,13 +129,19 @@
   "streets-of-tarkov": [
    {
     "name": "UN Expo Checkpoint",
-    "untar": true,
-    "unsure": true
+    "untar": true
    },
    {
     "name": "UN Primorsky V-Ex",
-    "untar": true,
-    "unsure": true
+    "untar": true
+   },
+   {
+    "name": "Crash Site",
+    "late": true
+   },
+   {
+    "name": "Damaged House",
+    "late": true
    }
   ],
   "lighthouse": [
