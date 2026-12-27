@@ -48,7 +48,9 @@ radar.story_auto_quests = lambda gm="regular": (_seen_modes.append(gm), {"tour":
 eq("story.started = 챕터 slug 정렬", main.progress(None)["story"], {"started": ["batya", "tour"]})
 eq("앱 모드 pve → pve 로 추정", _seen_modes[-1], "pve")
 main.progress("pvp")
-eq("pvp 요청 → regular 로 추정", _seen_modes[-1], "regular")
+eq("pvp 요청 → 그 모드로 추정", _seen_modes[-1], "pvp")
+main.progress("season")
+eq("시즌 요청 → 시즌으로 추정(다른 모드 진행과 섞지 않게)", _seen_modes[-1], "season")
 
 
 def _boom(gm="regular"):
