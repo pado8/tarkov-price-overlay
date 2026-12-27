@@ -118,7 +118,7 @@ export type MapDoc = {
     base: string | null; // SVG 바탕 그룹 id(지상)
     layers: { name: string; g: string; ext: { h: [number, number]; b: number[][] }[] }[]; // 층: 그룹 id + 높이·구역(x1,z1,x2,z2)
   } | null;
-  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[]; rules?: ExRules }[]; // rules = 시즌에만 걸리는 조건 · en = 영어 원문(내 탈출구 맞춤) · sw = 열려면 눌러야 하는 스위치(순서대로)
+  extracts: { name: string; en?: string; p: Pt; faction: string; switch: boolean; outline: [number, number][]; sw?: SwitchStep[]; rules?: ExRules }[]; // rules = 탈출 조건(시즌 조건 · 요금 · 필요 물건) · en = 영어 원문(내 탈출구 맞춤) · sw = 열려면 눌러야 하는 스위치(순서대로)
   transits: { name: string; p: Pt; outline: [number, number][]; cond?: number }[]; // cond = 게임 자료에 조건이 있는 환승
   hazards: { name: string; type: string; p: Pt | null; outline: [number, number][]; nomark?: boolean; holes?: [number, number][][] }[]; // holes = 붓으로 칠한 영역의 구멍 // nomark = 가장자리 띠로 줄이며 나뉜 조각 — 영역만 그리고 아이콘·이름표는 없음
   locks: { p: Pt; type: string; key?: string | null; kn?: string; loot?: Record<string, number> }[]; // key = 여는 열쇠 아이템 id
@@ -139,7 +139,7 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 // 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
-export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; gear?: string; pay?: { cur: string; amount: number } };
+export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   const out: string[] = [];
   if (r.untar) out.push(t.exRuleUntar);
@@ -147,7 +147,8 @@ export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   if (r.solo) out.push(t.exRuleSolo);
   if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", r.skill.name).replace("{n}", String(r.skill.level)));
   if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear);
-  if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : ""}${r.pay.amount.toLocaleString()}`));
+  if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : r.pay.cur === "RUB" ? "₽" : ""}${r.pay.amount.toLocaleString()}`));
+  if (r.need?.name) out.push(t.exRuleNeed.replace("{name}", r.need.n > 1 ? `${r.need.name} ×${r.need.n}` : r.need.name));
   return out.join(" · ");
 }
 type BossZone = { name: string; pts: [number, number][]; bosses: { name: string; chance: number }[]; anywhere?: boolean; main?: boolean; poly?: boolean; round?: number; at?: [number, number]; note?: string; floor?: string }; // floor = 이 구역이 있는 층(그림 층 id, "base" = 지상) — 다른 층을 볼 땐 흐리게(예: 리저브 벙커 글루하) // note "night" = 야간 맵에서만 나옴(예: 공장의 광신도)

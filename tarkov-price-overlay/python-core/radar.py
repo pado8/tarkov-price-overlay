@@ -1068,7 +1068,10 @@ def _clean_map_extracts(m: dict, loc_en: dict) -> dict:
                 extract_current.RUNTIME_ALIASES.setdefault(slug, {})[extract_current.norm(en)] = old_key
         gone = e if new is out[twin] else out[twin]
         # 옛 이름은 남겨 둔다 — 게임 탈출구 목록에 옛 이름으로 나오면 새 이름으로 읽는다(exfil_aliases)
-        out[twin] = dict(new, altNames=list(new.get("altNames") or []) + [gone.get("name")])
+        merged = dict(new, altNames=list(new.get("altNames") or []) + [gone.get("name")])
+        if not merged.get("transferItem") and gone.get("transferItem"):
+            merged["transferItem"] = gone["transferItem"]  # 요금·필요 물건이 옛 이름 줄에만 적혀 있을 때
+        out[twin] = merged
     return m if len(out) == len(exs) and all(a is b for a, b in zip(out, exs)) else dict(m, extracts=out)
 
 
@@ -2530,6 +2533,33 @@ def spawn_groups(m: dict) -> list:
     return out
 
 
+_MONEY_CUR = {"₽": "RUB", "€": "EUR", "$": "USD"}
+
+
+def _extract_give(e: dict, lang: str) -> Optional[dict]:
+    """지도 자료에 적힌 '이 탈출구에서 내는 것' → {"pay": {cur, amount}} 또는 {"need": {name, n}}. 없으면 None.
+    물건 이름을 못 찾으면 붙이지 않는다(번호만 보여 주지 않는다)."""
+    ti = e.get("transferItem")
+    iid = extract_conditions._item_id(ti)
+    n = (ti or {}).get("count")
+    if not iid or not isinstance(n, (int, float)) or n <= 0:
+        return None
+    money = extract_conditions.MONEY_IDS.get(iid)
+    if money:
+        return {"pay": {"cur": _MONEY_CUR[money], "amount": int(n)}}
+    try:
+        it = ((_doc("regular/items") or {}).get("items") or {}).get(iid) or {}
+        loc = _doc(f"regular/items_{lang}") or {}
+        loc_en = loc if lang == "en" else (_doc("regular/items_en") or {})
+        name = _loc(loc, it.get("name")) or _loc(loc_en, it.get("name"))
+    except Exception as ex:  # noqa: BLE001
+        log.warning(f"[radar] 탈출구 필요 물건 이름 로드 실패: {ex}")
+        name = None
+    if not name or name == it.get("name"):
+        return None
+    return {"need": {"name": name, "n": int(n)}}
+
+
 def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None, lang: str = "") -> dict:
     """맵 문서 하나 → 전체 지도(2단계)가 그릴 좌표만 추린 작은 문서.
     SVG 지도(CC BY-NC-SA·치트 금지 조항)는 쓰지 않고 tarkov.dev API 좌표(데이터 라이선스 명시 없음)로만 그린다.
@@ -2563,6 +2593,10 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if wkey and wkey in seen_ex:
             # PMC/스캐브 중복 — 이름은 사이트와 같은 줄(첫 줄, 첫 줄에 조건이 없고 이 줄에 있으면 이 줄 — map_features 와 같음)
             prev = seen_ex[wkey]
+            if not prev.get("rules"):  # 요금·필요 물건은 어느 줄에 적혀 있든 붙인다
+                give = _extract_give(e, lang)
+                if give:
+                    prev["rules"] = give
             if not seen_cond.get(wkey) and extract_conditions.conditions(slug, e)[0]:
                 prev["name"] = _disp_name(loc_maps, loc_en, e.get("name"), lang)
                 seen_cond[wkey] = True
@@ -2576,6 +2610,9 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         steps = [{"id": sid, "kind": kind, "p": sw_pos[sid]} for sid, kind in extract_conditions.switches_for(slug, e.get("name") or "") if sid in sw_pos]
         if steps:
             ex_item["sw"] = steps
+        give = _extract_give(e, lang)
+        if give:
+            ex_item["rules"] = give
         extracts.append(ex_item)
         if wkey:
             seen_ex[wkey] = ex_item
@@ -3730,13 +3767,34 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
             p_ = ex["position"]
             doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
                                                    "faction": ex["faction"], "switch": False, "outline": []})
+    if m_mode and m_mode is not m:
+        # 요금·필요 물건은 모드마다 다르다(같은 차량 탈출구가 일반은 루블, 시즌은 유로) → 그 모드 문서에 적힌 값으로 바꾼다
+        base = MAP_BASE.get(slug, slug)
+
+        def _ekey(en):
+            return extract_current.lookup(base, en)[2] or extract_current.norm(en)
+
+        gives: dict = {}
+        for e in m_mode.get("extracts") or []:
+            if isinstance(e, dict):  # 같은 탈출구가 두 줄이면 값이 적힌 줄을 쓴다
+                k_ = _ekey(_loc(loc_en or {}, e.get("name"), e.get("name")))
+                gives[k_] = gives.get(k_) or _extract_give(e, lang)
+        for ex in doc.get("extracts") or []:
+            k_ = _ekey(ex.get("en"))
+            if k_ in gives:
+                rest = {a_: b_ for a_, b_ in (ex.get("rules") or {}).items() if a_ not in ("pay", "need")}
+                rest.update(gives[k_] or {})
+                if rest:
+                    ex["rules"] = rest
+                else:
+                    ex.pop("rules", None)
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
         s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
         for ex in (doc.get("extracts") or []) if s_rules else []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
             r = s_rules.get(extract_current.norm(ex.get("en"))) or s_rules.get(extract_current.lookup(MAP_BASE.get(slug, slug), ex.get("en"))[2])
             if r:
-                ex["rules"] = r
+                ex["rules"] = {**(ex.get("rules") or {}), **r}
     if m_mode and m_mode is not m and m_mode.get("bosses"):
         src = dict(m, bosses=m_mode["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
         doc["bosses"] = boss_zones(src, loc_maps, loc_en)

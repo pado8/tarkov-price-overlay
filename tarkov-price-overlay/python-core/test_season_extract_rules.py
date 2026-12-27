@@ -7,6 +7,11 @@ import radar as R
 fails = 0
 
 
+def _season_only(x):
+    """시즌 조건만(요금·필요 물건은 모드와 상관없이 지도 자료에서 온다)."""
+    return {k: v for k, v in (x.get("rules") or {}).items() if k not in ("pay", "need")}
+
+
 def eq(name, got, want):
     global fails
     ok = got == want
@@ -48,9 +53,9 @@ for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadbl
                    ("shoreline", {"roadtonorthvex", "roadtocustoms"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch"})):
     doc = R.map_features(slug, "en", "pvp-season")
-    eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if x.get("rules")}, want)
+    eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if _season_only(x)}, want)
     doc = R.map_features(slug, "en", "regular")
-    eq(f"일반 {slug} 지도에는 안 붙음", [x["en"] for x in doc["extracts"] if x.get("rules")], [])
+    eq(f"일반 {slug} 지도에는 안 붙음", [x["en"] for x in doc["extracts"] if _season_only(x)], [])
 
 names = [x["en"] for x in base["extracts"]]
 a, b, c = names[0], names[1], names[2]
@@ -71,15 +76,15 @@ E._data_path = lambda name="extracts_ours.json": tmp if name == "season_extract_
 try:
     clear()
     doc = R.map_features("customs", "en", "pvp-season")
-    got = {x["en"]: x.get("rules") for x in doc["extracts"]}
+    got = {x["en"]: (_season_only(x) or None) for x in doc["extracts"]}
     eq("조건 붙음(값 있는 칸만)", got[a], {"untar": True, "late_min": 20})
-    eq("여러 칸", got[b], {"solo": True, "skill": {"name": "Strength", "level": 10}, "pay": {"cur": "EUR", "amount": 150}})
+    eq("여러 칸", {x["en"]: x.get("rules") for x in doc["extracts"]}[b], {"solo": True, "skill": {"name": "Strength", "level": 10}, "pay": {"cur": "EUR", "amount": 150}})
     eq("전부 빈 줄은 조건 없음", got[c], None)
     eq("조건 있는 탈출구 수", sum(1 for v in got.values() if v), 2)
     clear()
-    eq("일반 모드 지도에는 안 붙음", [x["en"] for x in R.map_features("customs", "en", "regular")["extracts"] if x.get("rules")], [])
+    eq("일반 모드 지도에는 안 붙음", [x["en"] for x in R.map_features("customs", "en", "regular")["extracts"] if _season_only(x)], [])
     clear()
-    eq("PVE 지도에도 안 붙음", [x["en"] for x in R.map_features("customs", "en", "pve")["extracts"] if x.get("rules")], [])
+    eq("PVE 지도에도 안 붙음", [x["en"] for x in R.map_features("customs", "en", "pve")["extracts"] if _season_only(x)], [])
 finally:
     E._data_path = real_path
     E._season_rules = None
@@ -96,6 +101,17 @@ eq("같은 자리 둘 → 새 이름 하나 · 멀리 섞인 것 빠짐 · 진�
 eq("합친 탈출구에 옛 이름이 남음(화면에 옛 이름으로 나와도 읽힘)", _out["extracts"][0].get("altNames"), ["Dorms V-Ex"])
 eq("새 이름이 표의 옛 이름과 이어짐", E.lookup("customs", "UN Dorms V-Ex")[1:], ("pmc", "dormsvex"))
 eq("새 이름에도 시즌 조건이 붙는 키", E.season_rules("customs").get(E.lookup("customs", "UN Dorms V-Ex")[2]), {"untar": True})
+E.RUNTIME_ALIASES.clear()
+# 요금·필요 물건: 지도 자료에 적힌 '내는 것'을 탈출 조건으로
+eq("돈이면 요금(유로)", R._extract_give({"transferItem": {"item": "569668774bdc2da2298b4568", "count": 150}}, "ko"), {"pay": {"cur": "EUR", "amount": 150}})
+eq("돈이면 요금(루블)", R._extract_give({"transferItem": {"item": "5449016a4bdc2d6f028b456f", "count": 20000}}, "en"), {"pay": {"cur": "RUB", "amount": 20000}})
+eq("적힌 것이 없으면 조건 없음", (R._extract_give({}, "ko"), R._extract_give({"transferItem": {"item": "569668774bdc2da2298b4568", "count": 0}}, "ko")), (None, None))
+eq("이름을 모르는 물건은 붙이지 않음", R._extract_give({"transferItem": {"item": "000000000000000000000000", "count": 1}}, "ko"), None)
+_two = {"normalizedName": "customs", "spawns": [{"position": {"x": 0.0, "z": 0.0}}], "extracts": [
+    {"name": "old_vex", "faction": "pmc", "position": {"x": 10.0, "y": 0.0, "z": 10.0}, "transferItem": {"item": "5449016a4bdc2d6f028b456f", "count": 20000}},
+    {"name": "new_vex", "faction": "pmc", "position": {"x": 11.0, "y": 0.0, "z": 10.0}}]}
+_m2 = R._clean_map_extracts(_two, {"old_vex": "Dorms V-Ex", "new_vex": "UN Dorms V-Ex"})
+eq("합칠 때 옛 이름 줄에만 적힌 요금이 남음", (len(_m2["extracts"]), _m2["extracts"][0].get("transferItem")), (1, {"item": "5449016a4bdc2d6f028b456f", "count": 20000}))
 E.RUNTIME_ALIASES.clear()
 print("실패", fails)
 raise SystemExit(1 if fails else 0)
