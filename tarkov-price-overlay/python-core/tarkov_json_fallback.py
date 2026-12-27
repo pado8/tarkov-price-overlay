@@ -465,6 +465,39 @@ def flea_currency(game_mode: str) -> tuple[str, float | None] | None:
     return _flea_currency.get(mode)
 
 
+_FLEA_KEYS = ("avg24hPrice", "low24hPrice", "high24hPrice", "lastLowPrice")
+_FLEA_OPEN_MIN = 20  # 상인 줄이 대부분인 자료에서 플레이어 매물로 볼 값이 이보다 적으면 플리마켓이 닫힌 것으로 본다
+
+
+def _is_trader_echo(it: dict) -> bool:
+    """이 아이템의 '플리 값'이 실제로는 상인의 판매 줄인가 — 평균과 마지막 최저가가 같고 상인이 파는 값과 똑같다.
+    시즌 플리마켓이 플레이어에게 아직 닫혀 있을 때 수집기가 상인 매물만 보고 이런 값을 올린다."""
+    avg = it.get("avg24hPrice")
+    if not isinstance(avg, (int, float)) or not avg:
+        return False
+    if it.get("lastLowPrice") not in (None, avg):  # 24시간 최저·최고에는 지난 시즌 값이 남아 있을 수 있어 보지 않는다
+        return False
+    return any(isinstance(b_, dict) and b_.get("price") == avg for b_ in it.get("buyFromTrader") or [])
+
+
+def _drop_trader_echo(mode: str, items: dict) -> dict:
+    """시즌 자료에서 상인 판매 줄이 플리 값으로 올라온 아이템의 플리 값을 비운다(_is_trader_echo). 다른 모드는 그대로."""
+    if mode != "pvp-season":
+        return items
+    echo = [k for k, it in items.items() if isinstance(it, dict) and _is_trader_echo(it)]
+    if not echo:
+        return items
+    out = dict(items)
+    # 상인 줄을 빼고 남는 값이 한 줌이면(플레이어 매물이 사실상 없음) 그것도 시세로 쓰지 않는다 — 플리마켓이 닫힌 상태로 본다
+    rest = [k for k, it in items.items() if isinstance(it, dict) and it.get("avg24hPrice") and k not in set(echo)]
+    if len(echo) >= FLEA_EUR_MIN_SAMPLES and len(rest) < _FLEA_OPEN_MIN:
+        echo = echo + rest
+    for k in echo:
+        out[k] = dict(items[k], **{f: None for f in _FLEA_KEYS})
+    print(f"[fallback] {mode}: {len(echo)} flea values are trader offers, dropped")
+    return out
+
+
 _flea_priced: dict[str, int] = {}
 
 
@@ -539,6 +572,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
     if not items:
         raise RuntimeError("json.tarkov.dev returned no items")
     _remember_flea_fee_rates(mode, items_doc)
+    items = _drop_trader_echo(mode, items)
     _remember_market_ts(mode, items)
     _flea_priced[mode] = sum(1 for it in items.values() if isinstance(it, dict) and it.get("avg24hPrice"))
     eur = _detect_flea_eur(mode, items)

@@ -96,5 +96,21 @@ for it in blank.values():
 run(blank)
 eq("플리 값이 하나도 없는 시즌 자료", F.flea_empty("pvp-season"), True)
 eq("받은 적 없는 모드는 False", F.flea_empty("pve") if "pve" not in F._flea_priced else False, False)
+# 시즌 플리마켓이 플레이어에게 닫혀 있을 때 수집기가 상인 판매 줄을 플리 값으로 올린다 → 시세로 쓰지 않는다
+def _it(avg, low, trader, cur="EUR"):
+    return {"basePrice": 1000, "avg24hPrice": avg, "lastLowPrice": low, "low24hPrice": 9000, "high24hPrice": avg,
+            "buyFromTrader": [{"price": trader, "currency": cur, "priceRUB": trader * 184}] if trader else []}
+eq("상인 값과 같은 플리 값 = 상인 줄", F._is_trader_echo(_it(205, 205, 205)), True)
+eq("값이 다르면 플레이어 매물", F._is_trader_echo(_it(230, 230, 205)), False)
+eq("마지막 최저가가 다르면 플레이어 매물", F._is_trader_echo(_it(205, 190, 205)), False)
+eq("상인이 안 파는 아이템은 해당 없음", F._is_trader_echo(_it(205, 205, None)), False)
+_echo = {f"e{i}": _it(100 + i, 100 + i, 100 + i) for i in range(60)}
+_mix = dict(_echo, p1=_it(500, 480, 100))
+_c = F._drop_trader_echo("pvp-season", _mix)
+eq("상인 줄뿐이고 남는 매물이 한 줌 → 전부 비움(플리마켓 닫힘)", sum(1 for v in _c.values() if v.get("avg24hPrice")), 0)
+eq("원본은 안 바뀜", _mix["e1"]["avg24hPrice"], 101)
+_open = dict(_echo, **{f"p{i}": _it(500 + i, 480, 100) for i in range(30)})
+eq("플레이어 매물이 충분하면 상인 줄만 비움", sum(1 for v in F._drop_trader_echo("pvp-season", _open).values() if v.get("avg24hPrice")), 30)
+eq("다른 모드는 손대지 않음", F._drop_trader_echo("regular", _mix) is _mix, True)
 print("실패", fails)
 raise SystemExit(1 if fails else 0)
