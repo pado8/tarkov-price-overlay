@@ -96,6 +96,8 @@ eq("최근 하위에 자료 있음 → 아님", sp.stale_chapters(prog, {A, B, C
 eq("앞 단계에도 자료가 없으면 아님(지도에 낼 게 없음)", sp.stale_chapters(prog, set()), set())
 same_ts = {"fs": {"entered": [{"id": A, "at": "1"}, {"id": B, "at": "2"}, {"id": C, "at": "2"}]}}
 eq("같은 시각에 함께 받은 목표 없는 단계는 아님(불타는 하늘)", sp.stale_chapters(same_ts, {A, B}), set())
+bulk = {"tour": {"entered": [{"id": A, "at": "t1"}, {"id": "n1", "at": "t2"}, {"id": B, "at": "t2"}, {"id": "n2", "at": "t2"}, {"id": "n3", "at": "t2"}], "missing": ["z"]}}
+eq("목표 없는 단계 둘 이상과 한꺼번에 받음 → 이미 끝났을 수 있어 흐리게", sp.stale_chapters(bulk, {A, B}), {"tour"})
 inf = {"tour": {"entered": [{"id": A, "at": "1"}, {"id": C, "at": "3", "inferred": True}]}}
 eq("'다 받음' 추정으로 넣은 마지막 하위는 근거 아님", sp.stale_chapters(inf, {A}), set())
 allr = {"tour": {"all_received": True, "entered": [{"id": A, "at": "1"}, {"id": C, "at": "2"}]}}

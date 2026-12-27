@@ -233,7 +233,12 @@ def stale_chapters(progress: dict[str, dict], has_marks: set[str]) -> set[str]:
             continue
         ent = [e for e in p.get("entered") or [] if not e.get("inferred")]
         marked = [e["at"] for e in ent if e["id"] in has_marks]
-        if marked and any(e["at"] > max(marked) and e["id"] not in has_marks for e in ent):
+        if not marked:
+            continue
+        last = max(marked)
+        # 목표 없는 단계 둘 이상이 목표 있는 단계와 한꺼번에 '받음'이 되면(레이드 안에서 그 단계를 끝내고 다음 단계들을 이어 받은 뒤
+        # 레이드가 끝나고서야 로그에 한 묶음으로 찍힌다) 목표 있는 단계는 이미 끝났을 수 있다 → 지우지 않고 흐리게.
+        if any(e["at"] > last and e["id"] not in has_marks for e in ent) or sum(1 for e in ent if e["at"] == last and e["id"] not in has_marks) >= 2:
             out.add(slug)
     return out
 
