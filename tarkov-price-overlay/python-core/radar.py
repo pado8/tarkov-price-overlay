@@ -1556,7 +1556,11 @@ def story_auto_quests(game_mode: str = "regular") -> dict[str, list[str]]:
                                            keep=story_mode_keep(folders, game_mode))
         has_marks = {m.get("quest") for m in story_doc().get("marks") or [] if m.get("quest")}
         _AUTO_STALE = story_progress.stale_chapters(prog, has_marks)
-        return story_progress.pick_auto(prog, has_marks=has_marks)
+        ch_marks: dict = {}
+        for m in story_doc().get("marks") or []:
+            if m.get("quest") and m.get("chapter"):
+                ch_marks.setdefault(m["chapter"], set()).add(m["quest"])
+        return story_progress.pick_auto(prog, has_marks=has_marks, chapter_marks=ch_marks)
     except Exception as e:  # noqa: BLE001
         log.warning(f"[radar] 스토리 자동 추정 실패: {e}")
         return {}

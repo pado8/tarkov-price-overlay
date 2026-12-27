@@ -245,12 +245,15 @@ def stale_chapters(progress: dict[str, dict], has_marks: set[str]) -> set[str]:
     return out
 
 
-def pick_auto(progress: dict[str, dict], recent: int = 1, has_marks: Optional[set[str]] = None) -> dict[str, list[str]]:
+def pick_auto(progress: dict[str, dict], recent: int = 1, has_marks: Optional[set[str]] = None,
+              chapter_marks: Optional[dict[str, set[str]]] = None) -> dict[str, list[str]]:
     """'자동' 모드가 지도에 낼 (챕터 slug → 하위 퀘스트 id 목록). 시작했고(경고 있음) 아직 안 받은 것이 남은 챕터와 마지막 하위까지 받은
     챕터(all_received)만(진행 중), 받은 것 중 최근 recent 개 — 완료/진행 중을 구분 못 하므로 최근 것이 진행 중일 가능성이 가장 높다.
     2개를 내면 끝낸 앞 단계가 지금 단계와 같이 나올 수 있어 기본 1개.
     has_marks 를 주면 지도 목표가 있는 하위 퀘스트만 센다(대화·건네주기 단계는 지도에 낼 게 없어 건너뛴다).
-    받은 것이 없는 챕터(방금 시작)는 빈 목록으로 넣어 '시작함'은 알린다."""
+    받은 것이 없는 챕터(방금 시작)는 빈 목록으로 넣어 '시작함'은 알린다.
+    chapter_marks(챕터 slug → 지도 목표가 있는 하위 id 들)를 주면, 받은 것 중 지도에 낼 것이 없는 챕터는 '경고에 한 번도
+    안 나온' 하위를 낸다 — 챕터가 로그에 처음 나올 때 이미 받은 첫 단계라 '안 받음 → 받음'으로 잡히지 않는 것."""
     out: dict[str, list[str]] = {}
     for slug, p in progress.items():
         if not p["missing"] and not p.get("all_received"):
@@ -258,5 +261,8 @@ def pick_auto(progress: dict[str, dict], recent: int = 1, has_marks: Optional[se
         ids = [e["id"] for e in p["entered"]]
         if has_marks is not None:
             ids = [i for i in ids if i in has_marks]
+        if not ids and chapter_marks:
+            out[slug] = sorted(set(chapter_marks.get(slug) or ()) - set(p.get("all") or ()) - {e["id"] for e in p["entered"]})
+            continue
         out[slug] = ids[-recent:]
     return out

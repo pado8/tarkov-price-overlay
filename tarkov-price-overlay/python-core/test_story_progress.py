@@ -189,5 +189,10 @@ sm._folders = {fa.name: {"size": 1, "blocks": [["2026-12-20 10:05:00", {CH: [A, 
 eq("시즌으로 보면 PVE 에서 받은 하위가 섞이지 않음", [e["id"] for e in sm.progress({CH: "tour"}, kp["pvp-season"])["tour"]["entered"]], [])
 eq("PVE 로 보면 시즌 묶음이 섞이지 않음", [e["id"] for e in sm.progress({CH: "tour"}, kp["pve"])["tour"]["entered"]], [A])
 
+# 챕터가 로그에 처음 나올 때 이미 받은 첫 단계는 경고에 한 번도 안 나온다 → 지도 목표가 있으면 자동이 낸다
+_pre = {"batya": {"all": ["m1", "m2"], "missing": ["m1", "m2"], "entered": []}, "tour": {"all": ["m1", A], "missing": ["m1"], "entered": [{"id": A, "at": "t1"}]}}
+eq("처음부터 받은 단계(경고에 없음)를 냄 · 받은 단계가 있는 챕터는 그대로",
+   sp.pick_auto(_pre, has_marks={A, "s0", "m2"}, chapter_marks={"batya": {"s0", "m2"}, "tour": {A, "zz"}}), {"batya": ["s0"], "tour": [A]})
+eq("chapter_marks 없으면 예전대로 빈 목록", sp.pick_auto(_pre, has_marks={A, "s0"}), {"batya": [], "tour": [A]})
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)
