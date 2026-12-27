@@ -238,7 +238,9 @@ def stale_chapters(progress: dict[str, dict], has_marks: set[str]) -> set[str]:
         last = max(marked)
         # 목표 없는 단계 둘 이상이 목표 있는 단계와 한꺼번에 '받음'이 되면(레이드 안에서 그 단계를 끝내고 다음 단계들을 이어 받은 뒤
         # 레이드가 끝나고서야 로그에 한 묶음으로 찍힌다) 목표 있는 단계는 이미 끝났을 수 있다 → 지우지 않고 흐리게.
-        if any(e["at"] > last and e["id"] not in has_marks for e in ent) or sum(1 for e in ent if e["at"] == last and e["id"] not in has_marks) >= 2:
+        # 챕터를 막 시작해 첫 단계들을 한꺼번에 받은 묶음은 해당 없음(그 앞에 받은 단계가 있을 때만).
+        bulk = any(e["at"] < last for e in ent) and sum(1 for e in ent if e["at"] == last and e["id"] not in has_marks) >= 2
+        if bulk or any(e["at"] > last and e["id"] not in has_marks for e in ent):
             out.add(slug)
     return out
 
