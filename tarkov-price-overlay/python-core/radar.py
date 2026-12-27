@@ -498,11 +498,15 @@ def exfil_aliases(slug: str, lang: str) -> dict:
     loc_en = _doc("regular/maps_en") or {}
     out: dict = {}
     screen = EXFIL_SCREEN_NAMES.get(slug) or {}
-    for m in maps_doc.values() if screen else []:
+    for m in maps_doc.values():
         if m.get("normalizedName") != slug:
             continue
         for ex in m.get("extracts") or []:
             en = _loc(loc_en, ex.get("name"), ex.get("name"))
+            for alt in ex.get("altNames") or []:  # 새 이름과 합친 옛 이름으로 화면에 나오면 새 이름으로
+                old = _loc(loc_en, alt, alt)
+                if en and old and old != en:
+                    out.setdefault(old, en)
             for shown, key in screen.items():
                 if en and extract_current.lookup(slug, en)[2] == key:
                     out.setdefault(shown, en)
@@ -1062,7 +1066,9 @@ def _clean_map_extracts(m: dict, loc_en: dict) -> dict:
             en = _loc(loc_en, new.get("name"), None)
             if en:
                 extract_current.RUNTIME_ALIASES.setdefault(slug, {})[extract_current.norm(en)] = old_key
-        out[twin] = new
+        gone = e if new is out[twin] else out[twin]
+        # 옛 이름은 남겨 둔다 — 게임 탈출구 목록에 옛 이름으로 나오면 새 이름으로 읽는다(exfil_aliases)
+        out[twin] = dict(new, altNames=list(new.get("altNames") or []) + [gone.get("name")])
     return m if len(out) == len(exs) and all(a is b for a, b in zip(out, exs)) else dict(m, extracts=out)
 
 

@@ -44,7 +44,8 @@ eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1
    (("shared", "unroadblock"), ("pmc", "northernunroadblock")))
 eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
-for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"})):
+for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"}),
+                   ("shoreline", {"roadtonorthvex", "roadtocustoms"})):
     doc = R.map_features(slug, "en", "pvp-season")
     eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if x.get("rules")}, want)
     doc = R.map_features(slug, "en", "regular")
@@ -91,6 +92,7 @@ _en = {e["name"]: e["name"] for e in _m["extracts"]}
 E.RUNTIME_ALIASES.clear()
 _out = R._clean_map_extracts(_m, _en)
 eq("같은 자리 둘 → 새 이름 하나 · 멀리 섞인 것 빠짐 · 진영이 다르면 그대로", [e["name"] for e in _out["extracts"]], ["UN Dorms V-Ex", "Crossroads", "Old Gas Station"])
+eq("합친 탈출구에 옛 이름이 남음(화면에 옛 이름으로 나와도 읽힘)", _out["extracts"][0].get("altNames"), ["Dorms V-Ex"])
 eq("새 이름이 표의 옛 이름과 이어짐", E.lookup("customs", "UN Dorms V-Ex")[1:], ("pmc", "dormsvex"))
 eq("새 이름에도 시즌 조건이 붙는 키", E.season_rules("customs").get(E.lookup("customs", "UN Dorms V-Ex")[2]), {"untar": True})
 E.RUNTIME_ALIASES.clear()

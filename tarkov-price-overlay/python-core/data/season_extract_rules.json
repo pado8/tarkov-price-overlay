@@ -37,6 +37,16 @@
     "name": "Emercom Checkpoint",
     "untar": true
    }
+  ],
+  "shoreline": [
+   {
+    "name": "Road to North V-Ex",
+    "untar": true
+   },
+   {
+    "name": "Road to Customs",
+    "untar": true
+   }
   ]
  }
 }

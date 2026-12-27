@@ -73,8 +73,10 @@ if shots:
     torch.set_num_threads(2)
     truth = {"Courtyard", "Primorsky Ave Taxi V-Ex", "Crash Site", "Damaged House", "Klimov Street (Flare)", "Pinewood Basement (Co-Op)"}
     all_names = radar.exfil_names("streets-of-tarkov")
+    alias = radar.exfil_aliases("streets-of-tarkov", "ko")  # 앱과 같은 길 — 사진 속 옛 이름은 지도 자료의 새 이름으로 읽힌다
+    truth = {alias.get(n, n) for n in truth}
     for p in shots:
-        got = radar.match_exfils(radar.read_exfil_lines(p, "ko"), all_names)
+        got = radar.match_exfils(radar.read_exfil_lines(p, "ko"), all_names, alias)
         eq(f"실제 사진 {p.name[:17]} 한국어 게임 → 6개 전부", got, truth)
 else:
     print("   (실제 사진 없음 — 건너뜀)")
