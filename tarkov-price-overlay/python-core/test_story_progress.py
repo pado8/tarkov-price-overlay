@@ -194,5 +194,38 @@ _pre = {"batya": {"all": ["m1", "m2"], "missing": ["m1", "m2"], "entered": []}, 
 eq("처음부터 받은 단계(경고에 없음)를 냄 · 받은 단계가 있는 챕터는 그대로",
    sp.pick_auto(_pre, has_marks={A, "s0", "m2"}, chapter_marks={"batya": {"s0", "m2"}, "tour": {A, "zz"}}), {"batya": ["s0"], "tour": [A]})
 eq("chapter_marks 없으면 예전대로 빈 목록", sp.pick_auto(_pre, has_marks={A, "s0"}), {"batya": [], "tour": [A]})
+# 게임 중 자라는 로그: 늘어난 부분만 이어 읽고, 결과는 처음부터 다시 읽은 것과 같다
+gw = mk("log_2026.12.27_20-00-00_1.4.0.0.49581", [{CH: [A, B, C]}])
+gfile = next(gw.glob("*output_*.log"))
+sg = sp.StoryProgress(None)
+sg.scan([gw])
+off0 = sg._folders[gw.name]["files"][gfile.name]
+with open(gfile, "a", encoding="utf-8") as fh_:
+    fh_.write("\n" + "noise line\n" * 50 + L.format(d="2026-12-27", h="02:10:00", t=B, c=CH) + "\n" + L.format(d="2026-12-27", h="02:10:00", t=C, c=CH) + "\npartial line without end")
+_reads = []
+_open = open
+import builtins
+builtins.open = lambda f, *a, **k: (_reads.append(str(f)), _open(f, *a, **k))[1]
+sg.scan([gw])
+sg.scan([gw])  # 크기가 그대로면 아예 안 연다
+builtins.open = _open
+eq("자란 뒤 한 번만 열어 읽음", len([r for r in _reads if r.endswith("output_000.log")]), 1)
+eq("읽은 자리는 마지막 완성된 줄까지", sg._folders[gw.name]["files"][gfile.name], gfile.stat().st_size - len("partial line without end"))
+fresh = sp.StoryProgress(None)
+fresh.scan([gw])
+eq("이어 읽은 묶음 = 처음부터 읽은 묶음", sg._folders[gw.name]["blocks"], fresh._folders[gw.name]["blocks"])
+eq("새 묶음에서 A 를 받은 것으로 읽힘", sg.progress({CH: "tour"})["tour"]["missing"], sorted([B, C]))
+with open(gfile, "a", encoding="utf-8") as fh_:  # 한 평가가 읽는 사이에 끊겨 들어와도 한 묶음
+    fh_.write("\n" + L.format(d="2026-12-27", h="02:20:00", t=B, c=CH) + "\n")
+sg.scan([gw])
+with open(gfile, "a", encoding="utf-8") as fh_:
+    fh_.write(L.format(d="2026-12-27", h="02:20:01", t=C, c=CH) + "\n")
+sg.scan([gw])
+fresh = sp.StoryProgress(None)
+fresh.scan([gw])
+eq("끊겨 들어온 평가도 한 묶음", (sg._folders[gw.name]["blocks"], len(sg._folders[gw.name]["blocks"])), (fresh._folders[gw.name]["blocks"], 3))
+gfile.write_text(L.format(d="2026-12-27", h="03:00:00", t=C, c=CH), encoding="utf-8")  # 파일이 줄면 처음부터 다시
+sg.scan([gw])
+eq("파일이 줄면 처음부터 다시 읽음", len(sg._folders[gw.name]["blocks"]), 1)
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)

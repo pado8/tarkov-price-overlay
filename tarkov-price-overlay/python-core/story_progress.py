@@ -94,25 +94,50 @@ class StoryProgress:
             log.warning(f"[story] 캐시 저장 실패: {e}")
 
     def scan(self, folders: list[Path]) -> None:
-        """로그 폴더들을 훑어 캐시를 채운다. 파일 크기가 그대로면 다시 안 읽는다(출력 로그는 15MB까지 간다)."""
+        """로그 폴더들을 훑어 캐시를 채운다. 파일 크기가 그대로면 다시 안 읽고, 늘었으면 늘어난 부분만 이어 읽는다.
+        게임을 하는 동안 출력 로그는 계속 자라고 수백 MB 까지 간다 — 매번 처음부터 읽으면 지도가 1초마다 몇 초씩 멈춘다."""
         changed = False
         for fo in folders:
             files = sorted(fo.glob("*output_*.log"))
             if not files:
                 continue
-            size = sum(f.stat().st_size for f in files)
+            sizes = {f.name: f.stat().st_size for f in files}
+            size = sum(sizes.values())
             cur = self._folders.get(fo.name)
             if cur and cur.get("size") == size:
                 continue
-            blocks: list = []
+            offs = (cur or {}).get("files")
+            # 이어 읽을 수 있는 경우: 지난번에 읽은 자리를 알고, 그 뒤로 파일이 줄거나 사라지지 않았다
+            grow = bool(cur) and isinstance(offs, dict) and all(sizes.get(n, -1) >= o for n, o in offs.items())
+            blocks: list = cur["blocks"] if grow else []
+            offs = dict(offs) if grow else {}
+            last = float(cur.get("last") or -10.0) if grow else -10.0
+            n0 = len(blocks)
             for f in files:
                 try:
-                    for ts, sets in parse_output_log(f.read_text(encoding="utf-8", errors="replace")):
-                        blocks.append([ts, {k: sorted(v) for k, v in sets.items()}])
+                    with open(f, "rb") as fh:
+                        fh.seek(offs.get(f.name, 0))
+                        data = fh.read()
+                    end = data.rfind(b"\n") + 1  # 쓰는 중인 마지막 줄은 다음에 읽는다
+                    if end < len(data) and _LINE.match(data[end:].decode("utf-8", errors="replace")):
+                        end = len(data)  # 줄바꿈 없이 끝났어도 다 쓰인 줄이면 읽는다
+                    if end <= 0:
+                        continue
+                    offs[f.name] = offs.get(f.name, 0) + end
+                    if b"Can't find condition for target" not in data[:end]:
+                        continue
+                    for ts, sets in parse_output_log(data[:end].decode("utf-8", errors="replace")):
+                        sec = _sec(ts)
+                        if blocks and sec - last <= 1.0:  # 지난번에 읽다 끊긴 묶음의 나머지
+                            for k, v in sets.items():
+                                blocks[-1][1][k] = sorted(set(blocks[-1][1].get(k) or []) | v)
+                        else:
+                            blocks.append([ts, {k: sorted(v) for k, v in sets.items()}])
+                        last = sec
                 except Exception as e:  # noqa: BLE001
                     log.warning(f"[story] 로그 읽기 실패 {f.name}: {e}")
-            self._folders[fo.name] = {"size": size, "blocks": blocks}
-            changed = True
+            self._folders[fo.name] = {"size": size, "blocks": blocks, "files": offs, "last": last}
+            changed = changed or not grow or len(blocks) != n0
         if changed:
             self._save()
 
