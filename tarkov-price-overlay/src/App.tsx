@@ -17,7 +17,7 @@ import { setStatSink, stat } from "./statBus";
 import { holdStep, HOLD_START, type HoldState } from "./cursorHold";
 import { effectiveFaction, filterFactionQuests, type FactionSetting } from "./factionQuests";
 import { diag, diagBlock } from "./diagLog";
-import { RadarPanel, type RadarState, RADAR_SIZE_KEY, loadRadarSize, RADAR_WIDTH_KEY, loadRadarWidth, RADAR_MINI_KEY, RADAR_MINI_SIZE_KEY, RADAR_MAP_ALPHA_KEY, RADAR_PIP_POS_KEY, loadMiniSize, loadMapAlpha } from "./Radar";
+import { RadarPanel, type RadarState, RADAR_SIZE_KEY, loadRadarSize, RADAR_WIDTH_KEY, loadRadarWidth, RADAR_MINI_KEY, RADAR_MINI_SIZE_KEY, RADAR_MAP_ALPHA_KEY, RADAR_PIP_POS_KEY, loadMiniSize, loadMapAlpha, KEY_PINS_MAX } from "./Radar";
 import { prefetchMap, loadMapTextScale, saveMapTextScale } from "./RadarMap";
 import { useStorageSync } from "./storageSync";
 import { buildProofFor, licenseProofFor, setPartyIdent } from "./buildIdent";
@@ -1494,7 +1494,6 @@ const POSITION_KEY = "tarkov.windowPosition";
 const RADAR_ENABLED_KEY = "tarkov.radar.enabled";
 const KEY_SPAWNS_ON_KEY = "tarkov.keySpawns.on"; // 열쇠 나오는 곳 지도 표시(켜고 끄기)
 const KEY_PINS_KEY = "tarkov.keySpawns.pinned"; // 지도에 고정한 열쇠 [{id, name}]
-const KEY_PINS_MAX = 8;
 // 고정한 열쇠 색(순서대로) — 지도 배경(짙은 청록·회색)에서 서로 잘 갈리는 밝은 색
 const KEY_PIN_COLORS = ["#4dd0e1", "#f06292", "#c5e1a5", "#ffb74d", "#b39ddb", "#fff176", "#ff8a65", "#90caf9"];
 const RADAR_SCAV_KEY = "tarkov.radar.showScav";
@@ -2723,6 +2722,7 @@ function App() {
     total: number;
     reason: string | null;
     short?: string | null; // 아이콘에 찍힌 영문 짧은 이름('Dorm 220')
+    pile?: boolean; // 전용 자리가 없어 '여러 열쇠가 섞여 나오는 지점'을 대신 준 것
   };
   const [keySpawns, setKeySpawns] = useState<KeySpawns | null>(null);
   const [keySpawnsOn, setKeySpawnsOn] = useState<boolean>(() => {
@@ -2803,7 +2803,7 @@ function App() {
     toggleKeyPin(id, name);
     if (!was) setFocusPin({ id, n: Date.now() });
   };
-  const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; ids: string[]; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
+  const [pinnedSpawns, setPinnedSpawns] = useState<{ map: string; ids: string[]; away?: Record<string, { others: { name: string; n: number }[]; pile: boolean }>; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null>(null);
   const radarMapId = radarData?.map?.id ?? null;
   useEffect(() => {
     if (!radarMapId || !keyPins.length || !radarEnabled) {
@@ -2818,11 +2818,12 @@ function App() {
         const shortOf = (d: KeySpawns | null) => d?.short || p.short || p.name.replace(/\s*\([^)]*\)\s*$/, "");
         return fetch(keySpawnsUrl(p.id, radarMapId))
           .then((r) => (r.ok ? (r.json() as Promise<KeySpawns>) : null))
-          .then((d) => ({ ...base, short: shortOf(d), pts: d && d.map ? d.spawns.map((s) => s.p) : [], floors: d && d.map ? d.spawns.map((s) => s.floor ?? null) : [] }))
-          .catch(() => ({ ...base, short: shortOf(null), pts: [] as [number, number, number][] }));
+          .then((d) => ({ ...base, short: shortOf(d), pts: d && d.map ? d.spawns.map((s) => s.p) : [], floors: d && d.map ? d.spawns.map((s) => s.floor ?? null) : [], got: !!d, pile: !!d?.pile, others: d?.others ?? [] }))
+          .catch(() => ({ ...base, short: shortOf(null), pts: [] as [number, number, number][], got: false, pile: false, others: [] as { name: string; n: number }[] }));
       })
     ).then((groups) => {
-      if (!dead) setPinnedSpawns({ map: radarMapId, ids: groups.map((g) => g.id), groups: groups.filter((g) => g.pts.length) });
+      // away = 받은 열쇠마다 '다른 맵 자리'와 무더기 여부 — 이 맵에 자리가 없을 때 고정 줄이 어디에 나오는지 적는다
+      if (!dead) setPinnedSpawns({ map: radarMapId, ids: groups.map((g) => g.id), away: Object.fromEntries(groups.filter((g) => g.got).map((g) => [g.id, { others: g.others, pile: g.pile }])), groups: groups.filter((g) => g.pts.length) });
     });
     return () => {
       dead = true;
@@ -10401,11 +10402,11 @@ function App() {
                   {keySpawns.reason === "no_coords"
                     ? t.keySpawnsNone
                     : keySpawns.map && keySpawns.spawns.length
-                      ? t.keySpawnsLine.replace("{map}", keySpawns.map.name).replace("{n}", String(keySpawns.spawns.length)) +
+                      ? (keySpawns.pile ? t.keySpawnsPileLine : t.keySpawnsLine).replace("{map}", keySpawns.map.name).replace("{n}", String(keySpawns.spawns.length)) +
                         (keySpawns.spawns[0].dist != null
                           ? ` · ${t.keySpawnsNearest.replace("{d}", String(Math.round(keySpawns.spawns[0].dist))).replace("{a}", relArrow(keySpawns.spawns[0].rel))}`
                           : "")
-                      : t.keySpawnsOther.replace("{list}", keySpawns.others.slice(0, 4).map((o) => `${o.name} ${o.n}`).join(" · "))}
+                      : (keySpawns.pile ? t.keySpawnsPileOther : t.keySpawnsOther).replace("{list}", keySpawns.others.slice(0, 4).map((o) => `${o.name} ${o.n}`).join(" · "))}
                 </span>
                 {keySpawns.reason === "no_coords" ? (
                   <button className="link-btn" onClick={() => openGuide(region.lang, "keys/")}>

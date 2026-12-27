@@ -2265,6 +2265,8 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           planKeys={planKeys}
           onPickPlan={(id) => setPlanId(id)}
           showPlans={PLAN_ON}
+          rulesOf={(x) => doc.extracts.find((e) => (e.en ?? e.name) === (x.en ?? x.name))?.rules}
+          rulesText={(r) => exRulesText(r, t)}
         />
       )}
       {PLAN_ON && planOpen && !mini && slug && (

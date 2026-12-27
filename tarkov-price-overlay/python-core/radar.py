@@ -3857,8 +3857,9 @@ def key_ids_of(items_doc: dict) -> set[str]:
     return out
 
 
-def build_spawn_index(maps_doc: dict, key_ids: Optional[set] = None) -> dict[str, dict[str, list[list[float]]]]:
-    """아이템 id → {본 맵 slug: [[x, y, z], …]}. key_ids 를 주면 열쇠 무더기 지점(KEY_PILE_MIN 종 이상)의 열쇠는 뺀다."""
+def build_spawn_index(maps_doc: dict, key_ids: Optional[set] = None, piles: Optional[dict] = None) -> dict[str, dict[str, list[list[float]]]]:
+    """아이템 id → {본 맵 slug: [[x, y, z], …]}. key_ids 를 주면 열쇠 무더기 지점(KEY_PILE_MIN 종 이상)의 열쇠는 뺀다.
+    piles 를 주면 뺀 것(열쇠 id → 무더기 지점들)을 거기에 모은다 — 전용 자리가 하나도 없는 열쇠에 대신 보여 줄 자리."""
     out: dict[str, dict[str, list[list[float]]]] = {}
     seen: set[tuple] = set()
     for m in maps_doc.values():
@@ -3873,14 +3874,25 @@ def build_spawn_index(maps_doc: dict, key_ids: Optional[set] = None) -> dict[str
             ids = [i for i in spot.get("items") or [] if isinstance(i, str)]
             pile = key_ids is not None and sum(1 for i in set(ids) if i in key_ids) >= KEY_PILE_MIN
             for iid in ids:
+                dest = out
                 if pile and iid in key_ids:
-                    continue  # 열쇠 무더기 — 열쇠가 아닌 아이템은 그대로 둔다
-                k = (iid, base, round(p[0] * 2), round(p[1] * 2), round(p[2] * 2))
+                    if piles is None:
+                        continue  # 열쇠 무더기 — 열쇠가 아닌 아이템은 그대로 둔다
+                    dest = piles
+                k = (dest is out, iid, base, round(p[0] * 2), round(p[1] * 2), round(p[2] * 2))
                 if k in seen:
                     continue
                 seen.add(k)
-                out.setdefault(iid, {}).setdefault(base, []).append(p)
+                dest.setdefault(iid, {}).setdefault(base, []).append(p)
     return out
+
+
+def spawn_piles() -> dict[str, dict[str, list[list[float]]]]:
+    """열쇠 id → 열쇠 무더기 지점들. spawn_index 와 같이 만들어 둔다."""
+    spawn_index()
+    with _data_lock:
+        hit = _spawn_cache.get("piles")
+    return hit or {}
 
 
 def spawn_index() -> dict[str, dict[str, list[list[float]]]]:
@@ -3889,9 +3901,11 @@ def spawn_index() -> dict[str, dict[str, list[list[float]]]]:
         hit = _spawn_cache.get("idx")
         if hit and hit[0] is maps:
             return hit[1]
-    idx = build_spawn_index(maps, key_ids_of((_doc("regular/items") or {}).get("items") or {}))
+    piles: dict = {}
+    idx = build_spawn_index(maps, key_ids_of((_doc("regular/items") or {}).get("items") or {}), piles)
     with _data_lock:
         _spawn_cache["idx"] = (maps, idx)
+        _spawn_cache["piles"] = piles
     return idx
 
 
@@ -4147,7 +4161,8 @@ class RadarService:
 
     def key_spawns(self, item_id: str, lang: str = "ko", game_mode: str = "regular", map_slug: Optional[str] = None) -> dict:
         """열쇠가 바닥에 나올 수 있는 자리(매번 나오진 않음). 지금 맵(또는 map_slug)의 자리는 가까운 순 + 다른 맵별 개수.
-        열쇠가 아니면 reason='not_key', 열쇠인데 좌표가 없으면 reason='no_coords'(상자·재킷 안에서만 나오는 열쇠 등)."""
+        열쇠가 아니면 reason='not_key', 열쇠인데 좌표가 없으면 reason='no_coords'(상자·재킷 안에서만 나오는 열쇠 등).
+        pile=True 면 그 자리들은 전용 자리가 아니라 여러 열쇠가 섞여 나오는 지점이다."""
         res: dict = {"item_id": item_id, "map": None, "spawns": [], "others": [], "total": 0, "reason": None}
         if not item_id:
             res["reason"] = "no_item"
@@ -4168,6 +4183,10 @@ class RadarService:
         except Exception:  # noqa: BLE001
             res["short"] = None
         per_map = idx.get(item_id) or {}
+        if not per_map and key:
+            # 전용 자리가 하나도 없는 열쇠 — 여러 열쇠 중 하나가 나오는 무더기 지점이라도 알려 준다(화면은 그렇게 적는다)
+            per_map = spawn_piles().get(item_id) or {}
+            res["pile"] = bool(per_map)
         res["total"] = sum(len(v) for v in per_map.values())
         if not per_map:
             res["reason"] = "no_coords" if key else "no_data"

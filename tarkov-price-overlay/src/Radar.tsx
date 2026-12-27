@@ -210,7 +210,7 @@ type Props = {
   fill?: boolean; // 패널이 크기를 정한다 — 크기 슬라이더 숨김
   highlightKey?: string | null; // 시세로 조회한 열쇠 — 지도에서 여는 문 강조
   keySpawns?: { map: string; pts: [number, number, number][]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 나올 수 있는 자리
-  pinnedSpawns?: { map: string; ids?: string[]; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들의 자리(지금 맵)
+  pinnedSpawns?: { map: string; ids?: string[]; away?: Record<string, { others: { name: string; n: number }[]; pile: boolean }>; groups: { id: string; name: string; short: string; color: string; pts: [number, number, number][]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들의 자리(지금 맵)
   keyPins?: { id: string; name: string; short?: string | null }[];
   onUnpinKey?: (id: string) => void;
   onPickKey?: (id: string, name: string) => void; // 목록의 열쇠를 누름 → 나오는 곳을 지도에 고정/풀기
@@ -238,6 +238,7 @@ const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 
 // 레이드 진영 자동: 이 레이드(raid_ts)에 칩을 이미 맞췄는가 — 지도를 다시 열면 패널이 새로 만들어지므로 모듈에 둔다
 let sideAppliedFor: string | null = null;
 
+export const KEY_PINS_MAX = 8; // 지도에 고정하는 열쇠 수(색 8가지) — 넘기면 가장 먼저 고정한 것이 풀린다
 export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, onPickKey, focusPin, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, friends, capKeys, onMiniClose }: Props) {
   const [capKey, capWKey] = capKeys ?? [WIDE_MAP_CAP_KEY, WIDE_MAP_CAPW_KEY];
   const openedAt = useRef(Date.now()); // 지도를 연 시각(10초 안에 닫으면 mcq)
@@ -827,19 +828,27 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {/* 지도에 고정한 열쇠 — 이 맵에 나오는 자리 수(없으면 흐리게), ✕ 로 풀기 */}
       {keyPins && keyPins.length > 0 && (
         <div className="radar-layers key-pins">
-          <span className="key-pins-h">📌 {t.keyPinsTitle}</span>
+          <span className="key-pins-h" title={keyPins.length >= KEY_PINS_MAX ? t.keyPinsFull : undefined}>
+            📌 {t.keyPinsTitle}
+            {keyPins.length >= KEY_PINS_MAX ? ` ${keyPins.length}/${KEY_PINS_MAX}` : ""}
+          </span>
           {keyPins.map((p) => {
             const g = pinnedSpawns?.groups.find((x) => x.id === p.id);
             const n = g?.pts.length ?? 0;
+            // 이 맵에 자리가 없으면 어디에 나오는지 바로 적는다(눌렀는데 지도에 아무것도 안 뜨는 이유)
+            const aw = pinnedSpawns?.away?.[p.id];
+            const where = n || !aw ? "" : aw.others.length ? aw.others.slice(0, 2).map((o) => `${o.name} ${o.n}`).join("·") : t.keyPinNoFloor;
+            const tip = n ? t.keyPinHere.replace("{n}", String(n)) : where && aw?.others.length ? t.keySpawnsOther.replace("{list}", aw.others.map((o) => `${o.name} ${o.n}`).join(" · ")) : where || t.keyPinNotHere;
             return (
               <span
                 key={p.id}
                 className={`radar-chip${n ? " on" : ""}`}
-                title={`${p.name} — ${n ? t.keyPinHere.replace("{n}", String(n)) : t.keyPinNotHere}`}
+                title={`${p.name} — ${tip}${aw?.pile ? ` (${t.keyPinPile})` : ""}`}
                 style={g && n ? { borderColor: g.color, color: g.color } : undefined}
               >
                 {g?.short || p.short || p.name.replace(/\s*\([^)]*\)\s*$/, "")}
                 {n ? ` ${n}` : ""}
+                {where ? ` → ${where}` : ""}
                 <button className="key-pin-x" aria-label={t.keyPinRemove} title={t.keyPinRemove} onClick={() => onUnpinKey?.(p.id)}>
                   ✕
                 </button>

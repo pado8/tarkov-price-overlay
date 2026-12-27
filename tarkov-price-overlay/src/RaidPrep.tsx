@@ -25,9 +25,14 @@ type Props = {
   planKeys: { name: string; own: boolean }[];
   onPickPlan: (id: string) => void;
   showPlans?: boolean; // 루팅 계획을 꺼 두면 계획 칸을 숨긴다
+  rulesOf?: (x: RadarTarget) => ExitRules | undefined; // 지도 문서의 탈출 조건(시즌 조건·요금·필요 물건)
+  rulesText?: (r: ExitRules) => string;
 };
+// 지도 문서 탈출구의 rules 중 준비물에 쓰는 칸
+type ExitRules = { gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+const CUR: Record<string, string> = { EUR: "€", USD: "$", RUB: "₽" };
 
-export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, snipers, plans, planId, planKeys, onPickPlan, showPlans = true }: Props) {
+export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, snipers, plans, planId, planKeys, onPickPlan, showPlans = true, rulesOf, rulesText }: Props) {
   const quests = targets.filter((x) => x.kind === "quest" && !x.alt); // 같은 아이템의 다른 후보 자리는 세지 않는다
   // 묶는 열쇠는 task(내부 id), 보여 주는 건 퀘스트 이름
   const byTask = new Map<string, { name: string; n: number; keys: Set<string> }>();
@@ -42,7 +47,9 @@ export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, sn
   const exits = targets.filter((x) => x.kind === "extract" && (!side || !x.faction || x.faction === "shared" || x.faction === side));
   const condOf = (x: RadarTarget) => {
     const tags = x.cond ?? [...(x.switch ? ["lever"] : []), ...(x.paid ? ["paid"] : [])];
-    return COND_KEYS.filter(([k]) => tags.includes(k)).map(([, s]) => clean(t[s] ?? k(s)));
+    const r = rulesOf?.(x);
+    const more = r && rulesText ? rulesText(r) : "";
+    return [...COND_KEYS.filter(([k]) => tags.includes(k)).map(([, s]) => clean(t[s] ?? k(s))), ...(more ? [more] : [])];
   };
   const k = (s: string) => s;
   const open = exits.filter((x) => condOf(x).length === 0);
@@ -53,11 +60,22 @@ export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, sn
   const bossMax = new Map<string, number>();
   bosses.forEach((z) => z.bosses.forEach((b) => bossMax.set(b.name, Math.max(bossMax.get(b.name) ?? 0, b.chance))));
   const bossList = [...bossMax.entries()].sort((a, b) => b[1] - a[1]);
+  // 탈출구가 요구하는 물건·돈 — 같은 것은 한 줄에 탈출구 이름을 모은다
+  const exitNeeds = new Map<string, string[]>();
+  for (const x of exits) {
+    const r = rulesOf?.(x);
+    if (!r) continue;
+    const add = (what: string) => exitNeeds.set(what, [...(exitNeeds.get(what) ?? []), x.name]);
+    if (r.gear === "gps") add(t.radarPrepGps);
+    if (r.need?.name) add(r.need.n > 1 ? `${r.need.name} ×${r.need.n}` : r.need.name);
+    if (r.pay?.amount) add(t.radarPrepMoney.replace("{n}", `${CUR[r.pay.cur] ?? ""}${r.pay.amount.toLocaleString("en-US")}`));
+  }
   const bring = [
     ...(questKeys.length ? [`🔑 ${t.radarPrepQuestKeys}: ${questKeys.join(", ")}`] : []),
     ...(planKeys.length ? [`🔑 ${t.radarPlanKeys}: ${planKeys.map((x) => x.name + (x.own ? " ✓" : "")).join(", ")}`] : []),
     ...(needFlare ? [t.radarPrepFlare] : []),
     ...(needClimb ? [t.radarPrepClimb] : []),
+    ...[...exitNeeds.entries()].map(([what, names]) => `${what} — ${names.join(", ")}`),
   ];
   return (
     <div className="radar-prep">

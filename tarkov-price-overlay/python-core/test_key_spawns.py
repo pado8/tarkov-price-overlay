@@ -100,7 +100,12 @@ eq("⑨ key_ids 를 안 주면 예전처럼 전부", len(R.build_spawn_index(PMA
 DOCS["regular/maps"] = {"maps": PMAPS}
 DOCS["regular/items"] = {"items": PILE_ITEMS}
 R._spawn_cache.clear()
-eq("⑨ 무더기에만 있던 열쇠 → no_coords(가이드 안내 줄)", svc.key_spawns("k114")["reason"], "no_coords")
+_r = svc.key_spawns("k114", map_slug="streets-of-tarkov")
+eq("⑨ 무더기에만 있던 열쇠 → 무더기 지점을 대신 알려 줌(pile 표시)", (_r["reason"], _r.get("pile"), _r["total"], len(_r["spawns"])), (None, True, 1, 1))
+_r = svc.key_spawns("kboth", map_slug="streets-of-tarkov")
+eq("⑨ 전용 자리가 있는 열쇠는 무더기 지점을 섞지 않음", (_r.get("pile"), _r["total"]), (None, 2))
+PILE_ITEMS["knone"] = {"types": ["keys"]}
+eq("⑨ 어디에도 없는 열쇠는 그대로 no_coords", svc.key_spawns("knone")["reason"], "no_coords")
 eq("⑨ 기준 숫자 = 사이트와 같은 20", R.KEY_PILE_MIN, 20)
 
 # ⑩ 직접 확인한 자리의 층(SPAWN_FLOOR_FIX) — 시내 파인우드 호텔 2층 로비(높이 약 5 m)
