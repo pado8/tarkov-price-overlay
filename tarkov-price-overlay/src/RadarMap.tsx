@@ -2267,6 +2267,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           showPlans={PLAN_ON}
           rulesOf={(x) => doc.extracts.find((e) => (e.en ?? e.name) === (x.en ?? x.name))?.rules}
           rulesText={(r) => exRulesText(r, t)}
+          pmcScavExits={pmcScavEx}
         />
       )}
       {PLAN_ON && planOpen && !mini && slug && (

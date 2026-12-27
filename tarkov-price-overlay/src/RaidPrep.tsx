@@ -27,12 +27,13 @@ type Props = {
   showPlans?: boolean; // 루팅 계획을 꺼 두면 계획 칸을 숨긴다
   rulesOf?: (x: RadarTarget) => ExitRules | undefined; // 지도 문서의 탈출 조건(시즌 조건·요금·필요 물건)
   rulesText?: (r: ExitRules) => string;
+  pmcScavExits?: Set<string> | null; // 이번 판에 PMC 에게 열린 스캐브 탈출구(영어 원문) — PMC 목록에 같이 넣는다
 };
 // 지도 문서 탈출구의 rules 중 준비물에 쓰는 칸
 type ExitRules = { gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 const CUR: Record<string, string> = { EUR: "€", USD: "$", RUB: "₽" };
 
-export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, snipers, plans, planId, planKeys, onPickPlan, showPlans = true, rulesOf, rulesText }: Props) {
+export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, snipers, plans, planId, planKeys, onPickPlan, showPlans = true, rulesOf, rulesText, pmcScavExits }: Props) {
   const quests = targets.filter((x) => x.kind === "quest" && !x.alt); // 같은 아이템의 다른 후보 자리는 세지 않는다
   // 묶는 열쇠는 task(내부 id), 보여 주는 건 퀘스트 이름
   const byTask = new Map<string, { name: string; n: number; keys: Set<string> }>();
@@ -44,7 +45,7 @@ export function RaidPrep({ t, mapName, raidMin, side, targets, bosses, mines, sn
     byTask.set(k, e);
   }
   const questKeys = [...new Set(quests.flatMap((q) => q.keys ?? []))];
-  const exits = targets.filter((x) => x.kind === "extract" && (!side || !x.faction || x.faction === "shared" || x.faction === side));
+  const exits = targets.filter((x) => x.kind === "extract" && (!side || !x.faction || x.faction === "shared" || x.faction === side || (!!x.en && !!pmcScavExits?.has(x.en))));
   const condOf = (x: RadarTarget) => {
     const tags = x.cond ?? [...(x.switch ? ["lever"] : []), ...(x.paid ? ["paid"] : [])];
     const r = rulesOf?.(x);
