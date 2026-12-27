@@ -743,6 +743,14 @@ eq("BTR 모델: 삼림 노선 4개", len((r.btr_model_for("woods") or {}).get("r
 eq("BTR 모델: 등대 정차 60~80초(로그와 맞는 값)", (r.btr_model_for("lighthouse") or {}).get("pause"), [60, 80])
 eq("BTR 모델: 세관은 없음", r.btr_model_for("customs"), None)
 
+# 새 환승은 번역 문서에 글이 없어 내부 키가 그대로 온다 → 목적지 맵 이름으로(없으면 주어진 말)
+_d0 = r._doc
+r._doc = lambda path: {"maps": {"M9": {"normalizedName": "end-of-the-line", "name": "M9 Name"}}} if path == "regular/maps" else _d0(path)
+eq("환승 이름: 번역 있음 / 키 그대로 → 목적지 맵 이름 / 목적지도 모름 → 주어진 말",
+   [r._transit_name({"K": "공장으로 이동"}, {"description": "K"}, "transit"), r._transit_name({"tr_x_DESC": "tr_x_DESC"}, {"description": "tr_x_DESC", "map": "M9"}, "transit"),
+    r._transit_name({}, {"description": "tr_x_DESC", "map": {"id": "M9"}}, "transit"), r._transit_name({}, {"description": "tr_y_DESC", "map": "없음"}, "transit")],
+   ["공장으로 이동", "End of the Line", "End of the Line", "transit"])
+r._doc = _d0
 print(f"\n{'전부 통과' if not fails else str(fails) + '건 실패'}")
 import sys as _sys
 _sys.exit(1 if fails else 0)

@@ -1154,6 +1154,19 @@ def _loc(table: dict, key, fallback=None):
     return v.strip() if isinstance(v, str) and v.strip() else fallback
 
 
+def _transit_name(loc_maps: dict, t: dict, fallback: str) -> str:
+    """환승 이름. 새 환승은 번역 문서에 글이 아직 없어 내부 키가 그대로 온다(번역이 없거나 키와 같음) → 목적지 맵 이름으로."""
+    key = t.get("description")
+    v = _loc(loc_maps, key, None)
+    if v and v != key:
+        return v
+    dest = t.get("map")
+    dest_id = dest.get("id") if isinstance(dest, dict) else dest
+    mm = ((_doc("regular/maps") or {}).get("maps") or {}).get(dest_id) or {}
+    slug = mm.get("normalizedName") or ""
+    return _loc(loc_maps, mm.get("name"), None) or NEW_MAP_NAMES.get(slug) or fallback
+
+
 _HANGUL = re.compile(r"[가-힣]")
 
 
@@ -1932,7 +1945,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
         dest_name = _loc(loc_maps, (maps.get(dest_id) or {}).get("name"), None)
-        add("transit", _loc(loc_maps, tr.get("description"), dest_name or "Transit"), tr.get("position"), dest=dest_name)
+        add("transit", _transit_name(loc_maps, tr, dest_name or "Transit"), tr.get("position"), dest=dest_name)
 
     for tid in active:
         t = tasks.get(tid)
@@ -2567,7 +2580,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
     for t in m.get("transits") or []:
         if not ok(t.get("position")):
             continue
-        tr_item = {"name": _loc(loc_maps, t.get("description"), "transit"), "p": note(pt(t["position"])),
+        tr_item = {"name": _transit_name(loc_maps, t, "transit"), "p": note(pt(t["position"])),
                    "outline": outline(t.get("outline"))}
         # 게임 자료에 조건 키가 있는 환승(해안선 '터미널로'·'미궁?으로', 공장·시내 '연구소로', 등대 '쇄빙선으로')은
         # 늘 열린 게 아니다 — 조건 문구는 4개 언어 자료 모두에 없어 뜻을 모르므로 '조건 있음' 표시만(문구를 짓지 않는다)
