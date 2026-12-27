@@ -44,7 +44,8 @@ real_doc = R._doc
 def fake_doc(path):
     d = real_doc(path)
     if path == "regular/maps" and d:
-        return dict(d, maps=dict(d.get("maps") or {}, zz_new={"normalizedName": "end-of-the-line", "name": "zz_new Name"}))
+        return dict(d, maps=dict({k: v for k, v in (d.get("maps") or {}).items() if v.get("normalizedName") != "end-of-the-line"},
+                                 zz_new={"normalizedName": "end-of-the-line", "name": "zz_new Name"}))
     return d
 
 

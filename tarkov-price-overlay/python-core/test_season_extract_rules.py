@@ -82,5 +82,17 @@ finally:
     E._data_path = real_path
     E._season_rules = None
     clear()
+# 지도 자료에 같은 탈출구가 옛 이름·새 이름으로 같은 자리에 둘 올라오면 새 이름 하나로 합치고 표의 옛 이름과 잇는다 · 다른 맵 것이 섞여 지도 밖 멀리 찍힌 것은 뺀다
+_m = {"normalizedName": "customs", "spawns": [{"position": {"x": 0, "z": 0}}], "extracts": [
+    {"name": "Dorms V-Ex", "faction": "pmc", "position": {"x": 10, "y": 0, "z": 10}}, {"name": "UN Dorms V-Ex", "faction": "pmc", "position": {"x": 11, "y": 0, "z": 10}},
+    {"name": "Stray", "faction": "pmc", "position": {"x": 900, "y": 0, "z": 0}}, {"name": "Crossroads", "faction": "pmc", "position": {"x": 50, "y": 0, "z": 0}},
+    {"name": "Old Gas Station", "faction": "scav", "position": {"x": 50, "y": 0, "z": 0}}]}
+_en = {e["name"]: e["name"] for e in _m["extracts"]}
+E.RUNTIME_ALIASES.clear()
+_out = R._clean_map_extracts(_m, _en)
+eq("같은 자리 둘 → 새 이름 하나 · 멀리 섞인 것 빠짐 · 진영이 다르면 그대로", [e["name"] for e in _out["extracts"]], ["UN Dorms V-Ex", "Crossroads", "Old Gas Station"])
+eq("새 이름이 표의 옛 이름과 이어짐", E.lookup("customs", "UN Dorms V-Ex")[1:], ("pmc", "dormsvex"))
+eq("새 이름에도 시즌 조건이 붙는 키", E.season_rules("customs").get(E.lookup("customs", "UN Dorms V-Ex")[2]), {"untar": True})
+E.RUNTIME_ALIASES.clear()
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

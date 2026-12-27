@@ -1015,7 +1015,79 @@ def _doc_refresh_bg(path: str) -> None:
     threading.Thread(target=run, daemon=True, name="mapdata-refresh").start()
 
 
+_MAPS_CLEAN: dict = {}  # 경로 → (원본 문서 id, 다듬은 문서)
+_EXTRACT_SAME_M = 4.0      # 이 거리 안의 같은 진영 탈출구 둘 = 같은 탈출구의 옛 이름·새 이름
+_EXTRACT_STRAY_M = 300.0   # 그 맵의 어느 스폰에서도 이만큼 넘게 떨어진 탈출구 = 다른 맵 것이 섞인 자료 오류
+
+
+def _has_same_spot(m: dict) -> bool:
+    """같은 진영 탈출구 둘이 같은 자리(_EXTRACT_SAME_M 안)에 있는 맵인가."""
+    pts = [(e.get("faction"), e["position"].get("x", 0.0), e["position"].get("z", 0.0)) for e in m.get("extracts") or [] if isinstance(e.get("position"), dict)]
+    return any(a[0] == b[0] and math.hypot(a[1] - b[1], a[2] - b[2]) <= _EXTRACT_SAME_M for i, a in enumerate(pts) for b in pts[:i])
+
+
+def _clean_map_extracts(m: dict, loc_en: dict) -> dict:
+    """맵 한 장의 탈출구 목록을 다듬는다.
+    · 게임 패치 뒤 지도 자료에 같은 탈출구가 옛 이름과 새 이름으로 같은 자리에 둘 올라온다 → 새 이름 하나로 합치고,
+      새 이름을 탈출구 표의 옛 이름과 잇는다(진영·시즌 조건이 그대로 붙게).
+    · 다른 맵의 탈출구가 섞여 들어와 지도 밖 수백 m 에 찍히는 것은 뺀다(전체 보기가 그쪽까지 넓어진다)."""
+    exs = m.get("extracts") or []
+    if not exs:
+        return m
+    slug = MAP_BASE.get(m.get("normalizedName") or "", m.get("normalizedName") or "")
+    sp = [(s["position"].get("x", 0.0), s["position"].get("z", 0.0)) for s in m.get("spawns") or [] if isinstance(s.get("position"), dict)]
+    rows = extract_current.table().get(slug) or {}
+
+    def known(e) -> str:
+        en = _loc(loc_en, e.get("name"), None) if loc_en else None
+        ok, _fac, key = extract_current.lookup(slug, en) if en else (False, None, "")
+        return key if ok and key in rows else ""
+
+    out: list = []
+    for e in exs:
+        p = e.get("position") if isinstance(e.get("position"), dict) else None
+        if p and sp and min(math.hypot(p.get("x", 0.0) - x, p.get("z", 0.0) - z) for x, z in sp) > _EXTRACT_STRAY_M:
+            continue
+        twin = next((i for i, o in enumerate(out) if p and isinstance(o.get("position"), dict) and o.get("faction") == e.get("faction")
+                     and math.hypot(o["position"].get("x", 0.0) - p.get("x", 0.0), o["position"].get("z", 0.0) - p.get("z", 0.0)) <= _EXTRACT_SAME_M), None)
+        if twin is None or not loc_en:
+            out.append(e)
+            continue
+        ka, kb = known(out[twin]), known(e)
+        if ka and kb:  # 둘 다 표에 있는 이름 = 서로 다른 탈출구
+            out.append(e)
+            continue
+        old_key, new = (ka, e) if ka else (kb, out[twin])  # 표에 없는 쪽이 새 이름
+        if old_key:
+            en = _loc(loc_en, new.get("name"), None)
+            if en:
+                extract_current.RUNTIME_ALIASES.setdefault(slug, {})[extract_current.norm(en)] = old_key
+        out[twin] = new
+    return m if len(out) == len(exs) and all(a is b for a, b in zip(out, exs)) else dict(m, extracts=out)
+
+
 def _doc(path: str):
+    """_doc_raw 와 같되, 지도 문서(…/maps)는 탈출구 목록을 다듬어서 준다(_clean_map_extracts). 원본 문서가 바뀔 때만 다시 다듬는다."""
+    doc = _doc_raw(path)
+    if not path.endswith("/maps") or not isinstance(doc, dict) or not isinstance(doc.get("maps"), dict):
+        return doc
+    hit = _MAPS_CLEAN.get(path)
+    if hit and hit[0] is doc:
+        return hit[1]
+    try:
+        # 이름 문서는 같은 자리에 둘이 겹친 맵이 있을 때만 읽는다(합칠 쪽을 이름으로 고른다)
+        twins = any(_has_same_spot(m) for m in doc["maps"].values() if isinstance(m, dict))
+        loc_en = (_doc_raw("regular/maps_en") or {}) if twins else {}
+        clean = dict(doc, maps={k: (_clean_map_extracts(m, loc_en) if isinstance(m, dict) else m) for k, m in doc["maps"].items()})
+    except Exception as e:  # noqa: BLE001 — 다듬기가 실패해도 지도는 원본대로 보인다
+        log.warning("mapdata clean failed (%s): %r", path, e)
+        return doc
+    if loc_en or not twins:  # 이름 문서를 아직 못 받았으면 다음에 다시 다듬는다
+        _MAPS_CLEAN[path] = (doc, clean)
+    return clean
+
+
+def _doc_raw(path: str):
     """json.tarkov.dev 문서(data 부분). 메모리 6시간 → 디스크 사본(7일 안, 6시간 넘었으면 뒤에서 새로 받기) → 네트워크."""
     now = time.time()
     with _data_lock:

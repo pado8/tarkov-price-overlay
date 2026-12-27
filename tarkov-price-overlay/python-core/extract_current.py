@@ -113,6 +113,10 @@ def norm(s: Optional[str]) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("co-op", "coop"))
 
 
+# 지도 자료에서 같은 자리에 옛 이름과 나란히 올라온 새 이름 → 표의 옛 이름(지도 문서를 읽을 때 채운다): {맵: {새 이름: 표 키}}
+RUNTIME_ALIASES: dict[str, dict[str, str]] = {}
+
+
 def lookup(map_slug: str, en_name: Optional[str]) -> tuple[bool, Optional[str], str]:
     """(지금 있는 탈출구인가, 위키 기준 진영 또는 None, 정규 키). 맵이 표에 없으면 (True, None, '') — 걸러내지 않음."""
     rows = table().get(map_slug or "")
@@ -121,7 +125,8 @@ def lookup(map_slug: str, en_name: Optional[str]) -> tuple[bool, Optional[str], 
     k = norm(en_name)
     if not k:
         return False, None, ""
-    for cand in (k, MAP_ALIASES.get(map_slug or "", {}).get(k, ""), ALIASES.get(k, ""), k[3:] if k.startswith("the") else ""):
+    for cand in (k, MAP_ALIASES.get(map_slug or "", {}).get(k, ""), RUNTIME_ALIASES.get(map_slug or "", {}).get(k, ""), ALIASES.get(k, ""),
+                 k[3:] if k.startswith("the") else ""):
         if cand and cand in rows:
             return True, rows[cand], cand
     # 표에 없는 탈출구를 모두 버리면 새 시즌·패치로 생긴 탈출구가 지도에서 사라진다.
