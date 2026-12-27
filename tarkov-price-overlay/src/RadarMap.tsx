@@ -57,6 +57,7 @@ import { PLAN_KEY } from "./LootPlan";
 import { useStorageSync } from "./storageSync";
 import { LOOT_GROUP_ICON, LOOT_ICON_PATH, lootBadgeSize, lootIconOf, lootInDrawOrder, type LootRow } from "./lootIcons";
 import { lootKindName } from "./lootKindNames";
+import { exTags } from "./exTags";
 
 const ROT_KEY = "tarkov.radar.mapRot.v2"; // {[slug]: 0|90|180|270} — v2: 기본 회전이 tarkov.dev 지도 방향으로 바뀌어 옛 수동 회전은 버린다
 export const LAYER_KEY = "tarkov.radar.mapLayers";
@@ -1521,7 +1522,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     if (layers.spawns) (doc.bosses ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `bz${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.5 }); });
     if (layers.cult) (doc.cultists ?? []).forEach((z, i) => { if (z.main === false || z.anywhere) return; const c = bossAt(z); cands.push({ key: `ct${i}`, text: bossLabel(z, t, 1) + zoneFloorTail(z), p: [c[0], myY, c[1]], off: 12, pr: 0.6 }); });
     doc.extracts.forEach((x, i) => {
-      if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${x.switch ? " ⚡" : ""}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
+      if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${exTags(x, t, mini ? 2 : 4)}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
     });
     // 퀘스트는 이름만(목표 문장은 길어서 다른 이름표를 다 밀어낸다 — 점을 누르면 전문)
     if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
