@@ -32,7 +32,7 @@ except Exception as e:  # noqa: BLE001
     raise SystemExit(0)
 
 real_rules = E.season_rules("customs")
-eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}})
+eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}, E.norm("Trailer Park"): {"gear": "gps"}})
 eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
    (["bridgevex", "northernunroadblock", "outskirts", "unroadblock"], ["emercomcheckpoint", "powerstationvex"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
@@ -49,7 +49,7 @@ eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1
    (("shared", "unroadblock"), ("pmc", "northernunroadblock")))
 eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
-for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"}),
+for slug, want in (("customs", {"crossroads", "dormsvex", "trailerpark"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"}),
                    ("shoreline", {"roadtonorthvex", "roadtocustoms"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch"})):
     doc = R.map_features(slug, "en", "pvp-season")

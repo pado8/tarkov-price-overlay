@@ -8,6 +8,10 @@
    {
     "name": "Crossroads",
     "untar": true
+   },
+   {
+    "name": "Trailer Park",
+    "gear": "gps"
    }
   ],
   "woods": [
