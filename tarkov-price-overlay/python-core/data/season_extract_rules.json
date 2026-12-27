@@ -22,6 +22,10 @@
    {
     "name": "Northern UN Roadblock",
     "gear": "nopack"
+   },
+   {
+    "name": "Outskirts",
+    "gear": "gps"
    }
   ],
   "interchange": [

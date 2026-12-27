@@ -29,8 +29,10 @@ except Exception as e:  # noqa: BLE001
 real_rules = E.season_rules("customs")
 eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}})
 eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
-   (["bridgevex", "northernunroadblock", "unroadblock"], ["emercomcheckpoint", "powerstationvex"]))
+   (["bridgevex", "northernunroadblock", "outskirts", "unroadblock"], ["emercomcheckpoint", "powerstationvex"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
+eq("우즈 Outskirts: GPS 아이템 조건", E.season_rules("woods")["outskirts"], {"gear": "gps"})
+eq("우즈 Outskirts: 탈출구 표의 키와 같음", E.lookup("woods", "Outskirts")[2], "outskirts")
 al = R.exfil_aliases("woods", "en")
 eq("화면 이름 Abandoned UN Post → 지도의 북쪽 UN 탈출구", E.lookup("woods", al.get("Abandoned UN Post"))[2], "northernunroadblock")
 eq("목록 줄에서도 맞춤", E.lookup("woods", next(iter(R.match_exfils(["탈출지점06 Abandoned UN Post"], R.exfil_names("woods"), R.exfil_aliases("woods", "ko"))), None))[2], "northernunroadblock")
@@ -42,7 +44,7 @@ eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1
    (("shared", "unroadblock"), ("pmc", "northernunroadblock")))
 eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
-for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock"}), ("interchange", {"emercomcheckpoint", "powerstationvex"})):
+for slug, want in (("customs", {"crossroads", "dormsvex"}), ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts"}), ("interchange", {"emercomcheckpoint", "powerstationvex"})):
     doc = R.map_features(slug, "en", "pvp-season")
     eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if x.get("rules")}, want)
     doc = R.map_features(slug, "en", "regular")
