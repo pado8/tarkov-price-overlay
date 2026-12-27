@@ -161,5 +161,29 @@ cache2 = tmp / "v2cache.json"
 cache2.write_text('{"folders": {"x": {"size": 1, "blocks": []}}}', encoding="utf-8")
 eq("판(v)이 다른 옛 캐시는 버림", sp.StoryProgress(cache2)._folders, {})
 
+# 게임 모드마다 진행이 따로 — 다른 모드로 한 세션의 묶음은 세지 않는다(시즌은 개막 뒤만)
+import radar
+import quest_tracker as qt
+
+mroot = Path(tempfile.mkdtemp())
+fa = mroot / "log_2026.12.20_10-00-00_1.3.9.0.1"
+fb = mroot / "log_2026.12.27_2-00-00_1.4.0.0.2"
+fc = mroot / "log_2026.12.20_12-00-00_1.3.9.0.1"
+for fo, word, day, hh in ((fa, "Pve", "2026-12-20", "10"), (fb, "PvpSeason", "2026-12-27", "02"), (fc, "PvpSeason", "2026-12-20", "12")):
+    fo.mkdir()
+    (fo / "x application_000.log").write_text(f"{day} {hh}:00:01.123|1.4.0|Info|application|Session mode: {word}\n", encoding="utf-8")
+NOW = max(qt.SEASON_STARTS) + 86400
+radar._STORY_SEGS.clear()
+kp = {m: radar.story_mode_keep([fa, fb, fc], m, now=NOW) for m in ("pve", "pvp-season", "regular")}
+eq("PVE 세션 묶음: PVE 만 셈", [kp[m](fa.name, "2026-12-20 10:05:00") for m in kp], [True, False, False])
+eq("시즌 세션 묶음(개막 뒤): 시즌만 셈", [kp[m](fb.name, "2026-12-27 02:10:00") for m in kp], [False, True, False])
+eq("지난 시즌의 시즌 세션: 어느 모드에서도 안 셈", [kp[m](fc.name, "2026-12-20 12:05:00") for m in kp], [False, False, False])
+eq("지워져 모드를 모르는 옛 폴더: 그대로 셈(시즌은 개막 전이라 뺌)", [kp[m]("log_2026.11.01_1-00-00_1.3.0.0.1", "2026-11-01 01:05:00") for m in kp], [True, False, True])
+sm = sp.StoryProgress(None)
+sm._folders = {fa.name: {"size": 1, "blocks": [["2026-12-20 10:05:00", {CH: [A, B]}], ["2026-12-20 10:30:00", {CH: [B]}]]},
+               fb.name: {"size": 1, "blocks": [["2026-12-27 02:10:00", {CH: [A, B, C]}]]}}
+eq("시즌으로 보면 PVE 에서 받은 하위가 섞이지 않음", [e["id"] for e in sm.progress({CH: "tour"}, kp["pvp-season"])["tour"]["entered"]], [])
+eq("PVE 로 보면 시즌 묶음이 섞이지 않음", [e["id"] for e in sm.progress({CH: "tour"}, kp["pve"])["tour"]["entered"]], [A])
+
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)

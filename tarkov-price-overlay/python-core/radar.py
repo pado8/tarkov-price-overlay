@@ -1406,6 +1406,48 @@ def story_chapters(loc_tasks: dict) -> list[dict]:
 _AUTO_STALE: set = set()  # 마지막 story_auto_quests 계산에서 '앞 단계로 내려간' 챕터(story_progress.stale_chapters)
 
 
+_STORY_SEGS: dict = {}  # 로그 폴더 이름 → (application 로그 크기, 모드 구간) — 끝난 세션은 다시 안 읽는다
+
+
+def story_mode_keep(folders: list, game_mode: str, now: Optional[float] = None):
+    """스토리 자동 추정에서 셀 묶음을 고르는 함수 (폴더 이름, 묶음 시각) → bool.
+    스토리 진행은 게임 모드(PVP·PVE·시즌)마다 따로라, 다른 모드로 한 세션의 경고를 섞으면 지금 캐릭터의 단계를 잘못 고른다.
+    시즌은 가장 새 시즌이 열린 뒤의 묶음만 센다(지난 시즌 캐릭터의 진행은 지워졌다). 모드를 알 수 없는 옛 폴더는 그대로 센다."""
+    import quest_tracker as qt
+    import story_progress
+    want = qt._normalize_request_mode(game_mode)
+    now = time.time() if now is None else now
+    start = max((s for s in qt.SEASON_STARTS if s <= now), default=0) if want == "season" else 0
+    by = {fo.name: fo for fo in folders}
+
+    def segs(name: str):
+        fo = by.get(name)
+        cur = _STORY_SEGS.get(name)
+        if fo is None:
+            return cur[1] if cur else None
+        if cur and qt._folder_age_sec(fo) > qt._FINISHED_FOLDER_SEC:
+            return cur[1]
+        try:
+            size = sum(f.stat().st_size for f in fo.glob("*application_*.log"))
+        except OSError:
+            size = -1
+        if not cur or cur[0] != size:
+            cur = (size, qt._mode_segments(fo))
+            _STORY_SEGS[name] = cur
+        return cur[1]
+
+    def keep(name: str, ts: str) -> bool:
+        sec = story_progress._sec(ts)
+        if start and sec < start:
+            return False
+        sg = segs(name)
+        if not sg:
+            return name not in by or want == "pvp"  # 신호 없는 세션은 예전부터 PVP 로 본다 · 지워진 폴더는 모름 → 그대로 셈
+        return qt._mode_at(sg, int(sec)) == want
+
+    return keep
+
+
 def story_auto_quests(game_mode: str = "regular") -> dict[str, list[str]]:
     """'자동' 모드: 게임 출력 로그 경고로 추정한 (챕터 → 최근 받은 하위 퀘스트 id)(story_progress 참고). 로그를 못 읽으면 빈 dict.
     가장 최근 하위의 목표 자료가 없어 앞 단계로 내려간 챕터는 _AUTO_STALE 에 남긴다(지도가 흐리게 낸다)."""
@@ -1419,7 +1461,8 @@ def story_auto_quests(game_mode: str = "regular") -> dict[str, list[str]]:
         if not folders:
             return {}
         ids = {c["questId"]: c["id"] for c in story_doc().get("chapters") or [] if c.get("questId")}
-        prog = story_progress.get_progress(folders[-60:], ids, qt._state_dir() / "story_progress.json")
+        prog = story_progress.get_progress(folders[-60:], ids, qt._state_dir() / "story_progress.json",
+                                           keep=story_mode_keep(folders, game_mode))
         has_marks = {m.get("quest") for m in story_doc().get("marks") or [] if m.get("quest")}
         _AUTO_STALE = story_progress.stale_chapters(prog, has_marks)
         return story_progress.pick_auto(prog, has_marks=has_marks)

@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 log = logging.getLogger("story_progress")
 
@@ -116,10 +116,12 @@ class StoryProgress:
         if changed:
             self._save()
 
-    def progress(self, chapter_ids: dict[str, str]) -> dict[str, dict]:
+    def progress(self, chapter_ids: dict[str, str], keep: Optional[Callable[[str, str], bool]] = None) -> dict[str, dict]:
         """chapter_ids = {챕터 퀘스트 id: 챕터 slug} → {slug: {"all": [...], "missing": [...], "entered": [{"id", "at"}…](받은 순), "since": 시작 시각}}.
         모든 세션을 묶음 순서대로 본다(게임 버전이 바뀐 뒤 구성이 달라진 챕터만 다시 셈 — 아래). 경고가 한 번도 없는 챕터(시작 안 함)는 빼놓는다."""
         metas = {n: folder_meta(n) for n in self._folders}
+        # keep(폴더 이름, 묶음 시각) = 이 묶음을 셀지 — 게임 모드마다 진행이 따로라 다른 모드로 한 세션의 묶음은 뺀다
+        blocks_of = {n: [b for b in self._folders[n].get("blocks", []) if keep is None or keep(n, b[0])] for n in self._folders}
         names = sorted(self._folders, key=lambda n: metas[n][0])
         if not names:
             return {}
@@ -137,7 +139,7 @@ class StoryProgress:
         # 지난 기록이다 — 이어서 세면 그런 챕터가 '진행 중'으로 되살아난다). '경고가 있는' 버전으로 보는 것은
         # 패치 뒤 첫 접속은 경고가 1분 반쯤 뒤에 찍혀 그 사이 추정이 통째로 비기 때문
         latest_ver = next((metas[n][1] for n in reversed(names)
-                           if any(ch in want for _ts, sets in self._folders[n].get("blocks", []) for ch in sets)), metas[names[-1]][1])
+                           if any(ch in want for _ts, sets in blocks_of[n] for ch in sets)), metas[names[-1]][1])
         seen_latest: set[str] = set()
         last_seen: dict[str, str] = {}  # 챕터가 마지막으로 경고에 나온 묶음 시각
         block_ts: list[str] = []  # 챕터 경고가 하나라도 든 묶음 시각(시간순)
@@ -146,7 +148,7 @@ class StoryProgress:
                 if cur_ver is not None:
                     ver_changed = set(prev)
                 cur_ver = metas[n][1]
-            for ts, sets in self._folders[n].get("blocks", []):
+            for ts, sets in blocks_of[n]:
                 if any(ch in want for ch in sets):
                     block_ts.append(ts)
                 for ch, lst in sets.items():
@@ -206,13 +208,14 @@ class StoryProgress:
 _svc: Optional[StoryProgress] = None
 
 
-def get_progress(folders: list[Path], chapter_ids: dict[str, str], cache_path: Optional[Path] = None) -> dict[str, dict]:
+def get_progress(folders: list[Path], chapter_ids: dict[str, str], cache_path: Optional[Path] = None,
+                 keep: Optional[Callable[[str, str], bool]] = None) -> dict[str, dict]:
     """편의 함수 — 한 프로세스에 하나. 호출마다 폴더를 다시 보되 크기가 같으면 안 읽는다."""
     global _svc
     if _svc is None:
         _svc = StoryProgress(cache_path)
     _svc.scan(folders)
-    return _svc.progress(chapter_ids)
+    return _svc.progress(chapter_ids, keep)
 
 
 def stale_chapters(progress: dict[str, dict], has_marks: set[str]) -> set[str]:

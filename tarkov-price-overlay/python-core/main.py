@@ -2347,7 +2347,7 @@ def _story_started(mode: str) -> dict:
     try:
         from radar import story_auto_quests
 
-        return {"started": sorted(story_auto_quests("pve" if mode == "pve" else "regular"))}
+        return {"started": sorted(story_auto_quests(mode))}
     except Exception as e:  # noqa: BLE001
         print(f"[progress] story started failed: {e!r}")
         return {"started": []}
