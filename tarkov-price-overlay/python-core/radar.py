@@ -3792,7 +3792,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
         s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
         for ex in (doc.get("extracts") or []) if s_rules else []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
-            r = s_rules.get(extract_current.norm(ex.get("en"))) or s_rules.get(extract_current.lookup(MAP_BASE.get(slug, slug), ex.get("en"))[2])
+            r = extract_current.season_rule_for(MAP_BASE.get(slug, slug), ex.get("en"))
             if r:
                 ex["rules"] = {**(ex.get("rules") or {}), **r}
     if m_mode and m_mode is not m and m_mode.get("bosses"):

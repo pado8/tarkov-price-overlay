@@ -25,7 +25,7 @@ MAP_ALIASES: dict[str, dict[str, str]] = {
     "interchange": {"uncheckpoint": "emercomcheckpoint"},
     "shoreline": {"uncheckpoint": "roadtocustoms"},
     "lighthouse": {"uncheckpointnorth": "northerncheckpoint"},
-    "streets-of-tarkov": {"unexpocheckpoint": "expocheckpoint", "cardinalparking": "cardinalapartmentcomplexparking"},
+    "streets-of-tarkov": {"unexpocheckpoint": "expocheckpoint", "unprimorskyvex": "primorskyavetaxivex", "cardinalparking": "cardinalapartmentcomplexparking"},
 }
 
 
@@ -108,6 +108,22 @@ def season_rules(map_slug: str) -> dict[str, dict]:
                     out.setdefault(slug, {})[norm(r["name"])] = rule
         _season_rules = out
     return _season_rules.get(map_slug or "") or {}
+
+
+def season_rule_for(map_slug: str, en: Optional[str]) -> Optional[dict]:
+    """지도 자료의 탈출구 영어 이름에 맞는 시즌 조건. 지도 자료의 이름은 받을 때마다 옛 이름·새 이름이 섞여 온다
+    (시내 'UN Primorsky V-Ex' ↔ 'Primorsky Ave Taxi V-Ex') — 어느 쪽으로 와도 같은 탈출구면 같은 조건을 준다."""
+    rules = season_rules(map_slug)
+    if not rules or not en:
+        return None
+    if norm(en) in rules:
+        return rules[norm(en)]
+    key = lookup(map_slug, en)[2]
+    if not key:
+        return None
+    if key in rules:
+        return rules[key]
+    return next((r for rk, r in rules.items() if lookup(map_slug, rk)[2] == key), None)
 
 
 def norm(s: Optional[str]) -> str:

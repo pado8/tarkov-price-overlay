@@ -119,5 +119,8 @@ E.RUNTIME_ALIASES.clear()
 # 게임 화면으로 직접 보지 못한 줄은 표시가 붙는다(화면에 '확인 중')
 eq("직접 본 줄에는 표시 없음", [n for n, r in E.season_rules("woods").items() if r.get("unsure") and n in ("outskirts", "northernunroadblock", "unroadblock", "bridgevex")], [])
 eq("등대 UN 탈출구는 확인 중 표시, 화면으로 본 시내는 표시 없음", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [False, False, False, False, False]])
+# 지도 자료가 옛 이름·새 이름 어느 쪽으로 와도 같은 조건
+eq("시내 UN 차량 탈출구는 두 이름 모두 같은 조건", [E.season_rule_for("streets-of-tarkov", n) for n in ("UN Primorsky V-Ex", "Primorsky Ave Taxi V-Ex")], [{"untar": True}, {"untar": True}])
+eq("조건 없는 탈출구·빈 이름은 None", [E.season_rule_for("streets-of-tarkov", n) for n in ("Sewer River", "", None)], [None, None, None])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)
