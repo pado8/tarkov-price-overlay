@@ -1904,6 +1904,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
     px, py, pz = pose["x"], pose["y"], pose["z"]
     hd = pose.get("heading")
     out: list[dict] = []
+    listed: list[dict] = []  # 자리를 모르는 이 맵 목표 — 점 없이 목록 줄로만
 
     def add(kind, name, pos, **extra):
         if not isinstance(pos, dict) or pos.get("x") is None or pos.get("z") is None:
@@ -2007,9 +2008,18 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                     key_alts=key_alts or None,  # [{id, name}] — 목록의 열쇠 누르기용
                     obj=o.get("id"),
                     **({"cand": p["_cand"], "alt": bool(p.get("_alt"))} if p.get("_cand") else {}))  # 후보 n곳 중 하나 · alt = 가장 가까운 곳이 아님
+            # 이 맵에서 하는 목표인데 자리 자료가 없으면(새로 나온 퀘스트·보충 퀘스트) 지도 목록에서 통째로 빠져
+            # 퀘스트가 없는 것처럼 보인다 → 좌표 없이 목록 줄로만 낸다. 처치·탈출 목표는 자리가 없는 것이 정상이라 뺀다
+            omaps = set(o.get("maps") or [])
+            if (not kept and desc and omaps and omaps <= ids and o.get("type") not in ("shoot", "extract")
+                    and not zs and not pls):
+                listed.append({"kind": "quest", "name": tname, "dist": None, "rel": None, "dy": None,
+                               "objective": desc, "optional": bool(o.get("optional")), "task": tid,
+                               "slug": t.get("normalizedName") or None, "keys": keys or None,
+                               "key_alts": key_alts or None, "obj": o.get("id"), "nospot": True})
     out = _merge_same_task_spots(out)
     out.sort(key=lambda r: r["dist"])
-    return out
+    return out + listed  # 자리 모르는 목표는 거리순 뒤에
 
 
 def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
@@ -4478,7 +4488,7 @@ class RadarService:
                     except Exception:  # noqa: BLE001
                         s_done, s_ch = set(), None
                     res["targets"] = sorted(res["targets"] + story_targets(story, slug, pose, loc_tasks, auto=auto, done=s_done, site_chapter=s_ch),
-                                            key=lambda r: r["dist"])
+                                            key=lambda r: (r["dist"] is None, r["dist"] or 0))
                     # 사이트에서 체크해 지도에서 뺀 목표 수(지도 목표가 있는 것만) — 패널의 '다시 보이기' 줄
                     res["story_site_hidden"] = sum(1 for m in story_doc().get("marks") or [] if m.get("id") in s_done)
                     if story == "auto":

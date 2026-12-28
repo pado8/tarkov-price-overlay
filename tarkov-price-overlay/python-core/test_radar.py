@@ -702,6 +702,17 @@ _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
 eq("보충: 없는 것만 더함", len(_mg), 1 + 51)
+# 자리 자료가 없는 이 맵 목표는 점 없이 목록 줄로(처치·탈출 목표는 빼고, 다른 맵 목표는 안 나옴)
+_ns_maps = {"M1": {"normalizedName": "customs", "extracts": [], "transits": []}, "M2": {"normalizedName": "woods", "extracts": [], "transits": []}}
+_ns_tasks = {"T": {"id": "T", "name": "T name", "objectives": [
+    {"id": "o1", "description": "o1 d", "type": "other", "maps": ["M1"]},
+    {"id": "o2", "description": "o2 d", "type": "shoot", "maps": ["M1"]},
+    {"id": "o3", "description": "o3 d", "type": "other", "maps": ["M2"]},
+    {"id": "o4", "description": "o4 d", "type": "other"},
+    {"id": "o5", "description": "o5 d", "type": "mark", "maps": ["M1"], "zones": [{"map": "M1", "position": {"x": 5, "y": 0, "z": 0}}]}]}}
+_ns = r.build_targets(_ns_maps, "customs", {}, _ns_tasks, {"T name": "퀘", "o1 d": "하나", "o2 d": "둘", "o3 d": "셋", "o4 d": "넷", "o5 d": "다섯"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
+eq("자리 모르는 목표: 이 맵 것만 목록 줄로, 점 있는 것 뒤에", [(x.get("obj"), x.get("dist"), x.get("nospot"), "x" in x) for x in _ns], [("o5", 5.0, None, True), ("o1", None, True, False)])
+eq("자리 모르는 목표: 다른 맵에서는 그 맵 것만", [x.get("obj") for x in r.build_targets(_ns_maps, "woods", {}, _ns_tasks, {"o3 d": "셋"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})], ["o3"])
 eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
 eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
 eq("보충 문구: 러시아어는 영어로", _mt.loc("ru").get("625d700cc48e6c62a440fab5 name"), "Getting Acquainted")
