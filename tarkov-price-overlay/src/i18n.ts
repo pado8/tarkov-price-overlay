@@ -30,7 +30,7 @@ export const T = {
     radarBrowse: "맵을 직접 골라 보고 있어요 — 이 맵에서 스크린샷을 찍으면 내 위치·거리가 나와요",
     radarPreRaidShort: "위치 대기",
     radarNewMap: "앱이 아직 모르는 맵이에요(새 맵일 수 있어요) — 이 맵 지도는 아직 준비되지 않았어요. 다른 맵이면 직접 골라 주세요",
-    exRuleUntar: "UN군과 적대가 아닐 때 (Not hostile to UN Force)",
+    exRuleUntar: "UN군과 적대 상태 아님",
     exRuleNoPack: "배낭을 벗어야 함 (배낭이 너무 큽니다)",
     exRuleGps: "GPS 아이템 필요 (이곳으로 탈출하려면 GPS 아이템이 필요합니다)",
     exRuleLate: "시작 {n}분 뒤부터",
