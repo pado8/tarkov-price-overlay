@@ -280,6 +280,23 @@ def side_from_exits(map_slug: Optional[str], names: list[str]) -> Optional[str]:
     return None
 
 
+def browse_only(slug: str, shot: Optional[dict], shot_event, now: float) -> bool:
+    """직접 고른 맵을 내 위치 없이 보여 줄지. 스크린샷이 없거나, 마지막 스크린샷이 다른 맵에서 찍은 것이거나,
+    어느 맵인지 모르는 오래된 것이면 True(그 좌표를 고른 맵에 찍으면 엉뚱한 자리가 된다).
+    같은 맵에서 찍은 것은 오래돼도 쓴다 — 그 맵에서 마지막으로 있던 자리. shot_event = 그 스크린샷의 로딩 사건을 주는 함수."""
+    if not shot:
+        return True
+    try:
+        ev = shot_event() if shot_event else None
+    except Exception:  # noqa: BLE001 — 로그를 못 읽으면 모르는 것으로
+        ev = None
+    own = (ev[2] or None) if ev else None
+    own = EVENT_MAPS.get(own, own)
+    if own:
+        return MAP_BASE.get(own, own) != MAP_BASE.get(slug, slug)
+    return now - float(shot.get("ts") or 0) > MAX_RAID_AGE_SEC
+
+
 def map_event_at(events: list[tuple[float, str, str]], shot_ts: float,
                  ends: Optional[dict[float, float]] = None) -> Optional[tuple[float, str, str]]:
     """스크린샷 시각에 열려 있던 맵의 로딩 사건 (시각, preset, slug) — 시각 = 이번 레이드를 가르는 열쇠(내 탈출구 기억용).
@@ -4361,6 +4378,14 @@ class RadarService:
                 res["unknown_preset"] = res["preset"]  # 처음 보는 맵 이름 — 앱이 '새 맵일 수 있음'으로 안내하고 통계에 이름을 남긴다
             if slug in EVENT_MAPS:  # 이벤트 변형은 데이터가 비어 있어 일반 맵으로(이름·대상·지도 전부)
                 slug = EVENT_MAPS[slug]
+            if map_override and slug and not pre_raid and browse_only(
+                    slug, shot, (lambda: map_event_at(evs, shot["ts"])) if shot else None, time.time()):
+                # 맵을 직접 골랐는데 쓸 스크린샷이 없다 — 내 위치 없이 그 맵만 보여 준다(레이드 로딩 때와 같은 모양)
+                pre_raid = True
+                shot = None
+                res["shot"] = None
+                res["pre_raid"] = True
+                res["browse"] = True
             if shot and slug and folder:
                 # O(탈출구 목록)를 누르고 15초 안에 찍은 사진은 띠 판정 없이 목록으로
                 hinted = bool(o_at) and -1.0 <= shot["ts"] - float(o_at) <= 15.0

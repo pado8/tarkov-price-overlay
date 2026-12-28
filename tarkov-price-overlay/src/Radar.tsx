@@ -30,6 +30,8 @@ function statEmpty(k: string): void {
   stat(k);
 }
 const emptyKey = (d: RadarState) => (!d.folder ? "rnf" : !d.shot && !d.pre_raid ? "rns" : "rnm");
+// 지도를 그릴 수 있나 — 직접 고른 맵(browse)은 스크린샷 폴더가 없어도 된다
+const mapReady = (d: RadarState) => !!d.map && (!!d.browse || (!!d.folder && (!!d.shot || !!d.pre_raid)));
 const HIDDEN_Q_KEY = "tarkov.radar.hiddenQuests"; // 사용자가 목록에서 ✕ 로 숨긴 퀘스트 [{id, name}] — 맵과 무관하게 유지, 복원 전까지
 const DONE_OBJ_KEY = "tarkov.radar.doneObjectives"; // '모드:목표id' → 표시 이름
 function loadDoneObjs(): Record<string, string> {
@@ -108,6 +110,7 @@ export type RadarState = {
   raid_side?: "pmc" | "scav"; // 이번 레이드 진영(로그의 레이드 프로필 = 본 프로필이면 PMC)
   raid_ts?: number; // 이번 레이드 맵 로딩 시각 — 레이드가 바뀌었는지 알 때
   pre_raid?: boolean; // 새 레이드 로딩 중·첫 스크린샷 전 — 맵은 로그로 알지만 내 위치(shot)는 없다
+  browse?: boolean; // 맵을 직접 골라 내 위치 없이 보는 중(pre_raid 와 같이 온다) — 스크린샷·폴더가 없어도 지도는 보인다
   loading?: { map: string; ts: number }; // 마지막 스크린샷 뒤에 시작한 맵 로딩 — 가벼운 응답에도 실려 앱이 지도를 미리 받는다
   raid?: { state: "raid" | "out" | "menu"; ts: number | null }; // 지금 게임 세션의 레이드 상태(out = 레이드가 끝나 은신처·메뉴)
   raid_clock?: { end: number; total?: number; btr_dep?: number[] }; // 레이드 시계(btr_dep = BTR 출발 신호 epoch 초) — 게임 output 로그 GameTimer 의 끝 시각(epoch 초). 늦게 들어간 스캐브 판도 맞다
@@ -526,7 +529,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
 
   if (mini) {
     // 지도만 남긴 미니맵 — 상태 안내도 지도 자리 안에서 한 줄로. 도구(옮기기·작게·크게·펼치기)는 마우스를 올렸을 때만(CSS)
-    const ready = !!(data && data.folder && (data.shot || data.pre_raid) && data.map);
+    const ready = !!(data && mapReady(data));
     const msg = !data ? (loading ? t.hintLoading : t.radarNoShot) : !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : data.unknown_preset ? t.radarNewMap : t.radarNoMap;
     if (data && !ready) statEmpty(emptyKey(data));
     const step = (d: number) => onMiniSize?.(Math.max(RADAR_MINI_MIN, Math.min(RADAR_MINI_MAX, miniSize + d)));
@@ -538,7 +541,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           <div className="radar-mini-msg" style={{ width: miniSize, height: Math.round(miniSize * 0.5) }}>{msg}</div>
         )}
         {ready && data!.shot && data!.shot.age > STALE_SEC && <div className="radar-mini-stale" title={t.radarStale}>{ago(data!.shot.age, t)}</div>}
-        {ready && !data!.shot && <div className="radar-mini-stale" title={t.radarPreRaid}>{t.radarPreRaidShort}</div>}
+        {ready && !data!.shot && <div className="radar-mini-stale" title={data!.browse ? t.radarBrowse : t.radarPreRaid}>{t.radarPreRaidShort}</div>}
         <div className="radar-mini-tools">
           {/* data-tauri-drag-region 대신 직접 끌기 — 그 속성은 더블클릭에 창 최대화를 건다(App.tsx onHeaderDown 과 같은 이유) */}
           <span
@@ -947,7 +950,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   if (story === "auto" && data.story_auto) statEmpty(data.story_auto.length ? "sau" : "sa0");
   // 스크린샷 폴더·스크린샷·맵이 아직 없어도 안내 문구 아래에
   // 맵 선택·크기·고정·내 위치 크게·불투명도·파티·미니맵을 그대로 보여 준다(레이드 전에 파티 방부터 들어가는 경우 등).
-  const noMapHint = !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : !data.map ? (data.unknown_preset ? t.radarNewMap : t.radarNoMap) : null;
+  const noMapHint = mapReady(data) ? null : !data.folder ? t.radarNoFolder : !data.shot && !data.pre_raid ? t.radarNoShot : !data.map ? (data.unknown_preset ? t.radarNewMap : t.radarNoMap) : null;
   if (noMapHint) {
     statEmpty(emptyKey(data));
     return (
@@ -965,7 +968,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {error(data, t)}
       {stale && <div className="radar-warn">{t.radarStale}</div>}
       {/* 레이드 로딩 화면에서 맵을 미리 띄운 상태 — 위치·방향은 첫 스크린샷부터 */}
-      {!data.shot && data.pre_raid && <div className="hint">{t.radarPreRaid}</div>}
+      {!data.shot && data.pre_raid && <div className="hint">{data.browse ? t.radarBrowse : t.radarPreRaid}</div>}
       {data.shot && heading == null && <div className="hint">{t.radarDirUnknown}</div>}
       {story === "auto" && data.story_auto && data.story_auto.length === 0 && <div className="hint">{t.radarStoryAutoNone}</div>}
       {/* 사이트에서 체크한 스토리 목표는 지도에서 뺀다 — 몇 개 뺐는지 + 다시 보이기(지표 ssh 노출·ssc 다시 보이기) */}

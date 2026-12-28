@@ -702,6 +702,14 @@ _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
 eq("보충: 없는 것만 더함", len(_mg), 1 + 51)
+# 맵을 직접 골랐을 때 내 위치 없이 그 맵만 볼지
+eq("직접 고른 맵: 스크린샷 없음 → 맵만", r.browse_only("customs", None, None, _now), True)
+eq("직접 고른 맵: 같은 맵에서 찍은 스크린샷 → 그 자리", r.browse_only("customs", {"ts": _now - 86400 * 3}, lambda: (0.0, "p", "customs"), _now), False)
+eq("직접 고른 맵: 밤 공장 스크린샷 + 공장 → 그 자리", r.browse_only("factory", {"ts": _now - 10}, lambda: (0.0, "p", "night-factory"), _now), False)
+eq("직접 고른 맵: 다른 맵에서 찍은 스크린샷 → 맵만", r.browse_only("customs", {"ts": _now - 10}, lambda: (0.0, "p", "woods"), _now), True)
+eq("직접 고른 맵: 맵 모르는 방금 스크린샷 → 그 자리(로그로 맵을 못 잡는 PC)", r.browse_only("customs", {"ts": _now - 10}, lambda: None, _now), False)
+eq("직접 고른 맵: 맵 모르는 오래된 스크린샷 → 맵만", r.browse_only("customs", {"ts": _now - r.MAX_RAID_AGE_SEC - 60}, lambda: None, _now), True)
+eq("직접 고른 맵: 로그를 못 읽어도 멈추지 않음", r.browse_only("customs", {"ts": _now - 10}, lambda: 1 / 0, _now), False)
 # 자리 자료가 없는 이 맵 목표는 점 없이 목록 줄로(처치·탈출 목표는 빼고, 다른 맵 목표는 안 나옴)
 _ns_maps = {"M1": {"normalizedName": "customs", "extracts": [], "transits": []}, "M2": {"normalizedName": "woods", "extracts": [], "transits": []}}
 _ns_tasks = {"T": {"id": "T", "name": "T name", "objectives": [
