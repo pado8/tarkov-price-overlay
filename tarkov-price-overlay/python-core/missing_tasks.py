@@ -21,7 +21,23 @@ def data() -> dict:
             _DATA = json.loads((base / "data" / "missing_tasks.json").read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001 — 없으면 보충 없이(지금과 같음)
             _DATA = {}
+        try:
+            add_zones(_DATA.get("tasks"), json.loads((base / "data" / "task_zones.json").read_text(encoding="utf-8")))
+        except Exception:  # noqa: BLE001 — 자리 표가 없으면 자리 없이
+            pass
     return _DATA
+
+
+def add_zones(tasks_: dict | None, zones: dict | None) -> None:
+    """보충 퀘스트 목표에 자리를 붙인다. zones = {목표 id: [{map, position{x,y,z}}…]}.
+    목표에 자리(zones)가 이미 있으면 그대로 둔다."""
+    if not isinstance(tasks_, dict) or not isinstance(zones, dict):
+        return
+    for t in tasks_.values():
+        for o in (t.get("objectives") if isinstance(t, dict) else None) or []:
+            z = zones.get(o.get("id"))
+            if isinstance(z, list) and z and not o.get("zones"):
+                o["zones"] = z
 
 
 def tasks() -> dict:

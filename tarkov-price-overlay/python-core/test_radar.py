@@ -712,6 +712,9 @@ _ns_tasks = {"T": {"id": "T", "name": "T name", "objectives": [
     {"id": "o5", "description": "o5 d", "type": "mark", "maps": ["M1"], "zones": [{"map": "M1", "position": {"x": 5, "y": 0, "z": 0}}]}]}}
 _ns = r.build_targets(_ns_maps, "customs", {}, _ns_tasks, {"T name": "퀘", "o1 d": "하나", "o2 d": "둘", "o3 d": "셋", "o4 d": "넷", "o5 d": "다섯"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
 eq("자리 모르는 목표: 이 맵 것만 목록 줄로, 점 있는 것 뒤에", [(x.get("obj"), x.get("dist"), x.get("nospot"), "x" in x) for x in _ns], [("o5", 5.0, None, True), ("o1", None, True, False)])
+_az = {"T": {"objectives": [{"id": "o1"}, {"id": "o2", "zones": [{"map": "M", "position": {"x": 1, "y": 0, "z": 1}}]}]}}
+_mt.add_zones(_az, {"o1": [{"map": "M", "position": {"x": 9, "y": 0, "z": 9}}], "o2": [{"map": "M", "position": {"x": 7, "y": 0, "z": 7}}], "없는 목표": []})
+eq("자리 표: 자리 없는 목표에만 붙임", [o["zones"][0]["position"]["x"] for o in _az["T"]["objectives"]], [9, 1])
 eq("자리 모르는 목표: 다른 맵에서는 그 맵 것만", [x.get("obj") for x in r.build_targets(_ns_maps, "woods", {}, _ns_tasks, {"o3 d": "셋"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})], ["o3"])
 eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
 eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
