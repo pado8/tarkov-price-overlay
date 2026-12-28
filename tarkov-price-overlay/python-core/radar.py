@@ -4571,6 +4571,10 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
         fn = q.get("factionName") or "Any"
         if faction and fn not in ("Any", faction) and tid not in man:
             continue
+        # 보충 표의 시즌 전용 퀘스트는 그 모드에서만(일반·PVE 후보에 섞이지 않게)
+        gms = q.get("gameModes")
+        if gms and jmode not in gms and tid not in man:
+            continue
         out.append({
             "id": tid,
             "name": _loc(loc_tasks, f"{tid} name", q.get("name") or tid),
