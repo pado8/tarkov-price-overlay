@@ -1585,6 +1585,7 @@ async function showMiniOnScreen(label: string, big = false): Promise<void> {
   await invoke("show_overlay_passive", { label });
 }
 // 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체
+const WIDE_MON_KEY = "tarkov.wideMode.mon"; // 나란히 창이 통째로 채운 모니터의 왼쪽 위(물리 px) — 다시 켰을 때 같은 모니터를 채운다
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
 const HOTKEY_KEY = "tarkov.hotkey";
 const TOGGLE_HOTKEY_KEY = "tarkov.toggleHotkey";
@@ -5014,10 +5015,12 @@ function App() {
             localStorage.setItem(WIDE_PREV_POS_KEY, prevRaw);
           }
           // 채울 모니터 = 그 위치가 들어 있는 모니터(두 번째 모니터에 두고 쓰던 사람은 그 모니터를 통째로)
+          // 다만 나란히 창을 다른 모니터로 옮겨 통째로 채워 쓰던 사람은 그 모니터가 먼저(저장한 크기는 없고 채운 모니터만 남는다)
           let mon = null as Awaited<ReturnType<typeof currentMonitor>>;
           try {
-            const pt = JSON.parse(prevRaw) as { x: number; y: number };
             const mons = await availableMonitors();
+            const filled = JSON.parse(localStorage.getItem(WIDE_MON_KEY) || "null") as { x: number; y: number } | null;
+            const pt = filled && mons.some((m) => m.position.x === filled.x && m.position.y === filled.y) ? filled : (JSON.parse(prevRaw) as { x: number; y: number });
             mon = mons.find((m) => pt.x >= m.position.x && pt.x < m.position.x + m.size.width && pt.y >= m.position.y && pt.y < m.position.y + m.size.height) ?? null;
           } catch {}
           if (!mon) mon = await currentMonitor();
@@ -5045,6 +5048,7 @@ function App() {
         } else {
           const raw = localStorage.getItem(WIDE_PREV_POS_KEY);
           localStorage.removeItem(WIDE_PREV_POS_KEY);
+          localStorage.removeItem(WIDE_MON_KEY); // 다음에 켤 때는 다시 시세 카드가 있는 모니터부터
           await win.setMinSize(null).catch(() => {}); // 일반 카드 창은 내용 높이(100px~)까지 줄어든다
           await invoke("set_maximizable_keep_visible", { maximizable: false }).catch(() => {});
           dprHoldRef.current = null; // 배율 왕복 멈춤이 남아 있으면 내용 크기로 못 돌아간다
@@ -5191,6 +5195,7 @@ function App() {
       const win = getCurrentWindow();
       const mon = await currentMonitor();
       if (mon) {
+        localStorage.setItem(WIDE_MON_KEY, JSON.stringify({ x: mon.position.x, y: mon.position.y }));
         await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
         await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
         log(`wide: reset to monitor ${mon.size.width}x${mon.size.height}`);
