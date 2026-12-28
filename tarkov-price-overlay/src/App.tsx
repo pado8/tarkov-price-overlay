@@ -30,6 +30,7 @@ import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedTe
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, boxTooSmall, nextSmallBoxDay, type SmallBoxDay, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
 import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
+import { cssPixelScale } from "./cssScale";
 import { cmpVersion } from "./version";
 import { decideUpdate } from "./updatePolicy";
 import { MINI_LABEL, MAPWIN_ON_KEY, MAPWIN_RECT_KEY, type MiniPayload, type MapWinAct } from "./MiniWindow";
@@ -3444,7 +3445,7 @@ function App() {
       head.push("모니터 " + mons.map((m) => `${m.size.width}x${m.size.height}@${Math.round(m.scaleFactor * 100)}%(${m.position.x},${m.position.y})`).join(" "));
       const win = getCurrentWindow();
       const [p, z, sf] = await Promise.all([win.outerPosition(), win.outerSize(), win.scaleFactor()]);
-      head.push(`창 ${z.width}x${z.height}@${Math.round(sf * 100)}%(${p.x},${p.y})`);
+      head.push(`창 ${z.width}x${z.height}@${Math.round(sf * 100)}%(${p.x},${p.y}) 화면배율=${Math.round((window.devicePixelRatio || 0) * 100)}% 화면폭=${window.innerWidth}`);
     } catch {}
     try {
       const ctl = new AbortController();
@@ -4362,10 +4363,11 @@ function App() {
       winScale = g.sf;
     } else {
       const win = getCurrentWindow();
-      const [p, sc] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
+      const [p, sc, inner] = await Promise.all([win.outerPosition(), win.scaleFactor(), win.innerSize().catch(() => null)]);
       winPos = p;
-      winScale = sc;
-      winGeomRef.current = { x: p.x, y: p.y, sf: sc, at: performance.now() };
+      // 모니터 배율이 아니라 화면이 실제로 그려진 배율로 — 둘이 다른 PC 에서 카드 오른쪽·아래쪽이 눌리지 않았다
+      winScale = cssPixelScale(inner?.width ?? 0, window.innerWidth, sc);
+      winGeomRef.current = { x: p.x, y: p.y, sf: winScale, at: performance.now() };
     }
     const cursor = await invoke<{ x: number; y: number; left?: boolean; mods?: number }>("get_cursor_position");
     modsRef.current = cursor.mods ?? 0;
