@@ -113,6 +113,7 @@ export type MapDoc = {
   name: string;
   rot: number | null;
   bounds: { minx: number; maxx: number; minz: number; maxz: number } | null;
+  img_state?: "fetching" | "failed"; // 지도 그림을 아직 받는 중이거나 못 받음(img 없음) — 좌표·탈출구는 그대로 온다
   // 지도 그림(tarkov.dev SVG, CC BY-NC-SA 4.0): 좌표 변환은 tarkov.dev 사이트(maps.json·getCRS)와 같은 식
   img?: {
     url: string; rot: number; bounds: [number, number][]; transform: number[]; credit: string;
@@ -260,7 +261,7 @@ export function prefetchMap(slug: string, lang: string, mode = "regular"): void 
   fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mapModeKey(mode) || "regular"}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d: MapDoc) => {
-      cache.set(key, d);
+      if (!d.img_state) cache.set(key, d); // 그림을 받는 중인 문서는 캐시하지 않는다(다음에 다시 물어야 그림이 온다)
       warm(d);
     })
     .catch(() => {});
@@ -388,10 +389,15 @@ function saveSpanFor(slug: string | null, mini: boolean, sp: number): void {
 
 /** 맵 문서(좌표·그림 메타) 받기 — 맵·언어별 캐시 */
 // mode: 보스·광신도는 PVE 자료가 따로 있다(예: 시내 콜론타이) — pve 면 그 자료로 받은 문서를 따로 캐시
-function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean | "nomap" } {
+const IMG_POLL_MS = 3000; // 그림을 받는 중이면 이 간격으로 다시 묻는다
+const IMG_POLL_MAX = 20; // 그렇게 묻는 횟수 상한(약 1분) — 넘으면 못 받은 것으로 보고 [다시 시도]를 보인다
+function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: MapDoc | null; err: boolean | "nomap"; retryImg: () => void } {
   const mk = mapModeKey(mode);
   const [doc, setDoc] = useState<MapDoc | null>(slug ? cache.get(`${slug}|${lang}|${mk}`) ?? null : null);
   const [err, setErr] = useState<false | true | "nomap">(false); // "nomap" = 엔진이 이 맵의 지도 자료를 모름(새 맵)
+  // 그림 받기: n = 다시 물은 횟수(받는 중일 때 자동), retry = 사용자가 [다시 시도]를 누름
+  const [imgTry, setImgTry] = useState<{ n: number; retry: boolean }>({ n: 0, retry: false });
+  useEffect(() => setImgTry((x) => (x.n === 0 && !x.retry ? x : { n: 0, retry: false })), [slug, lang, mk]); // 같은 값이면 그대로(다시 받지 않게)
   useEffect(() => {
     if (!slug) return;
     const key = `${slug}|${lang}|${mk}`;
@@ -401,24 +407,30 @@ function useMapDoc(slug: string | null, lang: string, mode = "regular"): { doc: 
       return;
     }
     let dead = false;
+    let timer = 0;
     setErr(false);
     // 다른 맵 문서가 남아 있으면 비운다 — 안 비우면 받는 동안·실패했을 때 옛 맵 그림·탈출구 위에 새 맵 좌표로 내 위치가 찍힌다
     // (오류 문구도 !doc 일 때만 보인다). 같은 맵의 다른 언어 문서는 받는 동안 그대로 둔다
     setDoc((d) => (d && d.slug === slug ? d : null));
-    fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mk || "regular"}`)
+    fetch(`${PYTHON_API}/radar/map?map=${encodeURIComponent(slug)}&lang=${encodeURIComponent(lang === "zh" ? "en" : lang)}&game_mode=${mk || "regular"}${imgTry.retry ? "&img_retry=1" : ""}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: MapDoc) => {
-        cache.set(key, d);
-        if (!dead) setDoc(d);
+        if (!d.img_state) cache.set(key, d); // 그림이 아직 없는 문서는 캐시하지 않는다
+        if (dead) return;
+        // 받는 중이 너무 오래가면 못 받은 것으로 — 계속 묻지 않고 [다시 시도]를 보인다
+        const late = d.img_state === "fetching" && imgTry.n >= IMG_POLL_MAX;
+        setDoc(late ? { ...d, img_state: "failed" } : d);
+        if (d.img_state === "fetching" && !late) timer = window.setTimeout(() => setImgTry((x) => ({ n: x.n + 1, retry: false })), IMG_POLL_MS);
       })
       .catch((e) => {
         if (!dead) setErr(e instanceof Error && e.message === "404" ? "nomap" : true);
       });
     return () => {
       dead = true;
+      window.clearTimeout(timer);
     };
-  }, [slug, lang, mk]);
-  return { doc, err };
+  }, [slug, lang, mk, imgTry]);
+  return { doc, err, retryImg: () => setImgTry({ n: 0, retry: true }) };
 }
 
 /** 지도 그림(tarkov.dev SVG)을 화면에 놓는 아핀 행렬. tarkov.dev 사이트와 같은 식 — (x, z)를 coordinateRotation 만큼 돌린 뒤
@@ -621,7 +633,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   }, [hasFriends]);
   const nowMs = Date.now();
   const slug = data.map?.id ?? null;
-  const { doc, err } = useMapDoc(slug, lang, data.quest_mode ?? data.setting_mode ?? "regular");
+  const { doc, err, retryImg } = useMapDoc(slug, lang, data.quest_mode ?? data.setting_mode ?? "regular");
   const [showImg, setShowImg] = useState<boolean>(() => localStorage.getItem(IMG_KEY) !== "0");
   const [lootG, setLootG] = useState<Record<string, boolean>>(() => ({ ...LOOT_DEFAULT, ...loadJson(LOOT_KEY, LOOT_DEFAULT) })); // 새로 생긴 묶음은 기본값으로
   const [lootK, setLootK] = useState<Record<string, boolean>>(() => loadJson(LOOT_KIND_KEY, {} as Record<string, boolean>)); // 끈 종류만 false
@@ -2082,7 +2094,17 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
         </div>
         {v && <div className="radar-mapscale">━ {scaleM}m</div>}
         {headingUp && <div className="radar-mapup">▲ {t.radarMapHeadingUp}</div>}
-        {doc?.img && showImg && <div className="radar-mapcredit">{doc.img.credit}</div>}
+        {doc?.img && showImg && doc.img.credit && <div className="radar-mapcredit">{doc.img.credit}</div>}
+        {doc && !doc.img && doc.img_state && !mini && (
+          <div className="radar-mapimgnote">
+            {doc.img_state === "fetching" ? t.radarImgFetching : t.radarImgFailed}
+            {doc.img_state === "failed" && (
+              <button type="button" className="link-btn" onClick={retryImg}>
+                {t.radarImgRetry}
+              </button>
+            )}
+          </div>
+        )}
         {mini && raidLeft != null && clockEnd != null && <div className="radar-raidclock-mini"><RaidClock end={clockEnd} exact={clockExact} max={clockMax} t={t} /></div>}
         {doc?.img && showImg && floorNow && <div className="radar-mapfloor">{floorName(floorNow)}</div>}
       </div>
