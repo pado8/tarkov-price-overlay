@@ -1,3 +1,4 @@
+import { createPreviewLifecycle } from "./previewLifecycle";
 import { useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
@@ -4106,16 +4107,16 @@ function App() {
   //     game, freezing only when the cursor enters the card. Useful for
   //     aligning against a real inventory hover.
   const previewRefRef = useRef<{ x: number; y: number } | null>(null);
+  const [previews] = useState(() => createPreviewLifecycle((command) => invoke<void>(command)));
+  const previewActive = showSettings && captureModalOpen && cardVisible;
+  // Only modal visibility owns the windows. Slider changes just reposition them.
   useEffect(() => {
-    // Hide if settings closed, modal not open, OR the card itself is
-    // invisible (auto-hide). Otherwise the rectangles linger on screen
-    // with no UI to dismiss them. Modal open is the new gate — the old
-    // inline `showCaptureRegion` toggle is no longer the trigger.
-    if (!showSettings || !captureModalOpen || !cardVisible) {
+    if (!previewActive) return;
+    return previews.open();
+  }, [previews, previewActive]);
+  useEffect(() => {
+    if (!previewActive) {
       previewRefRef.current = null;
-      invoke("hide_preview_rect", { label: "preview-primary" }).catch(() => {});
-      invoke("hide_preview_rect", { label: "preview-ground" }).catch(() => {});
-      invoke("hide_preview_rect", { label: "preview-anchor" }).catch(() => {});
       return;
     }
     let cancelled = false;
@@ -4129,6 +4130,7 @@ function App() {
     if (previewAnchorMode === "center") {
       (async () => {
         try {
+          if (!(await previews.ready()) || cancelled) return;
           const mon = await primaryMonitor();
           if (cancelled || !mon) return;
           const ref = {
@@ -4143,6 +4145,7 @@ function App() {
             width: ANCHOR_SIZE,
             height: ANCHOR_SIZE,
           });
+          if (cancelled) return;
           await invoke("show_preview_rect", {
             label: "preview-primary",
             x: ref.x + region.offsetX,
@@ -4150,6 +4153,7 @@ function App() {
             width: region.width,
             height: region.height,
           });
+          if (cancelled) return;
           await invoke("show_preview_rect", {
             label: "preview-ground",
             x: ref.x + region.groundOffsetX,
@@ -4167,8 +4171,12 @@ function App() {
       };
     }
     // Anchor-cursor path: keep the legacy poll loop.
+    let busy = false;
     const tick = async () => {
+      if (busy) return;
+      busy = true;
       try {
+        if (!(await previews.ready()) || cancelled) return;
         // Defensive: bail out if the main overlay was hidden (X button,
         // Alt+F4, tray Exit, etc.) while polling is still active. The
         // useEffect cleanup also handles this, but state updates can
@@ -4177,7 +4185,9 @@ function App() {
         // natively.
         const win = getCurrentWindow();
         const visible = await win.isVisible();
-        if (cancelled || !visible) {
+        if (cancelled) return;
+        if (!visible) {
+          invoke("hide_preview_rect", { label: "preview-anchor" }).catch(() => {});
           invoke("hide_preview_rect", { label: "preview-primary" }).catch(() => {});
           invoke("hide_preview_rect", { label: "preview-ground" }).catch(() => {});
           return;
@@ -4239,6 +4249,7 @@ function App() {
           width: ANCHOR_SIZE,
           height: ANCHOR_SIZE,
         });
+        if (cancelled) return;
         await invoke("show_preview_rect", {
           label: "preview-primary",
           x: ref.x + region.offsetX,
@@ -4246,6 +4257,7 @@ function App() {
           width: region.width,
           height: region.height,
         });
+        if (cancelled) return;
         await invoke("show_preview_rect", {
           label: "preview-ground",
           x: ref.x + region.groundOffsetX,
@@ -4253,7 +4265,9 @@ function App() {
           width: region.groundWidth,
           height: region.groundHeight,
         });
-      } catch {}
+      } catch {} finally {
+        busy = false;
+      }
     };
     tick();
     const id = window.setInterval(tick, 100);
@@ -4265,10 +4279,9 @@ function App() {
       invoke("hide_preview_rect", { label: "preview-anchor" }).catch(() => {});
     };
   }, [
-    showSettings,
-    captureModalOpen,
+    previews,
+    previewActive,
     previewAnchorMode,
-    cardVisible,
     region.offsetX,
     region.offsetY,
     region.width,

@@ -1212,6 +1212,35 @@ fn hide_to_taskbar(app: tauri::AppHandle) {
     }
 }
 
+const PREVIEW_LABELS: [&str; 3] = ["preview-anchor", "preview-primary", "preview-ground"];
+
+// Build hidden windows off the UI thread (WebView2 can deadlock in a synchronous command).
+// The editor waits for this command before positioning any of the three markers.
+#[tauri::command]
+async fn prepare_previews(app: tauri::AppHandle) -> Result<(), String> {
+    for label in PREVIEW_LABELS {
+        if app.get_webview_window(label).is_some() {
+            continue;
+        }
+        let config = app.config().app.windows.iter().find(|w| w.label == label)
+            .ok_or_else(|| format!("missing preview config: {label}"))?;
+        tauri::WebviewWindowBuilder::from_config(&app, config)
+            .and_then(|builder| builder.build())
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn destroy_previews(app: tauri::AppHandle) {
+    for label in PREVIEW_LABELS {
+        if let Some(window) = app.get_webview_window(label) {
+            hide_window_hard(&window);
+            let _ = window.destroy();
+        }
+    }
+}
+
 /// Show + position a preview-rect window (preview-primary / preview-ground).
 /// Used by the settings panel: while the user is editing capture-region
 /// offsets, a translucent red/yellow rectangle follows the cursor on screen
@@ -2587,6 +2616,8 @@ pub fn run() {
             unregister_all_hotkeys,
             hide_to_tray,
             recover_window_position,
+            prepare_previews,
+            destroy_previews,
             show_preview_rect,
             hide_preview_rect,
             is_portable_install,

@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; position: fixed; inset: 0; pointer-events: none; }
+  .preview-primary { border: 2px solid #ff4040; background: rgba(255,64,64,.1); }
+  .preview-ground { border: 2px solid #ffc040; background: rgba(255,192,64,.1); }
+  .preview-anchor::before, .preview-anchor::after, .preview-anchor i {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #00e5ff;
+    box-shadow: 0 0 4px #00e5ff;
+  }
+  .preview-anchor::before { width: 2px; height: 100%; }
+  .preview-anchor::after { width: 100%; height: 2px; }
+  .preview-anchor i { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 6px #00e5ff; }
+</style>
+<body>
+  <i></i>
+  <script>
+    document.body.className = new URLSearchParams(location.search).get("window");
+    addEventListener("keydown", e => {
+      if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) e.preventDefault();
+    });
+  </script>
+</body>

@@ -42,7 +42,8 @@
       },
       {
         "label": "preview-primary",
-        "url": "index.html?window=preview-primary",
+        "create": false,
+        "url": "preview.html?window=preview-primary",
         "title": "Capture region preview (primary)",
         "width": 300,
         "height": 70,
@@ -57,7 +58,8 @@
       },
       {
         "label": "preview-ground",
-        "url": "index.html?window=preview-ground",
+        "create": false,
+        "url": "preview.html?window=preview-ground",
         "title": "Capture region preview (ground)",
         "width": 160,
         "height": 30,
@@ -72,7 +74,8 @@
       },
       {
         "label": "preview-anchor",
-        "url": "index.html?window=preview-anchor",
+        "create": false,
+        "url": "preview.html?window=preview-anchor",
         "title": "Capture region preview (anchor)",
         "width": 24,
         "height": 24,
