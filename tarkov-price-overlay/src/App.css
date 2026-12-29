@@ -2323,6 +2323,7 @@ html, body, #root {
 .party-mem { display: flex; align-items: center; gap: 6px; }
 .party-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #000; flex: none; }
 .party-mem .st { margin-left: auto; color: var(--text-muted); }
+.party-fold { margin-left: auto; }
 .party-note { color: var(--text-muted); }
 .party-warn { color: var(--warning, #e8b84a); }
 .radar-party-btn.on { border-color: var(--gold-bright); color: var(--gold-bright); }

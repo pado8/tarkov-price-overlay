@@ -898,7 +898,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
           {withBtns && sideBtns}
         </div>
-        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} onPickMap={onPickMap} />}
+        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} onPickMap={onPickMap} onFold={() => { stat("pfd"); setShowParty(false); }} />}
       </>
   );
   const toolbar = toolbarOf(false); // 지도가 있는 화면 — 버튼은 도구 줄에
@@ -1033,7 +1033,7 @@ function error(data: RadarState, t: Strings) {
   return data.error ? <div className="radar-warn">{t.radarDataError}</div> : null;
 }
 
-function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void }) {
+function PartyPanel({ party, t, maps, mapId, onPickMap, onFold }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void; onFold?: () => void }) {
   const recSeen = useRef(false); // 추천 줄 노출 지표(pq)는 패널을 연 동안 한 번만
   const [codeIn, setCodeIn] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1087,6 +1087,8 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
           aria-label={t.partyMyName}
           title={party.code ? t.partyNameLiveHint : t.partyNamePh}
         />
+        {/* 창 안에서 바로 접기 — 방에 있는 채로 지도를 넓게 쓰려는 사람이 파티 버튼을 다시 눌러야 하는 줄 모른다 */}
+        {onFold && <button type="button" className="party-fold" onClick={onFold} title={t.partyFoldHint} data-tool="party-fold">▴ {t.partyFold}</button>}
       </div>
       {party.code && <div className="party-hint">{t.partyNameLiveShort}</div>}
       {!party.code ? (
