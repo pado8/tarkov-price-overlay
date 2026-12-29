@@ -696,12 +696,12 @@ eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900
 # tarkov.dev 문서에서 빠진 메카닉 퀘스트 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
-eq("보충: 51개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3)", len(_mtt), 51)
+eq("보충: 55개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3 + 시즌 공략 글 4)", len(_mtt), 55)
 eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
 _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
-eq("보충: 없는 것만 더함", len(_mg), 1 + 51)
+eq("보충: 없는 것만 더함", len(_mg), 1 + 55)
 # 맵을 직접 골랐을 때 내 위치 없이 그 맵만 볼지
 eq("직접 고른 맵: 스크린샷 없음 → 맵만", r.browse_only("customs", None, None, _now), True)
 eq("직접 고른 맵: 같은 맵에서 찍은 스크린샷 → 그 자리", r.browse_only("customs", {"ts": _now - 86400 * 3}, lambda: (0.0, "p", "customs"), _now), False)
