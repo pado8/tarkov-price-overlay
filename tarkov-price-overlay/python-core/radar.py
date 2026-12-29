@@ -2040,6 +2040,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                                "key_alts": key_alts or None, "obj": o.get("id"), "nospot": True, **pmark})
     out = _merge_same_task_spots(out)
     out.sort(key=lambda r: r["dist"])
+    listed.sort(key=lambda r: bool(r.get("party")))  # 자리 모르는 줄도 내 퀘스트 먼저
     return out + listed  # 자리 모르는 목표는 거리순 뒤에
 
 
@@ -4548,7 +4549,8 @@ class RadarService:
                 if pre_raid:
                     for r in res["targets"]:
                         r["dist"], r["rel"], r["dy"] = None, None, None
-                    res["targets"].sort(key=lambda r: (r.get("kind") != "quest", r.get("name") or ""))
+                    # 내 위치가 없으면 이름순이라 언어에 따라 파티원 퀘스트가 내 퀘스트보다 위로 올 수 있다 → 내 것 먼저
+                    res["targets"].sort(key=lambda r: (r.get("kind") != "quest", bool(r.get("party")), r.get("name") or ""))
                 res["active_quests"] = len(active)
                 # 가이드 사이트는 사이트에서 고른 모드로
                 # 읽고 앱 지도는 앱 설정의 게임 모드로만 센다 — 설정이 실제로 하는 모드와 다르면 0개. 0개면 다른 모드의 진행 중 퀘스트 수를

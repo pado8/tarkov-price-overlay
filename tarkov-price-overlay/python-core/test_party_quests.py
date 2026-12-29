@@ -90,6 +90,9 @@ eq("⑨ 파티 목록이 없으면 전과 같다", [(r["task"], "party" in r) fo
 eq("⑨ 내가 하는 퀘스트는 파티 표시를 붙이지 않는다", [r.get("party") for r in quests({"c1"}, {"c1": 3})], [None])
 eq("⑨ 자리 모르는 목표도 목록 줄로(파티 표시 포함)", [(r["task"], r.get("nospot"), r.get("party")) for r in quests(set(), {"lst": 1})], [("lst", True, 1)])
 eq("⑨ 자료에 없는 번호는 무시", quests(set(), {"zzz": 1}), [])
+T3 = dict(T2, lsu={"id": "lsu", "name": "AAA", "objectives": [{"id": "lsu-o", "description": "lst-d", "maps": ["m1"], "type": "plantItem"}]})
+eq("⑨ 자리 모르는 줄은 내 퀘스트가 파티원 퀘스트보다 먼저",
+   [r["task"] for r in R.build_targets(MAPS, "customs", {}, T3, LOC2, {"lst"}, POSE, party={"lsu": 1}) if r.get("nospot")], ["lst", "lsu"])
 svc3 = R.RadarService.__new__(R.RadarService)
 eq("⑩ 기억 전: 표식·목록 없음", (svc3.party_show_sig(), svc3._party_show_ids("regular")), ("", {}))
 r3 = svc3.set_party_show("regular", [{"mid": "a", "s": ["c1", "c2", "c2", 7]}, {"mid": "b", "s": ["c2"]}, "깨진 값", None], "sig1")
