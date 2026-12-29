@@ -5878,7 +5878,8 @@ function App() {
       // 시간 제한이 없으면 연결만 잡고 응답을 안 주는 서버(프록시·백신)에서 그 실행 동안 확인·설치가 전부 멈춘다.
       // latest.json 은 작으니 요청 전체 30초. (설치 파일 받기의 제한은 Rust update_cache.rs — 연결 15초·무응답 60초)
       // 1.4.3 allowDowngrades: 되돌리기 안내를 위해 낮은 버전도 받아 본다 — 서명된 허가가 없으면 아래에서 '없음'으로 친다(updatePolicy.ts)
-      const offered = await checkForAppUpdate({ timeout: 30000, allowDowngrades: true });
+      const checkOptions = { timeout: 30000, allowDowngrades: true };
+      const offered = await checkForAppUpdate(checkOptions);
       setUpdateCheckedAt(Date.now());
       const decision = offered
         ? decideUpdate({
