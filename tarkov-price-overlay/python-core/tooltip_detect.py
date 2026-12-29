@@ -218,3 +218,20 @@ def has_label(image: np.ndarray | None) -> bool:
     if image is None or cv2 is None or getattr(image, "size", 0) == 0:
         return True
     return find_panel(image, need_border=False) is not None
+
+
+def tooltip_crop(image: np.ndarray, screen_h: int, cursor: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """Only try a smaller OCR region for one complete panel near the cursor."""
+    panels = find_tooltips(image, screen_h, cursor)
+    if len(panels) != 1:
+        return None
+    p = panels[0]
+    height, width = image.shape[:2]
+    pad = round(8 * screen_h / 1440)
+    x, y = max(0, p["x"] - pad), max(0, p["y"] - pad)
+    w = min(width, p["x"] + p["w"] + pad) - x
+    h = min(height, p["y"] + p["h"] + pad) - y
+    # Leave room for detection overhead and occasional full-frame retries.
+    if w * h > 0.65 * width * height:
+        return None
+    return x, y, w, h

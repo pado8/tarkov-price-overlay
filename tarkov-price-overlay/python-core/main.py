@@ -1287,6 +1287,7 @@ def _capture_and_lookup(
     rescue_pool: list[str] | None = None,
     mag: float = 1.5,
     nospace_only: bool = False,
+    monitor_cursor: tuple[int, int, int] | None = None,
 ) -> tuple[str, dict]:
     """nospace_only(가운데 상자): '공간 부족 (아이템)' 문구에서 꺼낸 이름일 때만 결과로 받는다 — 그 밖의 글자는 화면 가운데
     인벤토리 칸의 짧은 이름일 수 있어(빈 곳에서 F2 → 칸 글자 'Tri-Zip' 으로 Camelbak Tri-Zip 군장) 버리고 구제 후보에도 안 넣는다."""
@@ -1296,6 +1297,35 @@ def _capture_and_lookup(
     image = capture_region(x, y, width, height)
     t1 = time.perf_counter()
     _tm_add("c", t1 - t0)
+    if monitor_cursor and label in ("primary", "mirror", "wide") and has_price_cache(lang, game_mode):
+        screen_h, cx, cy = monitor_cursor
+        try:
+            from tooltip_detect import tooltip_crop
+
+            box = tooltip_crop(image, screen_h, (cx - x, cy - y))
+            if box:
+                dx, dy, w, h = box
+                # Keep unsuccessful crop candidates out of the cold rescue pool.
+                text, price = _lookup_image(
+                    image[dy:dy+h, dx:dx+w], x + dx, y + dy, w, h,
+                    lang, game_mode, label, corrections, None, mag, False, t0, t1,
+                )
+                if price.get("name") is not None:
+                    return text, price
+                t0 = t1 = time.perf_counter()
+        except Exception as exc:
+            print(f"[lookup] tooltip crop failed, retrying original frame: {exc!r}")
+    return _lookup_image(
+        image, x, y, width, height, lang, game_mode, label, corrections,
+        rescue_pool, mag, nospace_only, t0, t1,
+    )
+
+
+def _lookup_image(
+    image, x: int, y: int, width: int, height: int,
+    lang: str, game_mode: str, label: str, corrections: dict[str, str],
+    rescue_pool: list[str] | None, mag: float, nospace_only: bool, t0: float, t1: float,
+) -> tuple[str, dict]:
     _tm_add("a", 1)
     # Ground labels sit on the game world, not a dark tooltip panel, so the
     # tooltip-background filter would wrongly drop them — skip it for ground.
@@ -1916,6 +1946,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
     # OCR 확대비: 게임 모니터가 4K(세로 2000+)면 글자가 이미 커서 1.0(OCR ~40% 빠름, 정확도 같음 — ocr.py 주석).
     # 상자 크기가 아니라 모니터로 정한다: 상자가 4K 인데 게임이 1440p 인 경우 1.0 은 손해라서.
     ocr_mag = 1.0 if mon_wh and mon_wh[1] >= 2000 else 1.5
+    monitor_cursor = (mon_wh[1], cursor_x, cursor_y) if mon_wh else None
 
     scan_info: dict[str, int] | None = None
 
@@ -1977,6 +2008,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
             text, price = _capture_and_lookup(
                 ax, ay, aw, ah, lang, game_mode, label, req.corrections,
                 rescue_pool=rescue_pool, mag=ocr_mag, nospace_only=(label == "center"),
+                monitor_cursor=monitor_cursor,
             )
         except Exception as e:  # noqa: BLE001
             # 한 상자의 캡처·OCR 예외(보안 화면·mss 실패 등)가 조회 전체를 500 으로 끝내지 않게
@@ -2044,6 +2076,7 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
             wide_text, wide_price = _capture_and_lookup(
                 ex, ey, ew, eh, lang, game_mode, "wide", req.corrections,
                 rescue_pool=rescue_pool, mag=ocr_mag,
+                monitor_cursor=monitor_cursor,
             )
         except Exception as e:  # noqa: BLE001 — 위 상자들과 같이, 캡처 실패(보안 화면 등)는 500 이 아니라 '못 찾음'으로
             print(f"[lookup] wide capture/ocr failed: {e!r}")
