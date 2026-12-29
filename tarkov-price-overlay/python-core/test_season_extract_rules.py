@@ -35,7 +35,7 @@ real_rules = E.season_rules("customs")
 eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}, E.norm("Trailer Park"): {"gear": "gps"},
      E.norm("ZB-1011"): {"late": True, "unsure": True}, E.norm("Railroad to Reserve"): {"late_min": 10, "solo": True, "unsure": True}})
 eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
-   (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "zb016"], ["emercomcheckpoint", "exittorailway", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
+   (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "villageford", "zb016"], ["emercomcheckpoint", "exittorailway", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
 eq("우즈 Outskirts: GPS 아이템 조건", E.season_rules("woods")["outskirts"], {"gear": "gps"})
 eq("해안선 Path to Lighthouse: GPS 아이템 조건(실제 탈출구 이름에 이어짐)", E.season_rules("shoreline").get(E.lookup("shoreline", "Path to Lighthouse")[2]), {"gear": "gps"})
@@ -52,7 +52,7 @@ eq("우즈 UN Roadblock South/North", (E.lookup("woods", "UN Roadblock South")[1
 eq("옛 이름도 그대로", E.lookup("woods", "UN Roadblock")[2], "unroadblock")
 clear()
 for slug, want in (("customs", {"crossroads", "dormsvex", "trailerpark", "zb1011", "railroadtoreserve"}),
-                   ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts", "zb016", "ruafgate"}),
+                   ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts", "zb016", "ruafgate", "villageford"}),
                    ("interchange", {"emercomcheckpoint", "powerstationvex", "roadsidepipeline", "railwayexfil", "exittorailway"}),
                    ("shoreline", {"roadtonorthvex", "roadtocustoms", "tunnel", "railwaybridge", "pierboat", "pathtolighthouse"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch", "nakatanibasementstairs", "emercomcheckpoint"})):
@@ -119,9 +119,9 @@ eq("합칠 때 옛 이름 줄에만 적힌 요금이 남음", (len(_m2["extracts
 E.RUNTIME_ALIASES.clear()
 # 게임 화면으로 직접 보지 못한 줄은 표시가 붙는다(화면에 '확인 중')
 eq("직접 본 줄에는 표시 없음", [n for n, r in E.season_rules("woods").items() if r.get("unsure") and n in ("outskirts", "northernunroadblock", "unroadblock", "bridgevex")], [])
-eq("등대 UN 탈출구는 확인 중 표시, 화면으로 본 시내는 표시 없음", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True], [False, False, False, False, False]])
+eq("등대는 전부 확인 중 표시, 시내는 화면으로 못 본 Sewer River 만 표시", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True, True, True], [False, False, False, False, False, True]])
 # 지도 자료가 옛 이름·새 이름 어느 쪽으로 와도 같은 조건
 eq("시내 UN 차량 탈출구는 두 이름 모두 같은 조건", [E.season_rule_for("streets-of-tarkov", n) for n in ("UN Primorsky V-Ex", "Primorsky Ave Taxi V-Ex")], [{"untar": True}, {"untar": True}])
-eq("조건 없는 탈출구·빈 이름은 None", [E.season_rule_for("streets-of-tarkov", n) for n in ("Sewer River", "", None)], [None, None, None])
+eq("조건 없는 탈출구·빈 이름은 None", [E.season_rule_for("streets-of-tarkov", n) for n in ("Collapsed Crane", "", None)], [None, None, None])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

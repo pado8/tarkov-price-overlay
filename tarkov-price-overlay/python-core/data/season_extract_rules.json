@@ -51,6 +51,14 @@
     "name": "RUAF Gate",
     "late": true,
     "unsure": true
+   },
+   {
+    "name": "Village Ford",
+    "skill": {
+     "name": "Endurance",
+     "level": 7
+    },
+    "unsure": true
    }
   ],
   "interchange": [
@@ -150,6 +158,11 @@
    {
     "name": "Stylobate Building Elevator",
     "late": true
+   },
+   {
+    "name": "Sewer River",
+    "gear": "nopack",
+    "unsure": true
    }
   ],
   "lighthouse": [
@@ -161,6 +174,16 @@
    {
     "name": "UN Road to Reserve V-Ex",
     "untar": true,
+    "unsure": true
+   },
+   {
+    "name": "Passage to Shoreline",
+    "gear": "nopack",
+    "unsure": true
+   },
+   {
+    "name": "Southern Road",
+    "late": true,
     "unsure": true
    }
   ]
