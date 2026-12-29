@@ -114,6 +114,10 @@
    {
     "name": "Path to Lighthouse",
     "gear": "gps"
+   },
+   {
+    "name": "Climber's Trail",
+    "gear": "climb"
    }
   ],
   "ground-zero": [

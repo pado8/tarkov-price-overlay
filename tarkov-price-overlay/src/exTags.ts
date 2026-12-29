@@ -14,6 +14,7 @@ export function exTags(x: Ex, t: Strings, max = 4): string {
   if (r.untar) out.push("UN");
   if (r.gear === "gps") out.push("GPS");
   else if (r.gear === "nopack") out.push(t.exTagNoPack);
+  else if (r.gear === "climb") out.push(t.exTagClimb); // 파라코드 + Red Rebel 둘 다
   if (r.skill?.name) out.push(`${t[`exSkill${r.skill.name}`] ?? r.skill.name}${r.skill.level}`);
   if (r.solo) out.push(t.exTagSolo);
   if (typeof r.late_min === "number") out.push(t.exTagMin.replace("{n}", String(r.late_min)));

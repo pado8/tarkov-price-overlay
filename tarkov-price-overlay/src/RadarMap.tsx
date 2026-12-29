@@ -149,7 +149,7 @@ export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   else if (r.late) out.push(t.exRuleLateAny);
   if (r.solo) out.push(t.exRuleSolo);
   if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", t[`exSkill${r.skill.name}`] ?? r.skill.name).replace("{n}", String(r.skill.level)));
-  if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear);
+  if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear === "climb" ? t.exRuleClimb : r.gear);
   if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : r.pay.cur === "RUB" ? "₽" : ""}${r.pay.amount.toLocaleString()}`));
   if (r.need?.name) out.push(t.exRuleNeed.replace("{name}", r.need.n > 1 ? `${r.need.name} ×${r.need.n}` : r.need.name));
   const text = out.join(" · ");

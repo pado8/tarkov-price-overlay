@@ -90,7 +90,7 @@ _RULE_KEYS = ("untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsu
 def season_rules(map_slug: str) -> dict[str, dict]:
     """{정규화한 탈출구 영어 이름: 조건} — 시즌 모드에서만 걸리는 탈출구 조건(data/season_extract_rules.json).
     조건 칸: untar(UNTAR 통제) · late_min(레이드 시작 뒤 몇 분부터) · solo(솔로 전용) · skill{name, level} ·
-    gear(장비 조건 글) · pay{cur, amount}(차량 탈출 결제) ·
+    gear(장비 조건: nopack 배낭 없이 · gps GPS 아이템 · climb 파라코드와 Red Rebel) · pay{cur, amount}(차량 탈출 결제) ·
     late(늦게 열리지만 시각은 모름) · unsure(게임 화면으로 직접 확인하지 못한 줄 — 화면에 '확인 중'으로 표시). 값이 비어 있는 칸은 빼고 돌려준다. 자료가 없으면 {}."""
     global _season_rules
     if _season_rules is None:
