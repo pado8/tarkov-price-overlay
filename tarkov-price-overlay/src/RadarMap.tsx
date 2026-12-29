@@ -1757,10 +1757,12 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 const nm = t[`bpDoc${kind}` as `bpDoc${BpDocKind}`];
                 return (
                   <g key={`bp${i}`} onClick={() => { stat("bpk"); pick({ name: `📄 ${nm}${floorLayers.length ? " · " + floorName(f) : ""}`, p: [x, myY, z] }); }} opacity={other ? Q_OTHER_FLOOR : 0.95} style={{ cursor: "pointer" }} data-bp={kind}>
-                    <path d={`M${s.x - 4.5} ${s.y - 6}h6l3 3v9h-9z`} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={1} strokeLinejoin="round" />
-                    <path d={`M${s.x - 2.5} ${s.y - 1}h5M${s.x - 2.5} ${s.y + 1.5}h5`} stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} />
+                    {/* 문서 한 장: 오른쪽 위 모서리가 접힌 종이 + 글줄 세 개 */}
+                    <path d={`M${s.x - 5.5} ${s.y - 7.5}h7l4 4v11h-11z`} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={1} strokeLinejoin="round" />
+                    <path d={`M${s.x + 1.5} ${s.y - 7.5}v4h4`} fill="none" stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} strokeLinejoin="round" />
+                    <path d={`M${s.x - 3} ${s.y - 1}h6M${s.x - 3} ${s.y + 1.5}h6M${s.x - 3} ${s.y + 4}h4`} stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} />
                     {other && (
-                      <text x={s.x + 8} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
+                      <text x={s.x + 9} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
                         {floorName(f)}
                       </text>
                     )}

@@ -2067,7 +2067,7 @@ html, body, #root {
 .radar-sw.transit { background: #6fa8dc; }
 .radar-sw.btr { background: #d9a86c; }
 .radar-sw.switch { background: #4dd0e1; border-radius: 1px; transform: rotate(45deg) scale(0.85); } /* 스위치 층 */
-.radar-sw.bpdocs { background: #f48fb1; } /* 배틀 패스 문서 자리 */
+.radar-sw.bpdocs { background: #f48fb1; width: 7px; height: 9px; border-radius: 0; clip-path: polygon(0 0, 62% 0, 100% 30%, 100% 100%, 0 100%); } /* 배틀 패스 문서 자리 — 지도 표식과 같은 문서 모양(오른쪽 위 모서리 접힘) */
 .radar-sw.btrguess { background: #ff7043; border-radius: 2px; } /* BTR 예상 위치 */
 .radar-mapsvg .radar-btrname { fill: #f0cf9c; font-weight: 600; }
 /* BTR 예상 위치(주황) — 등장 전(wait)은 흐린 점선 */
