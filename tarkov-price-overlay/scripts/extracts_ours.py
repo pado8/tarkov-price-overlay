@@ -59,13 +59,15 @@ SHARED: dict[str, dict[str, str]] = {
     "ground-zero": {"Tartowers Sales Office": HIDDEN},
 }
 
-# tarkov.dev 문서에 없지만 게임에 있는 탈출구. 좌표는 게임 좌표(x, y, z) · modes = 확인한 모드만(없으면 양쪽).
+# tarkov.dev 문서에 없지만 게임에 있는 탈출구. 좌표는 게임 좌표(x, y, z) · modes = 확인한 모드만(없으면 양쪽 · pvp-season = 시즌에서만).
 # 근처 목록·전체 지도·O 목록 읽기가 extract_current.extra_extracts 로 이 줄을 얹는다. {맵: [{name, faction, p, modes, evidence}]}
 ADDED: dict[str, list[dict]] = {
     "lighthouse": [
         {"name": "Road to Military Base V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pve"],
          "evidence": "게임에서 확인: PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · "
                      "게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"},
+        {"name": "UN Road to Reserve V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pvp-season"],
+         "evidence": "게임에서 확인: 시즌 등대 탈출구 목록에 이 줄(UN군과 적대 상태 아님) · 등대의 차량 탈출 물체는 하나뿐이라 같은 자리로 봄 · 비용 모름"},
     ],
 }
 

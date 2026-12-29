@@ -498,7 +498,7 @@ def exfil_names(slug: str) -> list[str]:
         if m.get("normalizedName") == slug:
             # 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
             return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
-                    + [ex["name"] for md in ("regular", "pve") for ex in extract_current.extra_extracts(slug, md)])
+                    + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md))))
     return []
 
 
@@ -3821,7 +3821,15 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
                 else:
                     ex.pop("rules", None)
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
-        s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
+        s_base = MAP_BASE.get(slug, slug)
+        exs_ = doc.get("extracts") or []
+        for shown_, key_ in extract_current.season_same(s_base).items():  # 같은 탈출구가 두 이름으로 실렸으면 화면 이름 하나로
+            dup_ = next((e for e in exs_ if extract_current.norm(e.get("en")) == shown_), None)
+            keep_ = next((e for e in exs_ if e is not dup_ and (extract_current.lookup(s_base, e.get("en"))[2] or extract_current.norm(e.get("en"))) == key_), None)
+            if dup_ and keep_:
+                keep_["name"] = dup_.get("name") or keep_.get("name")
+                exs_.remove(dup_)
+        s_rules = extract_current.season_rules(s_base)
         for ex in (doc.get("extracts") or []) if s_rules else []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
             r = extract_current.season_rule_for(MAP_BASE.get(slug, slug), ex.get("en"))

@@ -33,7 +33,7 @@ except Exception as e:  # noqa: BLE001
 
 real_rules = E.season_rules("customs")
 eq("실린 자료: 게임 화면으로 확인한 세관 두 곳", real_rules, {E.norm("Dorms V-Ex"): {"untar": True}, E.norm("Crossroads"): {"untar": True}, E.norm("Trailer Park"): {"gear": "gps"},
-     E.norm("ZB-1011"): {"late": True, "unsure": True}, E.norm("Railroad to Reserve"): {"late_min": 10, "solo": True, "unsure": True}})
+     E.norm("ZB-1011"): {"late": True}, E.norm("Railroad to Reserve"): {"late_min": 10, "solo": "unsure"}})
 eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), sorted(E.season_rules("interchange"))),
    (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "villageford", "zb016"], ["emercomcheckpoint", "exittorailway", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
@@ -120,9 +120,15 @@ eq("합칠 때 옛 이름 줄에만 적힌 요금이 남음", (len(_m2["extracts
 E.RUNTIME_ALIASES.clear()
 # 게임 화면으로 직접 보지 못한 줄은 표시가 붙는다(화면에 '확인 중')
 eq("직접 본 줄에는 표시 없음", [n for n, r in E.season_rules("woods").items() if r.get("unsure") and n in ("outskirts", "northernunroadblock", "unroadblock", "bridgevex")], [])
-eq("등대는 전부 확인 중 표시, 시내는 화면으로 못 본 Sewer River 만 표시", [sorted(bool(r.get("unsure")) for r in E.season_rules(s_).values()) for s_ in ("lighthouse", "streets-of-tarkov")], [[True, True, True, True], [False, False, False, False, False, True]])
+eq("확인 중 표시는 화면으로 못 본 줄에만: 등대 Passage to Shoreline · 시내 Sewer River", [sorted(n for n, r in E.season_rules(s_).items() if r.get("unsure")) for s_ in ("lighthouse", "streets-of-tarkov")], [["passagetoshoreline"], ["sewerriver"]])
 # 지도 자료가 옛 이름·새 이름 어느 쪽으로 와도 같은 조건
 eq("시내 UN 차량 탈출구는 두 이름 모두 같은 조건", [E.season_rule_for("streets-of-tarkov", n) for n in ("UN Primorsky V-Ex", "Primorsky Ave Taxi V-Ex")], [{"untar": True}, {"untar": True}])
 eq("조건 없는 탈출구·빈 이름은 None", [E.season_rule_for("streets-of-tarkov", n) for n in ("Collapsed Crane", "", None)], [None, None, None])
+_lh = lambda md: [x["en"] for x in R.map_features("lighthouse", "en", md)["extracts"] if "V-Ex" in x["en"]]
+eq("등대 차량 탈출구: 시즌에만 시즌 이름으로, PvE 는 옛 이름, 일반은 없음", [_lh("pvp-season"), _lh("pve"), _lh("regular")], [["UN Road to Reserve V-Ex"], ["Road to Military Base V-Ex"], []])
+eq("등대 차량 탈출구에 UN 조건", next(x.get("rules") for x in R.map_features("lighthouse", "en", "pvp-season")["extracts"] if x["en"] == "UN Road to Reserve V-Ex"), {"untar": True})
+_wd = lambda md: sorted((x["name"], x["en"]) for x in R.map_features("woods", "en", md)["extracts"] if E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
+eq("삼림 북쪽 UN 탈출구: 시즌에는 화면 이름 한 줄(배낭 조건), 일반은 그대로 두 줄", [_wd("pvp-season"), len(_wd("regular"))], [[("Abandoned UN Post", "UN Roadblock North")], 2])
+eq("시즌 여는 시각: 해안선 Railway Bridge 10분 · 인터체인지 15분 · 그라운드 제로 15분", [E.season_rule_for(s_, n_) for s_, n_ in (("shoreline", "Railway Bridge"), ("interchange", "Railway Exfil"), ("ground-zero", "Emercom Checkpoint"))], [{"late_min": 10}, {"late_min": 15}, {"late_min": 15}])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)
