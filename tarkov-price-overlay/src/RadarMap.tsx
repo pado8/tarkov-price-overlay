@@ -329,6 +329,15 @@ export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#4fc3f7", 
 const LOOT_DEFAULT: Record<string, boolean> = { w: true, t: true, m: true, v: true, j: true, s: true, f: true, c: true, b: true, d: true }; // 처음엔 전부 켬, 사용자가 고른 것은 LOOT_KEY 에 저장
 const lootName = (g: string, t: Strings): string => t[`radarLoot_${g}`] ?? t.radarLayerLoot;
 const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(묶음 색이 모두 밝다)
+// 배틀 패스 문서 표식: 다른 지도 배지와 같은 둥근 네모 틀 + 안에 문서 그림(모서리가 접힌 종이와 글줄)
+const BP_DOC_COLOR = "#4f9bf0";
+const BP_DOC_PATH = "M6 2h8l5 5v15H6zM13.4 3.6v4h4zM9 11h7v1.7H9zM9 14.4h7v1.7H9zM9 17.8h4.6v1.7H9z";
+const BpDocChipIcon = () => (
+  <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
+    <rect width={24} height={24} rx={6} fill={BP_DOC_COLOR} />
+    <path d={BP_DOC_PATH} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
+  </svg>
+);
 const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
   <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
     <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />
@@ -1583,13 +1592,13 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     return <image href={href} width={mx.W} height={mx.H} preserveAspectRatio="none" transform={`matrix(${mx.matrix})`} opacity={0.9 * mapAlpha} style={{ pointerEvents: "none" }} />;
   })();
   const scaleM = v ? [10, 25, 50, 100, 200, 500].find((m) => m * v.s >= 40) ?? 1000 : 0;
-  const chip = (on: boolean, k: string, text: string, onClick: () => void) => (
+  const chip = (on: boolean, k: string, text: string, onClick: () => void, icon?: React.ReactNode) => (
     <button type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on} onClick={() => {
       stat(k === "mine" ? "mxt" : "mly");
       if (!on && CHIP_STAT[k]) stat(CHIP_STAT[k]); // 하루 요약: 칩별로 켤 때만(끌 때는 안 셈)
       onClick();
     }} data-chip={k}>
-      <span className={`radar-sw ${k}`} /> {text}
+      {icon ?? <span className={`radar-sw ${k}`} />} {text}
     </button>
   );
 
@@ -1755,14 +1764,16 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 const s = toScreen(x, z);
                 const other = floorLayers.length > 0 && f !== viewFloor;
                 const nm = t[`bpDoc${kind}` as `bpDoc${BpDocKind}`];
+                const size = lootBadgeSize(v?.s ?? 1) || 11; // 다른 배지와 같은 크기 단계. 자리가 적어 멀리서도 점으로 줄이지 않는다
                 return (
                   <g key={`bp${i}`} onClick={() => { stat("bpk"); pick({ name: `📄 ${nm}${floorLayers.length ? " · " + floorName(f) : ""}`, p: [x, myY, z] }); }} opacity={other ? Q_OTHER_FLOOR : 0.95} style={{ cursor: "pointer" }} data-bp={kind}>
-                    {/* 문서 한 장: 오른쪽 위 모서리가 접힌 종이 + 글줄 세 개 */}
-                    <path d={`M${s.x - 5.5} ${s.y - 7.5}h7l4 4v11h-11z`} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={1} strokeLinejoin="round" />
-                    <path d={`M${s.x + 1.5} ${s.y - 7.5}v4h4`} fill="none" stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} strokeLinejoin="round" />
-                    <path d={`M${s.x - 3} ${s.y - 1}h6M${s.x - 3} ${s.y + 1.5}h6M${s.x - 3} ${s.y + 4}h4`} stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} />
+                    <g transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
+                      <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="transparent" />
+                      <rect width={size} height={size} rx={size * 0.24} fill={BP_DOC_COLOR} stroke="#0b0e12" strokeWidth={0.8} />
+                      <path d={BP_DOC_PATH} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
+                    </g>
                     {other && (
-                      <text x={s.x + 9} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
+                      <text x={s.x + size / 2 + 3} y={s.y + 3.5} fontSize={10} fontWeight={700} fill={BP_DOC_COLOR} stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
                         {floorName(f)}
                       </text>
                     )}
@@ -2111,7 +2122,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
         {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
 {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
         {doc?.btr_model && chip(layers.btrGuess, "btrguess", t.radarLayerBtrGuess, () => onToggleLayer("btrGuess"))}
-        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"))}
+        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"), <BpDocChipIcon />)}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
         {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
