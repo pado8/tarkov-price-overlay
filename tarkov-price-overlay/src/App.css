@@ -1,50 +1,72 @@
 :root {
-  /* ── Typography ─────────────────────────────────────────────────────
-     Segoe UI handles Latin; Pretendard / 맑은 고딕 handle Hangul. Listing
-     both Korean fonts as fallbacks means modern installs (Pretendard) win
-     when present and Win11 default (맑은 고딕) covers the rest. */
-  font-family: "Segoe UI", "Pretendard", "맑은 고딕", system-ui, sans-serif;
+  /* Geist is primary; Poppins and platform fonts cover missing glyphs. */
+  --font-family-ui: "Geist", "Poppins", "Pretendard", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+  --font-family-display: "Barlow Condensed", "Arial Narrow", var(--font-family-ui);
+  --font-family-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+  --font-size-meta: 12px;
+  --line-height-meta: 1.4;
+  --numeric-tabular: tabular-nums;
+  font-family: var(--font-family-ui);
   font-size: 14px;
   color: var(--text-primary);
 
   /* ── Color tokens ───────────────────────────────────────────────────
-     Semantic greys (4 tiers) — replaces ad-hoc #fff/#ddd/#ccc/#aaa/#999/
-     #888/#666 sprinkled across the stylesheet. Values biased BRIGHTER
-     than typical dark-theme palettes because the overlay sits on top of
-     varied/bright game UI AND the user can drop the whole card to 20%
-     opacity. Each tier needs to survive both the transparent backdrop
-     and the opacity multiplier. */
-  --text-primary: #f0f0f0;
-  --text-secondary: #d0d0d0;
-  --text-muted: #b0b0b0;
-  --text-disabled: #888;
+     Shared neutral surfaces and text tiers. The map keeps separate colors
+     for locations and game data; status colors below are for UI states. */
+  --surface-canvas: #09090b;
+  --surface-card: #141416;
+  --surface-subtle: #202023;
+  --surface-hover: #27272a;
+  --surface-elevated: #18181b;
+  --border-subtle: #1e1e21;
+  --border-default: #27272a;
+  --border-strong: #3f3f46;
+  --border-focus: #f4f4f5;
 
-  /* Gold accent (Tarkov brand) — three border opacities + two solid tones. */
-  --gold-text: #c8aa64;
-  --gold-bright: #f0c040;
-  --gold-light: #f0d28e;
-  --border-subtle: rgba(200, 170, 100, 0.2);
-  --border-default: rgba(200, 170, 100, 0.4);
-  --border-emphasis: rgba(200, 170, 100, 0.6);
-  --bg-gold-soft: rgba(200, 170, 100, 0.18);
-  --bg-gold-chip: rgba(200, 170, 100, 0.3);
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #8e8e93;
+  --text-subtle: #71717a;
+  --text-disabled: #52525b;
+
+  /* Restrained gold accent for selected controls and Tarkov branding. */
+  --gold: #b58a37;
+  --gold-text: #d0b15e;
+  --gold-bright: #e2bf60;
+  --gold-light: #f0d98f;
+  --border-emphasis: rgba(181, 138, 55, 0.72);
+  --bg-gold-soft: rgba(181, 138, 55, 0.12);
+  --bg-gold-chip: rgba(181, 138, 55, 0.2);
 
   /* Status colors — unified after auditing the 6+ ad-hoc shades. */
-  --success: #6fbf73;
-  --success-dim: #4caf50;
-  --warning: #ffb060;
-  --danger: #ff7060;
+  --success: #56b894;
+  --success-dim: #6fbf73;
+  --warning: #e2ac52;
+  --danger: #e47171;
+  --info: #7aa7e8;
+  --unavailable: #8e8e93;
+
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, calc(0.34 * var(--card-op, 1)));
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.4);
 
   /* ── Layout tokens ──────────────────────────────────────────────────
-     4px spacing scale + 3-tier radius. Every padding/gap/border-radius
-     should reference one of these unless there's a very specific reason. */
+     4px spacing scale + four corner radii. Use the full radius only for
+     dots and status indicators. */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+  --duration-fast: 100ms;
+  --duration-normal: 150ms;
+  --duration-slow: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html, body, #root {
@@ -53,6 +75,10 @@ html, body, #root {
   background: transparent;
   height: 100%;
   overflow: hidden;
+}
+
+button, input, select, textarea {
+  font-family: var(--font-family-ui);
 }
 
 .overlay {
@@ -89,7 +115,7 @@ html, body, #root {
   font-size: 12px;
   line-height: 1.3;
   white-space: normal;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-popover);
 }
 
 /* ── Font size tiers (derived from --card-fs set via inline style) ── */
@@ -101,25 +127,25 @@ html, body, #root {
   font-size: var(--card-fs);
   /* --card-bg-alpha is set inline from the bgOpacity setting (0-1).
      Background-only transparency: text/icons keep full opacity. */
-  background: rgba(20, 20, 20, calc(var(--card-bg-alpha, 0.85) * var(--card-op, 1)));
-  border: 1px solid color-mix(in srgb, var(--border-emphasis) calc(var(--card-op, 1) * 100%), transparent);
+  background: rgba(20, 20, 22, calc(var(--card-bg-alpha, 0.85) * var(--card-op, 1)));
+  border: 1px solid color-mix(in srgb, var(--border-strong) calc(var(--card-op, 1) * 100%), transparent);
   border-radius: var(--radius-lg);
-  padding: 10px 14px;
+  padding: 12px 14px;
   /* width set via inline style */
   box-sizing: border-box;
   /* Containing block for the absolutely-positioned resize handle, which
      pins to the card's *visible* bottom-right corner regardless of scroll
      position or whether content fills the (possibly drag-enlarged) card. */
   position: relative;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, calc(0.5 * var(--card-op, 1)));
+  box-shadow: var(--shadow-card);
   /* Subtle dark text-shadow gives every label an outline so muted greys
      stay legible when the user drops card opacity to 20-40% and bright
      game UI bleeds through. Invisible on the dark card itself; pulls
      weight only when the backdrop becomes light. */
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(calc(4px * var(--card-op, 1)));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(calc(6px * var(--card-op, 1)));
   opacity: 1;
-  transition: opacity 0.25s ease-out;
+  transition: opacity var(--duration-slow) var(--ease-out);
   /* Cap height to viewport so very tall content (long history, all detail
      panels expanded at large font) scrolls inside the card rather than
      spilling past the window. Scroll bar lives here so it disappears with
@@ -159,12 +185,12 @@ html, body, #root {
   background: linear-gradient(
     135deg,
     transparent 0 48%,
-    rgba(200, 170, 100, 0.5) 48% 56%,
+    rgba(181, 138, 55, 0.5) 48% 56%,
     transparent 56% 70%,
-    rgba(200, 170, 100, 0.5) 70% 78%,
+    rgba(181, 138, 55, 0.5) 70% 78%,
     transparent 78%
   );
-  transition: filter 0.15s;
+  transition: filter var(--duration-normal) var(--ease-out);
 }
 .card-resize-handle:hover {
   filter: brightness(1.5);
@@ -182,16 +208,16 @@ html, body, #root {
 .header {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid rgba(200, 170, 100, 0.3);
-  padding-bottom: 4px;
+  gap: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 8px;
   cursor: move;
 }
 
 .title {
   font-weight: 600;
-  color: var(--gold-text);
+  color: var(--text-primary);
   font-size: var(--card-fs);
   /* 헤더 버튼이 늘어 좁은 카드(16px·358px)에서 제목이 두 줄로 꺾였다 — 한 줄 유지, 정말 좁으면 말줄임 */
   white-space: nowrap;
@@ -204,9 +230,10 @@ html, body, #root {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: rgba(200, 170, 100, 0.2);
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
+  background: var(--bg-gold-soft);
+  border: 1px solid rgba(181, 138, 55, 0.28);
+  padding: 3px 6px;
+  border-radius: 5px;
   font-size: var(--card-fs-sm);
   line-height: 1;
   color: var(--gold-text);
@@ -294,7 +321,7 @@ html, body, #root {
   align-items: center;
   color: var(--gold-light);
   opacity: 1;
-  border: 1px solid rgba(200, 170, 100, 0.4);
+  border: 1px solid rgba(181, 138, 55, 0.4);
   border-radius: var(--radius-sm);
   padding: 0 2px;
 }
@@ -304,7 +331,7 @@ html, body, #root {
   padding: 7px 9px;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: rgba(200, 170, 100, 0.10);
+  background: rgba(181, 138, 55, 0.10);
   font-size: var(--card-fs-sm);
 }
 .capture-help-title {
@@ -418,13 +445,14 @@ html, body, #root {
 .prices {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 
 .price {
   display: flex;
   justify-content: space-between;
   font-size: var(--card-fs);
+  line-height: 1.4;
 }
 
 .label {
@@ -432,9 +460,10 @@ html, body, #root {
 }
 
 .value {
-  color: var(--success-dim);
+  color: var(--success);
   font-weight: 600;
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
+  font-variant-numeric: var(--numeric-tabular);
 }
 
 .sub-price {
@@ -450,7 +479,7 @@ html, body, #root {
 .trend {
   font-size: var(--card-fs-xs);
   font-weight: 600;
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   margin-left: 4px;
 }
 
@@ -462,15 +491,15 @@ html, body, #root {
 }
 
 .slot-price {
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 1px dashed rgba(200, 170, 100, 0.2);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--card-fs);
   color: var(--text-secondary);
 }
 .slot-price strong {
   color: var(--gold-bright);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 
 /* Loot tier letter badge sits next to ₽/slot. Five tiers, colored by
@@ -481,7 +510,7 @@ html, body, #root {
   padding: 0 6px;
   border-radius: var(--radius-sm);
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-weight: 700;
   vertical-align: middle;
   cursor: help;
@@ -504,7 +533,7 @@ html, body, #root {
 .loot-tier-C {
   background: var(--bg-gold-soft);
   color: var(--gold-text);
-  border: 1px solid rgba(200, 170, 100, 0.45);
+  border: 1px solid rgba(181, 138, 55, 0.45);
 }
 .loot-tier-D {
   background: rgba(140, 140, 140, 0.15);
@@ -549,7 +578,7 @@ html, body, #root {
   margin-top: 2px;
   margin-left: 8px;
   padding-left: 6px;
-  border-left: 1px solid rgba(200, 170, 100, 0.15);
+  border-left: 1px solid rgba(181, 138, 55, 0.15);
 }
 
 /* Barter rows */
@@ -559,7 +588,7 @@ html, body, #root {
   gap: 1px;
   font-size: var(--card-fs-sm);
   padding: 3px 0;
-  border-top: 1px dotted rgba(200, 170, 100, 0.1);
+  border-top: 1px dotted rgba(181, 138, 55, 0.1);
 }
 .barter-row:first-child {
   border-top: none;
@@ -572,7 +601,7 @@ html, body, #root {
   color: var(--text-muted);
   font-weight: 400;
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 .barter-items {
   color: var(--text-primary);
@@ -609,7 +638,7 @@ html, body, #root {
 }
 .barter-count {
   color: var(--success-dim);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: var(--card-fs-xs);
   margin-left: 2px;
 }
@@ -650,7 +679,7 @@ html, body, #root {
   font-size: calc(var(--card-fs) * 0.9);
   line-height: 1.2;
   opacity: 0.65;
-  transition: opacity 0.15s ease, border-color 0.15s ease;
+  transition: opacity var(--duration-normal) var(--ease-out), border-color var(--duration-normal) var(--ease-out);
 }
 .wiki-btn:hover {
   opacity: 1;
@@ -708,7 +737,7 @@ html, body, #root {
 }
 .quest-count-num {
   color: var(--success-dim);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-weight: 600;
 }
 .quest-fir {
@@ -779,7 +808,7 @@ html, body, #root {
   grid-template-columns: 1fr auto auto auto auto;
   row-gap: 1px;
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 .ammo-row {
   display: grid;
@@ -791,7 +820,7 @@ html, body, #root {
 }
 .ammo-row-head {
   color: var(--text-muted);
-  border-bottom: 1px solid rgba(200, 170, 100, 0.2);
+  border-bottom: 1px solid rgba(181, 138, 55, 0.2);
   padding-bottom: 3px;
   margin-bottom: 2px;
 }
@@ -850,12 +879,12 @@ html, body, #root {
 }
 .hideout-need-level {
   color: var(--gold-text);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   flex-shrink: 0;
 }
 .hideout-need-count {
   color: var(--success);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   flex-shrink: 0;
 }
 
@@ -927,7 +956,7 @@ html, body, #root {
   color: var(--text-muted);
   min-width: 26px;
   text-align: center;
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 .hd-step-btn {
   background: rgba(0, 0, 0, 0.4);
@@ -943,7 +972,7 @@ html, body, #root {
   flex-shrink: 0;
 }
 .hd-step-btn:hover:not(:disabled) {
-  background: rgba(200, 170, 100, 0.15);
+  background: rgba(181, 138, 55, 0.15);
   color: var(--text-primary);
 }
 .hd-step-btn:disabled {
@@ -972,13 +1001,13 @@ html, body, #root {
   color: var(--text-primary);
   padding: 2px 6px;
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   border-radius: var(--radius-sm);
 }
 .quest-sync-ok {
   color: var(--success);
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 .quest-sync-warn {
   color: var(--danger);
@@ -991,7 +1020,7 @@ html, body, #root {
 }
 .quest-total strong {
   color: var(--success-dim);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: var(--card-fs-sm);
 }
 
@@ -1048,8 +1077,8 @@ html, body, #root {
   border-radius: var(--radius-sm);
 }
 .history-row:hover {
-  background: rgba(200, 170, 100, 0.1);
-  border-color: rgba(200, 170, 100, 0.3);
+  background: rgba(181, 138, 55, 0.1);
+  border-color: rgba(181, 138, 55, 0.3);
 }
 .history-name {
   flex: 1;
@@ -1060,7 +1089,7 @@ html, body, #root {
 }
 .history-price {
   color: var(--success-dim);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-weight: 600;
 }
 
@@ -1101,7 +1130,7 @@ html, body, #root {
   flex-wrap: wrap; /* 포터블 배너(버튼 2개)는 ru 에서 버튼이 틀 밖으로 나가고 글이 한 글자씩 세로로 꺾인다 — 좁으면 버튼을 다음 줄로 */
   align-items: center;
   gap: 6px;
-  background: rgba(200, 170, 100, 0.12);
+  background: rgba(181, 138, 55, 0.12);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   padding: 5px 8px;
@@ -1151,11 +1180,11 @@ html, body, #root {
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--gold-light, #c8aa64);
-  transition: width 0.2s ease;
+  background: var(--gold-light, #f0d98f);
+  transition: width var(--duration-slow) var(--ease-out);
 }
 .update-btn {
-  background: rgba(200, 170, 100, 0.25);
+  background: rgba(181, 138, 55, 0.25);
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -1276,7 +1305,7 @@ html, body, #root {
   padding: 2px 8px;
 }
 .feedback-attach-label:hover {
-  background: rgba(200, 170, 100, 0.1);
+  background: rgba(181, 138, 55, 0.1);
 }
 .feedback-thumb {
   position: relative;
@@ -1324,7 +1353,7 @@ html, body, #root {
 .feedback-send-btn {
   margin-left: 0;
   font-weight: 600;
-  background: rgba(200, 170, 100, 0.22);
+  background: rgba(181, 138, 55, 0.22);
   color: var(--text-primary);
 }
 .feedback-send-btn:hover:not(:disabled) {
@@ -1372,7 +1401,7 @@ html, body, #root {
   color: var(--text-primary);
   padding: 1px 2px;
   font-size: var(--card-fs-sm);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   border-radius: var(--radius-sm);
 }
 
@@ -1403,7 +1432,7 @@ html, body, #root {
   font-style: normal;
   border-radius: var(--radius-sm);
   color: var(--gold-light);
-  border: 1px solid rgba(200, 170, 100, 0.35);
+  border: 1px solid rgba(181, 138, 55, 0.35);
   vertical-align: 1px;
 }
 
@@ -1411,8 +1440,8 @@ html, body, #root {
   font-size: var(--card-fs-xs);
   line-height: 1.4;
   color: var(--gold-light);
-  background: rgba(200, 170, 100, 0.08);
-  border: 1px solid rgba(200, 170, 100, 0.22);
+  background: rgba(181, 138, 55, 0.08);
+  border: 1px solid rgba(181, 138, 55, 0.22);
   border-radius: var(--radius-md);
   padding: 6px 8px;
   margin-bottom: 6px;
@@ -1439,7 +1468,7 @@ html, body, #root {
 /* 공지 안의 가이드 링크(우리 사이트 주소만) */
 .announce-link {
   background: none;
-  border: 1px solid rgba(200, 170, 100, 0.45);
+  border: 1px solid rgba(181, 138, 55, 0.45);
   border-radius: var(--radius-sm);
   color: var(--gold-light);
   font: inherit;
@@ -1448,49 +1477,50 @@ html, body, #root {
   cursor: pointer;
 }
 .announce-link:hover {
-  background: rgba(200, 170, 100, 0.12);
+  background: rgba(181, 138, 55, 0.12);
 }
 .settings-hint-inline {
   font-size: var(--card-fs-xxs);
   color: var(--text-disabled);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
 }
 .settings-section-header {
-  margin-top: 6px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(200, 170, 100, 0.15);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--card-fs-xs);
-  color: var(--gold-text);
+  color: var(--text-secondary);
   font-weight: 600;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .settings-btn,
 .reset-btn {
-  background: transparent;
+  background: var(--surface-subtle);
   border: 1px solid var(--border-default);
-  color: var(--gold-text);
+  color: var(--text-secondary);
   border-radius: var(--radius-sm);
-  padding: 1px 6px;
+  padding: 3px 8px;
   font-size: var(--card-fs-sm);
   cursor: pointer;
   margin-left: 4px;
-  /* 게임 중 마우스로 누르는 버튼 — 최소 높이를 보장해 클릭 대상을 넓힌다 */
-  min-height: 24px;
+  min-height: 28px;
   box-sizing: border-box;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
-/* 키보드 포커스 링 — WebView2 기본 파란 테두리 대신 금색 */
 .card :focus-visible {
-  outline: 2px solid var(--gold-bright);
-  outline-offset: 1px;
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 .card :focus:not(:focus-visible) {
   outline: none;
 }
 .settings-btn:hover,
 .reset-btn:hover {
-  background: rgba(200, 170, 100, 0.15);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 /* 단색 SVG 아이콘(Icon.tsx) — 버튼 글자색을 그대로 따르고(currentColor) 카드 폰트 크기에 같이 커진다 */
 .ui-icon {
@@ -1534,23 +1564,23 @@ html, body, #root {
   stroke-width: 1.9;
 }
 .exit-btn {
-  border-color: rgba(255, 100, 100, 0.5);
+  border-color: rgba(228, 113, 113, 0.55);
   color: var(--danger);
 }
 .exit-btn:hover {
-  background: rgba(255, 80, 80, 0.2);
+  background: rgba(228, 113, 113, 0.12);
   color: var(--danger);
 }
 
 .settings {
-  background: rgba(40, 40, 40, 0.6);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md) 4px 0 0;
-  padding: 6px 8px;
-  margin: 6px 0 0 0;
+  background: rgba(20, 20, 22, 0.94);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin: 8px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   /* Scroll container. Default height; the card's bottom-right corner handle
      resizes this panel vertically while settings are open (see
      onResizeHandleDown's `inSettings` branch) and persists the height. */
@@ -1575,10 +1605,12 @@ html, body, #root {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: var(--card-fs-sm);
+  gap: 12px;
+  min-height: 28px;
+  font-size: max(12px, var(--card-fs-sm));
+  line-height: 1.35;
 }
-/* 라벨은 본문 글꼴 — Consolas 엔 한글이 없어 한글·영문이 다른 글꼴로 섞여 찍혔다.
-   값(숫자·키 이름)만 아래 input/select/hotkey 버튼에서 모노스페이스를 쓴다. */
+/* Labels use the UI family; only numeric values and key names use the mono token. */
 .settings-row label {
   color: var(--text-muted);
   /* 한국어 라벨이 글자 단위로 꺾이지 않게("상/태") — 띄어쓰기에서만 줄바꿈 */
@@ -1588,12 +1620,13 @@ html, body, #root {
 .settings-row input[type="checkbox"],
 .settings-row select {
   width: 80px;
-  background: rgba(0, 0, 0, 0.4);
+  min-height: 28px;
+  background: var(--surface-subtle);
   border: 1px solid var(--border-default);
   color: var(--text-primary);
-  padding: 1px 4px;
+  padding: 4px 8px;
   font-size: var(--card-fs-sm);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   border-radius: var(--radius-sm);
 }
 /* 셀렉트는 내용 폭에 맞춘다 — 80px 고정이라 "끔 (전부 보관)"·"회색으로 표시"가 잘렸다 */
@@ -1609,14 +1642,14 @@ html, body, #root {
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   margin-left: 0;
 }
 .settings-hint {
   font-size: var(--card-fs-xs);
   color: var(--text-disabled);
-  margin-top: 2px;
-  font-style: italic;
+  margin-top: 3px;
+  line-height: 1.45;
   word-break: keep-all;
 }
 .settings-feedback-row {
@@ -1625,7 +1658,7 @@ html, body, #root {
   gap: 6px;
   margin-bottom: 4px;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(200, 170, 100, 0.15);
+  border-bottom: 1px solid rgba(181, 138, 55, 0.15);
 }
 .feedback-btn,
 .status-btn,
@@ -1647,7 +1680,7 @@ html, body, #root {
 .copyright {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid rgba(200, 170, 100, 0.2);
+  border-top: 1px solid rgba(181, 138, 55, 0.2);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1681,7 +1714,7 @@ html, body, #root {
 }
 .opacity-readout {
   color: var(--gold-text);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: var(--card-fs-xs);
   min-width: 36px;
   text-align: right;
@@ -1700,7 +1733,7 @@ html, body, #root {
   border-radius: var(--radius-md);
   padding: 2px 4px;
   font-size: var(--card-fs-xs);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   text-align: right;
 }
 
@@ -1731,7 +1764,7 @@ html, body, #root {
   padding: 4px 8px;
   font-size: var(--card-fs-sm);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--duration-normal) var(--ease-out), border-color var(--duration-normal) var(--ease-out);
 }
 .donate-tab:hover {
   color: var(--warning);
@@ -1753,7 +1786,7 @@ html, body, #root {
   line-height: 0;
 }
 .donate-url {
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: var(--card-fs-xs);
   color: var(--text-secondary);
   word-break: break-all;
@@ -1785,7 +1818,7 @@ html, body, #root {
   gap: 8px;
 }
 .donate-code-val {
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -1915,34 +1948,34 @@ html, body, #root {
    경고색 계열, 보상은 성공색 계열. */
 .barter-need {
   color: var(--warning);
-  font-family: "Consolas", monospace;
+  font-family: var(--font-family-mono);
   font-size: var(--card-fs-xs);
   font-weight: 700;
 }
 
 /* ── 지도 패널(Radar.tsx) ─────────────────────────────── */
-/* 켜진 상태(지도·나란히) = 색 반전: 금색 바탕에 어두운 아이콘, 살짝 눌린 그림자 — 글자색만 밝히면 켜진 느낌이 약하다 */
+/* Active map controls use a restrained gold tint and border. */
 .settings-btn.active {
-  background: var(--gold-text);
-  color: #1c1a14;
-  border-color: var(--gold-text);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  background: var(--bg-gold-soft);
+  color: var(--gold-light);
+  border-color: var(--border-emphasis);
+  box-shadow: none;
   text-shadow: none;
 }
 .settings-btn.active:hover {
-  background: var(--gold-bright);
-  border-color: var(--gold-bright);
-  color: #1c1a14;
+  background: rgba(181, 138, 55, 0.2);
+  border-color: var(--gold-text);
+  color: var(--text-primary);
 }
-.radar { display: flex; flex-direction: column; gap: var(--sp-2); }
-.radar-head { display: flex; align-items: center; gap: var(--sp-2); }
-.radar-title { font-weight: 700; color: var(--gold-text); flex: 1; min-width: 4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 최소 폭: 작은 크기·긴 언어에서도 맵 이름 일부는 보이게 */
+.radar { display: flex; flex-direction: column; gap: var(--sp-3); }
+.radar-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--border-default); }
+.radar-title { font-weight: 650; color: var(--text-primary); flex: 1; min-width: 4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .radar-age { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .radar-title:has(.radar-head-pick) { display: flex; align-items: center; gap: 4px; }
 .radar-title:has(.radar-head-pick) > svg { flex: none; }
 .radar-title:has(.radar-head-pick) > .radar-src { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.radar-head-pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 3em; font: inherit; font-weight: 700; color: var(--gold-text); background: transparent; border: 0; border-bottom: 1px dotted var(--border-default); padding: 0 1px; cursor: pointer; text-overflow: ellipsis; }
-.radar-head-pick option { color: #e8e0cc; background: #1b1a17; font-weight: 400; }
+.radar-head-pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 3em; min-height: 28px; font: inherit; font-weight: 600; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 4px 8px; cursor: pointer; text-overflow: ellipsis; }
+.radar-head-pick option { color: var(--text-primary); background: var(--surface-card); font-weight: 400; }
 .radar-src { font-weight: 400; color: var(--text-muted); font-size: var(--card-fs-xs); }
 .radar-age { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .radar-age.stale { color: var(--warning); }
@@ -1951,24 +1984,25 @@ html, body, #root {
 .radar-me { fill: #39ff14; stroke: #000; stroke-width: 1.4; filter: drop-shadow(0 0 3px rgba(57, 255, 20, 0.85)); }
 /* 내 위치 크게: 1.4배 + 흰 테두리(초록 원은 주변을 가려 뺐다) — 깜빡임 애니메이션은 게임 위 투명 창을 계속 다시 그리게 하므로 쓰지 않는다 */
 .radar-me.big { stroke: #fff; stroke-width: 2; }
-.radar-list { display: flex; flex-direction: column; gap: 3px; }
-.radar-row { display: grid; grid-template-columns: 8px 1fr auto 16px auto; align-items: start; gap: 6px; font-size: var(--card-fs-sm); }
+.radar-list { display: flex; flex-direction: column; gap: 0; }
+.radar-row { display: grid; grid-template-columns: 8px 1fr auto 16px auto; align-items: start; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--card-fs-sm); }
+.radar-row:last-child { border-bottom: 0; }
 .radar-row > .radar-dot { margin-top: 5px; }
 .radar-dot { width: 8px; height: 8px; border-radius: 50%; }
 .radar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
 .radar-kind { color: var(--text-muted); font-size: var(--card-fs-xs); }
 .radar-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: var(--text-muted); font-size: var(--card-fs-xs); white-space: normal; overflow: hidden; line-height: 1.3; }
 .radar-flag { color: var(--warning); font-size: var(--card-fs-xs); }
-.radar-dist { font-variant-numeric: tabular-nums; color: var(--gold-light); font-weight: 600; text-align: right; }
+.radar-dist { font-variant-numeric: var(--numeric-tabular); color: var(--text-primary); font-weight: 600; text-align: right; }
 .radar-arrow { display: inline-block; text-align: center; color: var(--text-secondary); font-weight: 700; line-height: 1; }
 .radar-dy { font-size: var(--card-fs-xs); white-space: nowrap; }
 .radar-cols { text-align: right; font-size: var(--card-fs-xs); color: var(--text-secondary); opacity: 0.8; cursor: help; }
 .radar-dy.up { color: var(--success); }
 .radar-dy.down { color: var(--warning); }
-.radar-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.radar-foot { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-2); flex-wrap: wrap; padding: 8px; background: rgba(20, 20, 22, 0.74); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .radar-foot .radar-mini-btn { align-self: center; } /* 파티·미니맵을 맵 선택·크기 줄로 — 줄 가운데 맞춤 */
 .radar-chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--card-fs-xs); color: var(--text-muted); cursor: pointer; }
-.radar-map { background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); font: inherit; font-size: var(--card-fs-xs); padding: 2px 4px; max-width: 100%; }
+.radar-map { background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: inherit; font-size: var(--card-fs-xs); padding: 5px 8px; max-width: 100%; min-height: 28px; }
 .radar-note { font-size: var(--card-fs-xs); color: var(--text-disabled); margin-top: 3px; line-height: 1.4; }
 .radar-help > summary { font-size: var(--card-fs-xs); color: var(--text-muted); cursor: pointer; user-select: none; list-style: none; }
 .radar-help > summary::-webkit-details-marker { display: none; }
@@ -1977,16 +2011,17 @@ html, body, #root {
 .radar-help > summary:hover { color: var(--gold-text); }
 
 /* ── 전체 지도(RadarMap.tsx) ── */
-.radar-mapwrap { position: relative; width: 100%; background: rgba(14, 15, 18, var(--map-alpha, 1)); border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.radar-mapwrap { position: relative; width: 100%; background: rgba(9, 9, 11, var(--map-alpha, 1)); border: 1px solid var(--border-strong); border-radius: var(--radius-md); overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
 .radar-mapwrap.drag { cursor: grabbing; }
 .radar-mapsvg { width: 100%; height: 100%; display: block; }
 .radar-maptools { position: absolute; top: 4px; right: 4px; display: flex; gap: 3px; }
 /* 지도 크기 편집 — 점선 테두리 + 손잡이(오른쪽·아래·모서리) + 왼쪽 위 '가로 × 세로' 표시. 평소엔 손잡이가 없다(잘못 누름 방지) */
 .radar-mapwrap.editing { outline: 2px dashed var(--gold-bright); outline-offset: -2px; }
-.radar-sizeedit { position: absolute; top: 4px; left: 4px; z-index: 8; max-width: calc(100% - 8px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 3px 6px 3px 8px; background: rgba(0, 0, 0, 0.82); border: 1px solid var(--gold-bright); border-radius: 6px; font-size: var(--card-fs-xs); color: var(--text-primary); cursor: default; }
-.radar-sizeedit .radar-size-val { font-variant-numeric: tabular-nums; color: var(--gold-bright); font-weight: 700; margin-right: 2px; }
-.radar-sizeedit button { font-size: var(--card-fs-xs); padding: 2px 10px; background: rgba(60, 48, 10, 0.9); color: var(--gold-bright); border: 1px solid var(--gold-bright); border-radius: 4px; cursor: pointer; }
-.radar-sizeedit button.ghost { background: transparent; color: var(--text-primary); border-color: var(--border-default); }
+.radar-sizeedit { position: absolute; top: 4px; left: 4px; z-index: 8; max-width: calc(100% - 8px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 8px; background: rgba(20, 20, 22, 0.96); border: 1px solid var(--border-strong); border-radius: var(--radius-md); font-size: var(--card-fs-xs); color: var(--text-primary); cursor: default; }
+.radar-sizeedit .radar-size-val { font-variant-numeric: var(--numeric-tabular); color: var(--gold-bright); font-weight: 700; margin-right: 2px; }
+.radar-sizeedit button { min-height: 28px; font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.radar-sizeedit button:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text-primary); }
+.radar-sizeedit button.ghost { background: transparent; color: var(--text-secondary); border-color: var(--border-default); }
 .radar-rh { position: absolute; z-index: 7; touch-action: none; background: var(--gold-bright); border: 1px solid rgba(0, 0, 0, 0.7); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
 .radar-rh::before { content: ""; position: absolute; inset: -8px; } /* 잡기 쉬운 넓은 손잡이 영역 */
 .radar-rh.r { top: 50%; right: 2px; width: 6px; height: 42px; margin-top: -21px; border-radius: 3px; cursor: ew-resize; }
@@ -1995,16 +2030,16 @@ html, body, #root {
 .radar-rh:hover { background: var(--gold-light, #ffe08a); }
 /* 나란히 보기에서 지도 가로를 줄이면 목록 열이 그만큼 넓어진다 */
 .radar-maprow.capw .radar-side { flex: 1 1 300px; }
-.radar-maptools button { font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.65); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
+.radar-maptools button { font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; min-height: 28px; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .radar-maptools button:hover { border-color: var(--gold-bright); }
-.radar-maptools button.on { border-color: var(--gold-bright); color: var(--gold-bright); background: rgba(60, 48, 10, 0.85); }
+.radar-maptools button.on { border-color: var(--border-emphasis); color: var(--gold-light); background: var(--bg-gold-soft); }
 .radar-mapscale { position: absolute; left: 6px; bottom: 4px; font-size: var(--card-fs-xxs); color: var(--text-muted); pointer-events: none; }
-.radar-layers { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.radar-layers { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 레이어 칩: 켜짐 = 색 점 + 밝은 글자, 꺼짐 = 흐리게 + 취소선(체크박스보다 좁아 미니맵 아래 한 줄에 들어간다) */
 /* 가격 알람 — 카드의 🔔 한 줄과 설정의 목록 */
 .alarm-line { font-size: 0.92em; color: var(--text-secondary); margin: 1px 0 4px; }
 .alarm-edit { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.alarm-edit input { width: 90px; font-variant-numeric: tabular-nums; }
+.alarm-edit input { width: 90px; font-variant-numeric: var(--numeric-tabular); }
 .alarm-list { margin: 2px 0 6px; }
 .alarm-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 0.92em; }
 .alarm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
@@ -2028,18 +2063,19 @@ html, body, #root {
 @keyframes server-notice-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes server-notice-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .rst-traders { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
-.rst-chip { font: inherit; font-size: var(--card-fs-xs); padding: 2px 8px; border-radius: 999px; cursor: pointer; border: 1px dashed var(--border-default); background: transparent; color: var(--text-muted); }
-.rst-chip.on { border: 1px solid var(--gold-bright); background: rgba(212, 175, 55, 0.18); color: var(--text-primary); font-weight: 700; }
+.rst-chip { min-height: 28px; font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; border: 1px dashed var(--border-default); background: transparent; color: var(--text-muted); }
+.rst-chip.on { border: 1px solid var(--border-emphasis); background: var(--bg-gold-soft); color: var(--gold-light); font-weight: 600; }
 .rst-chip:hover { border-color: var(--gold-bright); }
-.radar-chip { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: var(--card-fs-xs); padding: 1px 7px; border: 1px solid var(--border-default); border-radius: 999px; background: rgba(0, 0, 0, 0.35); color: var(--text-primary); cursor: pointer; }
-.radar-chip:not(.on) { color: var(--text-disabled); border-color: var(--border-subtle); } /* 꺼짐 = 흐리게만(취소선은 글자를 읽기 어렵게 했다) */
-.radar-chip:not(.on) .radar-sw { opacity: 0.35; }
-.radar-chip:hover { border-color: var(--gold-bright); }
+.radar-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; min-height: 28px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--surface-subtle); color: var(--text-primary); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.radar-chip:not(.on) { color: var(--text-muted); border-color: var(--border-subtle); background: transparent; }
+.radar-chip:not(.on) .radar-sw { opacity: 0.45; }
+.radar-chip:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.radar-chip.on { border-color: var(--border-emphasis); background: var(--bg-gold-soft); }
 /* 크기 슬라이더(지도 높이) */
 .radar-size { display: inline-flex; align-items: center; gap: 5px; font-size: var(--card-fs-xs); color: var(--text-muted); }
 /* 폭 고정: 카드가 넓어져도 슬라이더 길이가 안 변해야 끄는 손 위치와 값이 어긋나지 않는다 */
 .radar-size input { width: 110px; flex: none; margin: 0; accent-color: var(--gold-bright); cursor: pointer; }
-.radar-size-val { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.radar-size-val { min-width: 3ch; text-align: right; font-variant-numeric: var(--numeric-tabular); color: var(--text-secondary); }
 .radar-mapup { position: absolute; right: 6px; bottom: 4px; font-size: var(--card-fs-xxs); color: var(--text-muted); pointer-events: none; }
 .radar-mapcredit { position: absolute; right: 6px; top: 30px; font-size: var(--card-fs-xxs); color: var(--text-disabled); pointer-events: none; }
 .radar-sw.img { background: #c9b48a; }
@@ -2051,7 +2087,7 @@ html, body, #root {
 .radar-pick-row { display: flex; align-items: center; gap: 6px; font-size: var(--card-fs-sm); padding: 2px 0; cursor: pointer; }
 .radar-pick-row input:disabled + span { opacity: 0.7; }
 /* 직접 퀘스트 추가하기 — 검색 칸 · '이 맵' 표시 */
-.radar-pick-search { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 3px 6px; font-size: var(--card-fs-sm); color: var(--text-primary); background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; }
+.radar-pick-search { width: 100%; min-height: 28px; box-sizing: border-box; margin: 4px 0; padding: 4px 8px; font-size: var(--card-fs-sm); color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
 .radar-pick-here { margin-left: auto; padding: 0 5px; border-radius: 3px; font-size: calc(var(--card-fs-sm) * 0.9); color: var(--gold-light); border: 1px solid currentColor; white-space: nowrap; }
 .radar-maplabel { font-size: calc(9px * var(--map-ts, 1)); fill: var(--text-secondary); paint-order: stroke; stroke: rgba(0, 0, 0, 0.85); stroke-width: 2.5px; pointer-events: none; }
 /* 지도 이름표(탈출구·퀘스트 이름)도 지도 불투명도를 따른다(지도 그림만 투명해지고 글씨가 그대로 남지 않게). 점·화살표 표식은 그대로 */
@@ -2072,7 +2108,7 @@ html, body, #root {
 /* BTR 예상 위치(주황) — 등장 전(wait)은 흐린 점선 */
 .radar-btrguess-mk { cursor: pointer; }
 .radar-mapsvg .radar-btrguess-lbl { fill: #ffab91; font-weight: 700; }
-.radar-sw.quest { background: #f0c040; }
+.radar-sw.quest { background: #e2bf60; }
 .radar-sw.hazard { background: #ff9f1c; }
 .radar-sw.spawn { background: #ff4d4d; }
 .radar-sw.cult { background: #a97cf0; }
@@ -2103,7 +2139,7 @@ html, body, #root {
 .radar-labelrow button { background: rgba(255, 224, 130, 0.14); color: #ffe082; border: 1px solid rgba(255, 224, 130, 0.45); border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .radar-labelrow button:disabled { opacity: 0.35; cursor: default; }
 /* 레이드 시계 — 큰 지도·나란히: 오른쪽 위 도구 줄 맨 앞 / 미니맵: 오른쪽 위 구석(늘 보임, 지도 끌기를 막지 않게 pointer-events 없음) */
-.radar-raidclock { display: inline-flex; align-items: center; font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.65); color: #ffe082; border: 1px solid var(--border-default); border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.radar-raidclock { display: inline-flex; align-items: center; font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.65); color: #ffe082; border: 1px solid var(--border-default); border-radius: 4px; font-weight: 700; font-variant-numeric: var(--numeric-tabular); white-space: nowrap; cursor: default; }
 .radar-raidclock.low { color: #ff8a80; border-color: rgba(255, 138, 128, 0.6); }
 .radar-raidclock-mini { position: absolute; top: 4px; right: 4px; z-index: 2; pointer-events: none; }
 .radar-raidclock-mini .radar-raidclock { font-size: var(--card-fs-xxs); padding: 1px 5px; }
@@ -2177,12 +2213,12 @@ html, body, #root {
 /* Keep the window resize handle at the actual bottom-right corner on either side. */
 .overlay.wide > .wide-resize-handle { position: fixed; right: 12px; bottom: 12px; width: 18px; height: 18px; z-index: 6; }
 /* 지도 나란히 패널: 지도 왼쪽 + 대상 목록 오른쪽 열 */
-.radar-maprow { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.radar-maprow { display: flex; gap: 16px; align-items: flex-start; min-width: 0; }
 .radar-maprow .radar-mapblock { flex: 1 1 auto; min-width: 0; }
-.radar-side { flex: 0 0 300px; overflow: hidden; padding-right: 4px; position: relative; align-self: stretch; }
+.radar-side { flex: 0 0 300px; box-sizing: border-box; overflow: hidden; padding: 0 4px 0 12px; border-left: 1px solid var(--border-default); position: relative; align-self: stretch; }
 /* 안쪽을 절대 위치로 — 목록 길이가 줄 높이를 늘리지 못하게(열 높이 = 왼쪽 지도 덩어리 높이) */
-.radar-side-in { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; }
-.radar-side-ctl { flex: none; display: flex; flex-direction: column; gap: 5px; max-height: 75%; overflow-y: auto; } /* 아주 낮은 창·파티원 5명일 때만 조작부 안에서 넘김(목록은 늘 스크롤 없음) */
+.radar-side-in { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; }
+.radar-side-ctl { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 75%; overflow-y: auto; }
 .radar-fit { flex: 1 1 auto; min-height: 0; overflow: hidden; position: relative; }
 .radar-fit-more { position: absolute; left: 0; right: 0; bottom: 0; font-size: var(--card-fs-xs); color: var(--text-muted); background: linear-gradient(transparent, rgba(20, 20, 20, 0.92) 40%); padding: 6px 2px 2px; }
 /* 나란히: 오른쪽 열 = 조작부 + 들어가는 만큼의 목록(스크롤 없음), 높이는 왼쪽 지도 덩어리를 따른다 */
@@ -2208,7 +2244,7 @@ html, body, #root {
 .overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) .wide-pane { height: calc(100vh - 36px - var(--card-h)); }
 .overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) > .card:not(.wide-pane) { left: 12px; top: calc(100vh - 12px - var(--card-h)); max-height: var(--card-h) !important; }
 .overlay.wide.portrait .radar-maprow { flex-direction: column; align-items: stretch; }
-.overlay.wide.portrait .radar-side { flex: 0 0 auto; height: var(--side-h, 28vh); max-height: var(--side-h, 28vh); }
+.overlay.wide.portrait .radar-side { flex: 0 0 auto; height: var(--side-h, 28vh); max-height: var(--side-h, 28vh); padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--border-default); }
 
 /* 대상 목록: 퀘스트 개별 숨김(✕)과 '숨긴 퀘스트 n개' 복원 줄 */
 .radar-hide { flex: none; background: none; border: 0; color: var(--text-muted); font-size: var(--card-fs-xs); line-height: 1; padding: 0 4px; cursor: pointer; opacity: 0.55; }
@@ -2247,7 +2283,7 @@ html, body, #root {
 .order-row input[type="checkbox"] { width: auto; margin: 0; flex: none; }
 .order-nocheck { display: inline-block; width: 13px; flex: none; } /* 체크 없는 줄(건스미스·칸당 가격)의 자리 맞춤 */
 .order-row button { font-size: var(--card-fs-xs); padding: 1px 6px; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: transparent; color: inherit; cursor: pointer; }
-.order-row button:hover:not(:disabled) { background: rgba(200, 170, 100, 0.15); }
+.order-row button:hover:not(:disabled) { background: rgba(181, 138, 55, 0.15); }
 .order-row button:disabled { opacity: 0.3; cursor: default; }
 
 /* ── 미니맵 모드(게임 위에 지도만) ──────────────────────
@@ -2260,7 +2296,7 @@ html, body, #root {
 .radar-mini .radar-maptools,
 .radar-mini .radar-mapcredit,
 .radar-mini .radar-mapup,
-.radar-mini-tools { opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.radar-mini-tools { opacity: 0; transition: opacity var(--duration-normal) var(--ease-out); pointer-events: none; }
 .radar-mini:hover .radar-maptools,
 .radar-mini:hover .radar-mapcredit,
 .radar-mini:hover .radar-mapup,
@@ -2268,18 +2304,19 @@ html, body, #root {
 .radar-mini .radar-mapscale { opacity: 0.7; }
 .radar-mini-tools { position: absolute; left: 4px; top: 4px; display: flex; gap: 3px; z-index: 2; }
 .radar-mini-tools button,
-.radar-mini-grip { font-size: var(--card-fs-xs); padding: 2px 7px; background: rgba(0, 0, 0, 0.7); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; line-height: 1.4; }
+.radar-mini-grip { min-height: 28px; font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; background: var(--surface-card); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; line-height: 1.4; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .radar-mini-tools button:hover { border-color: var(--gold-bright); }
 .radar-mini-tools button:disabled { opacity: 0.4; cursor: default; }
 .radar-mini-grip { cursor: move; user-select: none; }
 /* 미니맵 맵 선택 — 작은 미니맵(100px)에서도 도구 줄이 넘치지 않게 줄이고, 목록을 연 동안은 도구 줄이 사라지지 않게 */
-.radar-mini-map { min-width: 0; max-width: 110px; flex: 0 1 auto; font-size: var(--card-fs-xs); padding: 1px 2px; background: rgba(0, 0, 0, 0.7); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
+.radar-mini-map { min-width: 0; max-width: 110px; min-height: 28px; flex: 0 1 auto; font: inherit; font-size: var(--card-fs-xs); padding: 4px 6px; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; }
 .radar-mini:focus-within .radar-mini-tools { opacity: 1; pointer-events: auto; }
 
 .radar-mini-msg { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; box-sizing: border-box; font-size: var(--card-fs-xs); color: var(--text-secondary); background: rgba(14, 15, 18, 0.8); border: 1px solid var(--border-default); border-radius: 8px; }
 .radar-mini-stale { position: absolute; left: 6px; bottom: 6px; font-size: var(--card-fs-xxs); color: var(--warning, #e8b84a); background: rgba(0, 0, 0, 0.6); padding: 1px 5px; border-radius: 3px; pointer-events: none; }
-.radar-mini-btn { align-self: flex-start; font-size: var(--card-fs-xs); padding: 3px 9px; background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-.radar-mini-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
+.radar-mini-btn { align-self: flex-start; font-size: var(--card-fs-xs); padding: 5px 9px; min-height: 28px; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.radar-mini-btn:hover { border-color: var(--border-strong); color: var(--text-primary); background: var(--surface-hover); }
+.radar-mini-btn.on { border-color: var(--border-emphasis); color: var(--gold-light); background: var(--bg-gold-soft); }
 .radar-mini .radar-mapwrap { box-sizing: border-box; }
 .radar-mini .radar-maptools { top: auto; bottom: 4px; right: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 8px); }
 .radar-mini-tools { flex-wrap: wrap; max-width: calc(100% - 8px); }
@@ -2294,7 +2331,7 @@ html, body, #root {
 .card > .header > .header-actions > .settings-gear { opacity: max(var(--card-op, 1), 0.5); }
 .card > .settings > * { opacity: var(--card-op, 1); }
 .card > .settings > .settings-row.op-row { opacity: max(var(--card-op, 1), 0.5); }
-.card > .header { border-bottom-color: rgba(200, 170, 100, calc(0.3 * var(--card-op, 1))); }
+.card > .header { border-bottom-color: color-mix(in srgb, var(--border-default) calc(var(--card-op, 1) * 100%), transparent); }
 /* PiP: 창 = 지도 크기 그대로(오버레이 여백 없음) */
 .overlay.pip { padding: 0; }
 /* 미니맵 잠깐 가리기 — 창은 그대로, 그림만(클릭은 App·MiniWindow 가 게임으로 흘려보낸다) */
@@ -2311,14 +2348,19 @@ html, body, #root {
 .radar-friend { cursor: pointer; }
 .radar-friend.flash .radar-friend-dot { animation: radar-friend-flash 0.5s ease-in-out 4; }
 @keyframes radar-friend-flash { 0%, 100% { r: 5.5px; stroke: #000; } 50% { r: 9px; stroke: #fff; } }
-/* 파티 패널 */
-.party { border: 1px solid var(--border-default); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; font-size: var(--card-fs-xs); background: rgba(0, 0, 0, 0.25); }
+/* Party controls reuse the shared compact sizing and token surfaces. */
+.party { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--card-fs-xs); background: var(--surface-card); }
+.party-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 28px; }
+.party-head b { color: var(--text-primary); font-weight: 600; }
 .party-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.party input[type="text"] { background: rgba(0, 0, 0, 0.4); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; padding: 2px 6px; font: inherit; width: 9em; }
-.party input.code { text-transform: uppercase; letter-spacing: 1px; width: 7em; font-family: Consolas, monospace; }
-.party button { font-size: var(--card-fs-xs); padding: 2px 8px; background: rgba(0, 0, 0, 0.45); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
-.party button:hover { border-color: var(--gold-bright); }
-.party-code { font-family: Consolas, monospace; font-size: calc(var(--card-fs) * 1.15); letter-spacing: 2px; color: var(--gold-bright); font-weight: 700; }
+.party input[type="text"] { min-height: 28px; box-sizing: border-box; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 4px 8px; font: inherit; width: 9em; }
+.party input.code { text-transform: uppercase; letter-spacing: 1px; width: 7em; font-family: var(--font-family-mono); }
+.party button { min-height: 28px; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: var(--card-fs-xs); padding: 4px 8px; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.party button:hover { border-color: var(--border-strong); color: var(--text-primary); background: var(--surface-hover); }
+.party .party-close { width: 28px; height: 28px; flex: none; padding: 0; }
+.party .party-close .ui-icon { font-size: 14px; }
+.party :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.party-code { font-family: var(--font-family-mono); font-size: calc(var(--card-fs) * 1.15); letter-spacing: 2px; color: var(--gold-bright); font-weight: 700; }
 .party-mem { display: flex; align-items: center; gap: 6px; }
 .party-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #000; flex: none; }
 .party-mem .st { margin-left: auto; color: var(--text-muted); }
@@ -2329,7 +2371,7 @@ html, body, #root {
 /* 나란히: 왼쪽 열 = 지도 + 아래 조작부(가로로 나란히), 오른쪽 열 = 목록만(열 높이 전부). 지도 높이는 Radar.tsx 가 실측으로 정한다 */
 .radar-leftcol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .wide-pane .radar-leftcol .radar-mapblock { flex: none; }
-.radar-under { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.radar-under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
 .radar-under > .radar-foot { flex: 0 1 auto; }
 .radar-under > .party, .radar-under > .radar-help { flex: 1 1 100%; }
 .overlay.wide.portrait .radar-leftcol { flex: none; }
@@ -2354,10 +2396,10 @@ html, body, #root {
 .party-alias-btn:hover { border-color: var(--border, #3a3f4a); color: inherit; }
 .party-alias { width: 9em; font-size: 0.95em; }
 /* 시작 카드(처음 5분) + 설정 맨 위 사용 설명서 버튼 */
-.start-card { margin: 4px 0 2px; padding: 8px 10px; border: 1px solid rgba(200, 170, 100, 0.35); border-radius: var(--radius-md); background: rgba(200, 170, 100, 0.08); font-size: var(--card-fs-sm); word-break: keep-all; overflow-wrap: anywhere; } /* '스크린샷'이 '스크린 / 샷'으로 끊기지 않게 */
+.start-card { margin: 4px 0 2px; padding: 8px 10px; border: 1px solid rgba(181, 138, 55, 0.35); border-radius: var(--radius-md); background: rgba(181, 138, 55, 0.08); font-size: var(--card-fs-sm); word-break: keep-all; overflow-wrap: anywhere; } /* '스크린샷'이 '스크린 / 샷'으로 끊기지 않게 */
 .start-title { color: var(--gold-light); font-weight: 700; margin-bottom: 6px; }
 .start-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-.start-key { flex: none; min-width: 52px; text-align: center; padding: 2px 7px; border: 1px solid var(--gold-light); border-radius: 6px; color: var(--gold-light); font-weight: 700; font-family: Consolas, monospace; font-size: 0.95em; }
+.start-key { flex: none; min-width: 52px; text-align: center; padding: 2px 7px; border: 1px solid var(--gold-light); border-radius: 6px; color: var(--gold-light); font-weight: 700; font-family: var(--font-family-mono); font-size: 0.95em; }
 .start-key svg { vertical-align: -2px; }
 .start-actions { display: flex; gap: 6px; margin-top: 8px; }
 .start-manual { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-left: 0; padding: 4px 8px; border-color: var(--gold-light); color: var(--gold-light); }
@@ -2375,7 +2417,7 @@ html, body, #root {
 .settings-sub.hotkey-bare-warn { color: var(--warning); } /* 글자 키 하나 단축키 경고 */
 
 /* 마우스를 올리면 비켜 주기 — 투명(클릭 투과는 폴링이 함께 켠다) */
-.overlay.dodge { opacity: 0; transition: opacity 0.12s ease-out; }
+.overlay.dodge { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 
 /* 피드백 개인 답장 배너(공지 배너 모양 + 세로 배치) */
 .reply-banner { align-items: flex-start; gap: 8px; }
@@ -2392,7 +2434,7 @@ html, body, #root {
    카드(스크롤 칸) 위에 붙여 두고, 지도 위에 겹쳐도 읽히게 같은 검정 바탕에 금색을 얹어 불투명하게 */
 .tour:not(.tour-resume) { position: sticky; top: 0; z-index: 30; background: linear-gradient(var(--bg-gold-soft), var(--bg-gold-soft)), rgb(20, 20, 20); }
 .tour-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.tour-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tour-count { color: var(--text-muted); font-variant-numeric: var(--numeric-tabular); }
 .tour-skip { background: none; border: 0; color: var(--text-muted); cursor: pointer; font: inherit; padding: 0 2px; text-decoration: underline; }
 .tour-skip:hover { color: var(--text-primary); }
 .tour-arrow { color: var(--gold-bright); font-size: 0.92em; margin-bottom: 2px; }
@@ -2419,13 +2461,14 @@ html, body, #root {
 .settings-tabs {
   display: flex;
   flex-wrap: wrap; /* 좁은 폭·큰 글자에서 탭 이름이 잘리지 않게 두 줄로 */
-  gap: 2px;
-  margin: 2px -2px 2px;
-  border-bottom: 1px solid rgba(200, 170, 100, 0.25);
+  gap: 4px;
+  margin: 0 -4px 4px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border-default);
   position: sticky;
-  top: -6px;
+  top: -10px;
   z-index: 2;
-  background: rgb(30, 30, 30);
+  background: var(--surface-card);
 }
 .settings-tab {
   flex: 1 1 auto;
@@ -2436,20 +2479,20 @@ html, body, #root {
   color: var(--text-muted);
   font: inherit;
   font-size: var(--card-fs-sm, inherit);
-  padding: 5px 2px 4px;
+  padding: 8px 4px 7px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.settings-tab:hover { color: var(--text, #e8e2d0); }
-.settings-tab.on { color: var(--gold-text); border-bottom-color: var(--gold-text); font-weight: 600; }
+.settings-tab:hover { color: var(--text-primary); }
+.settings-tab.on { color: var(--gold-text); border-bottom-color: var(--gold); font-weight: 600; }
 /* 탭 바로 아래 첫 묶음 이름은 위 줄을 긋지 않는다(탭 밑줄과 겹침) */
 .settings-tabs + .settings-section-header { border-top: 0; margin-top: 2px; }
 /* 설명 글: 기본은 접힘. ⓘ 를 누른 항목 뒤의 것만 보인다. 경고(auto-off)·keep 은 늘 보임 */
 .settings .settings-sub:not(.keep):not(.auto-off):not(.info-shown),
 .settings .settings-hint:not(.keep):not(.info-shown) { display: none; }
-.settings .info-shown { border-left: 2px solid rgba(200, 170, 100, 0.35); padding-left: 7px; margin-left: 2px; }
+.settings .info-shown { border-left: 2px solid var(--gold); padding-left: 8px; margin-left: 2px; }
 .set-i {
   display: inline-block;
   width: 15px;
@@ -2471,7 +2514,7 @@ html, body, #root {
 /* 윗설정에 딸린 설정 */
 .settings-row.settings-child > label { padding-left: 14px; opacity: 0.85; }
 /* 고급·긴 목록 접는 칸 */
-.settings-adv { border-top: 1px solid rgba(200, 170, 100, 0.15); margin-top: 6px; padding-top: 4px; }
+.settings-adv { border-top: 1px solid var(--border-subtle); margin-top: 8px; padding-top: 8px; }
 .settings-adv > summary { color: var(--text-muted); font-size: var(--card-fs-xs); cursor: pointer; padding: 2px 0; user-select: none; }
 .settings-adv > summary:hover { color: var(--gold-text); }
 .settings-adv[open] { display: flex; flex-direction: column; gap: 4px; }
@@ -2498,3 +2541,14 @@ html, body, #root {
 /* 파티 패널의 '같이 할 맵' 추천 줄 */
 .party-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .party-rec .radar-chip { font-size: 11px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

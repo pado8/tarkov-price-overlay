@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "clock" | "map" | "wideMap" | "gear" | "x" | "minimize" | "pin" | "keyboard" | "back"
+  | "users"
   // 본문 섹션: 구매처·교환으로 얻기·이 아이템으로 교환·은신처 제작·재료로 쓰이는 제작·건스미스·은신처 업그레이드·탄약 비교·퀘스트·칸·무게·위키·잠금·완료·열쇠
   | "store" | "exchange" | "send" | "hammer" | "flask" | "wrench" | "hideout" | "target" | "quests" | "box" | "scale" | "book" | "lock" | "check" | "key"
   // 설정·배너: 피드백·서비스 상태·후원·캡처 영역·첨부·경고·업데이트·다운로드·진행 중·마우스 단축키·지도 회전
@@ -31,6 +32,12 @@ const PATHS: Record<Exclude<IconName, "wideMap">, ReactNode> = {
     </g>
   ),
   x: <path d="M4 4l8 8M12 4l-8 8" />,
+  users: (
+    <>
+      <circle cx="5.5" cy="5" r="2.5" />
+      <path d="M1.5 13.5v-1a4 4 0 0 1 8 0v1M10 3.2a2.5 2.5 0 0 1 0 4.7M10.5 9.5a3.7 3.7 0 0 1 4 3.7v.3" />
+    </>
+  ),
   // 창 내리기(트레이로 숨김) — 윈도우 최소화 기호처럼 아래쪽 가로줄. ✕ 는 '종료'로 읽혀서 쓰지 않는다
   minimize: <path d="M3.5 11.5h9" />,
   pin: (

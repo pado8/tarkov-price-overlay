@@ -2,7 +2,7 @@
 // 게임 스크린샷 파일명의 좌표·방향 + 게임 로그로 판정한 맵 + tarkov.dev 좌표.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PYTHON_API } from "./engine";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Strings as LiteralStrings } from "./i18n";
 import { RadarMap, loadJson, LAYER_KEY, DEFAULT_LAYERS } from "./RadarMap";
@@ -243,7 +243,22 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   const [capKey, capWKey] = capKeys ?? [WIDE_MAP_CAP_KEY, WIDE_MAP_CAPW_KEY];
   const openedAt = useRef(Date.now()); // 지도를 연 시각(10초 안에 닫으면 mcq)
   const [showParty, setShowParty] = useState(false);
+  const partyButtonRef = useRef<HTMLButtonElement>(null);
   const [showHelp, setShowHelp] = useState(false); // 지도 사용법 — 나란히에선 파티 창과 같은 자리에 떠서 하나를 열면 다른 하나를 닫는다
+  const closeParty = useCallback(() => {
+    setShowParty(false);
+    requestAnimationFrame(() => partyButtonRef.current?.focus());
+  }, []);
+  useEffect(() => {
+    if (!showParty) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closeParty();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showParty, closeParty]);
   // 파티 창을 열면 그 창이 다 보이게 카드를 필요한 만큼만 스크롤(작은 창·안내 상자가 있으면 아래가 걸친다).
   // 나란히 모드에선 이미 보이는 자리라 그대로
   useEffect(() => {
@@ -786,14 +801,18 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
   // 파티·미니맵 버튼 — 지도가 그려질 때는 지도 아래 도구 줄(레이드 준비·내 라벨·지도 크기 옆)로, 지도가 아직 없을 때
   // (스크린샷·맵 없음 — 레이드 전에 파티 방부터 들어가는 경우)는 맵 선택 줄에 둔다
   const partyBtn = party && (
-    <button type="button" className={`radar-mini-btn radar-party-btn${showParty || party.code ? " on" : ""}`} onClick={() => {
-      if (!showParty) stat("pbc");
-      if (!showParty && fill) setShowHelp(false);
+    <button ref={partyButtonRef} type="button" className={`radar-mini-btn radar-party-btn${showParty || party.code ? " on" : ""}`} onClick={() => {
+      if (showParty) {
+        closeParty();
+        return;
+      }
+      stat("pbc");
+      if (fill) setShowHelp(false);
       // 아래 줄을 접어 둔 채 누르면 파티 창이 그 안에 있어 안 보인다 — 접힌 것을 펴고 연다
-      if (fill && hideUnder) { try { localStorage.setItem(HIDE_UNDER_KEY, "0"); } catch {} setHideUnder(false); setShowParty(true); return; }
-      setShowParty((v) => !v);
+      if (fill && hideUnder) { try { localStorage.setItem(HIDE_UNDER_KEY, "0"); } catch {} setHideUnder(false); }
+      setShowParty(true);
     }} aria-expanded={showParty} data-tool="party">
-      👥 {t.partyBtn}
+      <Icon name="users" /> {t.partyBtn}
       {party.code ? ` · ${party.friends.filter((f) => f.online).length + 1}` : ""}
     </button>
   );
@@ -874,7 +893,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
           )}
           {withBtns && sideBtns}
         </div>
-        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} onPickMap={onPickMap} />}
+        {party && showParty && <PartyPanel party={party} t={t} maps={data.maps} mapId={mapId} onPickMap={onPickMap} onClose={closeParty} />}
       </>
   );
   const toolbar = toolbarOf(false); // 지도가 있는 화면 — 버튼은 도구 줄에
@@ -1009,7 +1028,8 @@ function error(data: RadarState, t: Strings) {
   return data.error ? <div className="radar-warn">{t.radarDataError}</div> : null;
 }
 
-function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void }) {
+function PartyPanel({ party, t, maps, mapId, onPickMap, onClose }: { party: PartyApi; t: Strings; maps: { id: string; name: string }[]; mapId: string | null; onPickMap?: (id: string | null) => void; onClose: () => void }) {
+  const titleId = useId();
   const recSeen = useRef(false); // 추천 줄 노출 지표(pq)는 패널을 연 동안 한 번만
   const [codeIn, setCodeIn] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1042,9 +1062,14 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
     setCodeIn("");
   };
   return (
-    <div className="party">
+    <div className="party" role="region" aria-labelledby={titleId}>
+      <div className="party-head">
+        <b id={titleId}>{t.partyTitle}</b>
+        <button type="button" className="party-close" onClick={onClose} aria-label={t.partyClose} title={t.partyClose}>
+          <Icon name="x" />
+        </button>
+      </div>
       <div className="party-row">
-        <b>{t.partyTitle}</b>
         {/* 내 닉네임을 어디서 바꾸는지 알 수 있게 라벨 + 방 안에선 안내 한 줄 */}
         <span className="party-name-lbl">{t.partyMyName}</span>
         <input
@@ -1140,7 +1165,10 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                    if (e.key === "Escape") setEditMid(null);
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setEditMid(null);
+                    }
                   }}
                   aria-label={t.partyAlias}
                 />
