@@ -251,14 +251,104 @@ const PINS: Readonly<Record<string, readonly BpDocPin[]>> = {
   ],
 };
 
+// 시즌 2 에 새로 확인된 자리. 위 목록에 없는 곳만 더한다(위 목록과 6m 안에서 겹치는 곳은 뺐다).
+// 게임 자료에 있는 자리이거나, 서로 다른 두 조사에서 같은 종류 문서가 같은 자리(6m 안)로 확인된 곳만 싣는다. 높이를 몰라 층은 건물 층이 확인된 곳만 적었다.
+// 지도 그림 밖이나 걸을 수 없는 곳에 찍히는 자리는 좌표를 믿을 수 없어 뺐다.
+const PINS_S2: Readonly<Record<string, readonly BpDocPin[]>> = {
+  "customs": [
+    [237, 158.7, null, "Project"],
+  ],
+  "factory": [
+    [32.2, 17.5, null, "Blueprints"],
+    [-21.1, 48.7, null, "Blueprints"],
+    [74.5, -36.7, null, "Blueprints"],
+    [69.5, -20.9, null, "Blueprints"],
+    [39.7, 22, null, "Blueprints"],
+    [-22.8, 59.7, null, "Blueprints"],
+    [1, -36.8, null, "Blueprints"],
+    [-1.3, 49, null, "Project"],
+    [45.9, 29.9, null, "Project"],
+  ],
+  "ground-zero": [
+    [102.4, 139.9, null, "Medical"],
+    [120, 186.4, null, "Medical"],
+    [172.6, -0.9, null, "Medical"],
+    [180, 26.5, null, "Medical"],
+    [125.1, 290.8, null, "User"],
+    [39.1, 146.2, null, "User"],
+    [107.3, 140.2, null, "User"],
+  ],
+  "interchange": [
+    [-173.2, -63.8, "First_Floor", "Blueprints"],
+    [40.3, -205.8, null, "Financial"],
+    [8.3, -138.2, "First_Floor", "Financial"],
+    [8.6, -57.4, "First_Floor", "Financial"],
+  ],
+  "lighthouse": [
+    [-34.2, -293, null, "Personnel"],
+    [95.2, -784.5, null, "Personnel"],
+    [-29.8, 319.8, null, "Personnel"],
+    [18.8, 306.2, null, "Personnel"],
+    [-143.9, 417.2, null, "Personnel"],
+    [99.1, -792.2, null, "Technical"],
+    [-42.1, -285.7, null, "Technical"],
+    [-21.5, 312, null, "Technical"],
+  ],
+  "reserve": [
+    [14.9, -29.4, null, "Personnel"],
+    [-164.7, 35.8, null, "Personnel"],
+    [148, -234.9, null, "Personnel"],
+    [-161, 68.4, null, "Personnel"],
+    [-122.1, 93.5, null, "Personnel"],
+    [-114.1, 91.8, null, "Personnel"],
+    [-43.4, 185.7, null, "Project"],
+    [-123.1, 95.7, null, "Project"],
+  ],
+  "shoreline": [
+    [-154.3, -121.9, null, "Technical"],
+    [-848, -1.6, null, "Technical"],
+    [-604.4, 468.2, null, "Technical"],
+    [-111.3, -17.6, null, "Technical"],
+    [-157.2, -152.7, null, "Technical"],
+    [-140.1, -303.8, null, "Technical"],
+    [-187.3, 133.5, null, "Technical"],
+    [-504.4, 250.3, null, "Test"],
+    [-165.3, -146.6, null, "Test"],
+    [-639.2, -641.1, null, "Test"],
+    [-152.8, -289, null, "Test"],
+    [-248.6, 169.6, null, "Test"],
+    [-645.5, -630.3, null, "Test"],
+    [-249.7, 163.7, null, "Test"],
+  ],
+  "woods": [
+    [-1.6, -81.4, null, "Technical"],
+    [-210.5, 217.7, null, "Technical"],
+    [-54.5, -501.5, null, "Technical"],
+    [-448.3, -444.5, null, "Technical"],
+    [226.6, -701, null, "Technical"],
+    [280, -434.2, null, "Test"],
+    [-27, 47.5, null, "Test"],
+    [58.3, -51, null, "Test"],
+    [235.6, -78.7, null, "Test"],
+    [-196.1, 214.8, null, "Test"],
+    [-199.4, 186.4, null, "Test"],
+  ],
+};
+// 맵별로 위 두 목록을 한 번만 이어 붙여 둔다(같은 맵을 다시 물어도 같은 배열)
+const ALL: Readonly<Record<string, readonly BpDocPin[]>> = Object.fromEntries(
+  [...new Set([...Object.keys(PINS), ...Object.keys(PINS_S2)])].map((m) => [m, [...(PINS[m] ?? []), ...(PINS_S2[m] ?? [])]]),
+);
+
 // 같은 지도의 변형(엔진 radar.MAP_BASE 와 같은 묶음) — 문서 자리도 원래 맵과 같다
 const VARIANT: Readonly<Record<string, string>> = { "night-factory": "factory", "infected-factory": "factory", "ground-zero-21": "ground-zero", "ground-zero-tutorial": "ground-zero", "the-lab-dark": "the-lab", "infected-lab": "the-lab" };
 
 /** 그 맵의 배틀 패스 문서 자리. 야간·감염 공장은 공장, 그라운드 제로 21+ 는 그라운드 제로, 연구소 (Dark) 는 연구소와 같은 자리. */
 export function bpDocsForMap(slug: string | null | undefined): readonly BpDocPin[] {
   const s = slug ? VARIANT[slug] ?? slug : slug;
-  return s && Object.prototype.hasOwnProperty.call(PINS, s) ? PINS[s] : [];
+  return s && Object.prototype.hasOwnProperty.call(ALL, s) ? ALL[s] : [];
 }
 
 /** 시험용: 자료가 있는 맵 목록 */
-export const BP_DOC_MAPS: readonly string[] = Object.keys(PINS);
+export const BP_DOC_MAPS: readonly string[] = Object.keys(ALL);
+/** 시험용: 시즌 2 에 더한 자리 수 */
+export const BP_DOC_S2_COUNT: number = Object.values(PINS_S2).reduce((n, v) => n + v.length, 0);

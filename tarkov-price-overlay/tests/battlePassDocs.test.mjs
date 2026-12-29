@@ -3,12 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-// 배틀 패스 문서 자리(src/battlePassDocs.ts) — 원본 szepiz CC0 자료 216곳, 층 id 는 이 앱 지도 층 id.
+// 배틀 패스 문서 자리(src/battlePassDocs.ts) — 처음 목록 216곳(원본 szepiz CC0 자료) + 시즌 2 에 더한 자리, 층 id 는 이 앱 지도 층 id.
 const source = await readFile(new URL("../src/battlePassDocs.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { bpDocsForMap, BP_DOC_MAPS, BP_DOC_IDS } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { bpDocsForMap, BP_DOC_MAPS, BP_DOC_IDS, BP_DOC_S2_COUNT } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const i18n = await readFile(new URL("../src/i18n.ts", import.meta.url), "utf8");
 
 // 맵별로 쓸 수 있는 층 id(엔진 radar.map_image_meta 의 layers[].g)
@@ -26,11 +26,21 @@ const FLOORS = {
   woods: [],
 };
 
-test("자료: 11개 맵 216곳, 종류 8가지", () => {
+// 맵별 처음 목록의 자리 수(그 뒤가 시즌 2 에 더한 자리)
+const FIRST = { customs: 19, factory: 22, "ground-zero": 19, interchange: 29, lighthouse: 17, reserve: 15, shoreline: 9, "streets-of-tarkov": 16, "the-lab": 22, "the-labyrinth": 29, woods: 19 };
+
+test("자료: 11개 맵, 처음 216곳 + 시즌 2 에 더한 62곳, 종류 8가지", () => {
   assert.deepEqual([...BP_DOC_MAPS].sort(), Object.keys(FLOORS).sort());
   const all = BP_DOC_MAPS.flatMap((m) => bpDocsForMap(m));
-  assert.equal(all.length, 216);
+  assert.equal(BP_DOC_S2_COUNT, 62);
+  assert.equal(all.length, 216 + BP_DOC_S2_COUNT);
   assert.equal(new Set(all.map((p) => p[3])).size, 8);
+  // 더한 자리는 처음 목록과 겹치지 않는다(같은 맵에서 6m 안에 처음 목록의 자리가 없다)
+  for (const m of BP_DOC_MAPS) {
+    const pins = bpDocsForMap(m);
+    const first = pins.slice(0, pins.length - (pins.length - FIRST[m]));
+    for (const [x, z] of pins.slice(FIRST[m])) assert.ok(!first.some(([a, b]) => Math.hypot(a - x, b - z) < 6), `${m} ${x},${z}`);
+  }
   for (const [, , , k] of all) assert.match(BP_DOC_IDS[k], /^[0-9a-f]{24}$/);
 });
 
