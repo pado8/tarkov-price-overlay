@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 
 import cv2
 import easyocr
@@ -56,12 +57,50 @@ def _migrate_legacy_models() -> None:
 _migrate_legacy_models()
 
 _readers: dict[tuple[str, ...], easyocr.Reader] = {}
+_reader_lock = threading.Lock()
+
+
+def _load_craft(path, quantize):
+    from easyocr.detection import CRAFT, copyStateDict
+
+    # Building the VGG backbone normally allocates a large temporary classifier
+    # that CRAFT discards. Construct only metadata, then attach the real weights.
+    with torch.device("meta"):
+        net = CRAFT()
+    # EasyOCR 1.7.2 verifies the bundled legacy checkpoint in getDetectorPath
+    # before initDetector. Its pre-zip format requires the same loader as EasyOCR.
+    weights = torch.load(path, map_location="cpu", weights_only=False)
+    net.load_state_dict(copyStateDict(weights), strict=True, assign=True)
+    if any(t.is_meta for t in (*net.parameters(), *net.buffers())):
+        raise RuntimeError("Incomplete CRAFT weights")
+    if quantize:
+        torch.quantization.quantize_dynamic(net, dtype=torch.qint8, inplace=True)
+    return net.eval()
+
+
+class _Reader(easyocr.Reader):
+    def initDetector(self, detector_path):
+        if self.device == "cpu" and self.detect_network == "craft":
+            # Only the recognizer changes with language. Each reader still sets
+            # up its own detection callbacks and language-specific dictionaries.
+            for other in _readers.values():
+                if other.device == self.device and other.detect_network == self.detect_network:
+                    return other.detector
+            try:
+                return _load_craft(detector_path, self.quantize)
+            except (TypeError, AttributeError, ImportError, RuntimeError, NotImplementedError) as exc:
+                print(f"[ocr] using standard EasyOCR detector loader: {exc!r}")
+        return super().initDetector(detector_path)
 
 
 def _get_reader(langs: tuple[str, ...]) -> easyocr.Reader:
-    if langs not in _readers:
+    if langs in _readers:
+        return _readers[langs]
+    with _reader_lock:
+        if langs in _readers:
+            return _readers[langs]
         print(f"[ocr] loading reader langs={langs} from {MODEL_DIR}")
-        _readers[langs] = easyocr.Reader(
+        _readers[langs] = _Reader(
             list(langs),
             gpu=False,
             model_storage_directory=MODEL_DIR,
