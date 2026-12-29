@@ -127,6 +127,19 @@ html, body, #root {
   max-height: calc(100vh - 24px);
   overflow-y: auto;
 }
+/* 스크롤 막대 기본 모양 — 앱 전체. 새로 만든 스크롤 칸이 윈도우 기본 막대로 나오지 않게(칸별 규칙이 있으면 그쪽이 우선) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-gold-chip);
+  border-radius: var(--radius-sm);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .card::-webkit-scrollbar {
   width: 6px;
 }
