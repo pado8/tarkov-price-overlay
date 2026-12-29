@@ -70,6 +70,26 @@ export function clearManualStarted(mode?: QuestModeKey): void {
   save(mode ? { ...all, [mode]: [] } : {});
 }
 
+/** 임시 번호로 넣어 둔 퀘스트가 게임 번호를 찾아 옮겨 갔으면 저장값도 새 번호로 고친다(엔진이 알려 준다).
+ *  고친 뒤 목록을 돌려준다 — 바뀐 것이 없으면 null. */
+export function renameIds(all: Record<string, string[]>, renamed?: Record<string, string> | null): Record<string, string[]> | null {
+  if (!renamed || typeof renamed !== "object") return null;
+  let changed = false;
+  const out: Record<string, string[]> = {};
+  for (const [m, ids] of Object.entries(all)) {
+    if (!Array.isArray(ids)) continue;
+    const next = [...new Set(ids.map((x) => (typeof renamed[x] === "string" ? renamed[x] : x)))];
+    if (next.length !== ids.length || next.some((x, i) => x !== ids[i])) changed = true;
+    out[m] = next;
+  }
+  return changed ? out : null;
+}
+
+function applyRenamed(renamed?: Record<string, string> | null): void {
+  const next = renameIds(loadManualStarted(), renamed);
+  if (next) save(next);
+}
+
 /** 엔진에 지금 목록을 넘긴다(엔진은 메모리에만 들고 있어 시작 때·바뀔 때·몇 분마다).
  *  한 번에 하나씩만 보낸다 — 빠르게 두 번 누르면 먼저 보낸 옛 목록이 나중에 처리돼 엔진 목록을 덮을 수 있다.
  *  보내는 중에 또 불리면 끝난 뒤 그때의 최신 목록으로 한 번 더 보낸다. */
@@ -84,11 +104,12 @@ export function syncManualStarted(): Promise<void> {
     do {
       syncAgain = false;
       try {
-        await fetch(`${PYTHON_API}/quests/manual-started`, {
+        const r = await fetch(`${PYTHON_API}/quests/manual-started`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ by_mode: loadManualStarted() }),
         });
+        applyRenamed(((await r.json()) as { renamed?: Record<string, string> })?.renamed);
       } catch {}
     } while (syncAgain);
     syncing = null;

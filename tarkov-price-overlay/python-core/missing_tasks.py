@@ -46,6 +46,13 @@ def tasks() -> dict:
     return t if isinstance(t, dict) else {}
 
 
+def aliases() -> dict:
+    """{옛 임시 id: 게임 id} — 게임 번호를 모를 때 임시 id 로 넣었던 퀘스트가 번호를 찾아 옮겨 간 표.
+    앱에 저장된 옛 id(손 표시)를 새 id 로 읽는 데 쓴다."""
+    a = data().get("aliases")
+    return a if isinstance(a, dict) else {}
+
+
 def merge_tasks(got: dict) -> dict:
     """받은 {id: 퀘스트}에 빠진 보충 퀘스트를 더한 사본(받은 것이 이긴다). 받은 것이 비면 그대로(문서를 못 받은 것)."""
     if not got:

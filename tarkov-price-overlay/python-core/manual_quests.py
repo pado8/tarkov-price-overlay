@@ -18,19 +18,30 @@ _lock = threading.Lock()
 _by_mode: dict[str, set[str]] = {m: set() for m in MODES}
 
 
-def set_all(by_mode: dict) -> None:
-    """앱이 넘긴 모드별 목록으로 통째로 바꾼다(형식이 틀린 값은 버림)."""
+def set_all(by_mode: dict) -> dict:
+    """앱이 넘긴 모드별 목록으로 통째로 바꾼다(형식이 틀린 값은 버림).
+    옛 임시 id 는 게임 id 로 읽고, 그렇게 바꾼 것을 {옛 id: 게임 id} 로 돌려준다(앱이 저장값을 고친다)."""
+    try:
+        import missing_tasks
+
+        al = missing_tasks.aliases()
+    except Exception:  # noqa: BLE001 — 표를 못 읽으면 넘긴 그대로
+        al = {}
+    renamed: dict[str, str] = {}
     clean: dict[str, set[str]] = {m: set() for m in MODES}
     if isinstance(by_mode, dict):
         for m in MODES:
             ids = by_mode.get(m)
             if isinstance(ids, list):
-                clean[m] = {i for i in ids if isinstance(i, str) and _ID_RE.match(i)}
+                ok = [i for i in ids if isinstance(i, str) and _ID_RE.match(i)]
+                renamed.update({i: al[i] for i in ok if isinstance(al.get(i), str)})
+                clean[m] = {renamed.get(i, i) for i in ok}
                 if len(clean[m]) > _MAX_PER_MODE:
                     clean[m] = set(sorted(clean[m])[:_MAX_PER_MODE])
     with _lock:
         _by_mode.clear()
         _by_mode.update(clean)
+    return renamed
 
 
 def get(mode: str) -> set[str]:

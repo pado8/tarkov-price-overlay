@@ -2848,8 +2848,7 @@ def quests_manual_started(req: ManualStarted) -> dict:
     """앱이 손으로 '진행 중' 표시한 퀘스트(모드별)를 넘긴다 — 지도·카드·사이트 연동이 게임 로그의 진행 중에 더한다(manual_quests.py)."""
     import manual_quests
 
-    manual_quests.set_all(req.by_mode)
-    return {"ok": True}
+    return {"ok": True, "renamed": manual_quests.set_all(req.by_mode)}
 
 
 @app.get("/quests/candidates", dependencies=[Depends(_require_app_origin)])
