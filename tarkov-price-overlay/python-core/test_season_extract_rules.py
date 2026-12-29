@@ -38,6 +38,7 @@ eq("실린 자료: 우즈·인터체인지", (sorted(E.season_rules("woods")), s
    (["bridgevex", "northernunroadblock", "outskirts", "ruafgate", "unroadblock", "zb016"], ["emercomcheckpoint", "exittorailway", "powerstationvex", "railwayexfil", "roadsidepipeline"]))
 eq("우즈 북쪽 UN 탈출구: 배낭 조건", E.season_rules("woods")["northernunroadblock"], {"gear": "nopack"})
 eq("우즈 Outskirts: GPS 아이템 조건", E.season_rules("woods")["outskirts"], {"gear": "gps"})
+eq("해안선 Path to Lighthouse: GPS 아이템 조건(실제 탈출구 이름에 이어짐)", E.season_rules("shoreline").get(E.lookup("shoreline", "Path to Lighthouse")[2]), {"gear": "gps"})
 eq("우즈 Outskirts: 탈출구 표의 키와 같음", E.lookup("woods", "Outskirts")[2], "outskirts")
 al = R.exfil_aliases("woods", "en")
 eq("화면 이름 Abandoned UN Post → 지도의 북쪽 UN 탈출구", E.lookup("woods", al.get("Abandoned UN Post"))[2], "northernunroadblock")
@@ -53,7 +54,7 @@ clear()
 for slug, want in (("customs", {"crossroads", "dormsvex", "trailerpark", "zb1011", "railroadtoreserve"}),
                    ("woods", {"unroadblock", "bridgevex", "northernunroadblock", "outskirts", "zb016", "ruafgate"}),
                    ("interchange", {"emercomcheckpoint", "powerstationvex", "roadsidepipeline", "railwayexfil", "exittorailway"}),
-                   ("shoreline", {"roadtonorthvex", "roadtocustoms", "tunnel", "railwaybridge", "pierboat"}),
+                   ("shoreline", {"roadtonorthvex", "roadtocustoms", "tunnel", "railwaybridge", "pierboat", "pathtolighthouse"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch", "nakatanibasementstairs", "emercomcheckpoint"})):
     doc = R.map_features(slug, "en", "pvp-season")
     eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if _season_only(x)}, want)

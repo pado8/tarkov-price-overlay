@@ -102,6 +102,10 @@
    {
     "name": "Pier Boat",
     "late": true
+   },
+   {
+    "name": "Path to Lighthouse",
+    "gear": "gps"
    }
   ],
   "ground-zero": [
