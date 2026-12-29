@@ -7,6 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Strings as LiteralStrings } from "./i18n";
 import { RadarMap, loadJson, LAYER_KEY, DEFAULT_LAYERS } from "./RadarMap";
 import { useStorageSync } from "./storageSync";
+import { QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 import { SetupCheck, SafetyNote } from "./SetupCheck";
 import type { Layers } from "./RadarMap";
 import { Icon } from "./Icon";
@@ -485,6 +486,12 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       localStorage.setItem(FIXED_KEY, v ? "1" : "0");
     } catch {}
   };
+  // 숨긴 퀘스트의 번호가 새 번호로 옮겨지면 저장값을 다시 읽는다(옛 번호로 다시 저장하지 않게)
+  useEffect(() => {
+    const h = () => setHiddenQ(loadHidden());
+    window.addEventListener(QUEST_IDS_RENAMED_EVT, h);
+    return () => window.removeEventListener(QUEST_IDS_RENAMED_EVT, h);
+  }, []);
   // 다른 창(미니맵 창 ↔ 본 창)이 바꾼 칩·숨긴 퀘스트·표시 방식을 바로 따른다
   useStorageSync({
     [LAYER_KEY]: () => setLayers(loadJson(LAYER_KEY, DEFAULT_LAYERS)),

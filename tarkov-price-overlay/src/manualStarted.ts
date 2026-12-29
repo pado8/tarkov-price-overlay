@@ -4,6 +4,7 @@
 // 로그에 그 퀘스트의 완료·실패가 오면 지도 응답(manual_resolved)으로 알려 와 여기서 지운다.
 import { PYTHON_API } from "./engine";
 import { stat } from "./statBus";
+import { applyQuestIdRename, QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 
 export const MANUAL_STARTED_KEY = "tarkov.manualQuestStarted";
 const EVT = "tarkov-manual-started";
@@ -70,24 +71,13 @@ export function clearManualStarted(mode?: QuestModeKey): void {
   save(mode ? { ...all, [mode]: [] } : {});
 }
 
-/** 임시 번호로 넣어 둔 퀘스트가 게임 번호를 찾아 옮겨 갔으면 저장값도 새 번호로 고친다(엔진이 알려 준다).
- *  고친 뒤 목록을 돌려준다 — 바뀐 것이 없으면 null. */
-export function renameIds(all: Record<string, string[]>, renamed?: Record<string, string> | null): Record<string, string[]> | null {
-  if (!renamed || typeof renamed !== "object") return null;
-  let changed = false;
-  const out: Record<string, string[]> = {};
-  for (const [m, ids] of Object.entries(all)) {
-    if (!Array.isArray(ids)) continue;
-    const next = [...new Set(ids.map((x) => (typeof renamed[x] === "string" ? renamed[x] : x)))];
-    if (next.length !== ids.length || next.some((x, i) => x !== ids[i])) changed = true;
-    out[m] = next;
-  }
-  return changed ? out : null;
-}
-
-function applyRenamed(renamed?: Record<string, string> | null): void {
-  const next = renameIds(loadManualStarted(), renamed);
-  if (next) save(next);
+/** 임시 번호로 넣어 둔 퀘스트가 게임 번호를 찾아 옮겨 갔으면 저장해 둔 표시(직접 추가·직접 달성·숨김)를
+ *  새 번호로 고친다(옮긴 표는 엔진이 알려 준다). 고친 것이 있으면 화면들이 저장값을 다시 읽게 알린다. */
+function applyRenamed(aliases?: Record<string, string> | null): void {
+  const keys = applyQuestIdRename(localStorage, aliases);
+  if (!keys.length) return;
+  if (keys.includes(MANUAL_STARTED_KEY)) window.dispatchEvent(new Event(EVT));
+  window.dispatchEvent(new CustomEvent(QUEST_IDS_RENAMED_EVT, { detail: keys }));
 }
 
 /** 엔진에 지금 목록을 넘긴다(엔진은 메모리에만 들고 있어 시작 때·바뀔 때·몇 분마다).
@@ -109,7 +99,7 @@ export function syncManualStarted(): Promise<void> {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ by_mode: loadManualStarted() }),
         });
-        applyRenamed(((await r.json()) as { renamed?: Record<string, string> })?.renamed);
+        applyRenamed(((await r.json()) as { aliases?: Record<string, string> })?.aliases);
       } catch {}
     } while (syncAgain);
     syncing = null;

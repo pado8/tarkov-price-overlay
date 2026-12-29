@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
+import { QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -2551,6 +2552,19 @@ function App() {
   const [manualQuestDone, setManualQuestDone] = useState<Record<string, string[]>>(
     () => readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY))
   );
+  // 직접 달성 표시의 번호가 새 번호로 옮겨지면(이 창·다른 창) 저장값을 다시 읽는다 — 옛 번호로 다시 저장하지 않게
+  useEffect(() => {
+    const reread = () => setManualQuestDone(readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY)));
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MANUAL_QUEST_DONE_KEY) reread();
+    };
+    window.addEventListener(QUEST_IDS_RENAMED_EVT, reread);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(QUEST_IDS_RENAMED_EVT, reread);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   const [hideoutStations, setHideoutStations] = useState<HideoutStation[]>([]);
   // Ammo matrix data is fetched once per language on mount/lang-change.
   // Null while loading; {calibers: {}} after a failed fetch (we still treat
