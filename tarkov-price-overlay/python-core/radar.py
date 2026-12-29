@@ -2801,7 +2801,10 @@ def map_tile_png(slug: str, layer: Optional[str] = None) -> Optional[Path]:
         p = _tile_plan(x)
         ts, z = p["ts"], p["z"]
         (X0, X1), (Y0, Y1) = p["X"], p["Y"]
-        canvas = Image.new("RGBA", ((X1 - X0 + 1) * ts, (Y1 - Y0 + 1) * ts), (0, 0, 0, 0))
+        # Paste clips at the edges. Offset tiles instead of allocating a second
+        # map-sized RGBA buffer for the final crop.
+        left, top, right, bottom = p["crop"]
+        canvas = Image.new("RGBA", (right - left, bottom - top))
         sess = requests.Session()
         sess.headers["User-Agent"] = "tarkov-price-overlay radar"
 
@@ -2820,14 +2823,15 @@ def map_tile_png(slug: str, layer: Optional[str] = None) -> Optional[Path]:
             for (tx, ty), im, bad in ex.map(fetch, [(tx, ty) for tx in range(X0, X1 + 1) for ty in range(Y0, Y1 + 1)]):
                 flaky += bad
                 if im is not None:
-                    canvas.paste(im.resize((ts, ts)) if im.size != (ts, ts) else im, ((tx - X0) * ts, (ty - Y0) * ts))
+                    origin = ((tx - X0) * ts - left, (ty - Y0) * ts - top)
+                    canvas.paste(im.resize((ts, ts)) if im.size != (ts, ts) else im, origin)
                     got += 1
         if not got:
             raise ValueError("no tiles")
         # ① 바로 f 에 쓰면 쓰는 중에 다른 요청이 잘린 PNG 를 받아 간다 → 옆 파일에 쓰고 바꿔치기
         # ② 잠깐 실패한 타일이 있으면 구멍 난 그림이 7일 굳는다 → 그때는 10분 뒤 다시 받게 파일 시각을 당겨 둔다
         tmp = f.with_name(f.name + ".part")
-        canvas.crop(p["crop"]).save(tmp, "PNG", optimize=True)
+        canvas.save(tmp, "PNG", optimize=True)
         os.replace(tmp, f)
         if flaky:
             t = time.time() - _MAPIMG_TTL + 600
