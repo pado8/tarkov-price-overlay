@@ -65,7 +65,7 @@ def run(center_img, shared, tw_off=False):
     def fake_capture(x, y, w, h):
         return center_img if (w, h) == (720, 200) else DARK
 
-    def fake_cal(ax, ay, aw, ah, lang, gm, label, corr, rescue_pool=None, mag=1.5, nospace_only=False):
+    def fake_cal(ax, ay, aw, ah, lang, gm, label, corr, rescue_pool=None, mag=1.5, nospace_only=False, monitor_cursor=None):
         read.append(label)
         if label == "center" and center_img is not GREY:
             return "프로피탈", {"name": "프로피탈"}
