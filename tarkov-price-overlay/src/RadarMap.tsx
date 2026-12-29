@@ -1994,39 +1994,6 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                   </g>
                 );
               })}
-            {layers.quests &&
-              questTargets.map((q, i) => {
-                const s = toScreen(q.x!, q.z!);
-                const other = qOtherFloor(q);
-                const qf = other ? qFloorOf(q) : null;
-                return (
-                  <g
-                    key={`q${i}`}
-                    onClick={() => {
-                      if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
-                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
-                    }}
-                  >
-                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
-                    <g opacity={(other ? Q_OTHER_FLOOR : 1) * (q.stale ? 0.5 : 1)}>
-                      <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
-                      {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
-                      {q.alt ? (
-                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke={q.party ? PARTY_Q_COLOR : "#f0c040"} strokeWidth={1.8} />
-                      ) : (
-                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : q.party ? PARTY_Q_COLOR : "#f0c040"} stroke="#000" strokeWidth={0.8} />
-                      )}
-                      {label(`q${i}`)}
-                    </g>
-                    {/* 층 이름은 흐리지 않는다 — 점은 흐려도 '어느 층인지'는 읽혀야 한다 */}
-                    {other && (
-                      <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
-                        {floorName(qf)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
             {friends?.map((f) => {
               if (f.x == null || f.z == null || f.at == null) return null;
               const fx = f.x, fz = f.z;
@@ -2062,6 +2029,40 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 </g>
               );
             })()}
+            {/* 퀘스트 점은 맨 마지막에 그린다 — 다른 표식·파티원·내 위치와 겹쳐도 가려지지 않게 */}
+            {layers.quests &&
+              questTargets.map((q, i) => {
+                const s = toScreen(q.x!, q.z!);
+                const other = qOtherFloor(q);
+                const qf = other ? qFloorOf(q) : null;
+                return (
+                  <g
+                    key={`q${i}`}
+                    onClick={() => {
+                      if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
+                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
+                    }}
+                  >
+                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
+                    <g opacity={(other ? Q_OTHER_FLOOR : 1) * (q.stale ? 0.5 : 1)}>
+                      <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
+                      {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
+                      {q.alt ? (
+                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke={q.party ? PARTY_Q_COLOR : "#f0c040"} strokeWidth={1.8} />
+                      ) : (
+                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : q.party ? PARTY_Q_COLOR : "#f0c040"} stroke="#000" strokeWidth={0.8} />
+                      )}
+                      {label(`q${i}`)}
+                    </g>
+                    {/* 층 이름은 흐리지 않는다 — 점은 흐려도 '어느 층인지'는 읽혀야 한다 */}
+                    {other && (
+                      <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
+                        {floorName(qf)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
           </svg>
         )}
         {!doc && <div className="radar-mapmsg">{err === "nomap" ? t.radarMapNotReady : err ? t.radarMapError : t.radarMapLoading}</div>}
