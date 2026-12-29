@@ -12,6 +12,7 @@ import { open as openFolderDialog, message, ask } from "@tauri-apps/plugin-dialo
 import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_MAX_BYTES, type PendingRestore, type ProgressBackup } from "./backup";
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
+import { AUTO_MODE_KEY, followTarget, loadAutoMode, manualPickTurnsOff } from "./autoMode";
 import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
 import { sameModeMembers, showPayload, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
@@ -1288,6 +1289,7 @@ type LookupResult = {
   catalog_refreshing?: boolean;
   game_updated_hours?: number | null;
   live_game_mode?: GameMode | null; // 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
+  mode_followed_from?: GameMode | null; // 게임 모드에 맞춰 조회했으면 원래 설정 모드 — 설정을 그 모드로 바꾸고 카드에 한 줄
   flea_empty?: boolean; // 그 모드 목록에 플리 값이 하나도 없음(새 시즌 — 플리마켓이 아직 안 열림)
   market_age_sec?: number | null; // 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
   price_source?: string | null;
@@ -2026,7 +2028,23 @@ function App() {
   const [modeHintClosed, setModeHintClosed] = useState(false);
   const [modeHintSwitched, setModeHintSwitched] = useState<GameMode | null>(null);
   const modeHintCountedRef = useRef(false);
-  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !modeHintClosed;
+  // 게임 모드에 맞춰 조회한 응답(mode_followed_from)은 아래에서 설정을 바꾸므로 '모드 다름' 안내 대상이 아니다
+  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !modeHintClosed;
+  // 시세 모드를 지금 하는 게임 모드에 맞추기 — 엔진이 그 모드로 조회했다고 알려 오면 설정도 바꾸고 카드에 한 줄(되돌리면 꺼짐)
+  const [autoMode, setAutoMode] = useState<boolean>(loadAutoMode);
+  useEffect(() => {
+    localStorage.setItem(AUTO_MODE_KEY, String(autoMode));
+  }, [autoMode]);
+  const [autoSwitch, setAutoSwitch] = useState<{ res: LookupResult; from: GameMode; to: GameMode; undone?: boolean } | null>(null);
+  useEffect(() => {
+    const to = followTarget(result, region.gameMode) as GameMode | null;
+    if (!to || !result) return;
+    setAutoSwitch({ res: result, from: region.gameMode, to });
+    setRegion((r) => ({ ...r, gameMode: to }));
+    dailyAdd("gma"); // 하루 요약: 게임 모드에 맞춰 시세 모드를 바꾼 횟수
+    // 응답이 올 때만 본다 — 설정이 바뀔 때마다 다시 판정하면 되돌리기 직후 도로 바뀐다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
   useEffect(() => {
     if (modeMismatch && !modeHintCountedRef.current) {
       modeHintCountedRef.current = true;
@@ -7127,6 +7145,7 @@ function App() {
           height: r.height,
           lang: getGameLang(r),
           game_mode: r.gameMode,
+          follow_live_mode: loadAutoMode(),
           mirror_x: event.payload.x - r.offsetX - r.width,
           cursor_x: event.payload.x,
           cursor_y: event.payload.y,
@@ -7579,6 +7598,7 @@ function App() {
       height: 1,
       lang: getGameLang(r),
       game_mode: r.gameMode,
+      follow_live_mode: loadAutoMode(),
       override_text: name,
       // 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
       item_id: itemId ?? null,
@@ -8744,13 +8764,33 @@ function App() {
               <label>{t.gameMode}</label>
               <select
                 value={region.gameMode}
-                onChange={(e) => updateRegion("gameMode", e.target.value as GameMode)}
+                onChange={(e) => {
+                  const g = e.target.value as GameMode;
+                  if (manualPickTurnsOff(autoMode, g, result?.live_game_mode)) {
+                    setAutoMode(false);
+                    dailyAdd("gmf"); // 하루 요약: 자동으로 바꾸기를 끈 횟수(직접 끔 + 다른 모드를 직접 고름)
+                  }
+                  updateRegion("gameMode", g);
+                }}
               >
                 <option value="regular">{t.gameModePvp}</option>
                 <option value="pve">{t.gameModePve}</option>
                 <option value="pvp-season">{t.gameModeSeason}</option>
               </select>
             </div>
+            <div className="settings-row" title={t.autoModeSub}>
+              <label>{t.autoModeLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input
+                type="checkbox"
+                checked={autoMode}
+                onChange={(e) => {
+                  if (!e.target.checked) dailyAdd("gmf");
+                  setAutoMode(e.target.checked);
+                }}
+                data-set="auto-mode"
+              />
+            </div>
+            <div className="settings-sub">{t.autoModeSub}</div>
             <div className="settings-section-header">{t.setGrpAlert}</div>
             <div className="settings-row">
               <label>{t.sound}</label>
@@ -10681,6 +10721,33 @@ function App() {
                         >
                           ✕
                         </button>
+                      </div>
+                    );
+                  })()}
+                  {/* 게임 모드에 맞춰 시세 모드를 바꿨다는 한 줄 — 그 조회 카드에만. 되돌리면 자동으로 바꾸기도 끈다 */}
+                  {autoSwitch && autoSwitch.res === result && (autoSwitch.undone || region.gameMode === autoSwitch.to) && (() => {
+                    const name = (g: GameMode) => (g === "pve" ? t.gameModePve : g === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
+                    return (
+                      <div className="price-modehint" data-hint="auto-mode">
+                        {autoSwitch.undone ? (
+                          t.autoModeUndone.replace("{mode}", name(autoSwitch.from))
+                        ) : (
+                          <>
+                            {t.autoModeSwitched.replace("{mode}", name(autoSwitch.to))}{" "}
+                            <button
+                              type="button"
+                              className="reset-btn"
+                              onClick={() => {
+                                updateRegion("gameMode", autoSwitch.from);
+                                setAutoMode(false);
+                                setAutoSwitch({ ...autoSwitch, undone: true });
+                                dailyAdd("gmr"); // 하루 요약: 자동으로 바꾼 것을 되돌린 횟수
+                              }}
+                            >
+                              {t.autoModeUndo}
+                            </button>
+                          </>
+                        )}
                       </div>
                     );
                   })()}

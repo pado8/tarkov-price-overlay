@@ -340,6 +340,8 @@ class CaptureRequest(BaseModel):
     height: int
     lang: str = "ko"  # "ko" | "en" | "ru"
     game_mode: str = "regular"  # "regular" (PVP) | "pve" | "pvp-season" (시즌 래더)
+    # 켜면 게임 로그의 모드가 설정과 다를 때 그 모드 시세로 조회한다(응답 mode_followed_from 에 원래 설정)
+    follow_live_mode: bool = False
     mirror_x: int | None = None  # alt capture x (mirrored side), tried if primary doesn't match
     cursor_x: int | None = None  # cursor pos, used to clamp capture to that monitor
     cursor_y: int | None = None
@@ -516,6 +518,8 @@ class LookupResponse(BaseModel):
     game_updated_hours: int | None = None  # 게임이 새 버전으로 바뀐 지 몇 시간(48시간 안일 때만)
     # 지금 켜진 게임의 모드(regular·pve·pvp-season, 게임 로그) — 설정 모드와 다르면 카드가 '모드 바꿀까요' 안내. 모르면 None
     live_game_mode: str | None = None
+    # 게임 로그 모드에 맞춰 설정과 다른 모드로 조회했으면 원래 설정 모드(앱이 설정을 바꾸고 한 줄 알림). 아니면 None
+    mode_followed_from: str | None = None
     base_price: int | None = None  # 게임 내부 기준가 — 플리 수수료 계산(카드 '플리 실수령')
     flea_fee_rates: list[float] | None = None  # [Ti, Tr] 판매 수수료 계수(json.tarkov.dev fleaMarket), 모르면 None
     flea_price: int | None
@@ -1757,8 +1761,10 @@ def autoscan_status() -> dict:
 # client_seq 를 큰 값으로 올려 이후 조회를 전부 '대체됨'으로 만들지 못하게 한다.
 @app.post("/lookup", response_model=LookupResponse, dependencies=[Depends(_reject_foreign_origin)])
 def lookup(req: CaptureRequest, request: Request = None) -> LookupResponse:
+    followed_from = _follow_live_mode(req) if req.follow_live_mode else None
     r = _lookup_impl(req)
     if isinstance(r, LookupResponse):
+        r.mode_followed_from = followed_from
         try:
             r.catalog_ready = bool(has_price_cache(req.lang, req.game_mode))
         except Exception:  # noqa: BLE001 — 계측이 조회를 막지 않게
@@ -1767,6 +1773,35 @@ def lookup(req: CaptureRequest, request: Request = None) -> LookupResponse:
     if sc and isinstance(r, LookupResponse):
         r.site = sc
     return r
+
+
+_SEASON_WARM_EVERY_SEC = 3600  # 시즌 시장이 닫혀 있는 동안 시즌 목록을 조회마다 다시 받지 않게
+_season_warm_at: dict[str, float] = {}
+
+
+def _follow_live_mode(req: CaptureRequest) -> str | None:
+    """게임 로그 모드가 설정과 다르면 req.game_mode 를 그 모드로 바꾸고 원래 설정을 돌려준다. 안 바꿨으면 None."""
+    try:
+        import mode_follow
+
+        lang = req.lang if req.lang in ("ko", "en", "ru") else "ko"
+        live = _live_game_mode()
+        if not live or live == req.game_mode:
+            return None
+        to, warm = mode_follow.pick(
+            req.game_mode, live, has_list=bool(has_price_cache(lang, live)), market_age=_market_age(lang, live)
+        )
+        if warm and time.time() - _season_warm_at.get(lang, 0.0) > _SEASON_WARM_EVERY_SEC:
+            from tarkov_api import mark_active
+
+            _season_warm_at[lang] = time.time()
+            mark_active(lang, live)  # 백그라운드로 받아 둔다 — 시장이 살아 있으면 다음 조회부터 맞춘다
+        if not to:
+            return None
+        prev, req.game_mode = req.game_mode, to
+        return prev
+    except Exception:  # noqa: BLE001 — 편의 기능이라 실패하면 설정 모드 그대로 조회
+        return None
 
 
 def _lookup_impl(req: CaptureRequest) -> LookupResponse:
