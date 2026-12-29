@@ -3016,6 +3016,7 @@ function App() {
   const radarLastShotRef = useRef<string | null | undefined>(undefined); // undefined = 아직 첫 확인 전
   const radarLoadingTsRef = useRef<number | null>(null); // 마지막으로 본 맵 로딩 시각(로그) — 바뀌면 새 레이드
   const radarPollBusyRef = useRef(false);
+  const mapsRetryRef = useRef({ at: 0, n: 0 }); // 맵 목록이 빈 지도 응답을 다시 받은 시각·횟수
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
   const [autoCheckUpdate, setAutoCheckUpdate] = useState<boolean>(
     loadAutoCheckUpdate
@@ -5299,6 +5300,16 @@ function App() {
         if (curData && (curData.party_sig ?? "") !== (d.party_sig ?? "")) setRadarData((p) => (p ? { ...p, party_sig: d.party_sig } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if ((wideModeRef.current || detachedRef.current) && !radarDataRef.current && !radarLoading) void loadRadar();
+        // 처음 설치한 PC 는 사이드카가 지도 문서를 뒤에서 받는 동안 맵 목록이 빈 응답을 준다. 전체 응답은 새 스크린샷 때만
+        // 다시 받으므로 그대로 두면 '맵 직접 선택'에 고를 맵이 없다 → 지도가 보이는 동안 목록이 찰 때까지 다시 받는다
+        // (처음 10번은 3초, 그 뒤는 30초 간격 — 인터넷이 끊긴 PC 에서 계속 두드리지 않게)
+        const mr = mapsRetryRef.current;
+        if (curData && !curData.maps?.length && (wideModeRef.current || detachedRef.current || radarActiveRef.current)) {
+          if (Date.now() - mr.at > (mr.n < 10 ? 3000 : 30000)) {
+            mapsRetryRef.current = { at: Date.now(), n: mr.n + 1 };
+            void loadRadarRef.current();
+          }
+        } else if (curData?.maps?.length && mr.n) mapsRetryRef.current = { at: 0, n: 0 };
         // 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
         // 마지막 스크린샷 뒤의 새 로딩이 보이면 그 맵 지도를 미리 받아 그려 두고 지도 데이터만 조용히 바꾼다(창은 안 띄움).
         // 첫 스크린샷 전엔 사이드카가 지난 레이드 스크린샷을 빼고 맵·탈출구·퀘스트 위치만 준다(pre_raid).
