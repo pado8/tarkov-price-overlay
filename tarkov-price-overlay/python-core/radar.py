@@ -1904,6 +1904,18 @@ def all_tasks(tasks_doc: dict) -> dict:
     return out
 
 
+def _merge_season_same(rows: list, base: str) -> None:
+    """시즌에서 두 이름으로 실린 같은 탈출구를 게임 화면 이름 한 줄로(rows 를 그 자리에서 고친다).
+    en 은 남는 줄 것 그대로 — 열린 탈출구·조건을 맞추는 열쇠다."""
+    for shown, key in extract_current.season_same(base).items():
+        exs = [e for e in rows if e.get("kind", "extract") == "extract"]
+        dup = next((e for e in exs if extract_current.norm(e.get("en")) == shown), None)
+        keep = next((e for e in exs if e is not dup and (extract_current.lookup(base, e.get("en"))[2] or extract_current.norm(e.get("en"))) == key), None)
+        if dup and keep:
+            keep["name"] = dup.get("name") or keep.get("name")
+            rows[:] = [e for e in rows if e is not dup]
+
+
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
                   key_names: Optional[dict] = None, lang: str = "", mode: str = "regular",
@@ -1968,6 +1980,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
     for ex in extract_current.extra_extracts(map_slug, mode):
         if extract_current.norm(ex["name"]) not in seen_ex:
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
+    if (mode or "").lower() == "pvp-season":
+        _merge_season_same(out, base)
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
@@ -3822,13 +3836,7 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
                     ex.pop("rules", None)
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
         s_base = MAP_BASE.get(slug, slug)
-        exs_ = doc.get("extracts") or []
-        for shown_, key_ in extract_current.season_same(s_base).items():  # 같은 탈출구가 두 이름으로 실렸으면 화면 이름 하나로
-            dup_ = next((e for e in exs_ if extract_current.norm(e.get("en")) == shown_), None)
-            keep_ = next((e for e in exs_ if e is not dup_ and (extract_current.lookup(s_base, e.get("en"))[2] or extract_current.norm(e.get("en"))) == key_), None)
-            if dup_ and keep_:
-                keep_["name"] = dup_.get("name") or keep_.get("name")
-                exs_.remove(dup_)
+        _merge_season_same(doc.get("extracts") or [], s_base)
         s_rules = extract_current.season_rules(s_base)
         for ex in (doc.get("extracts") or []) if s_rules else []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
