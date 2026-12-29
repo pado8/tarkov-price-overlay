@@ -78,6 +78,7 @@ export type RadarTarget = {
   story?: string; // 스토리(메인 퀘스트) 목표면 챕터 id — 사용자가 고른 챕터만 온다
   cand?: number; // 퀘스트 아이템이 n곳 중 하나에 있다(후보 자리를 모두 찍는다)
   alt?: boolean; // 그 후보 중 가장 가까운 곳이 아님 — 목록에는 안 넣고 지도에 작게
+  party?: number; // 나는 진행 중이 아니고 파티원이 하는 퀘스트 — 그 파티원 수
   stale?: boolean; // 스토리 자동: 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것(흐리게·'이전 단계일 수 있음')
   // 전체 지도용 게임 좌표(2단계)
   x?: number;
@@ -98,6 +99,8 @@ export type RadarState = {
   error?: string;
   active_quests?: number;
   active_quests_other?: Record<string, number>;
+  party_quests?: number; // 이 맵에 얹힌 파티원 퀘스트 수
+  party_sig?: string; // 사이드카가 기억 중인 파티원 퀘스트 목록의 표식(없으면 안 옴)
   quest_mode?: string; // 지도 퀘스트를 센 모드(regular·pve·pvp-season) — 지금 하는 게임 모드(로그)를 따른다
   quest_mode_source?: "log" | "setting";
   setting_mode?: string;
@@ -176,10 +179,12 @@ const COLORS: Record<string, string> = {
   transit: "#6fa8dc",
   quest: "var(--gold-bright)",
   story: "#d6a6ff", // RadarMap 의 스토리 점과 같은 보라
+  party: "#58d8e0", // RadarMap.PARTY_Q_COLOR 와 같게 — 파티원만 하는 퀘스트
 };
 
 const colorOf = (t: RadarTarget) =>
-  t.kind === "extract" ? (t.faction === "scav" ? COLORS.scav : COLORS.extract) : t.kind === "quest" && t.story ? COLORS.story : COLORS[t.kind];
+  t.kind === "extract" ? (t.faction === "scav" ? COLORS.scav : COLORS.extract)
+    : t.kind === "quest" && t.story ? COLORS.story : t.kind === "quest" && t.party ? COLORS.party : COLORS[t.kind];
 
 function ago(sec: number, t: Strings): string {
   if (sec < 60) return t.radarAgoNow;
@@ -682,6 +687,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
               {x.kind === "extract" ? t.radarExtract : x.kind === "transit" ? t.radarTransit : x.story ? t.radarStory : t.radarQuest}
             </span>{" "}
             {x.name}
+            {x.kind === "quest" && x.party ? <span className="radar-flag radar-partyq">{t.partyQTag}</span> : null}
             {x.kind === "quest" && x.objective && <span className="radar-sub">{x.objective}</span>}
             {x.cand != null && <span className="radar-flag">{t.radarCand.replace("{n}", String(x.cand))}</span>}
             {x.kind === "quest" && keyChips(x.keys, x.key_alts)}
@@ -1108,6 +1114,9 @@ function PartyPanel({ party, t, maps, mapId, onPickMap }: { party: PartyApi; t: 
             <>
               <label className="radar-chk" title={t.partyShareQHint}>
                 <input type="checkbox" checked={party.shareQuests} onChange={(e) => party.setShareQuests(e.target.checked)} /> {t.partyShareQ}
+              </label>
+              <label className="radar-chk" title={t.partyShowQHint}>
+                <input type="checkbox" checked={party.showQuests} onChange={(e) => { if (!e.target.checked) stat("pqo"); party.setShowQuests(e.target.checked); }} /> {t.partyShowQ}
               </label>
               <div className="party-rec" ref={(el) => { if (el && party.rec?.maps.length && !recSeen.current) { recSeen.current = true; stat("pq"); } }}>
                 <span className="party-note">{t.partyRecTitle}</span>{" "}

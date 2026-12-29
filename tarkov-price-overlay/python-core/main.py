@@ -2122,6 +2122,9 @@ def radar_state(lang: str = "ko", game_mode: str = "regular", map: str | None = 
     앱이 1초마다 부르므로 지도 데이터는 스크린샷이 새로울 때나 사용자가 직접 열 때(full)만 받는다."""
     out = get_radar().state(lang=lang, game_mode=game_mode, map_override=map or None, full=full, story=story or None,
                             game_lang=glang or None, o_at=oat)  # oat = 게임에서 O 를 누른 시각(탈출구 목록 사진 판정)
+    psig = get_radar().party_show_sig()
+    if psig:
+        out["party_sig"] = psig  # 가벼운 응답에도 — 앱이 보낸 파티원 퀘스트 목록을 엔진이 아직 갖고 있는지
     sc = _take_site_counts(request)
     return {**out, "site": sc} if sc else out
 
@@ -2665,6 +2668,20 @@ def radar_partyquests(req: PartyQuestsRequest) -> dict:
     members = [{"mid": str(m.get("mid") or "")[:40], "s": [x for x in (m.get("s") or [])[:60] if isinstance(x, str) and _QUEST_ID_RE.match(x)]}
                for m in (req.members or [])[:5] if isinstance(m, dict)]
     return get_radar().party_quests(members, lang, req.game_mode)
+
+
+class PartyShowRequest(BaseModel):
+    m: str = "regular"  # 내 목록의 모드(regular·pve) — 앱이 같은 모드 파티원만 추려 보낸다
+    members: list[dict] = []  # [{mid, s: [퀘스트 id]}] · 빈 목록 = 지도에서 지움
+    sig: str = ""  # 앱이 붙인 표식 — /radar 응답의 party_sig 로 돌려줘 엔진이 다시 떴을 때 앱이 다시 보내게 한다
+
+
+@app.post("/radar/partyquests/show", dependencies=[Depends(_reject_foreign_origin)])
+def radar_partyquests_show(req: PartyShowRequest) -> dict:
+    """파티원만 하는 퀘스트를 내 지도에도 그리게 그 목록을 엔진에 알려 둔다(메모리에만)."""
+    members = [{"mid": str(m.get("mid") or "")[:40], "s": [x for x in (m.get("s") or [])[:60] if isinstance(x, str) and _QUEST_ID_RE.match(x)]}
+               for m in (req.members or [])[:5] if isinstance(m, dict)]
+    return get_radar().set_party_show(req.m, members, req.sig)
 
 
 class RadarFolderRequest(BaseModel):

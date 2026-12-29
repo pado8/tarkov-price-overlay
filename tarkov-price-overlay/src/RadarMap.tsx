@@ -104,6 +104,7 @@ const SPAN_MAX = 4000;
 const FLOOR_M = 5; // 층 구역이 다르고 높이 차도 이보다 크면 다른 층으로 보고 흐리게
 const DIM = 0.45;
 const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 퀘스트 — 많이 흐리게 + 층 이름
+export const PARTY_Q_COLOR = "#58d8e0"; // 파티원만 하는 퀘스트 점 — 내 퀘스트(금색)·스토리(보라)와 구별
 export const SCAV_COLOR = "#f0f0f0"; // 스캐브 탈출구 — 회색(#9a9a9a)은 어두운 지도 그림 위에서 묻혀 밝은 흰색으로
 
 type Pt = [number, number, number]; // x, y, z
@@ -1525,7 +1526,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
       if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${exTags(x, t, mini ? 2 : 4)}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
     });
     // 퀘스트는 이름만(목표 문장은 길어서 다른 이름표를 다 밀어낸다 — 점을 누르면 전문)
-    if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
+    if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.party ? `👥 ${q.name}` : q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
     let zonesPlaced = false;
     cands
       .map((c) => ({ ...c, d: dist(c.p) }))
@@ -1998,9 +1999,9 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                       {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
                       {q.alt ? (
-                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke="#f0c040" strokeWidth={1.8} />
+                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke={q.party ? PARTY_Q_COLOR : "#f0c040"} strokeWidth={1.8} />
                       ) : (
-                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : "#f0c040"} stroke="#000" strokeWidth={0.8} />
+                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : q.party ? PARTY_Q_COLOR : "#f0c040"} stroke="#000" strokeWidth={0.8} />
                       )}
                       {label(`q${i}`)}
                     </g>
@@ -2256,7 +2257,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           mapName={doc.name}
           raidMin={doc.raid_min ?? null}
           side={data.map_source === "log" ? data.raid_side ?? null : null}
-          targets={(data.targets || []).filter((x) => x.kind !== "quest" || !hiddenQuests.has(x.task ?? x.name))} // 숨긴 퀘스트는 준비 화면·챙길 것에서도 뺀다
+          targets={(data.targets || []).filter((x) => x.kind !== "quest" || (!x.party && !hiddenQuests.has(x.task ?? x.name)))} // 숨긴 퀘스트·파티원 퀘스트는 준비 화면·챙길 것에서 뺀다
           bosses={doc.bosses ?? []}
           mines={doc.hazards.filter((h) => h.type === "minefield" && !h.nomark).length}
           snipers={doc.hazards.filter((h) => h.type === "sniper").length}

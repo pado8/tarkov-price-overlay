@@ -12,7 +12,7 @@ import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
 import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
-import { sameModeMembers, type QuestList } from "./partyQuests";
+import { sameModeMembers, showPayload, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
 import { holdStep, HOLD_START, type HoldState } from "./cursorHold";
 import { effectiveFaction, filterFactionQuests, type FactionSetting } from "./factionQuests";
@@ -3186,6 +3186,47 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partyOn, party.questsOn, friendQSig, region.gameMode, region.lang, radarData?.active_quests]);
+  // 파티원만 하는 퀘스트를 내 지도에도 — 같은 모드 파티원의 목록을 사이드카에 알려 두면 지도 응답(targets)에 party 표시로 실려 온다.
+  // 사이드카가 다시 뜨면 목록을 잊으므로, 응답의 party_sig 가 보낸 표식과 다르면 다시 보낸다(같은 표식은 10초에 한 번까지).
+  const partyShowSentRef = useRef({ sig: "", at: 0 });
+  const partyShowSeenRef = useRef(false);
+  const partySigNow = radarData?.party_sig ?? "";
+  const hasRadarData = !!radarData;
+  useEffect(() => {
+    let dead = false;
+    const run = async () => {
+      try {
+        const on = partyOn && party.questsOn && party.showQuests && friendQSig !== "{}";
+        if (!on && !partySigNow) return; // 보낸 것이 없고 보낼 것도 없다
+        const mine = on
+          ? ((await (await fetch(`${PYTHON_API}/radar/partyquests/mine?game_mode=${encodeURIComponent(region.gameMode)}`)).json()) as QuestList)
+          : null;
+        const p = showPayload(mine, party.friendQuests, on);
+        if (dead || p.sig === partySigNow) return;
+        const last = partyShowSentRef.current;
+        if (last.sig === p.sig && Date.now() - last.at < 10000) return;
+        partyShowSentRef.current = { sig: p.sig, at: Date.now() };
+        const res = await fetch(`${PYTHON_API}/radar/partyquests/show`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        });
+        if (!dead && res.ok && hasRadarData) void loadRadarRef.current(); // 지도를 이미 받아 둔 경우에만 다시 받는다
+      } catch {}
+    };
+    void run();
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyOn, party.questsOn, party.showQuests, friendQSig, region.gameMode, partySigNow, hasRadarData]);
+  // 파티원 퀘스트가 실제로 지도에 얹힌 것을 하루 요약에 한 번(앱을 켠 동안 1번)
+  useEffect(() => {
+    if ((radarData?.party_quests ?? 0) > 0 && !partyShowSeenRef.current) {
+      partyShowSeenRef.current = true;
+      stat("pqv");
+    }
+  }, [radarData?.party_quests]);
   const [autoLookup, setAutoLookup] = useState<boolean>(() => {
     try {
       return localStorage.getItem(AUTO_LOOKUP_KEY) === "1";
@@ -5254,6 +5295,8 @@ function App() {
         // PMC 어림 시계(로딩 시각 + 맵 레이드 길이)와 BTR 예상 위치가 은신처에서도 계속 돈다
         const rsState = d.raid?.state ?? null;
         if (curData && (curData.raid?.state ?? null) !== rsState && d.raid) setRadarData((p) => (p ? { ...p, raid: d.raid } : p));
+        // 사이드카가 기억하는 파티원 퀘스트 표식 — 사이드카가 다시 떠서 잊었으면 앱이 다시 보내야 한다
+        if (curData && (curData.party_sig ?? "") !== (d.party_sig ?? "")) setRadarData((p) => (p ? { ...p, party_sig: d.party_sig } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if ((wideModeRef.current || detachedRef.current) && !radarDataRef.current && !radarLoading) void loadRadar();
         // 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.

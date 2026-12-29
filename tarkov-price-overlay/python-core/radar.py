@@ -1906,8 +1906,10 @@ def all_tasks(tasks_doc: dict) -> dict:
 
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
-                  key_names: Optional[dict] = None, lang: str = "", mode: str = "regular") -> list[dict]:
+                  key_names: Optional[dict] = None, lang: str = "", mode: str = "regular",
+                  party: Optional[dict] = None) -> list[dict]:
     """맵의 탈출구·트랜짓·진행 중 퀘스트 목표 → 내 위치 기준 거리·상대 각도·높이 차.
+    party = {퀘스트 id: 그 퀘스트를 하는 파티원 수} — 나는 진행 중이 아닌데 파티원이 하는 퀘스트. 같은 줄 모양에 party=n 을 붙여 낸다.
     lang = 받기만 한다(탈출구 이름은 게임 표기 그대로 — _disp_name).
     mode = 손으로 더한 탈출구(extract_current.extra_extracts)를 그 모드에서만 얹는 데 쓴다."""
     maps = maps_doc or {}
@@ -1972,10 +1974,12 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
         dest_name = _loc(loc_maps, (maps.get(dest_id) or {}).get("name"), None)
         add("transit", _transit_name(loc_maps, tr, dest_name or "Transit"), tr.get("position"), dest=dest_name)
 
-    for tid in active:
+    party_only = {q: n for q, n in (party or {}).items() if q not in active}
+    for tid in list(active) + sorted(party_only):
         t = tasks.get(tid)
         if not t:
             continue
+        pmark = {"party": party_only[tid]} if tid in party_only else {}
         tname = _loc(loc_tasks, t.get("name"), t.get("name"))
         tname = re.sub(r"\s*\[(?:PVP|PVE) ZONE\]\s*$", "", tname or "")
         for o in t.get("objectives") or []:
@@ -2023,7 +2027,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                     slug=t.get("normalizedName") or None,  # 가이드 상세(/guide/quest/<slug>/) 바로가기용
                     keys=keys or None,  # 목표에 필요한 열쇠 이름(대체 열쇠는 " / " 로)
                     key_alts=key_alts or None,  # [{id, name}] — 목록의 열쇠 누르기용
-                    obj=o.get("id"),
+                    obj=o.get("id"), **pmark,
                     **({"cand": p["_cand"], "alt": bool(p.get("_alt"))} if p.get("_cand") else {}))  # 후보 n곳 중 하나 · alt = 가장 가까운 곳이 아님
             # 이 맵에서 하는 목표인데 자리 자료가 없으면(새로 나온 퀘스트·보충 퀘스트) 지도 목록에서 통째로 빠져
             # 퀘스트가 없는 것처럼 보인다 → 좌표 없이 목록 줄로만 낸다. 처치·탈출 목표는 자리가 없는 것이 정상이라 뺀다
@@ -2033,7 +2037,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                 listed.append({"kind": "quest", "name": tname, "dist": None, "rel": None, "dy": None,
                                "objective": desc, "optional": bool(o.get("optional")), "task": tid,
                                "slug": t.get("normalizedName") or None, "keys": keys or None,
-                               "key_alts": key_alts or None, "obj": o.get("id"), "nospot": True})
+                               "key_alts": key_alts or None, "obj": o.get("id"), "nospot": True, **pmark})
     out = _merge_same_task_spots(out)
     out.sort(key=lambda r: r["dist"])
     return out + listed  # 자리 모르는 목표는 거리순 뒤에
@@ -4295,6 +4299,28 @@ class RadarService:
                          "shared": r["shared"], "full": r["full"], "people": r["people"], "quests": [n for n in names if n]})
         return {"maps": rows, "members": len(lists)}
 
+    # ── 파티원만 하는 퀘스트를 내 지도에도 ──
+    def set_party_show(self, pm: str, members: list, sig: str = "") -> dict:
+        """지도에 같이 그릴 파티원 퀘스트를 기억한다(앱이 파티 목록이 바뀔 때 보낸다, 빈 목록 = 지움). 파일에 남기지 않는다.
+        members = [{mid, s: [퀘스트 id]}] — 같은 모드 파티원만(앱이 거른다). pm = 'regular' | 'pve'."""
+        count: dict[str, int] = {}
+        for m in (members or [])[:5]:
+            if not isinstance(m, dict) or not isinstance(m.get("s"), list):
+                continue
+            for q in {x for x in m["s"][:PARTY_Q_MAX] if isinstance(x, str)}:
+                count[q] = count.get(q, 0) + 1
+        self._party_show = {"pm": "pve" if pm == "pve" else "regular", "ids": count, "sig": str(sig or "")[:80]} if count else None
+        return {"ok": True, "n": len(count), "sig": self.party_show_sig()}
+
+    def party_show_sig(self) -> str:
+        p = getattr(self, "_party_show", None)
+        return p["sig"] if p else ""
+
+    def _party_show_ids(self, jmode: str) -> dict:
+        """지금 지도 모드와 같은 모드로 받은 파티원 퀘스트 {id: 사람 수}."""
+        p = getattr(self, "_party_show", None)
+        return dict(p["ids"]) if p and p["pm"] == ("pve" if jmode == "pve" else "regular") else {}
+
     def state(self, lang: str = "ko", game_mode: str = "regular", map_override: Optional[str] = None,
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
@@ -4490,7 +4516,7 @@ class RadarService:
                 except Exception:
                     tasks_doc, loc_tasks = {}, {}
                 try:
-                    key_names = quest_key_names(jmode, lang, all_tasks(tasks_doc)) if active else {}
+                    key_names = quest_key_names(jmode, lang, all_tasks(tasks_doc)) if active or self._party_show_ids(jmode) else {}
                 except Exception:
                     key_names = {}
                 try:
@@ -4503,7 +4529,8 @@ class RadarService:
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
                                                active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang,
-                                               mode=jmode)
+                                               mode=jmode, party=self._party_show_ids(jmode))
+                res["party_quests"] = len({r.get("task") for r in res["targets"] if r.get("party")})  # 이 맵에 얹은 파티원 퀘스트 수
                 if story:
                     auto = story_auto_quests(game_mode) if story == "auto" else None
                     try:
