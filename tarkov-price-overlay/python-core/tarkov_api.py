@@ -1602,11 +1602,14 @@ def mark_active(lang: str, game_mode: str, announced: bool = False) -> None:
 
 def _refresher_loop() -> None:
     """시작: 디스크 스냅샷 전부. 그 뒤 1분마다 '쓰는 조합'만 TTL 지나면 갱신."""
+    import tarkov_json_fallback
+
     try:
         load_snapshots()  # 네트워크 전에 디스크 스냅샷부터 — 첫 조회를 바로, 오프라인이면 끝까지 이걸로
     except Exception as e:  # noqa: BLE001
         print(f"[cache] snapshot restore failed: {e!r}")
     while True:
+        tarkov_json_fallback.evict_expired_raw_docs()
         for lang, game_mode in _active_combos():
             if _catalog_age(lang, game_mode) > CACHE_TTL_SEC:
                 _refresh_guarded(lang, game_mode)

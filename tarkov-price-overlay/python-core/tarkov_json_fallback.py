@@ -96,6 +96,16 @@ def _get(path: str) -> dict:
         return doc
 
 
+def evict_expired_raw_docs() -> None:
+    """Release stale documents even when the mode is no longer queried."""
+    with _raw_lock:
+        now = time.time()
+        expired = [path for path, (ts, _) in _raw_cache.items() if now - ts >= _RAW_TTL_SEC]
+        # Keep references until after unlocking. Large documents can be slow to free.
+        removed = [_raw_cache.pop(path) for path in expired]
+    del removed
+
+
 def _get_cached(path: str) -> dict:
     now = time.time()
     with _raw_lock:
