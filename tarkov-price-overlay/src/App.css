@@ -2041,8 +2041,6 @@ html, body, #root {
 .radar-size input { width: 110px; flex: none; margin: 0; accent-color: var(--gold-bright); cursor: pointer; }
 .radar-size-val { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .radar-mapup { position: absolute; right: 6px; bottom: 4px; font-size: var(--card-fs-xxs); color: var(--text-muted); pointer-events: none; }
-/* 지도 그림을 받는 중·못 받음 — 좌표·탈출구는 보이므로 가리지 않게 아래 가운데 작은 줄 */
-.radar-mapimgnote { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 3px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); color: var(--text-muted); font-size: var(--card-fs-sm); white-space: nowrap; }
 .radar-mapcredit { position: absolute; right: 6px; top: 30px; font-size: var(--card-fs-xxs); color: var(--text-disabled); pointer-events: none; }
 .radar-sw.img { background: #c9b48a; }
 .radar-floors { align-items: center; }
