@@ -696,12 +696,17 @@ eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900
 # tarkov.dev 문서에서 빠진 메카닉 퀘스트 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
-eq("보충: 55개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3 + 시즌 공략 글 4)", len(_mtt), 55)
+eq("보충: 64개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3 + 시즌 공략 글 4 + 새 퀘스트 9)", len(_mtt), 64)
 eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
 _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
-eq("보충: 없는 것만 더함", len(_mg), 1 + 55)
+eq("보충: 없는 것만 더함", len(_mg), 1 + 64)
+eq("새 퀘스트: 크리스마스 저녁은 모드마다 다른 번호(시즌 / 일반·PVE)", (_mtt["6b23950e626dbe7e720e00a7"]["gameModes"], _mtt["6b25cc79c2a8fe1c4a0c3054"]["gameModes"]), (["pvp-season"], ["regular", "pve"]))
+_newq = [k for k in _mtt if k[:8] in ("6b23950e", "6b25cc79", "6afff818", "6b15df60")]
+eq("새 퀘스트: 9개, 목표 번호가 서로 겹치지 않음", (len(_newq), len({o["id"] for k in _newq for o in _mtt[k]["objectives"]})), (9, sum(len(_mtt[k]["objectives"]) for k in _newq)))
+eq("새 퀘스트: 목표마다 영어·한국어 문구", [o["id"] for k in ("6afff81825e7cd0e1237ed7f", "6afff81825e7cd0e1237ebd3", "6afff81825e7cd0e1237ebe4") for o in _mtt[k]["objectives"] if not (_mt.loc("en").get(o["description"]) and _mt.data()["loc"]["ko"].get(o["description"]))], [])
+eq("새 퀘스트: 앞 퀘스트가 자료에 있는 번호", [q["task"] for k in ("6afff81825e7cd0e1237ebbb", "6afff81825e7cd0e1237ebd3", "6b15df609298d1d930024d69") for q in _mtt[k]["taskRequirements"] if q["task"] not in _mtt], [])
 # 맵을 직접 골랐을 때 내 위치 없이 그 맵만 볼지
 eq("직접 고른 맵: 스크린샷 없음 → 맵만", r.browse_only("customs", None, None, _now), True)
 eq("직접 고른 맵: 같은 맵에서 찍은 스크린샷 → 그 자리", r.browse_only("customs", {"ts": _now - 86400 * 3}, lambda: (0.0, "p", "customs"), _now), False)
