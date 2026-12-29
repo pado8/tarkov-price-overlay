@@ -103,7 +103,7 @@ const SPAN_MIN = 30;
 const SPAN_MAX = 4000;
 const FLOOR_M = 5; // 층 구역이 다르고 높이 차도 이보다 크면 다른 층으로 보고 흐리게
 const DIM = 0.45;
-const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 퀘스트 — 많이 흐리게 + 층 이름
+const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 표식 — 많이 흐리게(퀘스트 점은 흐리지 않고 옆에 층 이름)
 export const PARTY_Q_COLOR = "#58d8e0"; // 파티원만 하는 퀘스트 점 — 내 퀘스트(금색)·스토리(보라)와 구별
 export const SCAV_COLOR = "#f0f0f0"; // 스캐브 탈출구 — 회색(#9a9a9a)은 어두운 지도 그림 위에서 묻혀 밝은 흰색으로
 
@@ -2043,8 +2043,9 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
                     }}
                   >
-                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
-                    <g opacity={(other ? Q_OTHER_FLOOR : 1) * (q.stale ? 0.5 : 1)}>
+                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
+                        다른 층 퀘스트는 흐리지 않는다 — 가야 할 곳이 묻히지 않게 또렷이 두고 옆에 층 이름으로 구별 */}
+                    <g opacity={q.stale ? 0.5 : 1}>
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                       {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
                       {q.alt ? (
@@ -2054,7 +2055,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       )}
                       {label(`q${i}`)}
                     </g>
-                    {/* 층 이름은 흐리지 않는다 — 점은 흐려도 '어느 층인지'는 읽혀야 한다 */}
+                    {/* 다른 층이면 점 옆에 그 층 이름 */}
                     {other && (
                       <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
                         {floorName(qf)}
