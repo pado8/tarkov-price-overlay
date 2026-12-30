@@ -741,6 +741,10 @@ eq("새 빛을 향하여: 앞 퀘스트 연결(게임 번호로 옮긴 것)", _m
 _al = _mt.aliases()
 eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (15, [], []))
 eq("치고 빠지기: 게임 번호·스키어·한국어 이름", (_mtt["6b153bb222aeb3a13ef81306"]["trader"], _mt.loc("ko").get("6b153bb222aeb3a13ef81306 name")), ("58330581ace78e27b8b10cee", "[UNTAR Control] 치고 빠지기"))
+_hr = [[(q["x"], q["z"]) for l in o.get("possibleLocations") or [] for q in l["positions"]] for o in _mtt["ffffffff0000000000000416"]["objectives"]]
+eq("솔직한 리뷰: 정찰 자리 세 목표(하수 처리장은 후보 두 곳), 은신처·대화 목표는 자리 없음", [len(v) for v in _hr], [1, 1, 2, 0, 0])
+_hs = __import__("json").loads((_P(r.__file__).parent / "data" / "btr_model.json").read_text(encoding="utf-8"))["maps"]["lighthouse"]["stops"]
+eq("솔직한 리뷰: 자리가 BTR 정류장과 같음", _hr[:3], [[(_hs[k]["x"], _hs[k]["z"]) for k in ks] for ks in (("p4",), ("p6",), ("p3", "p2"))])
 eq("번호 옮김: 옮긴 뒤에도 이름·목표 문구가 나옴", (_mt.loc("ko").get(_mtt["6a880f5d9438980c42076efe"]["name"]), bool(_mt.loc("en").get(_mtt["6a880f5d9438980c42076efe"]["objectives"][0]["description"]))), ("빛을 향하여 - 거짓된 연락", True))
 eq("번호 옮김: 앞 퀘스트가 없는 번호를 가리키지 않음", [(k, q["task"]) for k, t in _mtt.items() for q in t.get("taskRequirements") or [] if isinstance(q.get("task"), str) and q["task"].startswith("ffffffff") and q["task"] not in _mtt], [])
 import manual_quests as _mq
