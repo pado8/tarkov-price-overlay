@@ -325,10 +325,15 @@ export const MY_KEYS_KEY = "tarkov.radar.myKeys"; // 내가 가진 열쇠(아이
 const lockLootText = (l: Record<string, number> | undefined, t: Strings): string =>
   l ? LOOT_ORDER.filter((g) => l[g]).map((g) => `${lootName(g, t)} ${l[g]}`).join(", ") : ""; // 마지막으로 띄운 루팅 계획 id
 export const LOOT_ORDER = ["w", "t", "m", "v", "j", "s", "f", "c", "b", "d"] as const;
-export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#4fc3f7", m: "#81c784", v: "#ffd54f", j: "#f48fb1", s: "#4db6ac", f: "#d4e157", c: "#b39ddb", b: "#bcaaa4", d: "#90a4ae" };
+export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#20262e", m: "#81c784", v: "#ffd54f", j: "#f48fb1", s: "#4db6ac", f: "#d4e157", c: "#b39ddb", b: "#bcaaa4", d: "#90a4ae" };
 const LOOT_DEFAULT: Record<string, boolean> = { w: true, t: true, m: true, v: true, j: true, s: true, f: true, c: true, b: true, d: true }; // 처음엔 전부 켬, 사용자가 고른 것은 LOOT_KEY 에 저장
 const lootName = (g: string, t: Strings): string => t[`radarLoot_${g}`] ?? t.radarLayerLoot;
-const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(묶음 색이 모두 밝다)
+const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(어두운 바탕인 '기술·공구'만 아래에서 따로)
+// 기술·공구는 검은 바탕 + 흰 그림·흰 테두리 — 파란 배틀 패스 문서 표식과 헷갈리지 않게. 멀리서 찍는 점은 어두운 지도에서도 보이게 흰색
+const LOOT_LIGHT = "#ffffff";
+const lootInk = (g: string): string => (g === "t" ? LOOT_LIGHT : LOOT_INK);
+const lootEdge = (g: string): string => (g === "t" ? LOOT_LIGHT : "#0b0e12");
+const lootDot = (g: string): string => (g === "t" ? LOOT_LIGHT : LOOT_COLOR[g] ?? "#bbb");
 // 배틀 패스 문서 표식: 다른 지도 배지와 같은 둥근 네모 틀 + 안에 문서 그림(모서리가 접힌 종이와 글줄)
 const BP_DOC_COLOR = "#4f9bf0";
 const BP_DOC_PATH = "M6 2h8l5 5v15H6zM13.4 3.6v4h4zM9 11h7v1.7H9zM9 14.4h7v1.7H9zM9 17.8h4.6v1.7H9z";
@@ -340,8 +345,8 @@ const BpDocChipIcon = () => (
 );
 const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
   <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
-    <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />
-    <path d={LOOT_ICON_PATH[kind ? lootIconOf(kind, g) : LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
+    {g === "t" ? <rect x={1} y={1} width={22} height={22} rx={5} fill={LOOT_COLOR[g]} stroke={lootEdge(g)} strokeWidth={2} /> : <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />}
+    <path d={LOOT_ICON_PATH[kind ? lootIconOf(kind, g) : LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={lootInk(g)} fillRule="evenodd" />
   </svg>
 );
 
@@ -1849,14 +1854,14 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 if (!size) return (
                   <g key={`lt${i}`} onClick={onPick} opacity={lop}>
                     <circle cx={s.x} cy={s.y} r={6} fill="transparent" />
-                    <rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} rx={1} fill={color} stroke="#000" strokeWidth={0.3} />
+                    <rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} rx={1} fill={lootDot(x[3])} stroke="#000" strokeWidth={0.3} />
                   </g>
                 );
                 return (
                   <g key={`lt${i}`} className="radar-lootmark" data-loot={x[4] || x[3]} onClick={onPick} opacity={lop} transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
                     <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="transparent" />
-                    <rect width={size} height={size} rx={size * 0.24} fill={color} stroke="#0b0e12" strokeWidth={0.8} />
-                    <path d={LOOT_ICON_PATH[lootIconOf(x[4], x[3])]} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
+                    <rect width={size} height={size} rx={size * 0.24} fill={color} stroke={lootEdge(x[3])} strokeWidth={0.8} />
+                    <path d={LOOT_ICON_PATH[lootIconOf(x[4], x[3])]} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={lootInk(x[3])} fillRule="evenodd" />
                   </g>
                 );
               })}
