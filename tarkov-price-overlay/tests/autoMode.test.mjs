@@ -36,3 +36,9 @@ test("직접 고른 모드가 게임 모드와 다르면 맞추기를 끈다", (
   assert.equal(manualPickTurnsOff(true, "regular", null), false, "게임 모드 모름");
   assert.equal(manualPickTurnsOff(false, "regular", "pve"), false, "이미 꺼져 있음");
 });
+
+test("되돌리기는 원래 모드로 다시 조회해 카드 가격까지 되돌린다", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /dailyAdd\("gmr"\)[^\n]*\r?\n\s*if \(result\.item_name\) void lookupByName\(result\.item_name, result\.item_id, autoSwitch\.from\);/);
+  assert.match(app, /follow_live_mode: !undoTo && loadAutoMode\(\)/, "되돌리는 조회는 다시 자동으로 바뀌면 안 된다");
+});

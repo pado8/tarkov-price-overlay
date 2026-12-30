@@ -2029,13 +2029,15 @@ function App() {
   const [modeHintSwitched, setModeHintSwitched] = useState<GameMode | null>(null);
   const modeHintCountedRef = useRef(false);
   // 게임 모드에 맞춰 조회한 응답(mode_followed_from)은 아래에서 설정을 바꾸므로 '모드 다름' 안내 대상이 아니다
-  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !modeHintClosed;
   // 시세 모드를 지금 하는 게임 모드에 맞추기 — 엔진이 그 모드로 조회했다고 알려 오면 설정도 바꾸고 카드에 한 줄(되돌리면 꺼짐)
   const [autoMode, setAutoMode] = useState<boolean>(loadAutoMode);
   useEffect(() => {
     localStorage.setItem(AUTO_MODE_KEY, String(autoMode));
   }, [autoMode]);
   const [autoSwitch, setAutoSwitch] = useState<{ res: LookupResult; from: GameMode; to: GameMode; undone?: boolean } | null>(null);
+  // 방금 되돌린 카드에는 '되돌렸어요' 한 줄만 — 일부러 고른 모드라 '모드 다름' 안내를 겹쳐 띄우지 않는다
+  const justUndone = !!autoSwitch?.undone && autoSwitch.res === result;
+  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !justUndone && !modeHintClosed;
   useEffect(() => {
     const to = followTarget(result, region.gameMode) as GameMode | null;
     if (!to || !result) return;
@@ -7580,8 +7582,10 @@ function App() {
     setRegion((r) => ({ ...r, [key]: value }));
 
   // Direct-name lookup (skips capture+OCR). Used by recent-history re-lookup.
-  const lookupByName = async (name: string, itemId?: string | null) => {
-    const r = loadRegion();
+  // undoTo: 자동으로 바뀐 시세 모드를 되돌릴 때 — 그 모드로 다시 조회해 카드의 가격까지 되돌린다(직접 조회 횟수에는 안 넣음)
+  const lookupByName = async (name: string, itemId?: string | null, undoTo?: GameMode) => {
+    const saved = loadRegion();
+    const r = undoTo ? { ...saved, gameMode: undoTo } : saved;
     showCard();
     setStatus("loading");
     setError("");
@@ -7601,7 +7605,7 @@ function App() {
       height: 1,
       lang: getGameLang(r),
       game_mode: r.gameMode,
-      follow_live_mode: loadAutoMode(),
+      follow_live_mode: !undoTo && loadAutoMode(),
       override_text: name,
       // 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
       item_id: itemId ?? null,
@@ -7609,7 +7613,7 @@ function App() {
       // supersedes any F2 capture still running in the sidecar.
       client_seq: seq,
     });
-    dailyAdd("man"); // 직접 입력·기록 재조회 횟수(하루 요약)
+    if (!undoTo) dailyAdd("man"); // 직접 입력·기록 재조회 횟수(하루 요약)
     try {
       const res = await fetchWithRetryOnce(`${PYTHON_API}/lookup`, {
         method: "POST",
@@ -7627,8 +7631,10 @@ function App() {
       countLookupMeta(data);
       if (seq !== lookupSeqRef.current) return; // stale — a newer lookup won
       setResult(data);
+      if (undoTo) setAutoSwitch((a) => (a ? { ...a, res: data, undone: true } : a)); // '되돌렸어요' 한 줄을 새 카드로 옮긴다
       setStatus("success");
       setHistory(addToHistory(data));
+      if (undoTo) return;
       if (loadSoundOn()) playDing(data.item_name != null);
       // Same outcome telemetry as the F2 path — manual ("직접 입력") and
       // history re-lookups were previously invisible to the dashboard, which
@@ -10627,7 +10633,7 @@ function App() {
                   ? computeLootTier(rubPerSlot, hasQuestOrHideout, hasKappa, false)
                   : null;
               const bestTraderName =
-                result.sell_for[0]?.name ?? null;
+                result.sell_for?.[0]?.name ?? null;
               // Untradeable item (e.g. new quest keycards/items from a patch):
               // no flea AND no trader price. Show a clear notice instead of
               // two empty "—" rows that read like a malfunction.
@@ -10745,6 +10751,7 @@ function App() {
                                 setAutoMode(false);
                                 setAutoSwitch({ ...autoSwitch, undone: true });
                                 dailyAdd("gmr"); // 하루 요약: 자동으로 바꾼 것을 되돌린 횟수
+                                if (result.item_name) void lookupByName(result.item_name, result.item_id, autoSwitch.from);
                               }}
                             >
                               {t.autoModeUndo}
