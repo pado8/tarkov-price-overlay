@@ -4628,6 +4628,31 @@ def manual_live(game_mode: str, st: dict) -> set[str]:
     return {q for q in man if st.get(q) not in ("completed", "failed")}
 
 
+def _twin_done(tasks: dict, st: dict, man: set) -> set[str]:
+    """같은 퀘스트가 번호 둘로 자료에 있을 때, 한쪽을 이미 받았거나 끝냈으면 뺄 나머지 번호.
+    보충 표의 퀘스트끼리 상인과 넘길 아이템이 모두 같을 때만 같은 퀘스트로 본다(개수는 자료마다 달라 보지 않는다)."""
+    import missing_tasks
+
+    def sig(t: dict):
+        objs = t.get("objectives") or []
+        if not objs or any(o.get("type") != "giveItem" or not o.get("items") for o in objs):
+            return None
+        items = lambda o: tuple(sorted(str(i.get("id") if isinstance(i, dict) else i) for i in o["items"]))
+        return t.get("trader"), tuple(sorted(items(o) for o in objs))
+
+    by: dict = {}
+    for tid in missing_tasks.tasks():
+        k = sig(tasks.get(tid) or {})
+        if k:
+            by.setdefault(k, []).append(tid)
+    out: set[str] = set()
+    for ids in by.values():
+        known = {i for i in ids if st.get(i) or i in man}
+        if known:
+            out |= set(ids) - known
+    return out
+
+
 def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None = None) -> list[dict]:
     """직접 추가할 수 있는 퀘스트 목록 — 아직 끝내지 않았고
     (완료·실패 아님) 게임 로그에 받은 기록도 없는 퀘스트 전부 + 이미 직접 추가한 것. 맵과 상관없이 모두 넣고, 이 맵에 목표 자리가
@@ -4665,7 +4690,10 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
                         here.add(tid)
                         break
     out: list[dict] = []
+    twins = _twin_done(tasks, st, man)
     for tid in open_ids:
+        if tid in twins:  # 다른 번호로 이미 받은 같은 퀘스트가 한 번 더 나오지 않게
+            continue
         # 로그로 이미 받은(진행 중) 퀘스트는 빼고, 직접 추가해 둔 것은 그대로 보인다(끄려면 여기서)
         if st.get(tid) == "started" and tid not in man:
             continue

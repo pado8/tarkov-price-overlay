@@ -705,6 +705,8 @@ _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
 eq("보충: 없는 것만 더함", len(_mg), 1 + 65)
 eq("새 퀘스트: 크리스마스 저녁은 모드마다 다른 번호(시즌 / 일반·PVE)", (_mtt["6b23950e626dbe7e720e00a7"]["gameModes"], _mtt["6b25cc79c2a8fe1c4a0c3054"]["gameModes"]), (["pvp-season"], ["regular", "pve"]))
+_x1, _x2 = "6b23950e626dbe7e720e00a7", "6b25cc79c2a8fe1c4a0c3054"
+eq("새 퀘스트: 한 번호로 받았으면 같은 퀘스트의 다른 번호는 추가 목록에서 뺌", [r._twin_done(_mtt, {_x2: "started"}, set()), r._twin_done(_mtt, {_x1: "completed"}, set()), r._twin_done(_mtt, {}, {_x1}), r._twin_done(_mtt, {}, set())], [{_x1}, {_x2}, {_x2}, set()])
 _newq = [k for k in _mtt if k[:8] in ("6b23950e", "6b25cc79", "6afff818", "6b15df60")]
 eq("새 퀘스트: 9개, 목표 번호가 서로 겹치지 않음", (len(_newq), len({o["id"] for k in _newq for o in _mtt[k]["objectives"]})), (9, sum(len(_mtt[k]["objectives"]) for k in _newq)))
 eq("새 퀘스트: 목표마다 영어·한국어 문구", [o["id"] for k in ("6afff81825e7cd0e1237ed7f", "6afff81825e7cd0e1237ebd3", "6afff81825e7cd0e1237ebe4") for o in _mtt[k]["objectives"] if not (_mt.loc("en").get(o["description"]) and _mt.data()["loc"]["ko"].get(o["description"]))], [])
