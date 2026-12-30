@@ -188,6 +188,7 @@ type Props = {
   onWidth?: (px: number) => void;
   widthRange?: [number, number];
   onSizeReset?: () => void; // '원래대로' — 카드 폭·패널에 맞춤
+  previewTarget?: RadarTarget;
   extraTools?: React.ReactNode; // 도구 줄 끝에 붙일 버튼(파티·미니맵 모드)
 };
 
@@ -618,7 +619,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
 
 let focusPinDone = 0; // 처리한 '목록 열쇠로 맞추기' 번호(창마다)
 
-export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
+export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools, previewTarget }: Props) {
   const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
@@ -2045,6 +2046,12 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                   >
                     {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
                         다른 층 퀘스트는 흐리지 않는다 — 가야 할 곳이 묻히지 않게 또렷이 두고 옆에 층 이름으로 구별 */}
+                    {previewTarget === q && (
+                      <g pointerEvents="none" fill="none">
+                        <circle cx={s.x} cy={s.y} r={13} stroke="#000" strokeWidth={4} />
+                        <circle cx={s.x} cy={s.y} r={13} stroke="#fff" strokeWidth={2} />
+                      </g>
+                    )}
                     <g opacity={q.stale ? 0.5 : 1}>
                       <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
                       {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
@@ -2102,139 +2109,147 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
         {mini && raidLeft != null && clockEnd != null && <div className="radar-raidclock-mini"><RaidClock end={clockEnd} exact={clockExact} max={clockMax} t={t} /></div>}
         {doc?.img && showImg && floorNow && <div className="radar-mapfloor">{floorName(floorNow)}</div>}
       </div>
-      {!mini && ((doc && slug) || extraTools) && (
-        <div className="radar-xtools">
-          {doc && slug && (<>
-          {PREP_ON && <button type="button" className={prepOpen ? "on" : undefined} aria-pressed={prepOpen} onClick={() => { if (!prepOpen) stat("rpo"); setPrepOpen((o) => !o); }} title={t.radarPrepHint} data-tool="prep">{t.radarPrep}</button>}
-          {PLAN_ON && <button type="button" className={planOpen ? "on" : undefined} aria-pressed={planOpen} onClick={() => { if (!planOpen) stat("plo"); setPlanOpen((o) => !o); }} title={t.radarPlanHint} data-tool="plan">{t.radarPlan}</button>}
-          {LABEL_ON && <button type="button" className={labelMode ? "on" : undefined} aria-pressed={labelMode} onClick={() => { setLabelMode((o) => !o); setLabelDraft(null); }} title={t.radarLabelHint} data-tool="label">{t.radarLabelShort}</button>}
-          {onSize && (
-            <button type="button" className={sizeEdit ? "on" : undefined} aria-pressed={sizeEdit} onClick={() => { if (!sizeEdit) stat("msz"); setSizeEdit((o) => !o); }} title={t.radarMapSizeHint} data-tool="size">{t.radarMapSize}</button>
-          )}
-          </>)}
-          {extraTools}
-        </div>
-      )}
-      {!mini && <div className="radar-layers">
-        {data.raid_side && <span className="radar-kind" title={t.radarSideHint}>{data.raid_side === "scav" ? t.radarSideScav : t.radarSidePmc}</span>}
-        {chip(layers.pmc, "pmc", t.radarLayerPmc, () => onToggleLayer("pmc"))}
-        {chip(showScav, "scav", t.radarLayerScav, () => onToggleScav(!showScav))}
-        {mine && chip(myExitsOnly, "mine", t.radarMyExits.replace("{n}", String(mine.size)), toggleMyExits)}
-        {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
-        {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
-{(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
-        {doc?.btr_model && chip(layers.btrGuess, "btrguess", t.radarLayerBtrGuess, () => onToggleLayer("btrGuess"))}
-        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"), <BpDocChipIcon />)}
-        {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
-        {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
-        {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
-        {(doc?.cultists?.length ?? 0) > 0 && chip(layers.cult, "cult", t.radarLayerCult, () => onToggleLayer("cult"))}
-        {chip(layers.locks, "lock", t.radarLayerLocks, () => onToggleLayer("locks"))}
-        {layers.locks && ownKeys.size > 0 && chip(myKeysOnly, "mykeys", t.radarMyKeysOnly.replace("{n}", String(ownKeys.size)), () => setMyKeysOnly((o) => !o))}
-        {trailMemo.pts.length > 1 && chip(layers.trail, "trail", t.radarLayerTrail, () => onToggleLayer("trail"))}
-        {((doc?.zones?.length ?? 0) > 0 || (slug && (myLabels[slug]?.length ?? 0) > 0)) && chip(layers.names, "names", t.radarLayerNames, () => onToggleLayer("names"))}
-        {doc?.img && chip(showImg, "img", t.radarLayerImg, toggleImg)}
-      </div>}
-      {LOOT_ON && !mini && (doc?.loot?.length ?? 0) > 0 && (
-        <div className="radar-layers radar-lootrow">
-          <button type="button" className={`radar-chip${LOOT_ORDER.some((g) => lootG[g]) ? " on" : ""}`} aria-pressed={LOOT_ORDER.some((g) => lootG[g])} onClick={() => { stat("lta"); toggleAllLoot(); }} data-chip="loot-all">
-            📦 {t.radarLootAll} {doc!.loot!.length}
-          </button>
-          {LOOT_ORDER.map((g) => {
-            const n = doc!.loot!.reduce((a, x) => a + (x[3] === g ? 1 : 0), 0);
-            if (!n) return null;
-            const kinds = lootKinds[g] ?? [];
-            const ks = kinds.map(([k]) => k);
-            const shown = kinds.reduce((a, [k, c]) => a + (lootK[k] === false ? 0 : c), 0) + (n - kinds.reduce((a, [, c]) => a + c, 0));
-            const many = kinds.length > 1; // 종류가 하나뿐인 묶음(서랍·재킷·캐리어)은 펼칠 것 없음
-            return (
-              <span key={g} className="radar-lootgrp">
-                <button type="button" className={`radar-chip${lootG[g] ? " on" : ""}`} aria-pressed={!!lootG[g]} onClick={() => { stat("lto"); toggleLootGroup(g, ks); }} data-chip={`loot-${g}`}>
-                  <LootChipIcon g={g} /> {lootName(g, t)} {lootG[g] && shown < n ? `${shown}/${n}` : n}
-                </button>
-                {many && (
-                  <button type="button" className={`radar-chip radar-lootmore${lootOpen === g ? " on" : ""}`} aria-expanded={lootOpen === g}
-                    title={t.radarLootKinds} onClick={() => { if (lootOpen !== g) stat("ltx"); setLootOpen((o) => (o === g ? null : g)); }} data-chip={`loot-more-${g}`}>
-                    {lootOpen === g ? "▴" : "▾"}
-                  </button>
-                )}
-              </span>
-            );
-          })}
-        </div>
-      )}
-      {LOOT_ON && !mini && lootOpen && (lootKinds[lootOpen]?.length ?? 0) > 1 && (
-        <div className="radar-layers radar-lootrow radar-lootkinds" data-loot-kinds={lootOpen}>
-          {lootKinds[lootOpen].map(([k, c]) => {
-            const on = !!lootG[lootOpen] && lootK[k] !== false;
-            return (
-              <button key={k} type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on}
-                onClick={() => { stat("ltk"); toggleLootKind(lootOpen, k, lootKinds[lootOpen].map(([x]) => x)); }} data-chip={`loot-kind-${k}`}>
-                <LootChipIcon g={lootOpen} kind={k} /> {lootLabel(k, lootOpen)} {c}
+      {!mini && <div className="radar-dock">
+        <div className="radar-dock-top">
+          {doc?.img && showImg && doc.img.layers.length > 0 && (
+            <div className="radar-layers radar-floors">
+              <span className="radar-kind" title={t.radarFloorKeyHint}>{t.radarFloor}</span>
+              <button type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => pickFloorChip("auto")}>
+                {t.radarFloorAuto}{floor === "auto" ? ` · ${floorName(floorAuto)}` : ""}
               </button>
-            );
-          })}
-        </div>
-      )}
-      {!mini && questNote && <div className="radar-note">{questNote}</div>}
-      {!mini && questModeNote && <div className="radar-note">{questModeNote}</div>}
-      {!mini && layers.quests && data.map?.id && (
-        <div className="radar-manual">
-          <button type="button" className="radar-mini-btn" onClick={() => setPickOpen((v) => !v)} aria-expanded={pickOpen} title={t.radarManualHint}>
-            {t.radarManualBtn}
-            {manualHere ? ` · ${manualHere}` : ""} {pickOpen ? "▴" : "▾"}
-          </button>
-          {pickOpen && (
-            <div className="radar-pick-list">
-              <div className="radar-note">{t.radarManualHint}</div>
-              <input
-                type="search"
-                className="radar-pick-search"
-                value={pickQuery}
-                placeholder={t.radarManualSearch}
-                onChange={(e) => setPickQuery(e.target.value)}
-              />
-              {pickList === "loading" || pickList == null ? (
-                <div className="radar-note">…</div>
-              ) : (() => {
-                const qn = pickQuery.trim().toLowerCase();
-                // 직접 추가한 것 → 이 맵에 목표 있음 → 나머지(엔진이 이름순으로 줌)
-                const rows = pickList
-                  .filter((q) => !qn || q.name.toLowerCase().includes(qn) || (q.trader_name ?? "").toLowerCase().includes(qn))
-                  .sort((a, b) => Number(mineHere.has(b.id)) - Number(mineHere.has(a.id)) || Number(b.here) - Number(a.here));
-                if (rows.length === 0) return <div className="radar-note">{t.radarManualNone}</div>;
-                return rows.map((q) => (
-                  <label key={q.id} className="radar-pick-row">
-                    <input type="checkbox" checked={mineHere.has(q.id)} onChange={() => toggleManualStarted(qmKey, q.id)} />
-                    <span>{q.name}</span>
-                    {q.trader_name && <span className="radar-note"> · {q.trader_name}</span>}
-                    {q.here && <span className="radar-pick-here">{t.radarManualHere}</span>}
-                  </label>
-                ));
-              })()}
+              <button type="button" className={`radar-chip${floor === "base" ? " on" : ""}`} aria-pressed={floor === "base"} onClick={() => pickFloorChip("base")}>{t.radarFloorBase}</button>
+              {doc.img.layers.map((l) => (
+                <button key={l.g} type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => pickFloorChip(l.g)}>{floorName(l.g)}</button>
+              ))}
+              {floorHint && (
+                <span className="radar-floorhint" data-tool="floor-key-hint">
+                  {t.radarFloorKeyHint}{" "}
+                  <button type="button" className="radar-planadd" onClick={() => { stat("mfo"); setFloorHint(false); window.dispatchEvent(new CustomEvent("tpo-open-settings", { detail: "map" })); }}>{t.radarFloorKeySet}</button>
+                  <button type="button" className="radar-planadd" title={t.dismiss} onClick={() => { stat("mfx"); setFloorHint(false); }}>✕</button>
+                </span>
+              )}
+            </div>
+          )}
+          {((doc && slug) || extraTools) && (
+            <div className="radar-xtools">
+              {doc && slug && (<>
+              {PREP_ON && <button type="button" className={prepOpen ? "on" : undefined} aria-pressed={prepOpen} onClick={() => { if (!prepOpen) stat("rpo"); setPrepOpen((o) => !o); }} title={t.radarPrepHint} data-tool="prep">{t.radarPrep}</button>}
+              {PLAN_ON && <button type="button" className={planOpen ? "on" : undefined} aria-pressed={planOpen} onClick={() => { if (!planOpen) stat("plo"); setPlanOpen((o) => !o); }} title={t.radarPlanHint} data-tool="plan">{t.radarPlan}</button>}
+              {LABEL_ON && <button type="button" className={labelMode ? "on" : undefined} aria-pressed={labelMode} onClick={() => { setLabelMode((o) => !o); setLabelDraft(null); }} title={t.radarLabelHint} data-tool="label">{t.radarLabelShort}</button>}
+              {onSize && (
+                <button type="button" className={sizeEdit ? "on" : undefined} aria-pressed={sizeEdit} onClick={() => { if (!sizeEdit) stat("msz"); setSizeEdit((o) => !o); }} title={t.radarMapSizeHint} data-tool="size">{t.radarMapSize}</button>
+              )}
+              </>)}
+              {extraTools}
             </div>
           )}
         </div>
-      )}
-      {!mini && doc?.img && showImg && doc.img.layers.length > 0 && (
-        <div className="radar-layers radar-floors">
-          <span className="radar-kind" title={t.radarFloorKeyHint}>{t.radarFloor}</span>
-          <button type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === "auto" ? " on" : ""}`} aria-pressed={floor === "auto"} onClick={() => pickFloorChip("auto")}>
-            {t.radarFloorAuto}{floor === "auto" ? ` · ${floorName(floorAuto)}` : ""}
-          </button>
-          <button type="button" className={`radar-chip${floor === "base" ? " on" : ""}`} aria-pressed={floor === "base"} onClick={() => pickFloorChip("base")}>{t.radarFloorBase}</button>
-          {doc.img.layers.map((l) => (
-            <button key={l.g} type="button" title={t.radarFloorKeyHint} className={`radar-chip${floor === l.g ? " on" : ""}`} aria-pressed={floor === l.g} onClick={() => pickFloorChip(l.g)}>{floorName(l.g)}</button>
-          ))}
-          {floorHint && (
-            <span className="radar-floorhint" data-tool="floor-key-hint">
-              {t.radarFloorKeyHint}{" "}
-              <button type="button" className="radar-planadd" onClick={() => { stat("mfo"); setFloorHint(false); window.dispatchEvent(new CustomEvent("tpo-open-settings", { detail: "map" })); }}>{t.radarFloorKeySet}</button>
-              <button type="button" className="radar-planadd" title={t.dismiss} onClick={() => { stat("mfx"); setFloorHint(false); }}>✕</button>
-            </span>
-          )}
+        <div className="radar-layers radar-markers">
+          <span className="radar-group-label">{t.radarLayers}</span>
+          {data.raid_side && <span className="radar-kind radar-chip-side" title={t.radarSideHint}>{data.raid_side === "scav" ? t.radarSideScav : t.radarSidePmc}</span>}
+          {chip(layers.pmc, "pmc", t.radarLayerPmc, () => onToggleLayer("pmc"))}
+          {chip(showScav, "scav", t.radarLayerScav, () => onToggleScav(!showScav))}
+          {mine && chip(myExitsOnly, "mine", t.radarMyExits.replace("{n}", String(mine.size)), toggleMyExits)}
+          {chip(layers.transits, "transit", t.radarLayerTransits, () => onToggleLayer("transits"))}
+          {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
+          {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
+          {doc?.btr_model && chip(layers.btrGuess, "btrguess", t.radarLayerBtrGuess, () => onToggleLayer("btrGuess"))}
+          {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"), <BpDocChipIcon />)}
+          {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
+          {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
+          {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
+          {(doc?.cultists?.length ?? 0) > 0 && chip(layers.cult, "cult", t.radarLayerCult, () => onToggleLayer("cult"))}
+          {chip(layers.locks, "lock", t.radarLayerLocks, () => onToggleLayer("locks"))}
+          {layers.locks && ownKeys.size > 0 && chip(myKeysOnly, "mykeys", t.radarMyKeysOnly.replace("{n}", String(ownKeys.size)), () => setMyKeysOnly((o) => !o))}
+          {trailMemo.pts.length > 1 && chip(layers.trail, "trail", t.radarLayerTrail, () => onToggleLayer("trail"))}
+          {((doc?.zones?.length ?? 0) > 0 || (slug && (myLabels[slug]?.length ?? 0) > 0)) && chip(layers.names, "names", t.radarLayerNames, () => onToggleLayer("names"))}
+          {doc?.img && chip(showImg, "img", t.radarLayerImg, toggleImg)}
         </div>
-      )}
+        {LOOT_ON && (doc?.loot?.length ?? 0) > 0 && (
+          <div className="radar-layers radar-lootrow">
+            <span className="radar-group-label">{t.radarLootGroup}</span>
+            <button type="button" className={`radar-chip${LOOT_ORDER.some((g) => lootG[g]) ? " on" : ""}`} aria-pressed={LOOT_ORDER.some((g) => lootG[g])} onClick={() => { stat("lta"); toggleAllLoot(); }} data-chip="loot-all">
+              📦 {t.radarLootAll} {doc!.loot!.length}
+            </button>
+            {LOOT_ORDER.map((g) => {
+              const n = doc!.loot!.reduce((a, x) => a + (x[3] === g ? 1 : 0), 0);
+              if (!n) return null;
+              const kinds = lootKinds[g] ?? [];
+              const ks = kinds.map(([k]) => k);
+              const shown = kinds.reduce((a, [k, c]) => a + (lootK[k] === false ? 0 : c), 0) + (n - kinds.reduce((a, [, c]) => a + c, 0));
+              const many = kinds.length > 1; // 종류가 하나뿐인 묶음(서랍·재킷·캐리어)은 펼칠 것 없음
+              return (
+                <span key={g} className="radar-lootgrp">
+                  <button type="button" className={`radar-chip${lootG[g] ? " on" : ""}`} aria-pressed={!!lootG[g]} onClick={() => { stat("lto"); toggleLootGroup(g, ks); }} data-chip={`loot-${g}`}>
+                    <LootChipIcon g={g} /> {lootName(g, t)} {lootG[g] && shown < n ? `${shown}/${n}` : n}
+                  </button>
+                  {many && (
+                    <button type="button" className={`radar-chip radar-lootmore${lootOpen === g ? " on" : ""}`} aria-expanded={lootOpen === g}
+                      title={t.radarLootKinds} onClick={() => { if (lootOpen !== g) stat("ltx"); setLootOpen((o) => (o === g ? null : g)); }} data-chip={`loot-more-${g}`}>
+                      {lootOpen === g ? "▴" : "▾"}
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
+        {LOOT_ON && lootOpen && (lootKinds[lootOpen]?.length ?? 0) > 1 && (
+          <div className="radar-layers radar-lootrow radar-lootkinds" data-loot-kinds={lootOpen}>
+            {lootKinds[lootOpen].map(([k, c]) => {
+              const on = !!lootG[lootOpen] && lootK[k] !== false;
+              return (
+                <button key={k} type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on}
+                  onClick={() => { stat("ltk"); toggleLootKind(lootOpen, k, lootKinds[lootOpen].map(([x]) => x)); }} data-chip={`loot-kind-${k}`}>
+                  <LootChipIcon g={lootOpen} kind={k} /> {lootLabel(k, lootOpen)} {c}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="radar-dock-quests">
+          {layers.quests && data.map?.id && (
+            <div className="radar-manual">
+              <button type="button" className="radar-mini-btn" onClick={() => setPickOpen((v) => !v)} aria-expanded={pickOpen} title={t.radarManualHint}>
+                {t.radarManualBtn}
+                {manualHere ? ` · ${manualHere}` : ""} {pickOpen ? "▴" : "▾"}
+              </button>
+              {pickOpen && (
+                <div className="radar-pick-list">
+                  <div className="radar-note">{t.radarManualHint}</div>
+                  <input
+                    type="search"
+                    className="radar-pick-search"
+                    value={pickQuery}
+                    placeholder={t.radarManualSearch}
+                    onChange={(e) => setPickQuery(e.target.value)}
+                  />
+                  {pickList === "loading" || pickList == null ? (
+                    <div className="radar-note">…</div>
+                  ) : (() => {
+                    const qn = pickQuery.trim().toLowerCase();
+                    // 직접 추가한 것 → 이 맵에 목표 있음 → 나머지(엔진이 이름순으로 줌)
+                    const rows = pickList
+                      .filter((q) => !qn || q.name.toLowerCase().includes(qn) || (q.trader_name ?? "").toLowerCase().includes(qn))
+                      .sort((a, b) => Number(mineHere.has(b.id)) - Number(mineHere.has(a.id)) || Number(b.here) - Number(a.here));
+                    if (rows.length === 0) return <div className="radar-note">{t.radarManualNone}</div>;
+                    return rows.map((q) => (
+                      <label key={q.id} className="radar-pick-row">
+                        <input type="checkbox" checked={mineHere.has(q.id)} onChange={() => toggleManualStarted(qmKey, q.id)} />
+                        <span>{q.name}</span>
+                        {q.trader_name && <span className="radar-note"> · {q.trader_name}</span>}
+                        {q.here && <span className="radar-pick-here">{t.radarManualHere}</span>}
+                      </label>
+                    ));
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
+          {questNote && <div className="radar-note">{questNote}</div>}
+          {questModeNote && <div className="radar-note">{questModeNote}</div>}
+        </div>
+      </div>}
       {sel && !mini && (
         <div className="radar-mapsel">
           <b>{sel.name}</b>

@@ -1992,6 +1992,45 @@ button, input, select, textarea {
 .radar-src { font-weight: 400; color: var(--text-muted); font-size: var(--card-fs-xs); }
 .radar-age { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .radar-age.stale { color: var(--warning); }
+.wide-pane .radar-head {
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+.wide-pane .radar-title { flex: 0 1 auto; max-width: 100%; gap: 8px; }
+.wide-pane .radar-title > svg { color: var(--gold-light); }
+.wide-pane .radar-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: var(--numeric-tabular);
+}
+.wide-pane .radar-age::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--success);
+}
+.wide-pane .radar-age.stale { color: var(--warning); background: var(--bg-gold-soft); }
+.wide-pane .radar-age.stale::before { background: currentColor; }
+.radar-position-note { white-space: normal; border-right: 1px solid var(--border-emphasis); padding-right: 7px; }
+.wide-pane .radar-head > :is(.radar-title, .radar-age, .radar-raid-side):has(+ button) { margin-right: auto; }
+.radar-raid-side { border-left: 1px solid var(--border-strong); padding-left: 10px; font-size: var(--card-fs-xs); color: var(--text-secondary); }
+.wide-pane .radar-head .radar-party-btn { align-self: center; }
+.wide-pane .radar-head-pick:hover { border-color: var(--border-emphasis); }
+.wide-pane .radar :is(button, select, input):focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: -2px;
+}
 .radar-warn { font-size: var(--card-fs-sm); color: var(--warning); }
 /* 내 위치 화살표: 어두운 지도 위에서 잘 보이게 밝은 초록 + 검은 테두리 + 빛 */
 .radar-me { fill: #39ff14; stroke: #000; stroke-width: 1.4; filter: drop-shadow(0 0 3px rgba(57, 255, 20, 0.85)); }
@@ -2135,6 +2174,14 @@ button, input, select, textarea {
 .radar-xtools button { align-self: center; font-size: var(--card-fs-xs); padding: 3px 9px; background: rgba(0, 0, 0, 0.35); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .radar-xtools button:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
 .radar-xtools button.on { border-color: var(--gold-bright); color: var(--gold-bright); }
+.wide-pane .radar-xtools button {
+  min-height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+.wide-pane .radar-xtools button:hover { background: var(--surface-hover); }
+.wide-pane .radar-xtools button.on { background: var(--bg-gold-soft); }
+.wide-pane .radar-under input { accent-color: var(--gold-bright); }
 .setup-check { margin: 6px 0; font-size: 12px; }
 .setup-check ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .setup-check li { margin: 4px 0; }
@@ -2222,7 +2269,52 @@ button, input, select, textarea {
 .overlay.settling { visibility: hidden; }
 .overlay.wide:not(.stack) > .card:not(.wide-pane) { flex-shrink: 0; }
 .wide-pane { flex: 1 1 auto; min-width: 0; height: calc(100vh - 24px); max-height: none; overflow: hidden; display: flex; flex-direction: column; }
-.wide-pane .radar { flex: 1; min-height: 0; }
+.overlay.wide:not(.stack):not(.mapwin) {
+  display: grid;
+  grid-template-columns: var(--wide-card-w) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
+.overlay.wide.map-left:not(.stack) { grid-template-columns: minmax(0, 1fr) var(--wide-card-w); }
+.overlay.wide:not(.stack) > .card:not(.wide-pane) { grid-column: 1; grid-row: 1; }
+.overlay.wide:not(.stack):not(.mapwin) > .wide-pane { grid-column: 2; grid-row: 1 / 3; }
+.overlay.wide.map-left:not(.stack) > .card:not(.wide-pane) { grid-column: 2; }
+.overlay.wide.map-left:not(.stack):not(.mapwin) > .wide-pane { grid-column: 1; }
+.overlay.wide:not(.stack) > .card.objective-host {
+  grid-row: 2;
+  height: 100%;
+  min-height: 0;
+  padding: 6px 8px;
+  overflow: hidden;
+}
+.objective-host:empty, .objective-host:has(.radar-list:empty:only-child) { display: none; }
+.overlay.wide:not(.stack):has(.objective-host .radar-row) > .card:not(.wide-pane, .objective-host):not(:has(.settings, .capture-modal, .forced-update)) {
+  max-height: 55vh !important;
+}
+.objective-host .radar-hidden { max-height: 35%; overflow-y: auto; }
+.objective-host .radar-side { height: 100%; padding: 0; border: 0; }
+.objective-host .radar-side-in { inset: 0; }
+.objective-host .radar-list { overflow-y: auto; min-height: 0; flex: 1; }
+.objective-host .radar-side-heading { padding: 4px; }
+.objective-host .radar-side .radar-row { padding-inline: 2px 6px; }
+.overlay.wide:not(.mapwin) .radar-head { cursor: move; }
+.overlay.wide:not(.mapwin):has(.card-pinned) .radar-head { cursor: default; }
+.wide-pane .radar, .objective-host {
+  flex: 1;
+  min-height: 0;
+  gap: var(--sp-2);
+  --card-fs-sm: max(12px, calc(var(--card-fs) * 0.9));
+  --card-fs-xs: max(11px, calc(var(--card-fs) * 0.82));
+  --text-secondary: #c4c4cc;
+  --text-muted: #aaaab5;
+  --map-panel-bg: rgba(17, 17, 19, calc(0.78 * var(--card-bg-alpha, 0.85) * var(--card-op, 1)));
+}
+.wide-pane :is(.radar-head, .radar-side, .radar-under, .radar-dock) {
+  background-color: var(--map-panel-bg);
+}
+.wide-pane .radar-layers { align-items: center; border-radius: var(--radius-sm); }
+.wide-pane .radar-under { padding: 6px 8px; border-radius: var(--radius-sm); }
+.wide-pane .radar-foot { background: transparent; padding: 0; border: 0; }
 .wide-pane .radar-mapblock { flex: 1; min-height: 0; }
 /* Keep the window resize handle at the actual bottom-right corner on either side. */
 .overlay.wide > .wide-resize-handle { position: fixed; right: 12px; bottom: 12px; width: 18px; height: 18px; z-index: 6; }
@@ -2231,12 +2323,98 @@ button, input, select, textarea {
 .radar-maprow .radar-mapblock { flex: 1 1 auto; min-width: 0; }
 .radar-side { flex: 0 0 300px; box-sizing: border-box; overflow: hidden; padding: 0 4px 0 12px; border-left: 1px solid var(--border-default); position: relative; align-self: stretch; }
 /* 안쪽을 절대 위치로 — 목록 길이가 줄 높이를 늘리지 못하게(열 높이 = 왼쪽 지도 덩어리 높이) */
-.radar-side-in { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; }
+.radar-side-in { position: absolute; inset: 0 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
 .radar-side-ctl { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 75%; overflow-y: auto; }
 .radar-fit { flex: 1 1 auto; min-height: 0; overflow: hidden; position: relative; }
 .radar-fit-more { position: absolute; left: 0; right: 0; bottom: 0; font-size: var(--card-fs-xs); color: var(--text-muted); background: linear-gradient(transparent, rgba(20, 20, 20, 0.92) 40%); padding: 6px 2px 2px; }
 /* 나란히: 오른쪽 열 = 조작부 + 들어가는 만큼의 목록(스크롤 없음), 높이는 왼쪽 지도 덩어리를 따른다 */
-.radar-side .radar-row { font-size: var(--card-fs-sm); }
+.radar-side-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: var(--card-fs-sm);
+}
+.radar-side-heading b { color: var(--gold-light); font-variant-numeric: var(--numeric-tabular); }
+.radar-side-heading .radar-cols { opacity: 1; }
+.radar-side .radar-row {
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 5px;
+  padding: 7px 5px;
+  border-bottom: 1px solid var(--border-default);
+  line-height: 1.35;
+  font-size: var(--card-fs-sm);
+}
+.radar-side .radar-row:is(:hover, :focus-within) { background: var(--surface-subtle); }
+.radar-side .radar-name { overflow-wrap: anywhere; }
+.radar-side .radar-sub { margin: 2px 0; color: var(--text-secondary); line-height: 1.4; }
+.radar-actions, .radar-metrics { display: contents; }
+.radar-side .radar-metrics {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-items: end;
+  font-variant-numeric: var(--numeric-tabular);
+}
+.radar-side .radar-metrics:empty { display: none; }
+.radar-side .radar-dist { grid-area: 1 / 1; color: var(--gold-light); }
+.radar-side .radar-dy { grid-area: 2 / 1; }
+.radar-side .radar-arrow {
+  grid-area: 1 / 2 / 3;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  margin-left: 4px;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.radar-side .radar-actions {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 4px;
+  margin-block: 2px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.radar-side .radar-actions .radar-hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 24px;
+  min-height: 23px;
+  margin: 0;
+  padding: 2px 5px;
+  font-size: var(--card-fs-xs);
+  color: var(--text-secondary);
+  opacity: 1;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+}
+.radar-side .radar-actions .radar-hide:is(:hover, :focus-visible) {
+  border-color: currentColor;
+  color: var(--danger);
+}
+.radar-side .radar-actions .radar-guide:is(:hover, :focus-visible) { color: var(--gold-light); }
+.radar-side .radar-actions .radar-done:is(:hover, :focus-visible) { color: var(--success); }
+.radar-side .radar-flag.radar-key {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 2px 5px;
+  margin: 2px 3px 2px 0;
+  border-radius: var(--radius-xs);
+  background: var(--bg-gold-soft);
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.radar-side .radar-keybtn.on { background: rgba(77, 208, 225, 0.12); }
+.radar-side .radar-keybtn:hover { text-decoration: underline; }
 /* 세로 모니터(높이 > 폭)의 나란히 모드: 시세 카드 위(높이 38% 까지, 넘치면 카드 안에서 스크롤) → 지도 아래 전체 폭 →
    대상 목록은 지도 밑 한 줄 띠(--side-h). 가로 배치는 폭 1080 세로 모니터에서 지도가 300px 남짓으로 눌린다 */
 /* .stack = 카드와 지도를 위아래로(세로 창이거나 지도 위치를 위·아래로 고름), .portrait = 창이 세로로 김(대상 목록을 지도 밑으로) */
@@ -2384,7 +2562,6 @@ button, input, select, textarea {
 .party-mem { display: flex; align-items: center; gap: 6px; }
 .party-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #000; flex: none; }
 .party-mem .st { margin-left: auto; color: var(--text-muted); }
-.party-fold { margin-left: auto; }
 .party-note { color: var(--text-muted); }
 .party-warn { color: var(--warning, #e8b84a); }
 .radar-party-btn.on { border-color: var(--gold-bright); color: var(--gold-bright); }
@@ -2407,6 +2584,80 @@ button, input, select, textarea {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); padding: 8px 10px;
 }
 .wide-pane .radar-under > .radar-help { flex: none; }
+.radar-group-label, .wide-pane .radar-chip-side, .radar-foot:empty { display: none; }
+.radar-view-options { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.wide-pane .radar-dock {
+  max-height: max(150px, 34vh);
+  overflow-y: auto;
+  grid-auto-rows: max-content;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.wide-pane .radar-dock-top, .wide-pane .radar-dock-quests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+}
+.wide-pane .radar-dock :is(.radar-dock-top, .radar-dock-quests):empty { display: none; }
+.wide-pane .radar-dock-top { padding-bottom: 5px; border-bottom: 1px solid var(--border-default); }
+.wide-pane .radar-dock .radar-xtools { margin: 0 0 0 auto; }
+.wide-pane .radar-dock .radar-layers { margin: 0; gap: 4px; }
+.wide-pane .radar-dock :is(.radar-group-label, .radar-floors .radar-kind) {
+  display: inline-block;
+  min-width: 5.5em;
+  color: var(--text-secondary);
+  margin: 0;
+  font-size: var(--card-fs-xs);
+  font-weight: 600;
+}
+.wide-pane .radar-dock .radar-chip {
+  min-height: 26px;
+  padding-block: 3px;
+  font-variant-numeric: var(--numeric-tabular);
+}
+.wide-pane .radar-dock .radar-chip:not(.on) { background: var(--surface-card); border-color: var(--border-default); }
+.wide-pane .radar-dock .radar-chip:hover { border-color: var(--gold-text); color: var(--text-primary); }
+.wide-pane .radar-lootgrp:has(.radar-lootmore) { gap: 0; }
+.wide-pane .radar-lootgrp:has(.radar-lootmore) > :first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.wide-pane .radar-lootgrp .radar-lootmore { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding-inline: 6px; }
+.wide-pane .radar-dock .radar-lootkinds { border-color: var(--gold); }
+.wide-pane .radar-dock .radar-manual { margin: 0; min-width: 0; }
+.wide-pane .radar-manual:has(.radar-pick-list) { flex-basis: 100%; }
+.wide-pane .radar-dock .radar-note { margin: 0; color: var(--text-muted); }
+.wide-pane .radar-under { gap: 6px 16px; }
+.wide-pane .radar-under > .radar-help { margin-left: auto; }
+.wide-pane .radar-view-options { border-inline-end: 1px solid var(--border-strong); padding-inline-end: 14px; }
+.wide-pane .radar-view-options input {
+  appearance: none;
+  width: 26px;
+  height: 15px;
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.wide-pane .radar-view-options input::before {
+  content: "";
+  display: block;
+  margin: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.wide-pane .radar-view-options input:checked { background: var(--gold-bright); }
+.wide-pane .radar-view-options input:checked::before { transform: translateX(11px); background: var(--surface-card); }
+@media (forced-colors: active) {
+  .wide-pane .radar-view-options input { appearance: auto; }
+  .wide-pane .radar-view-options input::before { display: none; }
+}
 .radar-help-body > .radar-note + .radar-note { margin-top: 6px; }
 /* 진영 전용 퀘스트 표시(진영을 모를 때만) */
 .quest-faction { flex: none; white-space: nowrap; margin-left: 4px; font-size: 0.78em; padding: 0 4px; border: 1px solid var(--border, #3a3f4a); border-radius: 3px; color: var(--text-disabled); vertical-align: 1px; }

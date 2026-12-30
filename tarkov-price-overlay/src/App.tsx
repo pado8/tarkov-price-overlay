@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
 import { QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
@@ -3028,6 +3028,12 @@ function App() {
     if (pipActive) miniReturnRef.current = false; // 작은 지도로 돌아옴(또는 스크린샷으로 다시 열림)
     if (pipActive) miniAutoHiddenRef.current = false; // 어떤 길로든 미니맵이 다시 떴으면 '우리가 숨긴 것' 표시를 푼다
   }, [pipActive]);
+  const [objectiveHost, setObjectiveHost] = useState<HTMLDivElement | null>(null);
+  const objectiveRef = useRef<HTMLDivElement | null>(null);
+  const mountObjectives = useCallback((el: HTMLDivElement | null) => {
+    objectiveRef.current = el;
+    setObjectiveHost(el);
+  }, []);
   const paneRef = useRef<HTMLDivElement>(null);
   const wideResizeRef = useRef<HTMLDivElement>(null);
   // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑
@@ -4428,6 +4434,7 @@ function App() {
     if (!cardEl) return false;
     const rect = cardEl.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return false;
+    const objectiveRect = objectiveRef.current?.getBoundingClientRect();
     const paneRect = paneRef.current?.getBoundingClientRect() ?? null; // 지도 나란히 패널도 클릭을 받아야 한다
     const resizeRect = wideResizeRef.current?.getBoundingClientRect() ?? null;
     const g = winGeomRef.current;
@@ -4454,6 +4461,7 @@ function App() {
       cursor.y >= winPos.y + Math.floor(r.top * dpr) - EDGE_PAD &&
       cursor.y < winPos.y + Math.ceil((r.top + r.height) * dpr) + EDGE_PAD;
     const over = hit(rect) ||
+      (!!objectiveRect && objectiveRect.height > 0 && hit(objectiveRect)) ||
       (!!paneRect && paneRect.width > 0 && hit(paneRect)) ||
       (!!resizeRect && resizeRect.width > 0 && hit(resizeRect));
     // 카드 위에서 누른 채 끄는 중이면 판정이 잠깐 '밖'으로 흔들려도 카드 위로 본다(모니터 넘겨 끌 때 창이 사라지지 않게)
@@ -5116,8 +5124,9 @@ function App() {
             log(`wide: on (saved ${saved.w}x${saved.h} @ ${saved.x},${saved.y})`);
           } else {
             if (mon) {
-              await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
-              await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
+              const area = mon.workArea ?? mon;
+              await win.setPosition(new PhysicalPosition(area.position.x, area.position.y));
+              await win.setSize(new PhysicalSize(area.size.width, area.size.height));
             }
             log(`wide: on (monitor ${mon?.name ?? "?"} ${mon?.size.width}x${mon?.size.height})`);
           }
@@ -5266,6 +5275,35 @@ function App() {
         log(`wide: resize drag failed ${String(err)}`);
       });
   };
+  const previousWide = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const toggleWideFill = async () => {
+    if (pinned || !wideModeRef.current) return;
+    try {
+      const win = getCurrentWindow();
+      const [mon, pos, size] = await Promise.all([currentMonitor(), win.outerPosition(), win.outerSize()]);
+      if (!mon || !wideModeRef.current) return;
+      const full = { x: mon.position.x, y: mon.position.y, w: mon.size.width, h: mon.size.height };
+      const wa = mon.workArea ?? mon;
+      const area = { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
+      const current = { x: pos.x, y: pos.y, w: size.width, h: size.height };
+      if (!rectFillsMonitor(current, [full, area], 8)) {
+        previousWide.current = current;
+        await resetWideRect();
+        return;
+      }
+      const prev = previousWide.current;
+      const target = (prev && fitWideRect(prev, [area])) ?? {
+        x: area.x + Math.round(area.w * 0.1), y: area.y + Math.round(area.h * 0.1),
+        w: Math.round(area.w * 0.8), h: Math.round(area.h * 0.8),
+      };
+      wideSaveArmedAtRef.current = Date.now() + 400;
+      await win.setSize(new PhysicalSize(target.w, target.h));
+      await win.setPosition(new PhysicalPosition(target.x, target.y));
+      localStorage.setItem(WIDE_RECT_KEY, JSON.stringify(target));
+    } catch (err) {
+      log(`wide: toggle fill failed ${String(err)}`);
+    }
+  };
   const resetWideRect = async () => {
     localStorage.removeItem(WIDE_RECT_KEY);
     wideSaveArmedAtRef.current = Date.now() + 1500;
@@ -5274,8 +5312,9 @@ function App() {
       const mon = await currentMonitor();
       if (mon) {
         localStorage.setItem(WIDE_MON_KEY, JSON.stringify({ x: mon.position.x, y: mon.position.y }));
-        await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
-        await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
+        const area = mon.workArea ?? mon;
+        await win.setPosition(new PhysicalPosition(area.position.x, area.position.y));
+        await win.setSize(new PhysicalSize(area.size.width, area.size.height));
         log(`wide: reset to monitor ${mon.size.width}x${mon.size.height}`);
       }
     } catch {}
@@ -7771,7 +7810,7 @@ function App() {
     if ((e.target as Element).closest("button, input, select, a, textarea")) return;
     if (e.detail === 2) {
       // 더블클릭: 나란히 = 이 모니터 채우기(모서리 더블클릭과 같음) / 보통 = 카드 크기 초기화
-      if (wideModeRef.current) void resetWideRect();
+      if (wideModeRef.current) void toggleWideFill();
       else resetCardSize();
       return;
     }
@@ -7834,8 +7873,45 @@ function App() {
   // 지도가 열려 있으면 카드 폭을 지도 크기 + 카드 안쪽 여백(14×2 + 테두리 2)에 맞춰 넓힌다(사용자가 더 넓혔으면 그대로)
   // 설정이 열려 있으면 최소 360px — 긴 라벨·셀렉트·버튼 묶음이 좁은 카드에서 서로 밀어내지 않게
   // 미니맵 모드는 지도 크기 그대로(카드 기본 폭·사용자가 넓힌 폭 무시 — 카드 최소 폭에 막혀 미니맵이 안 줄어들지 않게)
-  const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
+  const standardCardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
+  const minimizeButton = (
+    <button
+      className="settings-btn"
+      aria-label={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
+      onClick={() => {
+        // Tear down React state before invoking the native hide so
+        // the preview-rect polling loop (which checks cardVisible
+        // & showSettings on every tick) stops *before* the Rust
+        // side hides its windows. Otherwise an in-flight tick can
+        // call show_preview_rect right after Rust hid them and the
+        // rectangles pop back into view. Reset showSettings too so
+        // a future re-show doesn't land in mid-edit state.
+        setCardVisible(false);
+        userLoweredRef.current = true;
+        loweredInRaidRef.current = raidStateRef.current === "raid";
+        setShowSettings(false);
+        setCaptureModalOpen(false);
+        // '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
+        if (showInTaskbar) {
+          dailyAdd("tbm");
+          window.setTimeout(() => invoke("hide_to_taskbar").catch(() => {}), 180); // 카드가 투명해진 뒤에
+        } else {
+          hideToTray();
+        }
+      }}
+      title={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
+      data-tour="hide"
+    >
+      {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로 */}
+      <Icon name="minimize" />
+    </button>
+  );
   const stacked = wideMode && wideStacked(wideMapSide, portrait);
+  // Match the 421px rail at 2560px, leaving room for the map on smaller displays.
+  const railWidth = cardWidth == null ? "clamp(300px, calc(240px + 7.07vw), 421px)" : standardCardW;
+  const cardW = wideMode && !stacked
+    ? `min(max(${showSettings ? 360 : CARD_W_MIN}px, ${railWidth}), 100vw - 360px)`
+    : standardCardW;
   return (
     <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
       // 세로 창 + 지도 위: 카드를 대상 목록 띠 왼쪽에 놓는 데 쓰는 값(App.css .map-top.portrait)
@@ -8009,36 +8085,7 @@ function App() {
                 <Icon name="pin" />
               </span>
             ) : (
-              <button
-                className="settings-btn"
-                aria-label={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
-                onClick={() => {
-                  // Tear down React state before invoking the native hide so
-                  // the preview-rect polling loop (which checks cardVisible
-                  // & showSettings on every tick) stops *before* the Rust
-                  // side hides its windows. Otherwise an in-flight tick can
-                  // call show_preview_rect right after Rust hid them and the
-                  // rectangles pop back into view. Reset showSettings too so
-                  // a future re-show doesn't land in mid-edit state.
-                  setCardVisible(false);
-                  userLoweredRef.current = true;
-                  loweredInRaidRef.current = raidStateRef.current === "raid";
-                  setShowSettings(false);
-                  setCaptureModalOpen(false);
-                  // '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
-                  if (showInTaskbar) {
-                    dailyAdd("tbm");
-                    window.setTimeout(() => invoke("hide_to_taskbar").catch(() => {}), 180); // 카드가 투명해진 뒤에
-                  } else {
-                    hideToTray();
-                  }
-                }}
-                title={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
-                data-tour="hide"
-              >
-                {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로 */}
-                <Icon name="minimize" />
-              </button>
+              !wideMode && minimizeButton
             )}
           </div>
         </div>
@@ -11627,9 +11674,17 @@ ${t.fleaFeeHint}`}
           />
         )}
       </div>
+      {wideMode && !stacked && (
+        <div ref={mountObjectives} className={`card objective-host${cardVisible ? "" : " card-hidden"}`}
+          style={{ "--card-fs": `${region.fontSize}px`, "--card-bg-alpha": region.bgOpacity / 100,
+            opacity: cardVisible ? Math.max(region.opacity, RADAR_MIN_OPACITY) / 100 : undefined } as React.CSSProperties} />
+      )}
       {wideMode && (
         <div
           ref={paneRef}
+          onMouseDown={(e) => {
+            if ((e.target as Element).closest(".radar-head")) onHeaderDown(e);
+          }}
           className={`card wide-pane${cardVisible ? "" : " card-hidden"}`} // 카드를 숨기면(토글·트레이) 패널도 함께
           style={{
             "--card-fs": `${region.fontSize}px`,
@@ -11667,6 +11722,15 @@ ${t.fleaFeeHint}`}
               } catch {}
               void loadRadar();
             }}
+            objectiveHost={stacked ? null : objectiveHost}
+            headExtra={!pinned && (
+              <>
+                {minimizeButton}
+                <button type="button" className="settings-btn" title={t.mapWindowFill} aria-label={t.mapWindowFill} onClick={() => void toggleWideFill()}>
+                  <Icon name="expand" />
+                </button>
+              </>
+            )}
             onClose={toggleWide}
             size={paneSize}
             highlightKey={keyLocks ? result?.item_id ?? null : null}
