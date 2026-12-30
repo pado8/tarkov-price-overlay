@@ -2544,6 +2544,23 @@ LOOT_GROUPS: dict = {
 }
 
 
+_CONTAINERS_FILL: Optional[dict] = None
+
+
+def _containers_fill() -> dict:
+    """{맵: [{p: [x, y, z], k: 상자 종류}]} — 받은 상자 자료에 빠진 상자. 파일이 없거나 깨졌으면 빈 표."""
+    global _CONTAINERS_FILL
+    if _CONTAINERS_FILL is None:
+        try:
+            doc = json.loads((Path(__file__).resolve().parent / "data" / "containers_fill.json").read_text(encoding="utf-8"))
+            maps = doc.get("maps") if isinstance(doc, dict) else None
+            _CONTAINERS_FILL = maps if isinstance(maps, dict) else {}
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[radar] 보충 상자 자료 로드 실패: {e}")
+            _CONTAINERS_FILL = {}
+    return _CONTAINERS_FILL
+
+
 def loot_group(kind: Optional[str]) -> str:
     return LOOT_GROUPS.get(kind or "", "b")
 
@@ -2733,6 +2750,20 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if ok(c.get("position")):
             kind = (ctn.get(c.get("lootContainer")) or {}).get("normalizedName") or ""
             loot.append([*pt(c["position"]), loot_group(kind), kind])
+    # 받은 상자 자료에 구역째 빠진 상자를 채운다(data/containers_fill.json). 받은 상자와 3m 안에 겹치면 받은 것을 쓴다
+    for c in _containers_fill().get(slug) or []:
+        p = c.get("p") if isinstance(c, dict) else None
+        if not (isinstance(p, list) and len(p) == 3):
+            continue
+        try:
+            q = [round(float(v), 1) for v in p]
+        except (TypeError, ValueError):
+            continue
+        if any(abs(o[1] - q[1]) <= 3 and math.hypot(o[0] - q[0], o[2] - q[2]) <= 3 for o in loot):
+            continue
+        kind = str(c.get("k") or "")
+        containers.append(note(q))
+        loot.append([*q, loot_group(kind), kind])
     spawns = []
     for s in m.get("spawns") or []:
         if not ok(s.get("position")):
