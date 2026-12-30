@@ -2140,6 +2140,12 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 <button type="button" className={sizeEdit ? "on" : undefined} aria-pressed={sizeEdit} onClick={() => { if (!sizeEdit) stat("msz"); setSizeEdit((o) => !o); }} title={t.radarMapSizeHint} data-tool="size">{t.radarMapSize}</button>
               )}
               </>)}
+              {layers.quests && data.map?.id && (
+                <button type="button" className="radar-mini-btn" onClick={() => setPickOpen((v) => !v)} aria-expanded={pickOpen} title={t.radarManualHint}>
+                  {t.radarManualBtn}
+                  {manualHere ? ` · ${manualHere}` : ""} {pickOpen ? "▴" : "▾"}
+                </button>
+              )}
               {extraTools}
             </div>
           )}
@@ -2208,13 +2214,8 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           </div>
         )}
         <div className="radar-dock-quests">
-          {layers.quests && data.map?.id && (
+          {layers.quests && data.map?.id && pickOpen && (
             <div className="radar-manual">
-              <button type="button" className="radar-mini-btn" onClick={() => setPickOpen((v) => !v)} aria-expanded={pickOpen} title={t.radarManualHint}>
-                {t.radarManualBtn}
-                {manualHere ? ` · ${manualHere}` : ""} {pickOpen ? "▴" : "▾"}
-              </button>
-              {pickOpen && (
                 <div className="radar-pick-list">
                   <div className="radar-note">{t.radarManualHint}</div>
                   <input
@@ -2243,7 +2244,6 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                     ));
                   })()}
                 </div>
-              )}
             </div>
           )}
           {questNote && <div className="radar-note">{questNote}</div>}

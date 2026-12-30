@@ -9,7 +9,7 @@ export type IconName =
   // 본문 섹션: 구매처·교환으로 얻기·이 아이템으로 교환·은신처 제작·재료로 쓰이는 제작·건스미스·은신처 업그레이드·탄약 비교·퀘스트·칸·무게·위키·잠금·완료·열쇠
   | "store" | "exchange" | "send" | "hammer" | "flask" | "wrench" | "hideout" | "target" | "quests" | "box" | "scale" | "book" | "lock" | "check" | "key"
   // 설정·배너: 피드백·서비스 상태·후원·캡처 영역·첨부·경고·업데이트·다운로드·진행 중·마우스 단축키·지도 회전
-  | "mail" | "globe" | "heart" | "crop" | "paperclip" | "warn" | "update" | "download" | "play" | "mouse" | "rotate" | "expand";
+  | "mail" | "globe" | "heart" | "crop" | "paperclip" | "warn" | "update" | "download" | "play" | "mouse" | "rotate" | "expand" | "shrink" | "eye" | "eyeOff";
 
 const PATHS: Record<Exclude<IconName, "wideMap">, ReactNode> = {
   clock: (
@@ -137,6 +137,9 @@ const PATHS: Record<Exclude<IconName, "wideMap">, ReactNode> = {
   // 지도 90° 회전
   rotate: <path d="M13 8a5 5 0 1 1-1.5-3.5M13.5 2.5v3h-3" />,
   // 창을 화면에 꽉 채우기(바깥으로 벌어지는 두 화살표)
+  shrink: <path d="M14 2 9 7m0-4v4h4M2 14l5-5m-4 0h4v4" />,
+  eye: <><path d="M1 8Q8-2 15 8Q8 18 1 8Z" /><circle cx="8" cy="8" r="2" /></>,
+  eyeOff: <path d="M2 2l12 12M6 3.4Q11 2 15 8l-2 2.4M3.5 5.5 1 8q4 6 10 4M6.5 6.5a2 2 0 0 0 3 3" />,
   expand: <path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" />,
 };
 

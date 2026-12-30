@@ -2279,6 +2279,9 @@ button, input, select, textarea {
 .overlay.wide.map-left:not(.stack) { grid-template-columns: minmax(0, 1fr) var(--wide-card-w); }
 .overlay.wide:not(.stack) > .card:not(.wide-pane) { grid-column: 1; grid-row: 1; }
 .overlay.wide:not(.stack):not(.mapwin) > .wide-pane { grid-column: 2; grid-row: 1 / 3; }
+.overlay.wide.map-only:not(.stack):not(.mapwin) { display: flex; }
+.overlay.wide.map-only > .card:not(.wide-pane) { display: none; }
+.overlay.wide.map-only > .wide-pane { width: 100%; }
 .overlay.wide.map-left:not(.stack) > .card:not(.wide-pane) { grid-column: 2; }
 .overlay.wide.map-left:not(.stack):not(.mapwin) > .wide-pane { grid-column: 1; }
 .overlay.wide:not(.stack) > .card.objective-host {
@@ -2292,10 +2295,18 @@ button, input, select, textarea {
 .overlay.wide:not(.stack):has(.objective-host .radar-row) > .card:not(.wide-pane, .objective-host):not(:has(.settings, .capture-modal, .forced-update)) {
   max-height: 55vh !important;
 }
-.objective-host .radar-hidden { max-height: 35%; overflow-y: auto; }
+.radar-side .radar-hidden { max-height: 35%; overflow-y: auto; }
 .objective-host .radar-side { height: 100%; padding: 0; border: 0; }
 .objective-host .radar-side-in { inset: 0; }
-.objective-host .radar-list { overflow-y: auto; min-height: 0; flex: 1; }
+.radar-side .radar-list { min-height: 0; flex: 1; }
+.radar-compact-scroll { max-height: 38vh; }
+.radar-side .radar-list, .radar-compact-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--gold) transparent;
+  scrollbar-width: thin;
+}
+.radar-list > .radar-row { flex: none; }
 .objective-host .radar-side-heading { padding: 4px; }
 .objective-host .radar-side .radar-row { padding-inline: 2px 6px; }
 .overlay.wide:not(.mapwin) .radar-head { cursor: move; }
@@ -2326,8 +2337,6 @@ button, input, select, textarea {
 /* 안쪽을 절대 위치로 — 목록 길이가 줄 높이를 늘리지 못하게(열 높이 = 왼쪽 지도 덩어리 높이) */
 .radar-side-in { position: absolute; inset: 0 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
 .radar-side-ctl { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 75%; overflow-y: auto; }
-.radar-fit { flex: 1 1 auto; min-height: 0; overflow: hidden; position: relative; }
-.radar-fit-more { position: absolute; left: 0; right: 0; bottom: 0; font-size: var(--card-fs-xs); color: var(--text-muted); background: linear-gradient(transparent, rgba(20, 20, 20, 0.92) 40%); padding: 6px 2px 2px; }
 /* 나란히: 오른쪽 열 = 조작부 + 들어가는 만큼의 목록(스크롤 없음), 높이는 왼쪽 지도 덩어리를 따른다 */
 .radar-side-heading {
   display: flex;
@@ -2449,6 +2458,26 @@ button, input, select, textarea {
 .radar-hide.radar-done-chip:hover { color: #8bc34a; }
 .radar-row:hover .radar-hide, .radar-hide:focus-visible { opacity: 1; }
 .radar-hide:hover { color: var(--danger); }
+.radar-sort {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: #202023;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.radar-list .radar-row.is-pinned, .radar-side .radar-row.is-pinned {
+  background: rgba(232, 193, 91, .065);
+  box-shadow: inset 2px 0 rgba(232, 193, 91, .55);
+  padding-left: 6px;
+}
+.radar-row .radar-actions .radar-pin:is([aria-pressed="true"], :hover, :focus-visible) {
+  color: var(--gold-light);
+  border-color: rgba(232, 193, 91, .4);
+  opacity: 1;
+}
 .radar-hidden { margin-top: 4px; font-size: var(--card-fs-xs); color: var(--text-muted); }
 .radar-link { background: none; border: 0; color: var(--text-muted); font-size: var(--card-fs-xs); padding: 2px 4px; cursor: pointer; text-decoration: underline dotted; }
 .radar-link:hover { color: var(--text-primary); }
@@ -2574,17 +2603,23 @@ button, input, select, textarea {
 .radar-under > .radar-foot { flex: 0 1 auto; }
 .radar-under > .party, .radar-under > .radar-help { flex: 1 1 100%; }
 .overlay.wide.portrait .radar-leftcol { flex: none; }
-/* 나란히: 파티 패널·사용법 안내는 지도 위에 떠 있는 창으로 — 흐름 안에 두면 열고 닫을 때 지도 높이(실측)와
-   패널 폭(긴 안내문)이 바뀌어 지도·왼쪽 시세 카드가 흔들린다. 버튼 줄(.radar-under) 바로 위에 뜬다 */
-.wide-pane .radar-under { position: relative; }
-.wide-pane .radar-under > .party,
+.wide-pane .radar-head, .wide-pane .radar-under { position: relative; }
+.wide-pane .radar-head > .party,
 .wide-pane .radar-under > .radar-help > .radar-help-body {
-  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 7;
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 7;
   width: min(460px, 100%); max-height: 60vh; overflow-y: auto; box-sizing: border-box;
   background: rgba(20, 20, 20, 0.97); border: 1px solid var(--border-emphasis); border-radius: 8px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); padding: 8px 10px;
 }
+.wide-pane .radar-head > .party { top: calc(100% + 6px); bottom: auto; z-index: 12; cursor: default; }
 .wide-pane .radar-under > .radar-help { flex: none; }
+.radar-help > summary { color: var(--text-secondary); font-size: max(12px, var(--card-fs-sm)); }
+.radar-help-body .radar-note {
+  font-size: max(14px, var(--card-fs-sm));
+  line-height: 1.55;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
 .radar-group-label, .wide-pane .radar-chip-side, .radar-foot:empty { display: none; }
 .radar-view-options { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .wide-pane .radar-dock {
