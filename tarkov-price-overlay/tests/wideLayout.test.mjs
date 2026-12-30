@@ -8,7 +8,7 @@ const source = await readFile(new URL("../src/wideLayout.ts", import.meta.url), 
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 });
-const { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, WIDE_MAP_SIDE_KEY } = await import(
+const { fitWideRect, portraitSideH, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, WIDE_MAP_SIDE_KEY } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
@@ -105,4 +105,14 @@ test("rectFillsMonitor: 모니터 전체·작업 영역과 같으면(테두리 �
   assert.equal(rectFillsMonitor({ x: 2560, y: 0, w: 1922, h: 1080 }, mons), true); // 옆 모니터 전체(반올림 몫)
   assert.equal(rectFillsMonitor({ x: 0, y: 0, w: 2048, h: 1104 }, mons), false); // 125%→100% 로 줄어든 크기
   assert.equal(rectFillsMonitor({ x: 100, y: 50, w: 1600, h: 900 }, mons), false); // 사용자가 정한 크기
+});
+
+test("세로 배치 목록 띠는 목록 내용만큼만 — 못 쟀으면 예전 값, 카드 몫은 남김", () => {
+  assert.equal(portraitSideH(1707, null), 520);
+  assert.equal(portraitSideH(1000, null), 330);
+  assert.equal(portraitSideH(1707, 0), 0);
+  assert.equal(portraitSideH(1707, 180.2), 181);
+  assert.equal(portraitSideH(1707, 900), 520);
+  assert.equal(portraitSideH(1707, 40, 300), 300);
+  assert.equal(portraitSideH(600, 40, 300), 198);
 });

@@ -238,6 +238,8 @@ type Props = {
   onMiniClose?: () => void; // 나란히 보기와 함께 띄운 미니맵 창(MiniWindow.tsx) — '펼치기' 대신 ✕(큰 지도는 이미 옆에 있다)
   party?: PartyApi; // 파티 방(친구 위치 공유) — 없으면 버튼도 없음
   friends?: Friend[]; // 파티 방 없이 친구 위치만 그릴 때(따로 뜬 지도 창 — 파티 방 조작은 본 창에서)
+  onSideWant?: (px: number | null) => void; // fill: 대상 목록 열의 내용 높이(열이 없으면 null) — 세로 배치에서 목록 띠 높이를 여기에 맞춘다
+  headExtra?: ReactNode; // 머리줄 닫기 단추 앞에 놓을 단추(따로 뜬 지도 창의 '화면 채우기')
   capKeys?: [string, string]; // fill 일 때 줄인 지도 높이·가로를 기억하는 키(기본 = 나란히 보기 것). 따로 뜬 지도 창은 제 키를 쓴다
 };
 
@@ -248,7 +250,7 @@ const FIXED_KEY = "tarkov.radar.fixed"; // "1" = 지도 고정(내 화살표가 
 let sideAppliedFor: string | null = null;
 
 export const KEY_PINS_MAX = 8; // 지도에 고정하는 열쇠 수(색 8가지) — 넘기면 가장 먼저 고정한 것이 풀린다
-export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, onPickKey, focusPin, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, friends, capKeys, onMiniClose }: Props) {
+export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onPickMap, onClose, size, onSize, width = 0, onWidth, fill, highlightKey, keySpawns, pinnedSpawns, keyPins, onUnpinKey, onPickKey, focusPin, story, onPickStory, mini, onMini, miniSize = RADAR_MINI_DEFAULT, onMiniSize, mapAlpha = 100, onMapAlpha, textScale = 100, onTextScale, dragRegion, party, friends, capKeys, onMiniClose, onSideWant, headExtra }: Props) {
   const [capKey, capWKey] = capKeys ?? [WIDE_MAP_CAP_KEY, WIDE_MAP_CAPW_KEY];
   const openedAt = useRef(Date.now()); // 지도를 연 시각(10초 안에 닫으면 mcq)
   const [showParty, setShowParty] = useState(false);
@@ -331,6 +333,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       } catch {}
       return !o;
     });
+  const sideWantRef = useRef<number | null | undefined>(undefined);
   const measureFit = () => {
     const el = radarRef.current;
     if (!fill || !el) return;
@@ -359,6 +362,27 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       const vertical = getComputedStyle(row).flexDirection === "column";
       const wMax = Math.max(WIDE_MAP_CAPW_MIN, Math.floor(row.clientWidth - (vertical || hideSide ? 0 : WIDE_SIDE_W))); // 목록을 접으면 그 폭까지 지도
       setFitW((cur) => (cur != null && Math.abs(cur - wMax) <= 1 ? cur : wMax));
+    }
+    if (onSideWant) {
+      // 목록 열 내용 높이: 가린 행도 자리는 그대로라(FitList) 마지막 행의 아래 끝이 곧 목록 전체 높이
+      const sin = el.querySelector(".radar-side-in") as HTMLElement | null;
+      let wantH: number | null = null;
+      if (sin) {
+        let h = 0;
+        const kids = Array.from(sin.children) as HTMLElement[];
+        for (const c of kids) {
+          if (c.classList.contains("radar-fit")) {
+            const rws = Array.from(c.children).filter((k) => (k as HTMLElement).dataset.row === "1") as HTMLElement[];
+            const last = rws[rws.length - 1];
+            h += last ? last.offsetTop + last.offsetHeight : 0;
+          } else h += c.offsetHeight;
+        }
+        wantH = Math.ceil(h + Math.max(0, kids.length - 1) * 6 + 4); // 6 = 열 안 간격(.radar-side-in gap)
+      }
+      if (sideWantRef.current !== wantH) {
+        sideWantRef.current = wantH;
+        onSideWant(wantH);
+      }
     }
   };
   useLayoutEffect(measureFit);
@@ -533,6 +557,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {data?.shot && (
         <span className={`radar-age${data.shot.age > STALE_SEC ? " stale" : ""}`}>{ago(data.shot.age, t)}</span>
       )}
+      {headExtra}
       <button className="settings-btn" onClick={() => { if (Date.now() - openedAt.current < 10_000) stat("mcq"); onClose(); }} title={t.radarClose}>{/* mcq = 연 뒤 10초 안에 닫음(불편 신호) */}
         <Icon name="back" />
       </button>

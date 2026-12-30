@@ -42,6 +42,17 @@ export function wideSideCode(side: WideMapSide): "L" | "R" | "T" | "B" {
   return side === "left" ? "L" : side === "top" ? "T" : side === "bottom" ? "B" : "R";
 }
 
+/**
+ * 세로로 긴 창에서 지도 밑 대상 목록 띠의 높이(px). 예전에는 늘 창 높이의 33%(최대 520)를 떼어 놓아
+ * 목록이 짧거나 비어 있어도 그만큼 지도 밑이 비었다 → 목록 내용 높이(want)만큼만 주고 남는 것은 지도가 쓴다.
+ * want 를 아직 못 쟀으면(null) 예전 값. floor = 띠에 겹쳐 놓는 시세 카드 몫(없으면 0).
+ */
+export function portraitSideH(winH: number, want: number | null, floor = 0): number {
+  const cap = Math.round(Math.min(winH * 0.33, 520));
+  if (want == null || !Number.isFinite(want)) return cap;
+  return Math.max(Math.min(floor, cap), Math.min(cap, Math.ceil(want)));
+}
+
 export type Rect = { x: number; y: number; w: number; h: number };
 export type MonitorArea = { x: number; y: number; w: number; h: number }; // 작업 영역(작업표시줄 제외), 물리 픽셀
 

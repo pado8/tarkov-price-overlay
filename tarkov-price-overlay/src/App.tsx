@@ -30,7 +30,7 @@ import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, boxTooSmall, nextSmallBoxDay, type SmallBoxDay, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
-import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
+import { fitWideRect, portraitSideH, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
 import { cssPixelScale } from "./cssScale";
 import { cmpVersion } from "./version";
@@ -3033,6 +3033,7 @@ function App() {
   // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑
   const [portrait, setPortrait] = useState(false);
   const [sideH, setSideH] = useState(0); // 세로 배치에서 대상 목록에 주는 높이(px)
+  const [sideWant, setSideWant] = useState<number | null>(null); // 대상 목록 내용 높이(지도 칸이 재서 알려 준다, 목록 열이 없으면 null)
   const [paneSize, setPaneSize] = useState(400); // 오른쪽 지도 패널의 지도 높이(패널 높이에서 머리글·칩·안내 줄을 뺀 값)
   // 맵 수동 선택은 이번 실행 동안만(다음 레이드는 로그로 다시 감지)
   const radarMapRef = useRef<string | null>(null);
@@ -5000,6 +5001,7 @@ function App() {
     else if (a.k === "pickkey" && typeof a.id === "string" && typeof a.name === "string") onPickKey(a.id, a.name);
     else if (a.k === "alpha" && typeof a.v === "number" && a.v >= 0 && a.v <= 100) pickMapAlpha(a.v);
     else if (a.k === "text" && typeof a.v === "number" && a.v >= 80 && a.v <= 200) pickMapTextScale(a.v);
+    else if (a.k === "fill") dailyAdd("mdf"); // 하루 요약: 따로 뜬 지도 창을 '화면 채우기'로 키운 횟수
   };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -5284,8 +5286,9 @@ function App() {
     if (!wideMode || !el) return;
     const read = () => {
       const p = window.innerHeight > window.innerWidth * 1.05;
-      // 세로: 오른쪽 열(조작부+목록)이 지도 밑으로 — 조작부도 이 열에 있어 목록 몫이 줄므로 0.33·520
-      const side = p ? Math.round(Math.min(window.innerHeight * 0.33, 520)) : 0;
+      // 세로: 대상 목록이 지도 밑 띠로 — 목록 내용만큼만 주고(최대 창 높이의 33%·520) 남는 높이는 지도가 쓴다.
+      // 지도를 위에 둔 배치는 시세 카드를 이 띠 왼쪽에 겹쳐 놓으므로 카드 몫(300)은 늘 남긴다
+      const side = p ? portraitSideH(window.innerHeight, sideWant, wideMapOnTop(wideMapSide) ? 300 : 0) : 0;
       setPortrait(p);
       setSideH(side);
       // 150: 맵 선택·고정·불투명도·파티 등 조작부는 오른쪽 열에 있어 지도 아래엔 칩·층 줄만 남는다.
@@ -5296,7 +5299,7 @@ function App() {
     ro.observe(el);
     read();
     return () => ro.disconnect();
-  }, [wideMode]);
+  }, [wideMode, sideWant, wideMapSide]);
   const toggleWide = () => {
     setWideSettling(true);
     setWideMode((v) => {
@@ -11675,6 +11678,7 @@ ${t.fleaFeeHint}`}
             focusPin={focusPin}
             onSize={() => {}}
             fill
+            onSideWant={setSideWant}
           />
         </div>
       )}
