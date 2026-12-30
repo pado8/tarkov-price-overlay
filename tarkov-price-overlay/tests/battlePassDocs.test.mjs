@@ -29,10 +29,10 @@ const FLOORS = {
 // 맵별 처음 목록의 자리 수(그 뒤가 시즌 2 에 더한 자리)
 const FIRST = { customs: 19, factory: 22, "ground-zero": 19, interchange: 29, lighthouse: 17, reserve: 15, shoreline: 9, "streets-of-tarkov": 16, "the-lab": 22, "the-labyrinth": 29, woods: 19 };
 
-test("자료: 11개 맵, 처음 216곳 + 시즌 2 에 더한 62곳, 종류 8가지", () => {
+test("자료: 11개 맵, 처음 216곳 + 시즌 2 에 더한 60곳, 종류 8가지", () => {
   assert.deepEqual([...BP_DOC_MAPS].sort(), Object.keys(FLOORS).sort());
   const all = BP_DOC_MAPS.flatMap((m) => bpDocsForMap(m));
-  assert.equal(BP_DOC_S2_COUNT, 62);
+  assert.equal(BP_DOC_S2_COUNT, 60);
   assert.equal(all.length, 216 + BP_DOC_S2_COUNT);
   assert.equal(new Set(all.map((p) => p[3])).size, 8);
   // 더한 자리는 처음 목록과 겹치지 않는다(같은 맵에서 6m 안에 처음 목록의 자리가 없다)
@@ -42,6 +42,10 @@ test("자료: 11개 맵, 처음 216곳 + 시즌 2 에 더한 62곳, 종류 8가�
     for (const [x, z] of pins.slice(FIRST[m])) assert.ok(!first.some(([a, b]) => Math.hypot(a - x, b - z) < 6), `${m} ${x},${z}`);
   }
   for (const [, , , k] of all) assert.match(BP_DOC_IDS[k], /^[0-9a-f]{24}$/);
+});
+
+test("해안선: 맵 북쪽 끝(z 약 -395)을 크게 벗어난 자리가 없다", () => {
+  for (const [x, z] of bpDocsForMap("shoreline")) assert.ok(z > -430, `${x},${z}`);
 });
 
 test("층: 맵마다 알려진 층 id 이거나 null(지상)", () => {
