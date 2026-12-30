@@ -4,11 +4,13 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { availableMonitors, getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
+import { availableMonitors, getCurrentWindow, LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type React from "react";
 import { RadarPanel, type RadarState, RADAR_MAP_ALPHA_KEY, RADAR_MINI_SIZE_KEY, RADAR_PIP_POS_KEY, loadMapAlpha, loadMiniSize } from "./Radar";
 import { T, type Lang } from "./i18n";
 import { snapToWorkArea } from "./miniSnap";
+import { Icon } from "./Icon";
+import { portraitSideH, rectFillsMonitor } from "./wideLayout";
 import { useStorageSync } from "./storageSync";
 
 export const MINI_LABEL = "minimap";
@@ -16,6 +18,7 @@ export const MINI_LABEL = "minimap";
 // 지금 어느 모양인지는 본 창이 적어 둔다 — 자료가 오기 전에도 크기·자리 저장을 맞는 쪽으로 하려고
 export const MAPWIN_ON_KEY = "tarkov.radar.mapWindow.on"; // "1" = 따로 뜬 큰 지도
 export const MAPWIN_RECT_KEY = "tarkov.radar.mapWindow.rect"; // 따로 뜬 큰 지도의 자리·크기(물리 px)
+const MAPWIN_PREV_KEY = "tarkov.radar.mapWindow.prevRect"; // '화면 채우기' 전의 자리·크기 — 다시 누르면 여기로
 const MAPWIN_CAP_KEYS: [string, string] = ["tarkov.radar.mapWindow.mapCap", "tarkov.radar.mapWindow.mapCapW"]; // 이 창에서 줄인 지도 높이·가로(나란히 보기 것과 따로)
 const MAPWIN_MIN_OPACITY = 90; // 본 창의 지도 칸과 같은 하한(%)
 
@@ -27,7 +30,8 @@ export type MapWinAct =
   | { k: "unpin"; id: string }
   | { k: "pickkey"; id: string; name: string }
   | { k: "alpha"; v: number }
-  | { k: "text"; v: number };
+  | { k: "text"; v: number }
+  | { k: "fill" };
 
 /** 본 창 → 미니맵 창 */
 export type MiniPayload = {
@@ -84,13 +88,14 @@ export function MiniWindow() {
   // 따로 뜬 큰 지도: 창이 세로로 길면 목록을 지도 밑으로(나란히 보기와 같은 기준)
   const [portrait, setPortrait] = useState(false);
   const [paneSize, setPaneSize] = useState(400);
+  const [sideWant, setSideWant] = useState<number | null>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = paneRef.current;
     if (!big || !el) return;
     const read = () => {
       const v = window.innerHeight > window.innerWidth * 1.05;
-      const side = v ? Math.round(Math.min(window.innerHeight * 0.33, 520)) : 0;
+      const side = v ? portraitSideH(window.innerHeight, sideWant) : 0;
       setPortrait(v);
       el.style.setProperty("--side-h", side ? `${side}px` : "");
       setPaneSize(Math.max(200, el.clientHeight - 150 - (v ? side + 12 : 0)));
@@ -99,7 +104,7 @@ export function MiniWindow() {
     ro.observe(el);
     read();
     return () => ro.disconnect();
-  }, [big]);
+  }, [big, sideWant]);
 
   // 끌기가 멈추면(0.25초, 버튼을 놓은 뒤) 자리 저장 + 자석 — 본 창 미니맵과 같은 자리 키(RADAR_PIP_POS_KEY)
   useEffect(() => {
@@ -188,6 +193,35 @@ export function MiniWindow() {
   if (p.big) {
     const b = p.big;
     const act = (a: MapWinAct) => void emitTo("main", "mapwin-act", a);
+    // 화면 채우기: 창이 놓인 모니터의 작업 영역(작업 표시줄 제외)에 꽉 맞춘다. 이미 꽉 차 있으면 누르기 전 자리·크기로.
+    // 테두리 없는 창이라 모서리 손잡이를 못 찾으면 크기를 못 바꾸는 것처럼 보인다
+    const toggleFill = async () => {
+      try {
+        const win = getCurrentWindow();
+        const [pos, size, mons] = await Promise.all([win.outerPosition(), win.outerSize(), availableMonitors()]);
+        const cx = pos.x + size.width / 2, cy = pos.y + size.height / 2;
+        const m = mons.find((a) => cx >= a.position.x && cx < a.position.x + a.size.width && cy >= a.position.y && cy < a.position.y + a.size.height) ?? mons[0];
+        if (!m) return;
+        const wa = m.workArea ?? { position: m.position, size: m.size };
+        const area = { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
+        const cur = { x: pos.x, y: pos.y, w: size.width, h: size.height };
+        if (rectFillsMonitor(cur, [area], 8)) {
+          let prev: typeof cur | null = null;
+          try {
+            prev = JSON.parse(localStorage.getItem(MAPWIN_PREV_KEY) || "null");
+          } catch {}
+          const ok = !!prev && [prev.x, prev.y, prev.w, prev.h].every((n) => Number.isFinite(n)) && prev.w >= 200 && prev.h >= 200 && prev.x + prev.w > area.x && prev.x < area.x + area.w && prev.y + prev.h > area.y && prev.y < area.y + area.h;
+          const to = ok ? prev! : { w: Math.round(area.w * 0.8), h: Math.round(area.h * 0.8), x: area.x + Math.round(area.w * 0.1), y: area.y + Math.round(area.h * 0.1) };
+          await win.setPosition(new PhysicalPosition(to.x, to.y));
+          await win.setSize(new PhysicalSize(to.w, to.h));
+          return;
+        }
+        localStorage.setItem(MAPWIN_PREV_KEY, JSON.stringify(cur));
+        await win.setPosition(new PhysicalPosition(area.x, area.y));
+        await win.setSize(new PhysicalSize(area.w, area.h));
+        act({ k: "fill" });
+      } catch {}
+    };
     return (
       <div
         className={`overlay wide mapwin${portrait ? " portrait" : ""}${peek ? " peeked" : ""}`}
@@ -236,6 +270,8 @@ export function MiniWindow() {
             friends={b.friends}
             capKeys={MAPWIN_CAP_KEYS}
             fill
+            onSideWant={setSideWant}
+            headExtra={<button type="button" className="settings-btn" onClick={() => void toggleFill()} title={t.mapWindowFill} aria-label={t.mapWindowFill} data-tool="mapwin-fill"><Icon name="expand" /></button>}
           />
         </div>
         <div

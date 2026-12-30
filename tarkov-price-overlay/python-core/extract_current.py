@@ -63,7 +63,7 @@ _extra: Optional[dict] = None
 def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
     """tarkov.dev 문서에 없지만 게임에 있는 탈출구(표에 좌표 p 와 함께 손으로 더한 줄, scripts/extracts_ours.py ADDED) —
     tarkov.dev 탈출구와 같은 모양({name, faction, position})으로. modes 가 있으면 그 모드에서만(PvE 에서만 확인한 등대 V-Ex 등).
-    mode = 'regular'·'pve'·'pvp-season'(시즌은 PvP 로 본다)."""
+    mode = 'regular'·'pve'·'pvp-season'(시즌은 PvP 로 보되, modes 에 pvp-season 이 적힌 줄은 시즌에서만)."""
     global _extra
     if _extra is None:
         try:
@@ -72,11 +72,12 @@ def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
                       for slug, rows in (raw.get("maps") or {}).items()}
         except Exception:  # noqa: BLE001
             _extra = {}
-    pm = "pve" if (mode or "").lower() == "pve" else "regular"
+    raw_mode = (mode or "").lower()
+    pm = "pve" if raw_mode == "pve" else "regular"
     out = []
     for r in _extra.get(map_slug or "", []):
         modes = r.get("modes")
-        if modes and pm not in modes:
+        if modes and pm not in modes and raw_mode not in modes:
             continue
         x, y, z = r["p"]
         out.append({"name": r["name"], "faction": r.get("faction") or "shared", "position": {"x": x, "y": y, "z": z}, "extra": True})
@@ -84,13 +85,14 @@ def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
 
 
 _season_rules: Optional[dict] = None
+_season_same: Optional[dict] = None
 _RULE_KEYS = ("untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsure")
 
 
 def season_rules(map_slug: str) -> dict[str, dict]:
     """{정규화한 탈출구 영어 이름: 조건} — 시즌 모드에서만 걸리는 탈출구 조건(data/season_extract_rules.json).
-    조건 칸: untar(UNTAR 통제) · late_min(레이드 시작 뒤 몇 분부터) · solo(솔로 전용) · skill{name, level} ·
-    gear(장비 조건 글) · pay{cur, amount}(차량 탈출 결제) ·
+    조건 칸: untar(UNTAR 통제) · late_min(레이드 시작 뒤 몇 분부터) · solo(솔로 전용 — "unsure" 면 이 칸만 확인 중) · skill{name, level} ·
+    gear(장비 조건: nopack 배낭 없이 · gps GPS 아이템 · climb 파라코드와 Red Rebel) · pay{cur, amount}(차량 탈출 결제) ·
     late(늦게 열리지만 시각은 모름) · unsure(게임 화면으로 직접 확인하지 못한 줄 — 화면에 '확인 중'으로 표시). 값이 비어 있는 칸은 빼고 돌려준다. 자료가 없으면 {}."""
     global _season_rules
     if _season_rules is None:
@@ -108,6 +110,19 @@ def season_rules(map_slug: str) -> dict[str, dict]:
                     out.setdefault(slug, {})[norm(r["name"])] = rule
         _season_rules = out
     return _season_rules.get(map_slug or "") or {}
+
+
+def season_same(map_slug: str) -> dict[str, str]:
+    """{게임 화면에 나오는 이름(정규화): 표의 탈출구 열쇠} — 시즌에서 지도 자료에 두 줄로 실린 같은 탈출구
+    (data/season_extract_rules.json 의 same). 화면 이름 하나로 합치는 데 쓴다."""
+    global _season_same
+    if _season_same is None:
+        try:
+            raw = json.loads(_data_path("season_extract_rules.json").read_text(encoding="utf-8")).get("same") or {}
+            _season_same = {slug: {norm(a): norm(b) for a, b in rows.items()} for slug, rows in raw.items() if isinstance(rows, dict)}
+        except Exception:  # noqa: BLE001
+            _season_same = {}
+    return _season_same.get(map_slug or "") or {}
 
 
 def season_rule_for(map_slug: str, en: Optional[str]) -> Optional[dict]:

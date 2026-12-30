@@ -6,6 +6,8 @@ import math
 import time
 
 import radar as r
+
+r._CONTAINERS_FILL = {}  # 가짜 지도로 도는 시험 — 실제 맵용 보충 상자는 섞지 않는다
 r._BOSS_USER = {}  # 사용자가 찍은 보스 구역 파일(data/boss_user.json)이 있어도 아래 시험은 게임 자료 계산만 본다
 r._MAP_USER = {}  # 탈출구·위험 구역 고침 기록(data/map_user.json)도 마찬가지
 
@@ -696,19 +698,55 @@ eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900
 # tarkov.dev 문서에서 빠진 메카닉 퀘스트 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
-eq("보충: 50개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 2)", len(_mtt), 50)
+eq("보충: 65개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3 + 시즌 공략 글 4 + 새 퀘스트 9 + 이벤트 1)", len(_mtt), 65)
 eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
 _got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
 _mg = _mt.merge_tasks(_got)
 eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
-eq("보충: 없는 것만 더함", len(_mg), 1 + 50)
+eq("보충: 없는 것만 더함", len(_mg), 1 + 65)
+eq("새 퀘스트: 크리스마스 저녁은 모드마다 다른 번호(시즌 / 일반·PVE)", (_mtt["6b23950e626dbe7e720e00a7"]["gameModes"], _mtt["6b25cc79c2a8fe1c4a0c3054"]["gameModes"]), (["pvp-season"], ["regular", "pve"]))
+_newq = [k for k in _mtt if k[:8] in ("6b23950e", "6b25cc79", "6afff818", "6b15df60")]
+eq("새 퀘스트: 9개, 목표 번호가 서로 겹치지 않음", (len(_newq), len({o["id"] for k in _newq for o in _mtt[k]["objectives"]})), (9, sum(len(_mtt[k]["objectives"]) for k in _newq)))
+eq("새 퀘스트: 목표마다 영어·한국어 문구", [o["id"] for k in ("6afff81825e7cd0e1237ed7f", "6afff81825e7cd0e1237ebd3", "6afff81825e7cd0e1237ebe4") for o in _mtt[k]["objectives"] if not (_mt.loc("en").get(o["description"]) and _mt.data()["loc"]["ko"].get(o["description"]))], [])
+eq("새 퀘스트: 앞 퀘스트가 자료에 있는 번호", [q["task"] for k in ("6afff81825e7cd0e1237ebbb", "6afff81825e7cd0e1237ebd3", "6b15df609298d1d930024d69") for q in _mtt[k]["taskRequirements"] if q["task"] not in _mtt], [])
+# 맵을 직접 골랐을 때 내 위치 없이 그 맵만 볼지
+eq("직접 고른 맵: 스크린샷 없음 → 맵만", r.browse_only("customs", None, None, _now), True)
+eq("직접 고른 맵: 같은 맵에서 찍은 스크린샷 → 그 자리", r.browse_only("customs", {"ts": _now - 86400 * 3}, lambda: (0.0, "p", "customs"), _now), False)
+eq("직접 고른 맵: 밤 공장 스크린샷 + 공장 → 그 자리", r.browse_only("factory", {"ts": _now - 10}, lambda: (0.0, "p", "night-factory"), _now), False)
+eq("직접 고른 맵: 다른 맵에서 찍은 스크린샷 → 맵만", r.browse_only("customs", {"ts": _now - 10}, lambda: (0.0, "p", "woods"), _now), True)
+eq("직접 고른 맵: 맵 모르는 방금 스크린샷 → 그 자리(로그로 맵을 못 잡는 PC)", r.browse_only("customs", {"ts": _now - 10}, lambda: None, _now), False)
+eq("직접 고른 맵: 맵 모르는 오래된 스크린샷 → 맵만", r.browse_only("customs", {"ts": _now - r.MAX_RAID_AGE_SEC - 60}, lambda: None, _now), True)
+eq("직접 고른 맵: 로그를 못 읽어도 멈추지 않음", r.browse_only("customs", {"ts": _now - 10}, lambda: 1 / 0, _now), False)
+# 자리 자료가 없는 이 맵 목표는 점 없이 목록 줄로(처치·탈출 목표는 빼고, 다른 맵 목표는 안 나옴)
+_ns_maps = {"M1": {"normalizedName": "customs", "extracts": [], "transits": []}, "M2": {"normalizedName": "woods", "extracts": [], "transits": []}}
+_ns_tasks = {"T": {"id": "T", "name": "T name", "objectives": [
+    {"id": "o1", "description": "o1 d", "type": "other", "maps": ["M1"]},
+    {"id": "o2", "description": "o2 d", "type": "shoot", "maps": ["M1"]},
+    {"id": "o3", "description": "o3 d", "type": "other", "maps": ["M2"]},
+    {"id": "o4", "description": "o4 d", "type": "other"},
+    {"id": "o5", "description": "o5 d", "type": "mark", "maps": ["M1"], "zones": [{"map": "M1", "position": {"x": 5, "y": 0, "z": 0}}]}]}}
+_ns = r.build_targets(_ns_maps, "customs", {}, _ns_tasks, {"T name": "퀘", "o1 d": "하나", "o2 d": "둘", "o3 d": "셋", "o4 d": "넷", "o5 d": "다섯"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})
+eq("자리 모르는 목표: 이 맵 것만 목록 줄로, 점 있는 것 뒤에", [(x.get("obj"), x.get("dist"), x.get("nospot"), "x" in x) for x in _ns], [("o5", 5.0, None, True), ("o1", None, True, False)])
+_az = {"T": {"objectives": [{"id": "o1"}, {"id": "o2", "zones": [{"map": "M", "position": {"x": 1, "y": 0, "z": 1}}]}]}}
+_mt.add_zones(_az, {"o1": [{"map": "M", "position": {"x": 9, "y": 0, "z": 9}}], "o2": [{"map": "M", "position": {"x": 7, "y": 0, "z": 7}}], "없는 목표": []})
+eq("자리 표: 자리 없는 목표에만 붙임", [o["zones"][0]["position"]["x"] for o in _az["T"]["objectives"]], [9, 1])
+eq("자리 모르는 목표: 다른 맵에서는 그 맵 것만", [x.get("obj") for x in r.build_targets(_ns_maps, "woods", {}, _ns_tasks, {"o3 d": "셋"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})], ["o3"])
 eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
 eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
 eq("보충 문구: 러시아어는 영어로", _mt.loc("ru").get("625d700cc48e6c62a440fab5 name"), "Getting Acquainted")
 eq("새 빛을 향하여: 임시 id 는 24자리 16진수(엔진 id 검사 통과)", all(len(k) == 24 and int(k, 16) >= 0 for k in _mtt), True)
 eq("새 빛을 향하여: 한국어 이름", _mt.loc("ko").get("ffffffff000000000000042a name"), "빛을 향하여 - 첫 인사")
-eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("ffffffff0000000000000414 name")), True)
-eq("새 빛을 향하여: 앞 퀘스트 연결", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "ffffffff0000000000000429")
+eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("6a880acc9216d0f5aa078305 name")), True)
+eq("새 빛을 향하여: 앞 퀘스트 연결(게임 번호로 옮긴 것)", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "6a88255e8636c03a2d09ba37")
+_al = _mt.aliases()
+eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (14, [], []))
+eq("번호 옮김: 옮긴 뒤에도 이름·목표 문구가 나옴", (_mt.loc("ko").get(_mtt["6a880f5d9438980c42076efe"]["name"]), bool(_mt.loc("en").get(_mtt["6a880f5d9438980c42076efe"]["objectives"][0]["description"]))), ("빛을 향하여 - 거짓된 연락", True))
+eq("번호 옮김: 앞 퀘스트가 없는 번호를 가리키지 않음", [(k, q["task"]) for k, t in _mtt.items() for q in t.get("taskRequirements") or [] if isinstance(q.get("task"), str) and q["task"].startswith("ffffffff") and q["task"] not in _mtt], [])
+import manual_quests as _mq
+eq("번호 옮김: 손 표시의 옛 id 를 새 번호로 읽고 알려 줌", (_mq.set_all({"pvp": ["ffffffff000000000000041d", "625d6ff5ddc94657c21a1625"], "season": ["ffffffff0000000000000501"]}), sorted(_mq.get("pvp")), sorted(_mq.get("season"))),
+   ({"ffffffff000000000000041d": "6a880f5d9438980c42076efe", "ffffffff0000000000000501": "6b13eec0a832ab56bd9466c3"}, ["625d6ff5ddc94657c21a1625", "6a880f5d9438980c42076efe"], ["6b13eec0a832ab56bd9466c3"]))
+eq("번호 옮김: 옮길 것이 없으면 빈 표", _mq.set_all({"pvp": ["625d6ff5ddc94657c21a1625"]}), {})
+_mq.set_all({})
 eq("Forklift Certified: 진짜 게임 id(로그 자동 반영)·공장 목표 12개", (_mt.loc("en").get("669fa394e0c9f9fafa082897 name"), len(_mtt["669fa394e0c9f9fafa082897"]["objectives"])), ("Forklift Certified", 12))
 eq("Capacity Check: 앞 퀘스트 = Forklift Certified 포함", "669fa394e0c9f9fafa082897" in [q["task"] for q in _mtt["669fa3a1c26f13bd04030f37"]["taskRequirements"]], True)
 eq("Capacity Check: 설치 목표 3개 = 공구 세트(카드 '퀘스트에 필요')", [o.get("items") for o in _mtt["669fa3a1c26f13bd04030f37"]["objectives"] if o["type"] == "plantItem"], [["590c2e1186f77425357b6124"]] * 3)

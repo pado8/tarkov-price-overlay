@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
+import { QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,8 +12,9 @@ import { open as openFolderDialog, message, ask } from "@tauri-apps/plugin-dialo
 import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_MAX_BYTES, type PendingRestore, type ProgressBackup } from "./backup";
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
+import { AUTO_MODE_KEY, followTarget, loadAutoMode, manualPickTurnsOff } from "./autoMode";
 import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
-import { sameModeMembers, type QuestList } from "./partyQuests";
+import { sameModeMembers, showPayload, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
 import { holdStep, HOLD_START, type HoldState } from "./cursorHold";
 import { effectiveFaction, filterFactionQuests, type FactionSetting } from "./factionQuests";
@@ -28,8 +30,9 @@ import { Icon } from "./Icon";
 import { donorCode } from "./donorCode";
 import { viewAfterLookup, shotAction, nomatchCategory, pressView, isUnexaminedText } from "./lookupOutcome";
 import { chooseHelpMode, captureScale, boxMismatch, refitBox, refitStreak, partScaleOf, boxTooSmall, nextSmallBoxDay, type SmallBoxDay, nextScanStreak, scanFitBox, resetGeo, SCAN_STREAK_N, SCAN_STREAK_USER, type HelpMode, type PrimaryBox, type ScanStreak } from "./captureHelp";
-import { fitWideRect, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
+import { fitWideRect, portraitSideH, rectFillsMonitor, loadWideMapSide, saveWideMapSide, wideMapOnTop, wideSideCode, wideStacked, type WideMapSide } from "./wideLayout";
 import { snapToWorkArea } from "./miniSnap";
+import { cssPixelScale } from "./cssScale";
 import { cmpVersion } from "./version";
 import { decideUpdate } from "./updatePolicy";
 import { MINI_LABEL, MAPWIN_ON_KEY, MAPWIN_RECT_KEY, type MiniPayload, type MapWinAct } from "./MiniWindow";
@@ -1286,6 +1289,7 @@ type LookupResult = {
   catalog_refreshing?: boolean;
   game_updated_hours?: number | null;
   live_game_mode?: GameMode | null; // 지금 켜진 게임의 모드(게임 로그) — 설정 모드와 다르면 카드에 '모드 바꿀까요'
+  mode_followed_from?: GameMode | null; // 게임 모드에 맞춰 조회했으면 원래 설정 모드 — 설정을 그 모드로 바꾸고 카드에 한 줄
   flea_empty?: boolean; // 그 모드 목록에 플리 값이 하나도 없음(새 시즌 — 플리마켓이 아직 안 열림)
   market_age_sec?: number | null; // 그 모드 시장 가격이 마지막으로 갱신된 뒤 지난 초(모르면 null)
   price_source?: string | null;
@@ -1585,6 +1589,7 @@ async function showMiniOnScreen(label: string, big = false): Promise<void> {
   await invoke("show_overlay_passive", { label });
 }
 // 나란히 모드 창을 사용자가 끌어서 바꾼 크기·위치(물리 px). 없으면 모니터 전체
+const WIDE_MON_KEY = "tarkov.wideMode.mon"; // 나란히 창이 통째로 채운 모니터의 왼쪽 위(물리 px) — 다시 켰을 때 같은 모니터를 채운다
 const WIDE_RECT_KEY = "tarkov.wideMode.rect"; // 지도 표시 중 카드 전체 불투명도 하한(%)
 const HOTKEY_KEY = "tarkov.hotkey";
 const TOGGLE_HOTKEY_KEY = "tarkov.toggleHotkey";
@@ -2023,7 +2028,23 @@ function App() {
   const [modeHintClosed, setModeHintClosed] = useState(false);
   const [modeHintSwitched, setModeHintSwitched] = useState<GameMode | null>(null);
   const modeHintCountedRef = useRef(false);
-  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !modeHintClosed;
+  // 게임 모드에 맞춰 조회한 응답(mode_followed_from)은 아래에서 설정을 바꾸므로 '모드 다름' 안내 대상이 아니다
+  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !modeHintClosed;
+  // 시세 모드를 지금 하는 게임 모드에 맞추기 — 엔진이 그 모드로 조회했다고 알려 오면 설정도 바꾸고 카드에 한 줄(되돌리면 꺼짐)
+  const [autoMode, setAutoMode] = useState<boolean>(loadAutoMode);
+  useEffect(() => {
+    localStorage.setItem(AUTO_MODE_KEY, String(autoMode));
+  }, [autoMode]);
+  const [autoSwitch, setAutoSwitch] = useState<{ res: LookupResult; from: GameMode; to: GameMode; undone?: boolean } | null>(null);
+  useEffect(() => {
+    const to = followTarget(result, region.gameMode) as GameMode | null;
+    if (!to || !result) return;
+    setAutoSwitch({ res: result, from: region.gameMode, to });
+    setRegion((r) => ({ ...r, gameMode: to }));
+    dailyAdd("gma"); // 하루 요약: 게임 모드에 맞춰 시세 모드를 바꾼 횟수
+    // 응답이 올 때만 본다 — 설정이 바뀔 때마다 다시 판정하면 되돌리기 직후 도로 바뀐다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
   useEffect(() => {
     if (modeMismatch && !modeHintCountedRef.current) {
       modeHintCountedRef.current = true;
@@ -2549,6 +2570,19 @@ function App() {
   const [manualQuestDone, setManualQuestDone] = useState<Record<string, string[]>>(
     () => readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY))
   );
+  // 직접 달성 표시의 번호가 새 번호로 옮겨지면(이 창·다른 창) 저장값을 다시 읽는다 — 옛 번호로 다시 저장하지 않게
+  useEffect(() => {
+    const reread = () => setManualQuestDone(readListMap(localStorage.getItem(MANUAL_QUEST_DONE_KEY)));
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MANUAL_QUEST_DONE_KEY) reread();
+    };
+    window.addEventListener(QUEST_IDS_RENAMED_EVT, reread);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(QUEST_IDS_RENAMED_EVT, reread);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   const [hideoutStations, setHideoutStations] = useState<HideoutStation[]>([]);
   // Ammo matrix data is fetched once per language on mount/lang-change.
   // Null while loading; {calibers: {}} after a failed fetch (we still treat
@@ -2999,6 +3033,7 @@ function App() {
   // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑
   const [portrait, setPortrait] = useState(false);
   const [sideH, setSideH] = useState(0); // 세로 배치에서 대상 목록에 주는 높이(px)
+  const [sideWant, setSideWant] = useState<number | null>(null); // 대상 목록 내용 높이(지도 칸이 재서 알려 준다, 목록 열이 없으면 null)
   const [paneSize, setPaneSize] = useState(400); // 오른쪽 지도 패널의 지도 높이(패널 높이에서 머리글·칩·안내 줄을 뺀 값)
   // 맵 수동 선택은 이번 실행 동안만(다음 레이드는 로그로 다시 감지)
   const radarMapRef = useRef<string | null>(null);
@@ -3014,6 +3049,7 @@ function App() {
   const radarLastShotRef = useRef<string | null | undefined>(undefined); // undefined = 아직 첫 확인 전
   const radarLoadingTsRef = useRef<number | null>(null); // 마지막으로 본 맵 로딩 시각(로그) — 바뀌면 새 레이드
   const radarPollBusyRef = useRef(false);
+  const mapsRetryRef = useRef({ at: 0, n: 0 }); // 맵 목록이 빈 지도 응답을 다시 받은 시각·횟수
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
   const [autoCheckUpdate, setAutoCheckUpdate] = useState<boolean>(
     loadAutoCheckUpdate
@@ -3184,6 +3220,47 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partyOn, party.questsOn, friendQSig, region.gameMode, region.lang, radarData?.active_quests]);
+  // 파티원만 하는 퀘스트를 내 지도에도 — 같은 모드 파티원의 목록을 사이드카에 알려 두면 지도 응답(targets)에 party 표시로 실려 온다.
+  // 사이드카가 다시 뜨면 목록을 잊으므로, 응답의 party_sig 가 보낸 표식과 다르면 다시 보낸다(같은 표식은 10초에 한 번까지).
+  const partyShowSentRef = useRef({ sig: "", at: 0 });
+  const partyShowSeenRef = useRef(false);
+  const partySigNow = radarData?.party_sig ?? "";
+  const hasRadarData = !!radarData;
+  useEffect(() => {
+    let dead = false;
+    const run = async () => {
+      try {
+        const on = partyOn && party.questsOn && party.showQuests && friendQSig !== "{}";
+        if (!on && !partySigNow) return; // 보낸 것이 없고 보낼 것도 없다
+        const mine = on
+          ? ((await (await fetch(`${PYTHON_API}/radar/partyquests/mine?game_mode=${encodeURIComponent(region.gameMode)}`)).json()) as QuestList)
+          : null;
+        const p = showPayload(mine, party.friendQuests, on);
+        if (dead || p.sig === partySigNow) return;
+        const last = partyShowSentRef.current;
+        if (last.sig === p.sig && Date.now() - last.at < 10000) return;
+        partyShowSentRef.current = { sig: p.sig, at: Date.now() };
+        const res = await fetch(`${PYTHON_API}/radar/partyquests/show`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        });
+        if (!dead && res.ok && hasRadarData) void loadRadarRef.current(); // 지도를 이미 받아 둔 경우에만 다시 받는다
+      } catch {}
+    };
+    void run();
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyOn, party.questsOn, party.showQuests, friendQSig, region.gameMode, partySigNow, hasRadarData]);
+  // 파티원 퀘스트가 실제로 지도에 얹힌 것을 하루 요약에 한 번(앱을 켠 동안 1번)
+  useEffect(() => {
+    if ((radarData?.party_quests ?? 0) > 0 && !partyShowSeenRef.current) {
+      partyShowSeenRef.current = true;
+      stat("pqv");
+    }
+  }, [radarData?.party_quests]);
   const [autoLookup, setAutoLookup] = useState<boolean>(() => {
     try {
       return localStorage.getItem(AUTO_LOOKUP_KEY) === "1";
@@ -3443,7 +3520,7 @@ function App() {
       head.push("모니터 " + mons.map((m) => `${m.size.width}x${m.size.height}@${Math.round(m.scaleFactor * 100)}%(${m.position.x},${m.position.y})`).join(" "));
       const win = getCurrentWindow();
       const [p, z, sf] = await Promise.all([win.outerPosition(), win.outerSize(), win.scaleFactor()]);
-      head.push(`창 ${z.width}x${z.height}@${Math.round(sf * 100)}%(${p.x},${p.y})`);
+      head.push(`창 ${z.width}x${z.height}@${Math.round(sf * 100)}%(${p.x},${p.y}) 화면배율=${Math.round((window.devicePixelRatio || 0) * 100)}% 화면폭=${window.innerWidth}`);
     } catch {}
     try {
       const ctl = new AbortController();
@@ -4361,10 +4438,11 @@ function App() {
       winScale = g.sf;
     } else {
       const win = getCurrentWindow();
-      const [p, sc] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
+      const [p, sc, inner] = await Promise.all([win.outerPosition(), win.scaleFactor(), win.innerSize().catch(() => null)]);
       winPos = p;
-      winScale = sc;
-      winGeomRef.current = { x: p.x, y: p.y, sf: sc, at: performance.now() };
+      // 모니터 배율이 아니라 화면이 실제로 그려진 배율로 — 둘이 다른 PC 에서 카드 오른쪽·아래쪽이 눌리지 않았다
+      winScale = cssPixelScale(inner?.width ?? 0, window.innerWidth, sc);
+      winGeomRef.current = { x: p.x, y: p.y, sf: winScale, at: performance.now() };
     }
     const cursor = await invoke<{ x: number; y: number; left?: boolean; mods?: number }>("get_cursor_position");
     modsRef.current = cursor.mods ?? 0;
@@ -4923,6 +5001,7 @@ function App() {
     else if (a.k === "pickkey" && typeof a.id === "string" && typeof a.name === "string") onPickKey(a.id, a.name);
     else if (a.k === "alpha" && typeof a.v === "number" && a.v >= 0 && a.v <= 100) pickMapAlpha(a.v);
     else if (a.k === "text" && typeof a.v === "number" && a.v >= 80 && a.v <= 200) pickMapTextScale(a.v);
+    else if (a.k === "fill") dailyAdd("mdf"); // 하루 요약: 따로 뜬 지도 창을 '화면 채우기'로 키운 횟수
   };
   useEffect(() => {
     if (!IS_MAIN_WINDOW) return;
@@ -5014,10 +5093,12 @@ function App() {
             localStorage.setItem(WIDE_PREV_POS_KEY, prevRaw);
           }
           // 채울 모니터 = 그 위치가 들어 있는 모니터(두 번째 모니터에 두고 쓰던 사람은 그 모니터를 통째로)
+          // 다만 나란히 창을 다른 모니터로 옮겨 통째로 채워 쓰던 사람은 그 모니터가 먼저(저장한 크기는 없고 채운 모니터만 남는다)
           let mon = null as Awaited<ReturnType<typeof currentMonitor>>;
           try {
-            const pt = JSON.parse(prevRaw) as { x: number; y: number };
             const mons = await availableMonitors();
+            const filled = JSON.parse(localStorage.getItem(WIDE_MON_KEY) || "null") as { x: number; y: number } | null;
+            const pt = filled && mons.some((m) => m.position.x === filled.x && m.position.y === filled.y) ? filled : (JSON.parse(prevRaw) as { x: number; y: number });
             mon = mons.find((m) => pt.x >= m.position.x && pt.x < m.position.x + m.size.width && pt.y >= m.position.y && pt.y < m.position.y + m.size.height) ?? null;
           } catch {}
           if (!mon) mon = await currentMonitor();
@@ -5045,6 +5126,7 @@ function App() {
         } else {
           const raw = localStorage.getItem(WIDE_PREV_POS_KEY);
           localStorage.removeItem(WIDE_PREV_POS_KEY);
+          localStorage.removeItem(WIDE_MON_KEY); // 다음에 켤 때는 다시 시세 카드가 있는 모니터부터
           await win.setMinSize(null).catch(() => {}); // 일반 카드 창은 내용 높이(100px~)까지 줄어든다
           await invoke("set_maximizable_keep_visible", { maximizable: false }).catch(() => {});
           dprHoldRef.current = null; // 배율 왕복 멈춤이 남아 있으면 내용 크기로 못 돌아간다
@@ -5191,6 +5273,7 @@ function App() {
       const win = getCurrentWindow();
       const mon = await currentMonitor();
       if (mon) {
+        localStorage.setItem(WIDE_MON_KEY, JSON.stringify({ x: mon.position.x, y: mon.position.y }));
         await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
         await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
         log(`wide: reset to monitor ${mon.size.width}x${mon.size.height}`);
@@ -5203,8 +5286,9 @@ function App() {
     if (!wideMode || !el) return;
     const read = () => {
       const p = window.innerHeight > window.innerWidth * 1.05;
-      // 세로: 오른쪽 열(조작부+목록)이 지도 밑으로 — 조작부도 이 열에 있어 목록 몫이 줄므로 0.33·520
-      const side = p ? Math.round(Math.min(window.innerHeight * 0.33, 520)) : 0;
+      // 세로: 대상 목록이 지도 밑 띠로 — 목록 내용만큼만 주고(최대 창 높이의 33%·520) 남는 높이는 지도가 쓴다.
+      // 지도를 위에 둔 배치는 시세 카드를 이 띠 왼쪽에 겹쳐 놓으므로 카드 몫(300)은 늘 남긴다
+      const side = p ? portraitSideH(window.innerHeight, sideWant, wideMapOnTop(wideMapSide) ? 300 : 0) : 0;
       setPortrait(p);
       setSideH(side);
       // 150: 맵 선택·고정·불투명도·파티 등 조작부는 오른쪽 열에 있어 지도 아래엔 칩·층 줄만 남는다.
@@ -5215,7 +5299,7 @@ function App() {
     ro.observe(el);
     read();
     return () => ro.disconnect();
-  }, [wideMode]);
+  }, [wideMode, sideWant, wideMapSide]);
   const toggleWide = () => {
     setWideSettling(true);
     setWideMode((v) => {
@@ -5247,8 +5331,20 @@ function App() {
         // PMC 어림 시계(로딩 시각 + 맵 레이드 길이)와 BTR 예상 위치가 은신처에서도 계속 돈다
         const rsState = d.raid?.state ?? null;
         if (curData && (curData.raid?.state ?? null) !== rsState && d.raid) setRadarData((p) => (p ? { ...p, raid: d.raid } : p));
+        // 사이드카가 기억하는 파티원 퀘스트 표식 — 사이드카가 다시 떠서 잊었으면 앱이 다시 보내야 한다
+        if (curData && (curData.party_sig ?? "") !== (d.party_sig ?? "")) setRadarData((p) => (p ? { ...p, party_sig: d.party_sig } : p));
         // 지도 나란히 모드로 켜진 채 시작하면 사이드카가 뜨기 전에 첫 loadRadar 가 실패한다 → 응답이 오기 시작하면 한 번 받아 둔다
         if ((wideModeRef.current || detachedRef.current) && !radarDataRef.current && !radarLoading) void loadRadar();
+        // 처음 설치한 PC 는 사이드카가 지도 문서를 뒤에서 받는 동안 맵 목록이 빈 응답을 준다. 전체 응답은 새 스크린샷 때만
+        // 다시 받으므로 그대로 두면 '맵 직접 선택'에 고를 맵이 없다 → 지도가 보이는 동안 목록이 찰 때까지 다시 받는다
+        // (처음 10번은 3초, 그 뒤는 30초 간격 — 인터넷이 끊긴 PC 에서 계속 두드리지 않게)
+        const mr = mapsRetryRef.current;
+        if (curData && !curData.maps?.length && (wideModeRef.current || detachedRef.current || radarActiveRef.current)) {
+          if (Date.now() - mr.at > (mr.n < 10 ? 3000 : 30000)) {
+            mapsRetryRef.current = { at: Date.now(), n: mr.n + 1 };
+            void loadRadarRef.current();
+          }
+        } else if (curData?.maps?.length && mr.n) mapsRetryRef.current = { at: 0, n: 0 };
         // 게임은 로딩 화면 시작(레이드 1~2분 전)에 맵을 로그에 쓴다.
         // 마지막 스크린샷 뒤의 새 로딩이 보이면 그 맵 지도를 미리 받아 그려 두고 지도 데이터만 조용히 바꾼다(창은 안 띄움).
         // 첫 스크린샷 전엔 사이드카가 지난 레이드 스크린샷을 빼고 맵·탈출구·퀘스트 위치만 준다(pre_raid).
@@ -7052,6 +7148,7 @@ function App() {
           height: r.height,
           lang: getGameLang(r),
           game_mode: r.gameMode,
+          follow_live_mode: loadAutoMode(),
           mirror_x: event.payload.x - r.offsetX - r.width,
           cursor_x: event.payload.x,
           cursor_y: event.payload.y,
@@ -7504,6 +7601,7 @@ function App() {
       height: 1,
       lang: getGameLang(r),
       game_mode: r.gameMode,
+      follow_live_mode: loadAutoMode(),
       override_text: name,
       // 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
       item_id: itemId ?? null,
@@ -8669,13 +8767,33 @@ function App() {
               <label>{t.gameMode}</label>
               <select
                 value={region.gameMode}
-                onChange={(e) => updateRegion("gameMode", e.target.value as GameMode)}
+                onChange={(e) => {
+                  const g = e.target.value as GameMode;
+                  if (manualPickTurnsOff(autoMode, g, result?.live_game_mode)) {
+                    setAutoMode(false);
+                    dailyAdd("gmf"); // 하루 요약: 자동으로 바꾸기를 끈 횟수(직접 끔 + 다른 모드를 직접 고름)
+                  }
+                  updateRegion("gameMode", g);
+                }}
               >
                 <option value="regular">{t.gameModePvp}</option>
                 <option value="pve">{t.gameModePve}</option>
                 <option value="pvp-season">{t.gameModeSeason}</option>
               </select>
             </div>
+            <div className="settings-row" title={t.autoModeSub}>
+              <label>{t.autoModeLabel}<button type="button" className="set-i" title={t.setInfoBtn} aria-label={t.setInfoBtn} onClick={toggleSetInfo}>i</button></label>
+              <input
+                type="checkbox"
+                checked={autoMode}
+                onChange={(e) => {
+                  if (!e.target.checked) dailyAdd("gmf");
+                  setAutoMode(e.target.checked);
+                }}
+                data-set="auto-mode"
+              />
+            </div>
+            <div className="settings-sub">{t.autoModeSub}</div>
             <div className="settings-section-header">{t.setGrpAlert}</div>
             <div className="settings-row">
               <label>{t.sound}</label>
@@ -10609,6 +10727,33 @@ function App() {
                       </div>
                     );
                   })()}
+                  {/* 게임 모드에 맞춰 시세 모드를 바꿨다는 한 줄 — 그 조회 카드에만. 되돌리면 자동으로 바꾸기도 끈다 */}
+                  {autoSwitch && autoSwitch.res === result && (autoSwitch.undone || region.gameMode === autoSwitch.to) && (() => {
+                    const name = (g: GameMode) => (g === "pve" ? t.gameModePve : g === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
+                    return (
+                      <div className="price-modehint" data-hint="auto-mode">
+                        {autoSwitch.undone ? (
+                          t.autoModeUndone.replace("{mode}", name(autoSwitch.from))
+                        ) : (
+                          <>
+                            {t.autoModeSwitched.replace("{mode}", name(autoSwitch.to))}{" "}
+                            <button
+                              type="button"
+                              className="reset-btn"
+                              onClick={() => {
+                                updateRegion("gameMode", autoSwitch.from);
+                                setAutoMode(false);
+                                setAutoSwitch({ ...autoSwitch, undone: true });
+                                dailyAdd("gmr"); // 하루 요약: 자동으로 바꾼 것을 되돌린 횟수
+                              }}
+                            >
+                              {t.autoModeUndo}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {modeHintSwitched && modeHintSwitched === region.gameMode && !modeMismatch && (
                     <div className="price-modehint">
                       {t.modeMismatchDone.replace("{mode}", modeHintSwitched === "pve" ? t.gameModePve : modeHintSwitched === "pvp-season" ? t.gameModeSeason : t.gameModePvp)}
@@ -11533,6 +11678,7 @@ ${t.fleaFeeHint}`}
             focusPin={focusPin}
             onSize={() => {}}
             fill
+            onSideWant={setSideWant}
           />
         </div>
       )}

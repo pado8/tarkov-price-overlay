@@ -8,6 +8,7 @@ export const BACKUP_KEYS: readonly string[] = [
   "tarkov.hotkey", "tarkov.toggleHotkey", "tarkov.floorHotkey", "tarkov.hotkeyPassthrough",
   "tarkov.autoHotkey", // 자동 조회 켜고 끄기 단축키
   "tarkov.autoLookup", // 자동 조회 켬(개발 스위치 autoLookupAnyWindow 는 뺀다)
+  "tarkov.autoGameMode", // 시세 모드를 게임 모드에 맞춰 자동으로 바꾸기 — 끈 사람이 복원 뒤 다시 켜지지 않게
   "tarkov.cardWidth", "tarkov.cardHeight", "tarkov.settingsHeight",
   "tarkov.history", "tarkov.pinned", "tarkov.questDisplayMode", "tarkov.manualQuestDone", "tarkov.manualQuestStarted",
   "tarkov.hideoutLevels", "tarkov.hideoutMgmtLevel",

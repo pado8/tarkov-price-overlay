@@ -1,6 +1,6 @@
 // 지도 이름표 끝에 붙이는 탈출 조건 꼬리표 — 누르지 않아도 조건이 보이게, 짧게.
 // 조건 글 전체는 탈출구를 눌렀을 때 나온다(RadarMap exRulesText).
-type Rules = { untar?: boolean; late_min?: number | string; late?: boolean; solo?: boolean; skill?: { name: string; level: number }; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+type Rules = { untar?: boolean; late_min?: number | string; late?: boolean; solo?: boolean | "unsure"; skill?: { name: string; level: number }; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 type Ex = { switch?: boolean; sw?: { kind: string }[]; rules?: Rules };
 type Strings = { [k: string]: string };
 
@@ -14,8 +14,9 @@ export function exTags(x: Ex, t: Strings, max = 4): string {
   if (r.untar) out.push("UN");
   if (r.gear === "gps") out.push("GPS");
   else if (r.gear === "nopack") out.push(t.exTagNoPack);
+  else if (r.gear === "climb") out.push(t.exTagClimb); // 파라코드 + Red Rebel 둘 다
   if (r.skill?.name) out.push(`${t[`exSkill${r.skill.name}`] ?? r.skill.name}${r.skill.level}`);
-  if (r.solo) out.push(t.exTagSolo);
+  if (r.solo) out.push(r.solo === "unsure" ? `${t.exTagSolo}?` : t.exTagSolo);
   if (typeof r.late_min === "number") out.push(t.exTagMin.replace("{n}", String(r.late_min)));
   else if (r.late || r.late_min) out.push(t.exTagTime);
   if (r.need?.name) out.push(/keycard/i.test(r.need.name) ? t.exTagCard : t.exTagItem);

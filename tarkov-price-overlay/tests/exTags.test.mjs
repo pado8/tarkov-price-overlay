@@ -17,6 +17,8 @@ test("조건이 없으면 꼬리표도 없다", () => {
 
 test("조건 하나씩", () => {
   assert.equal(exTags({ rules: { gear: "gps" } }, t), " (GPS)");
+  assert.equal(exTags({ rules: { solo: "unsure", late_min: 10 } }, t), " (솔로?·10분)");
+  assert.equal(exTags({ rules: { gear: "climb" } }, { ...t, exTagClimb: "파라코드·RR" }), " (파라코드·RR)");
   assert.equal(exTags({ rules: { gear: "nopack" } }, t), " (가방X)");
   assert.equal(exTags({ rules: { skill: { name: "Strength", level: 7 } } }, t), " (근력7)");
   assert.equal(exTags({ rules: { skill: { name: "Perception", level: 15 } } }, t), " (Perception15)");

@@ -1,4 +1,9 @@
 {
+ "same": {
+  "woods": {
+   "Abandoned UN Post": "Northern UN Roadblock"
+  }
+ },
  "maps": {
   "customs": [
    {
@@ -15,14 +20,12 @@
    },
    {
     "name": "ZB-1011",
-    "late": true,
-    "unsure": true
+    "late": true
    },
    {
     "name": "Railroad to Reserve",
-    "solo": true,
-    "late_min": 10,
-    "unsure": true
+    "solo": "unsure",
+    "late_min": 10
    }
   ],
   "woods": [
@@ -44,12 +47,18 @@
    },
    {
     "name": "ZB-016",
-    "late": true,
-    "unsure": true
+    "late": true
    },
    {
     "name": "RUAF Gate",
-    "late": true,
+    "late": true
+   },
+   {
+    "name": "Village Ford",
+    "skill": {
+     "name": "Endurance",
+     "level": 7
+    },
     "unsure": true
    }
   ],
@@ -68,8 +77,7 @@
    },
    {
     "name": "Railway Exfil",
-    "late_min": 15,
-    "unsure": true
+    "late_min": 15
    },
    {
     "name": "Exit to Railway",
@@ -97,11 +105,19 @@
    },
    {
     "name": "Railway Bridge",
-    "late": true
+    "late_min": 10
    },
    {
     "name": "Pier Boat",
     "late": true
+   },
+   {
+    "name": "Path to Lighthouse",
+    "gear": "gps"
+   },
+   {
+    "name": "Climber's Trail",
+    "gear": "climb"
    }
   ],
   "ground-zero": [
@@ -122,8 +138,7 @@
    },
    {
     "name": "Emercom Checkpoint",
-    "late_min": 15,
-    "unsure": true
+    "late_min": 15
    }
   ],
   "streets-of-tarkov": [
@@ -146,18 +161,30 @@
    {
     "name": "Stylobate Building Elevator",
     "late": true
+   },
+   {
+    "name": "Sewer River",
+    "gear": "nopack",
+    "unsure": true
    }
   ],
   "lighthouse": [
    {
     "name": "UN Checkpoint North",
-    "untar": true,
-    "unsure": true
+    "untar": true
    },
    {
     "name": "UN Road to Reserve V-Ex",
-    "untar": true,
+    "untar": true
+   },
+   {
+    "name": "Passage to Shoreline",
+    "gear": "nopack",
     "unsure": true
+   },
+   {
+    "name": "Southern Road",
+    "late": true
    }
   ]
  }

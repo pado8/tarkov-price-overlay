@@ -103,7 +103,8 @@ const SPAN_MIN = 30;
 const SPAN_MAX = 4000;
 const FLOOR_M = 5; // 층 구역이 다르고 높이 차도 이보다 크면 다른 층으로 보고 흐리게
 const DIM = 0.45;
-const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 퀘스트 — 많이 흐리게 + 층 이름
+const Q_OTHER_FLOOR = 0.3; // 보고 있는 층이 아닌 표식 — 많이 흐리게(퀘스트 점은 흐리지 않고 옆에 층 이름)
+export const PARTY_Q_COLOR = "#58d8e0"; // 파티원만 하는 퀘스트 점 — 내 퀘스트(금색)·스토리(보라)와 구별
 export const SCAV_COLOR = "#f0f0f0"; // 스캐브 탈출구 — 회색(#9a9a9a)은 어두운 지도 그림 위에서 묻혀 밝은 흰색으로
 
 type Pt = [number, number, number]; // x, y, z
@@ -140,15 +141,15 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 // 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
-export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean | "unsure"; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   const out: string[] = [];
   if (r.untar) out.push(t.exRuleUntar);
   if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
   else if (r.late) out.push(t.exRuleLateAny);
-  if (r.solo) out.push(t.exRuleSolo);
+  if (r.solo) out.push(r.solo === "unsure" ? `${t.exRuleSolo} (${t.exRuleUnsure})` : t.exRuleSolo); // 솔로 여부만 확인 못 한 줄
   if (r.skill?.name) out.push(t.exRuleSkill.replace("{name}", t[`exSkill${r.skill.name}`] ?? r.skill.name).replace("{n}", String(r.skill.level)));
-  if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear);
+  if (r.gear) out.push(r.gear === "nopack" ? t.exRuleNoPack : r.gear === "gps" ? t.exRuleGps : r.gear === "climb" ? t.exRuleClimb : r.gear);
   if (r.pay?.amount) out.push(t.exRulePay.replace("{n}", `${r.pay.cur === "EUR" ? "€" : r.pay.cur === "USD" ? "$" : r.pay.cur === "RUB" ? "₽" : ""}${r.pay.amount.toLocaleString()}`));
   if (r.need?.name) out.push(t.exRuleNeed.replace("{name}", r.need.n > 1 ? `${r.need.name} ×${r.need.n}` : r.need.name));
   const text = out.join(" · ");
@@ -328,6 +329,15 @@ export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#4fc3f7", 
 const LOOT_DEFAULT: Record<string, boolean> = { w: true, t: true, m: true, v: true, j: true, s: true, f: true, c: true, b: true, d: true }; // 처음엔 전부 켬, 사용자가 고른 것은 LOOT_KEY 에 저장
 const lootName = (g: string, t: Strings): string => t[`radarLoot_${g}`] ?? t.radarLayerLoot;
 const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(묶음 색이 모두 밝다)
+// 배틀 패스 문서 표식: 다른 지도 배지와 같은 둥근 네모 틀 + 안에 문서 그림(모서리가 접힌 종이와 글줄)
+const BP_DOC_COLOR = "#4f9bf0";
+const BP_DOC_PATH = "M6 2h8l5 5v15H6zM13.4 3.6v4h4zM9 11h7v1.7H9zM9 14.4h7v1.7H9zM9 17.8h4.6v1.7H9z";
+const BpDocChipIcon = () => (
+  <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
+    <rect width={24} height={24} rx={6} fill={BP_DOC_COLOR} />
+    <path d={BP_DOC_PATH} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
+  </svg>
+);
 const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
   <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
     <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />
@@ -1525,7 +1535,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
       if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${exTags(x, t, mini ? 2 : 4)}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
     });
     // 퀘스트는 이름만(목표 문장은 길어서 다른 이름표를 다 밀어낸다 — 점을 누르면 전문)
-    if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
+    if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.party ? `👥 ${q.name}` : q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
     let zonesPlaced = false;
     cands
       .map((c) => ({ ...c, d: dist(c.p) }))
@@ -1582,13 +1592,13 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     return <image href={href} width={mx.W} height={mx.H} preserveAspectRatio="none" transform={`matrix(${mx.matrix})`} opacity={0.9 * mapAlpha} style={{ pointerEvents: "none" }} />;
   })();
   const scaleM = v ? [10, 25, 50, 100, 200, 500].find((m) => m * v.s >= 40) ?? 1000 : 0;
-  const chip = (on: boolean, k: string, text: string, onClick: () => void) => (
+  const chip = (on: boolean, k: string, text: string, onClick: () => void, icon?: React.ReactNode) => (
     <button type="button" className={`radar-chip${on ? " on" : ""}`} aria-pressed={on} onClick={() => {
       stat(k === "mine" ? "mxt" : "mly");
       if (!on && CHIP_STAT[k]) stat(CHIP_STAT[k]); // 하루 요약: 칩별로 켤 때만(끌 때는 안 셈)
       onClick();
     }} data-chip={k}>
-      <span className={`radar-sw ${k}`} /> {text}
+      {icon ?? <span className={`radar-sw ${k}`} />} {text}
     </button>
   );
 
@@ -1754,12 +1764,16 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 const s = toScreen(x, z);
                 const other = floorLayers.length > 0 && f !== viewFloor;
                 const nm = t[`bpDoc${kind}` as `bpDoc${BpDocKind}`];
+                const size = lootBadgeSize(v?.s ?? 1) || 11; // 다른 배지와 같은 크기 단계. 자리가 적어 멀리서도 점으로 줄이지 않는다
                 return (
                   <g key={`bp${i}`} onClick={() => { stat("bpk"); pick({ name: `📄 ${nm}${floorLayers.length ? " · " + floorName(f) : ""}`, p: [x, myY, z] }); }} opacity={other ? Q_OTHER_FLOOR : 0.95} style={{ cursor: "pointer" }} data-bp={kind}>
-                    <path d={`M${s.x - 4.5} ${s.y - 6}h6l3 3v9h-9z`} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={1} strokeLinejoin="round" />
-                    <path d={`M${s.x - 2.5} ${s.y - 1}h5M${s.x - 2.5} ${s.y + 1.5}h5`} stroke="rgba(0,0,0,0.75)" strokeWidth={0.9} />
+                    <g transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
+                      <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="transparent" />
+                      <rect width={size} height={size} rx={size * 0.24} fill={BP_DOC_COLOR} stroke="#0b0e12" strokeWidth={0.8} />
+                      <path d={BP_DOC_PATH} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
+                    </g>
                     {other && (
-                      <text x={s.x + 8} y={s.y + 3.5} fontSize={10} fontWeight={700} fill="#f48fb1" stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
+                      <text x={s.x + size / 2 + 3} y={s.y + 3.5} fontSize={10} fontWeight={700} fill={BP_DOC_COLOR} stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
                         {floorName(f)}
                       </text>
                     )}
@@ -1980,39 +1994,6 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                   </g>
                 );
               })}
-            {layers.quests &&
-              questTargets.map((q, i) => {
-                const s = toScreen(q.x!, q.z!);
-                const other = qOtherFloor(q);
-                const qf = other ? qFloorOf(q) : null;
-                return (
-                  <g
-                    key={`q${i}`}
-                    onClick={() => {
-                      if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
-                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
-                    }}
-                  >
-                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게 */}
-                    <g opacity={(other ? Q_OTHER_FLOOR : 1) * (q.stale ? 0.5 : 1)}>
-                      <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
-                      {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
-                      {q.alt ? (
-                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke="#f0c040" strokeWidth={1.8} />
-                      ) : (
-                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : "#f0c040"} stroke="#000" strokeWidth={0.8} />
-                      )}
-                      {label(`q${i}`)}
-                    </g>
-                    {/* 층 이름은 흐리지 않는다 — 점은 흐려도 '어느 층인지'는 읽혀야 한다 */}
-                    {other && (
-                      <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
-                        {floorName(qf)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
             {friends?.map((f) => {
               if (f.x == null || f.z == null || f.at == null) return null;
               const fx = f.x, fz = f.z;
@@ -2048,6 +2029,41 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 </g>
               );
             })()}
+            {/* 퀘스트 점은 맨 마지막에 그린다 — 다른 표식·파티원·내 위치와 겹쳐도 가려지지 않게 */}
+            {layers.quests &&
+              questTargets.map((q, i) => {
+                const s = toScreen(q.x!, q.z!);
+                const other = qOtherFloor(q);
+                const qf = other ? qFloorOf(q) : null;
+                return (
+                  <g
+                    key={`q${i}`}
+                    onClick={() => {
+                      if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
+                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
+                    }}
+                  >
+                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
+                        다른 층 퀘스트는 흐리지 않는다 — 가야 할 곳이 묻히지 않게 또렷이 두고 옆에 층 이름으로 구별 */}
+                    <g opacity={q.stale ? 0.5 : 1}>
+                      <circle cx={s.x} cy={s.y} r={9} fill="transparent" />
+                      {/* 후보가 여러 곳인 퀘스트 아이템: 가장 가까운 곳은 꽉 찬 점 + 이름표, 나머지 후보는 속 빈 작은 점 */}
+                      {q.alt ? (
+                        <circle cx={s.x} cy={s.y} r={4} fill="#000" fillOpacity={0.35} stroke={q.party ? PARTY_Q_COLOR : "#f0c040"} strokeWidth={1.8} />
+                      ) : (
+                        <circle cx={s.x} cy={s.y} r={5} fill={q.story ? "#d6a6ff" : q.party ? PARTY_Q_COLOR : "#f0c040"} stroke="#000" strokeWidth={0.8} />
+                      )}
+                      {label(`q${i}`)}
+                    </g>
+                    {/* 다른 층이면 점 옆에 그 층 이름 */}
+                    {other && (
+                      <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
+                        {floorName(qf)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
           </svg>
         )}
         {!doc && <div className="radar-mapmsg">{err === "nomap" ? t.radarMapNotReady : err ? t.radarMapError : t.radarMapLoading}</div>}
@@ -2108,7 +2124,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
         {(doc?.switches?.length ?? 0) > 0 && chip(layers.switches, "switch", t.radarLayerSwitches, () => onToggleLayer("switches"))}
 {(doc?.btr?.length ?? 0) > 0 && chip(layers.btr, "btr", t.radarLayerBtr, () => onToggleLayer("btr"))}
         {doc?.btr_model && chip(layers.btrGuess, "btrguess", t.radarLayerBtrGuess, () => onToggleLayer("btrGuess"))}
-        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"))}
+        {bpDocs.length > 0 && chip(layers.bpdocs, "bpdocs", t.radarLayerBpDocs, () => onToggleLayer("bpdocs"), <BpDocChipIcon />)}
         {chip(layers.quests, "quest", t.radarLayerQuests, () => onToggleLayer("quests"))}
         {chip(layers.hazards, "hazard", t.radarLayerHazards, () => onToggleLayer("hazards"))}
         {chip(layers.spawns, "spawn", t.radarLayerSpawns, () => onToggleLayer("spawns"))}
@@ -2256,7 +2272,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           mapName={doc.name}
           raidMin={doc.raid_min ?? null}
           side={data.map_source === "log" ? data.raid_side ?? null : null}
-          targets={(data.targets || []).filter((x) => x.kind !== "quest" || !hiddenQuests.has(x.task ?? x.name))} // 숨긴 퀘스트는 준비 화면·챙길 것에서도 뺀다
+          targets={(data.targets || []).filter((x) => x.kind !== "quest" || (!x.party && !hiddenQuests.has(x.task ?? x.name)))} // 숨긴 퀘스트·파티원 퀘스트는 준비 화면·챙길 것에서 뺀다
           bosses={doc.bosses ?? []}
           mines={doc.hazards.filter((h) => h.type === "minefield" && !h.nomark).length}
           snipers={doc.hazards.filter((h) => h.type === "sniper").length}

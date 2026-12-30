@@ -74,5 +74,33 @@ eq("⑦ manual_live: 완료·실패 뺌", sorted(R.manual_live("regular", _st)),
 eq("⑧ 시즌 모드의 내 목록 모드 = regular(파티로 보낼 수 있는 값)", svc2.my_map_quests("pvp-season")["m"], "regular")
 eq("⑧ PVE 는 pve 그대로", svc2.my_map_quests("pve")["m"], "pve")
 
+# ── 파티원만 하는 퀘스트를 내 지도에도 ──
+POSE = {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}
+T2 = dict(TASKS, lst={"id": "lst", "name": "LST", "objectives": [{"id": "lst-o", "description": "lst-d", "maps": ["m1"], "type": "plantItem"}]})
+LOC2 = {"lst-d": "여기에 두기"}
+
+
+def quests(active, party, slug="customs"):
+    return [r for r in R.build_targets(MAPS, slug, {}, T2, LOC2, set(active), POSE, party=party) if r["kind"] == "quest"]
+
+
+q = quests({"c1"}, {"c2": 2, "c1": 1, "w1": 1})
+eq("⑨ 내 퀘스트 + 파티원만 하는 이 맵 퀘스트", sorted((r["task"], r.get("party")) for r in q), [("c1", None), ("c2", 2)])
+eq("⑨ 파티 목록이 없으면 전과 같다", [(r["task"], "party" in r) for r in quests({"c1"}, None)], [("c1", False)])
+eq("⑨ 내가 하는 퀘스트는 파티 표시를 붙이지 않는다", [r.get("party") for r in quests({"c1"}, {"c1": 3})], [None])
+eq("⑨ 자리 모르는 목표도 목록 줄로(파티 표시 포함)", [(r["task"], r.get("nospot"), r.get("party")) for r in quests(set(), {"lst": 1})], [("lst", True, 1)])
+eq("⑨ 자료에 없는 번호는 무시", quests(set(), {"zzz": 1}), [])
+T3 = dict(T2, lsu={"id": "lsu", "name": "AAA", "objectives": [{"id": "lsu-o", "description": "lst-d", "maps": ["m1"], "type": "plantItem"}]})
+eq("⑨ 자리 모르는 줄은 내 퀘스트가 파티원 퀘스트보다 먼저",
+   [r["task"] for r in R.build_targets(MAPS, "customs", {}, T3, LOC2, {"lst"}, POSE, party={"lsu": 1}) if r.get("nospot")], ["lst", "lsu"])
+svc3 = R.RadarService.__new__(R.RadarService)
+eq("⑩ 기억 전: 표식·목록 없음", (svc3.party_show_sig(), svc3._party_show_ids("regular")), ("", {}))
+r3 = svc3.set_party_show("regular", [{"mid": "a", "s": ["c1", "c2", "c2", 7]}, {"mid": "b", "s": ["c2"]}, "깨진 값", None], "sig1")
+eq("⑩ 사람 수를 센다(중복·깨진 값 뺌)", (r3["n"], svc3._party_show_ids("regular")), (2, {"c1": 1, "c2": 2}))
+eq("⑩ 시즌은 일반 모드 목록을 쓴다 · PVE 지도엔 안 얹는다", (svc3._party_show_ids("pvp-season"), svc3._party_show_ids("pve")), ({"c1": 1, "c2": 2}, {}))
+eq("⑩ 표식을 돌려준다", svc3.party_show_sig(), "sig1")
+svc3.set_party_show("regular", [], "sig2")
+eq("⑩ 빈 목록 = 지움(표식도)", (svc3.party_show_sig(), svc3._party_show_ids("regular")), ("", {}))
+
 print("실패", fails) if fails else print("전부 통과")
 raise SystemExit(1 if fails else 0)

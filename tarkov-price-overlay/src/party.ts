@@ -15,6 +15,7 @@ const K = {
   share: "tarkov.party.share",
   alias: "tarkov.party.alias", // 파티원 별명 {mid: 별명} — 내 화면에서만
   shareQ: "tarkov.party.shareQuests", // 내 진행 퀘스트 공유(같이 할 맵 추천) — "0" 이면 끔
+  showQ: "tarkov.party.showQuests", // 파티원만 하는 퀘스트를 내 지도에도 — "0" 이면 끔
 };
 export const PARTY_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // 헷갈리는 0/O/1/I/L 제외(서버와 같은 집합)
 const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
@@ -135,6 +136,11 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   // 진행 퀘스트 공유 → 같이 할 맵 추천. 서버는 넘기기만 하고 기억하지 않으므로: 들어갈 때(hello)·새 사람이 들어올 때(join)·
   // 내 목록이 바뀔 때만 보낸다(5.5초에 1개, 그 안에 또 바뀌면 최신 것만). 내 목록은 앱이 setMyQuests 로 넣어 준다(넣어 준 것이 없으면 null).
   const [shareQuests, setShareQuestsState] = useState<boolean>(() => get(K.shareQ) !== "0");
+  const [showQuests, setShowQuestsState] = useState<boolean>(() => get(K.showQ) !== "0");
+  const setShowQuests = useCallback((v: boolean) => {
+    setShowQuestsState(v);
+    set(K.showQ, v ? "1" : "0");
+  }, []);
   const [friendQuests, setFriendQuests] = useState<Record<string, QuestList>>({});
   const [rec, setRec] = useState<PartyRec | null>(null);
   const [questsOn, setQuestsOn] = useState(false); // 앱이 내 목록을 넣어 주는 중(추가 기능 켜짐) — 패널에 공유 칸·추천을 보일지
@@ -494,7 +500,7 @@ export function useParty({ onCount, onHello }: Opts = {}) {
   const aliasOf = (mid: string) => (Object.prototype.hasOwnProperty.call(aliases, mid) && typeof aliases[mid] === "string" ? aliases[mid] : "");
   const shown = friends.map((f) => (aliasOf(f.mid) ? { ...f, name: aliasOf(f.mid), orig: f.name } : f));
   return { code, name, setName, applyName, share, setShare, status, pauseWhy, resume, me, friends: shown, setAlias, create, join, leave, sendPos,
-    shareQuests, setShareQuests, friendQuests, setMyQuests, questsOn, rec, setRec };
+    shareQuests, setShareQuests, showQuests, setShowQuests, friendQuests, setMyQuests, questsOn, rec, setRec };
 }
 
 function pickPos(f: Friend): Partial<Friend> {

@@ -280,6 +280,23 @@ def side_from_exits(map_slug: Optional[str], names: list[str]) -> Optional[str]:
     return None
 
 
+def browse_only(slug: str, shot: Optional[dict], shot_event, now: float) -> bool:
+    """직접 고른 맵을 내 위치 없이 보여 줄지. 스크린샷이 없거나, 마지막 스크린샷이 다른 맵에서 찍은 것이거나,
+    어느 맵인지 모르는 오래된 것이면 True(그 좌표를 고른 맵에 찍으면 엉뚱한 자리가 된다).
+    같은 맵에서 찍은 것은 오래돼도 쓴다 — 그 맵에서 마지막으로 있던 자리. shot_event = 그 스크린샷의 로딩 사건을 주는 함수."""
+    if not shot:
+        return True
+    try:
+        ev = shot_event() if shot_event else None
+    except Exception:  # noqa: BLE001 — 로그를 못 읽으면 모르는 것으로
+        ev = None
+    own = (ev[2] or None) if ev else None
+    own = EVENT_MAPS.get(own, own)
+    if own:
+        return MAP_BASE.get(own, own) != MAP_BASE.get(slug, slug)
+    return now - float(shot.get("ts") or 0) > MAX_RAID_AGE_SEC
+
+
 def map_event_at(events: list[tuple[float, str, str]], shot_ts: float,
                  ends: Optional[dict[float, float]] = None) -> Optional[tuple[float, str, str]]:
     """스크린샷 시각에 열려 있던 맵의 로딩 사건 (시각, preset, slug) — 시각 = 이번 레이드를 가르는 열쇠(내 탈출구 기억용).
@@ -481,7 +498,7 @@ def exfil_names(slug: str) -> list[str]:
         if m.get("normalizedName") == slug:
             # 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
             return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
-                    + [ex["name"] for md in ("regular", "pve") for ex in extract_current.extra_extracts(slug, md)])
+                    + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md))))
     return []
 
 
@@ -1887,10 +1904,24 @@ def all_tasks(tasks_doc: dict) -> dict:
     return out
 
 
+def _merge_season_same(rows: list, base: str) -> None:
+    """시즌에서 두 이름으로 실린 같은 탈출구를 게임 화면 이름 한 줄로(rows 를 그 자리에서 고친다).
+    en 은 남는 줄 것 그대로 — 열린 탈출구·조건을 맞추는 열쇠다."""
+    for shown, key in extract_current.season_same(base).items():
+        exs = [e for e in rows if e.get("kind", "extract") == "extract"]
+        dup = next((e for e in exs if extract_current.norm(e.get("en")) == shown), None)
+        keep = next((e for e in exs if e is not dup and (extract_current.lookup(base, e.get("en"))[2] or extract_current.norm(e.get("en"))) == key), None)
+        if dup and keep:
+            keep["name"] = dup.get("name") or keep.get("name")
+            rows[:] = [e for e in rows if e is not dup]
+
+
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
-                  key_names: Optional[dict] = None, lang: str = "", mode: str = "regular") -> list[dict]:
+                  key_names: Optional[dict] = None, lang: str = "", mode: str = "regular",
+                  party: Optional[dict] = None) -> list[dict]:
     """맵의 탈출구·트랜짓·진행 중 퀘스트 목표 → 내 위치 기준 거리·상대 각도·높이 차.
+    party = {퀘스트 id: 그 퀘스트를 하는 파티원 수} — 나는 진행 중이 아닌데 파티원이 하는 퀘스트. 같은 줄 모양에 party=n 을 붙여 낸다.
     lang = 받기만 한다(탈출구 이름은 게임 표기 그대로 — _disp_name).
     mode = 손으로 더한 탈출구(extract_current.extra_extracts)를 그 모드에서만 얹는 데 쓴다."""
     maps = maps_doc or {}
@@ -1904,6 +1935,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
     px, py, pz = pose["x"], pose["y"], pose["z"]
     hd = pose.get("heading")
     out: list[dict] = []
+    listed: list[dict] = []  # 자리를 모르는 이 맵 목표 — 점 없이 목록 줄로만
 
     def add(kind, name, pos, **extra):
         if not isinstance(pos, dict) or pos.get("x") is None or pos.get("z") is None:
@@ -1948,16 +1980,20 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
     for ex in extract_current.extra_extracts(map_slug, mode):
         if extract_current.norm(ex["name"]) not in seen_ex:
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
+    if (mode or "").lower() == "pvp-season":
+        _merge_season_same(out, base)
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
         dest_name = _loc(loc_maps, (maps.get(dest_id) or {}).get("name"), None)
         add("transit", _transit_name(loc_maps, tr, dest_name or "Transit"), tr.get("position"), dest=dest_name)
 
-    for tid in active:
+    party_only = {q: n for q, n in (party or {}).items() if q not in active}
+    for tid in list(active) + sorted(party_only):
         t = tasks.get(tid)
         if not t:
             continue
+        pmark = {"party": party_only[tid]} if tid in party_only else {}
         tname = _loc(loc_tasks, t.get("name"), t.get("name"))
         tname = re.sub(r"\s*\[(?:PVP|PVE) ZONE\]\s*$", "", tname or "")
         for o in t.get("objectives") or []:
@@ -2005,11 +2041,21 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
                     slug=t.get("normalizedName") or None,  # 가이드 상세(/guide/quest/<slug>/) 바로가기용
                     keys=keys or None,  # 목표에 필요한 열쇠 이름(대체 열쇠는 " / " 로)
                     key_alts=key_alts or None,  # [{id, name}] — 목록의 열쇠 누르기용
-                    obj=o.get("id"),
+                    obj=o.get("id"), **pmark,
                     **({"cand": p["_cand"], "alt": bool(p.get("_alt"))} if p.get("_cand") else {}))  # 후보 n곳 중 하나 · alt = 가장 가까운 곳이 아님
+            # 이 맵에서 하는 목표인데 자리 자료가 없으면(새로 나온 퀘스트·보충 퀘스트) 지도 목록에서 통째로 빠져
+            # 퀘스트가 없는 것처럼 보인다 → 좌표 없이 목록 줄로만 낸다. 처치·탈출 목표는 자리가 없는 것이 정상이라 뺀다
+            omaps = set(o.get("maps") or [])
+            if (not kept and desc and omaps and omaps <= ids and o.get("type") not in ("shoot", "extract")
+                    and not zs and not pls):
+                listed.append({"kind": "quest", "name": tname, "dist": None, "rel": None, "dy": None,
+                               "objective": desc, "optional": bool(o.get("optional")), "task": tid,
+                               "slug": t.get("normalizedName") or None, "keys": keys or None,
+                               "key_alts": key_alts or None, "obj": o.get("id"), "nospot": True, **pmark})
     out = _merge_same_task_spots(out)
     out.sort(key=lambda r: r["dist"])
-    return out
+    listed.sort(key=lambda r: bool(r.get("party")))  # 자리 모르는 줄도 내 퀘스트 먼저
+    return out + listed  # 자리 모르는 목표는 거리순 뒤에
 
 
 def _merge_same_task_spots(targets: list[dict]) -> list[dict]:
@@ -2498,6 +2544,23 @@ LOOT_GROUPS: dict = {
 }
 
 
+_CONTAINERS_FILL: Optional[dict] = None
+
+
+def _containers_fill() -> dict:
+    """{맵: [{p: [x, y, z], k: 상자 종류}]} — 받은 상자 자료에 빠진 상자. 파일이 없거나 깨졌으면 빈 표."""
+    global _CONTAINERS_FILL
+    if _CONTAINERS_FILL is None:
+        try:
+            doc = json.loads((Path(__file__).resolve().parent / "data" / "containers_fill.json").read_text(encoding="utf-8"))
+            maps = doc.get("maps") if isinstance(doc, dict) else None
+            _CONTAINERS_FILL = maps if isinstance(maps, dict) else {}
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[radar] 보충 상자 자료 로드 실패: {e}")
+            _CONTAINERS_FILL = {}
+    return _CONTAINERS_FILL
+
+
 def loot_group(kind: Optional[str]) -> str:
     return LOOT_GROUPS.get(kind or "", "b")
 
@@ -2687,6 +2750,21 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
         if ok(c.get("position")):
             kind = (ctn.get(c.get("lootContainer")) or {}).get("normalizedName") or ""
             loot.append([*pt(c["position"]), loot_group(kind), kind])
+    # 받은 상자 자료에 구역째 빠진 상자를 채운다(data/containers_fill.json). 받은 상자와 3m 안에 겹치면 받은 것을 쓴다
+    got = list(loot)  # 겹침은 받은 상자하고만 본다(보충 표 안의 줄끼리는 서로 거르지 않는다)
+    for c in _containers_fill().get(slug) or []:
+        p = c.get("p") if isinstance(c, dict) else None
+        if not (isinstance(p, list) and len(p) == 3):
+            continue
+        try:
+            q = [round(float(v), 1) for v in p]
+        except (TypeError, ValueError):
+            continue
+        if any(abs(o[1] - q[1]) <= 3 and math.hypot(o[0] - q[0], o[2] - q[2]) <= 3 for o in got):
+            continue
+        kind = str(c.get("k") or "")
+        containers.append(note(q))
+        loot.append([*q, loot_group(kind), kind])
     spawns = []
     for s in m.get("spawns") or []:
         if not ok(s.get("position")):
@@ -3789,7 +3867,9 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
                 else:
                     ex.pop("rules", None)
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
-        s_rules = extract_current.season_rules(MAP_BASE.get(slug, slug))
+        s_base = MAP_BASE.get(slug, slug)
+        _merge_season_same(doc.get("extracts") or [], s_base)
+        s_rules = extract_current.season_rules(s_base)
         for ex in (doc.get("extracts") or []) if s_rules else []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
             r = extract_current.season_rule_for(MAP_BASE.get(slug, slug), ex.get("en"))
@@ -4268,6 +4348,28 @@ class RadarService:
                          "shared": r["shared"], "full": r["full"], "people": r["people"], "quests": [n for n in names if n]})
         return {"maps": rows, "members": len(lists)}
 
+    # ── 파티원만 하는 퀘스트를 내 지도에도 ──
+    def set_party_show(self, pm: str, members: list, sig: str = "") -> dict:
+        """지도에 같이 그릴 파티원 퀘스트를 기억한다(앱이 파티 목록이 바뀔 때 보낸다, 빈 목록 = 지움). 파일에 남기지 않는다.
+        members = [{mid, s: [퀘스트 id]}] — 같은 모드 파티원만(앱이 거른다). pm = 'regular' | 'pve'."""
+        count: dict[str, int] = {}
+        for m in (members or [])[:5]:
+            if not isinstance(m, dict) or not isinstance(m.get("s"), list):
+                continue
+            for q in {x for x in m["s"][:PARTY_Q_MAX] if isinstance(x, str)}:
+                count[q] = count.get(q, 0) + 1
+        self._party_show = {"pm": "pve" if pm == "pve" else "regular", "ids": count, "sig": str(sig or "")[:80]} if count else None
+        return {"ok": True, "n": len(count), "sig": self.party_show_sig()}
+
+    def party_show_sig(self) -> str:
+        p = getattr(self, "_party_show", None)
+        return p["sig"] if p else ""
+
+    def _party_show_ids(self, jmode: str) -> dict:
+        """지금 지도 모드와 같은 모드로 받은 파티원 퀘스트 {id: 사람 수}."""
+        p = getattr(self, "_party_show", None)
+        return dict(p["ids"]) if p and p["pm"] == ("pve" if jmode == "pve" else "regular") else {}
+
     def state(self, lang: str = "ko", game_mode: str = "regular", map_override: Optional[str] = None,
               full: bool = False, story: Optional[str] = None, game_lang: Optional[str] = None,
               o_at: Optional[float] = None) -> dict:
@@ -4351,6 +4453,14 @@ class RadarService:
                 res["unknown_preset"] = res["preset"]  # 처음 보는 맵 이름 — 앱이 '새 맵일 수 있음'으로 안내하고 통계에 이름을 남긴다
             if slug in EVENT_MAPS:  # 이벤트 변형은 데이터가 비어 있어 일반 맵으로(이름·대상·지도 전부)
                 slug = EVENT_MAPS[slug]
+            if map_override and slug and not pre_raid and browse_only(
+                    slug, shot, (lambda: map_event_at(evs, shot["ts"])) if shot else None, time.time()):
+                # 맵을 직접 골랐는데 쓸 스크린샷이 없다 — 내 위치 없이 그 맵만 보여 준다(레이드 로딩 때와 같은 모양)
+                pre_raid = True
+                shot = None
+                res["shot"] = None
+                res["pre_raid"] = True
+                res["browse"] = True
             if shot and slug and folder:
                 # O(탈출구 목록)를 누르고 15초 안에 찍은 사진은 띠 판정 없이 목록으로
                 hinted = bool(o_at) and -1.0 <= shot["ts"] - float(o_at) <= 15.0
@@ -4455,7 +4565,7 @@ class RadarService:
                 except Exception:
                     tasks_doc, loc_tasks = {}, {}
                 try:
-                    key_names = quest_key_names(jmode, lang, all_tasks(tasks_doc)) if active else {}
+                    key_names = quest_key_names(jmode, lang, all_tasks(tasks_doc)) if active or self._party_show_ids(jmode) else {}
                 except Exception:
                     key_names = {}
                 try:
@@ -4468,7 +4578,8 @@ class RadarService:
                     pass
                 res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
                                                active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang,
-                                               mode=jmode)
+                                               mode=jmode, party=self._party_show_ids(jmode))
+                res["party_quests"] = len({r.get("task") for r in res["targets"] if r.get("party")})  # 이 맵에 얹은 파티원 퀘스트 수
                 if story:
                     auto = story_auto_quests(game_mode) if story == "auto" else None
                     try:
@@ -4478,7 +4589,7 @@ class RadarService:
                     except Exception:  # noqa: BLE001
                         s_done, s_ch = set(), None
                     res["targets"] = sorted(res["targets"] + story_targets(story, slug, pose, loc_tasks, auto=auto, done=s_done, site_chapter=s_ch),
-                                            key=lambda r: r["dist"])
+                                            key=lambda r: (r["dist"] is None, r["dist"] or 0))
                     # 사이트에서 체크해 지도에서 뺀 목표 수(지도 목표가 있는 것만) — 패널의 '다시 보이기' 줄
                     res["story_site_hidden"] = sum(1 for m in story_doc().get("marks") or [] if m.get("id") in s_done)
                     if story == "auto":
@@ -4486,7 +4597,8 @@ class RadarService:
                 if pre_raid:
                     for r in res["targets"]:
                         r["dist"], r["rel"], r["dy"] = None, None, None
-                    res["targets"].sort(key=lambda r: (r.get("kind") != "quest", r.get("name") or ""))
+                    # 내 위치가 없으면 이름순이라 언어에 따라 파티원 퀘스트가 내 퀘스트보다 위로 올 수 있다 → 내 것 먼저
+                    res["targets"].sort(key=lambda r: (r.get("kind") != "quest", bool(r.get("party")), r.get("name") or ""))
                 res["active_quests"] = len(active)
                 # 가이드 사이트는 사이트에서 고른 모드로
                 # 읽고 앱 지도는 앱 설정의 게임 모드로만 센다 — 설정이 실제로 하는 모드와 다르면 0개. 0개면 다른 모드의 진행 중 퀘스트 수를
@@ -4560,6 +4672,10 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
         q = tasks.get(tid) or {}
         fn = q.get("factionName") or "Any"
         if faction and fn not in ("Any", faction) and tid not in man:
+            continue
+        # 보충 표의 시즌 전용 퀘스트는 그 모드에서만(일반·PVE 후보에 섞이지 않게)
+        gms = q.get("gameModes")
+        if gms and jmode not in gms and tid not in man:
             continue
         out.append({
             "id": tid,

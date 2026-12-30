@@ -340,6 +340,8 @@ class CaptureRequest(BaseModel):
     height: int
     lang: str = "ko"  # "ko" | "en" | "ru"
     game_mode: str = "regular"  # "regular" (PVP) | "pve" | "pvp-season" (시즌 래더)
+    # 켜면 게임 로그의 모드가 설정과 다를 때 그 모드 시세로 조회한다(응답 mode_followed_from 에 원래 설정)
+    follow_live_mode: bool = False
     mirror_x: int | None = None  # alt capture x (mirrored side), tried if primary doesn't match
     cursor_x: int | None = None  # cursor pos, used to clamp capture to that monitor
     cursor_y: int | None = None
@@ -516,6 +518,8 @@ class LookupResponse(BaseModel):
     game_updated_hours: int | None = None  # 게임이 새 버전으로 바뀐 지 몇 시간(48시간 안일 때만)
     # 지금 켜진 게임의 모드(regular·pve·pvp-season, 게임 로그) — 설정 모드와 다르면 카드가 '모드 바꿀까요' 안내. 모르면 None
     live_game_mode: str | None = None
+    # 게임 로그 모드에 맞춰 설정과 다른 모드로 조회했으면 원래 설정 모드(앱이 설정을 바꾸고 한 줄 알림). 아니면 None
+    mode_followed_from: str | None = None
     base_price: int | None = None  # 게임 내부 기준가 — 플리 수수료 계산(카드 '플리 실수령')
     flea_fee_rates: list[float] | None = None  # [Ti, Tr] 판매 수수료 계수(json.tarkov.dev fleaMarket), 모르면 None
     flea_price: int | None
@@ -1757,8 +1761,10 @@ def autoscan_status() -> dict:
 # client_seq 를 큰 값으로 올려 이후 조회를 전부 '대체됨'으로 만들지 못하게 한다.
 @app.post("/lookup", response_model=LookupResponse, dependencies=[Depends(_reject_foreign_origin)])
 def lookup(req: CaptureRequest, request: Request = None) -> LookupResponse:
+    followed_from = _follow_live_mode(req) if req.follow_live_mode else None
     r = _lookup_impl(req)
     if isinstance(r, LookupResponse):
+        r.mode_followed_from = followed_from
         try:
             r.catalog_ready = bool(has_price_cache(req.lang, req.game_mode))
         except Exception:  # noqa: BLE001 — 계측이 조회를 막지 않게
@@ -1767,6 +1773,35 @@ def lookup(req: CaptureRequest, request: Request = None) -> LookupResponse:
     if sc and isinstance(r, LookupResponse):
         r.site = sc
     return r
+
+
+_SEASON_WARM_EVERY_SEC = 3600  # 시즌 시장이 닫혀 있는 동안 시즌 목록을 조회마다 다시 받지 않게
+_season_warm_at: dict[str, float] = {}
+
+
+def _follow_live_mode(req: CaptureRequest) -> str | None:
+    """게임 로그 모드가 설정과 다르면 req.game_mode 를 그 모드로 바꾸고 원래 설정을 돌려준다. 안 바꿨으면 None."""
+    try:
+        import mode_follow
+
+        lang = req.lang if req.lang in ("ko", "en", "ru") else "ko"
+        live = _live_game_mode()
+        if not live or live == req.game_mode:
+            return None
+        to, warm = mode_follow.pick(
+            req.game_mode, live, has_list=bool(has_price_cache(lang, live)), market_age=_market_age(lang, live)
+        )
+        if warm and time.time() - _season_warm_at.get(lang, 0.0) > _SEASON_WARM_EVERY_SEC:
+            from tarkov_api import mark_active
+
+            _season_warm_at[lang] = time.time()
+            mark_active(lang, live)  # 백그라운드로 받아 둔다 — 시장이 살아 있으면 다음 조회부터 맞춘다
+        if not to:
+            return None
+        prev, req.game_mode = req.game_mode, to
+        return prev
+    except Exception:  # noqa: BLE001 — 편의 기능이라 실패하면 설정 모드 그대로 조회
+        return None
 
 
 def _lookup_impl(req: CaptureRequest) -> LookupResponse:
@@ -2122,6 +2157,9 @@ def radar_state(lang: str = "ko", game_mode: str = "regular", map: str | None = 
     앱이 1초마다 부르므로 지도 데이터는 스크린샷이 새로울 때나 사용자가 직접 열 때(full)만 받는다."""
     out = get_radar().state(lang=lang, game_mode=game_mode, map_override=map or None, full=full, story=story or None,
                             game_lang=glang or None, o_at=oat)  # oat = 게임에서 O 를 누른 시각(탈출구 목록 사진 판정)
+    psig = get_radar().party_show_sig()
+    if psig:
+        out["party_sig"] = psig  # 가벼운 응답에도 — 앱이 보낸 파티원 퀘스트 목록을 엔진이 아직 갖고 있는지
     sc = _take_site_counts(request)
     return {**out, "site": sc} if sc else out
 
@@ -2667,6 +2705,20 @@ def radar_partyquests(req: PartyQuestsRequest) -> dict:
     return get_radar().party_quests(members, lang, req.game_mode)
 
 
+class PartyShowRequest(BaseModel):
+    m: str = "regular"  # 내 목록의 모드(regular·pve) — 앱이 같은 모드 파티원만 추려 보낸다
+    members: list[dict] = []  # [{mid, s: [퀘스트 id]}] · 빈 목록 = 지도에서 지움
+    sig: str = ""  # 앱이 붙인 표식 — /radar 응답의 party_sig 로 돌려줘 엔진이 다시 떴을 때 앱이 다시 보내게 한다
+
+
+@app.post("/radar/partyquests/show", dependencies=[Depends(_reject_foreign_origin)])
+def radar_partyquests_show(req: PartyShowRequest) -> dict:
+    """파티원만 하는 퀘스트를 내 지도에도 그리게 그 목록을 엔진에 알려 둔다(메모리에만)."""
+    members = [{"mid": str(m.get("mid") or "")[:40], "s": [x for x in (m.get("s") or [])[:60] if isinstance(x, str) and _QUEST_ID_RE.match(x)]}
+               for m in (req.members or [])[:5] if isinstance(m, dict)]
+    return get_radar().set_party_show(req.m, members, req.sig)
+
+
 class RadarFolderRequest(BaseModel):
     path: str = ""  # 빈 문자열 = 자동 탐색으로 되돌리기
 
@@ -2831,8 +2883,10 @@ def quests_manual_started(req: ManualStarted) -> dict:
     """앱이 손으로 '진행 중' 표시한 퀘스트(모드별)를 넘긴다 — 지도·카드·사이트 연동이 게임 로그의 진행 중에 더한다(manual_quests.py)."""
     import manual_quests
 
-    manual_quests.set_all(req.by_mode)
-    return {"ok": True}
+    import missing_tasks
+
+    # aliases = 옮긴 표 전체 — 앱이 저장해 둔 다른 표시(직접 달성·숨김)도 새 번호로 고친다
+    return {"ok": True, "renamed": manual_quests.set_all(req.by_mode), "aliases": missing_tasks.aliases()}
 
 
 @app.get("/quests/candidates", dependencies=[Depends(_require_app_origin)])

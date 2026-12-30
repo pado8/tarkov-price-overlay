@@ -48,6 +48,22 @@ function safeParse(s: string): unknown {
   }
 }
 
+/**
+ * 파티원만 하는 퀘스트를 내 지도에도 그리려고 사이드카(POST /radar/partyquests/show)에 알릴 값.
+ * 끄거나 보낼 사람이 없으면 빈 목록(= 지도에서 지움)과 빈 표식. 표식(sig)은 사이드카가 /radar 응답에 돌려준다 —
+ * 사이드카가 다시 떠서 목록을 잊었는지 앱이 그것으로 안다.
+ */
+export function showPayload(mine: QuestList | null, friends: Record<string, QuestList>, on: boolean):
+  { m: "regular" | "pve"; members: { mid: string; s: string[] }[]; sig: string } {
+  const m = mine?.m ?? "regular";
+  const members = on ? sameModeMembers(mine, friends).filter((x) => x.s.length > 0) : [];
+  if (!members.length) return { m, members: [], sig: "" };
+  const body = m + "|" + members.map((x) => x.mid + ":" + x.s.join(",")).join("|");
+  let h = 5381;
+  for (let i = 0; i < body.length; i++) h = ((h * 33) ^ body.charCodeAt(i)) >>> 0;
+  return { m, members, sig: `${members.length}-${h.toString(36)}` };
+}
+
 /** 추천 계산에 넘길 파티원 — 나와 같은 모드이고 목록을 보낸 사람만. */
 export function sameModeMembers(mine: QuestList | null, friends: Record<string, QuestList>): { mid: string; s: string[] }[] {
   if (!mine) return [];

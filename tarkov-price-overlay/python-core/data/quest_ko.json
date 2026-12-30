@@ -216,6 +216,10 @@
   "6834287b7559f4e6d50bc0fa name": "미뤄진 보상 [PVE ZONE]"
  },
  "objectives": {
+  "6b13e179f59dfc4a00000001 description": "그라운드 제로(Ground Zero), 인터체인지(Interchange), 타르코프 시내(Streets of Tarkov), 세관(Customs), 삼림(Woods), 해안선(Shoreline), 등대(Lighthouse) 중 아무 곳에서 스캐브 사살하기",
+  "6b13e179f59dfc4a00000002 description": "UNTAR 병력을 공격하지 않기",
+  "6b082d821843540800000001 description": "아이템 건네주기: 여행용 연료통 (잔량 100%)",
+  "6b082d821843540800000002 description": "아이템 건네주기: 금속 연료통 (잔량 100%)",
   "65817bf31404f3565aef9fec": "레이드에서 발견한 의약품 아무거나 건네주기",
   "6575a64d3fc09bdfb38b713d": "그라운드 제로(Ground Zero)에 있는 연구소 과학자의 사무실 들어가기",
   "6575a524a39d2be74e620546": "TerraGroup 단지 주차장에서 USEC 분대 찾기",
