@@ -739,7 +739,8 @@ eq("새 빛을 향하여: 한국어 이름", _mt.loc("ko").get("ffffffff00000000
 eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("6a880acc9216d0f5aa078305 name")), True)
 eq("새 빛을 향하여: 앞 퀘스트 연결(게임 번호로 옮긴 것)", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "6a88255e8636c03a2d09ba37")
 _al = _mt.aliases()
-eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (14, [], []))
+eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (15, [], []))
+eq("치고 빠지기: 게임 번호·스키어·한국어 이름", (_mtt["6b153bb222aeb3a13ef81306"]["trader"], _mt.loc("ko").get("6b153bb222aeb3a13ef81306 name")), ("58330581ace78e27b8b10cee", "[UNTAR Control] 치고 빠지기"))
 eq("번호 옮김: 옮긴 뒤에도 이름·목표 문구가 나옴", (_mt.loc("ko").get(_mtt["6a880f5d9438980c42076efe"]["name"]), bool(_mt.loc("en").get(_mtt["6a880f5d9438980c42076efe"]["objectives"][0]["description"]))), ("빛을 향하여 - 거짓된 연락", True))
 eq("번호 옮김: 앞 퀘스트가 없는 번호를 가리키지 않음", [(k, q["task"]) for k, t in _mtt.items() for q in t.get("taskRequirements") or [] if isinstance(q.get("task"), str) and q["task"].startswith("ffffffff") and q["task"] not in _mtt], [])
 import manual_quests as _mq
