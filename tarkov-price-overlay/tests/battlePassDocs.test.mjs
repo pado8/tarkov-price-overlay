@@ -69,3 +69,14 @@ test("이름: 4개 언어에 종류별 이름이 모두 있음", () => {
   for (const k of Object.keys(BP_DOC_IDS)) assert.equal((i18n.match(new RegExp(`\\bbpDoc${k}: "`, "g")) || []).length, 4, k);
   assert.equal((i18n.match(/\bradarLayerBpDocs: "/g) || []).length, 4);
 });
+test("미니맵: 큰 지도에서 켠 층이 미니맵에도 나온다", async () => {
+  const map = await readFile(new URL("../src/RadarMap.tsx", import.meta.url), "utf8");
+  assert.match(map, /const bpDocs = bpDocsForMap\(slug\);/);
+  assert.match(map, /\{layers\.bpdocs &&\s+bpDocs\.map\(/);
+  // 미니맵이라고 층 자료를 비우거나(mini ? [] : …) 층 그리기를 막는(layers.x && !mini) 코드가 없다
+  assert.ok(!/\bmini\s*\?\s*(\[\]|null|undefined|\{\})\s*:/.test(map));
+  assert.ok(!/!mini\s*\?[^:;\n]*:\s*(\[\]|null|undefined)/.test(map));
+  const drawn = [...map.matchAll(/\{([^{}\n]*\blayers\.\w+[^{}\n]*)&&\s*$/gm)].map((m) => m[1]).filter((c) => !/data\.map\?\.id/.test(c));
+  assert.ok(drawn.length >= 5, `층 그리기 ${drawn.length}곳`);
+  for (const c of drawn) assert.ok(!/\bmini\b/.test(c), c);
+});

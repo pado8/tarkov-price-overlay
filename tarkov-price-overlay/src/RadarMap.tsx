@@ -1265,14 +1265,15 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   const viewFloor = floor === "auto" ? myFloor : floor === "base" ? null : floor;
   // 배틀 패스 문서가 나온 자리(battlePassDocs.ts, szepiz CC0). 층은 자료에 적힌 지도 층 id(null = 지상)로 나눈다 —
   // 높이(y)가 없어 지도 층 범위로 다시 잴 수 없다. 보고 있는 층과 다르면 흐리게 + 층 이름.
-  const bpDocs = mini ? [] : bpDocsForMap(slug);
+  // 층 자료는 미니맵이라고 비우지 않는다 — 큰 지도에서 켠 층은 미니맵에도 그대로 나온다.
+  const bpDocs = bpDocsForMap(slug);
   const bpSeenRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    // 하루 요약 bpv: 문서 자리가 있는 맵을 지도에서 봄(칩이 보임, 앱 한 번 켤 때 맵마다 1번) — 노출
-    if (!slug || bpDocs.length === 0 || bpSeenRef.current.has(slug)) return;
+    // 하루 요약 bpv: 문서 자리가 있는 맵을 지도에서 봄(칩이 보임, 앱 한 번 켤 때 맵마다 1번) — 노출. 칩이 없는 미니맵은 세지 않는다
+    if (mini || !slug || bpDocs.length === 0 || bpSeenRef.current.has(slug)) return;
     bpSeenRef.current.add(slug);
     stat("bpv");
-  }, [slug, bpDocs.length]);
+  }, [mini, slug, bpDocs.length]);
   const qFloorOf = (q: RadarTarget) => (floorLayers.length ? autoFloor(floorLayers, q.x!, q.y ?? myY, q.z!) : null);
   const qOtherFloor = (q: RadarTarget) => floorLayers.length > 0 && qFloorOf(q) !== viewFloor;
   // 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
@@ -1772,7 +1773,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       <rect width={size} height={size} rx={size * 0.24} fill={BP_DOC_COLOR} stroke="#0b0e12" strokeWidth={0.8} />
                       <path d={BP_DOC_PATH} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
                     </g>
-                    {other && (
+                    {other && !mini && (
                       <text x={s.x + size / 2 + 3} y={s.y + 3.5} fontSize={10} fontWeight={700} fill={BP_DOC_COLOR} stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
                         {floorName(f)}
                       </text>
