@@ -1993,6 +1993,7 @@ button, input, select, textarea {
 .radar-age { font-size: var(--card-fs-xs); color: var(--text-muted); white-space: nowrap; }
 .radar-age.stale { color: var(--warning); }
 .wide-pane .radar-head {
+  flex-shrink: 0;
   flex-wrap: wrap;
   padding: 5px 8px;
   border: 1px solid var(--border-default);
@@ -2603,6 +2604,13 @@ button, input, select, textarea {
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 14px;
+}
+@media (max-height: 640px) {
+  .overlay.wide:not(.stack) .radar-dock {
+    max-height: clamp(88px, calc(50vh - 166px), 162px);
+    scrollbar-gutter: stable;
+  }
+  .overlay.wide:not(.stack) .radar-head { gap: 4px; padding: 3px 6px; }
 }
 .wide-pane .radar-dock :is(.radar-dock-top, .radar-dock-quests):empty { display: none; }
 .wide-pane .radar-dock-top { padding-bottom: 5px; border-bottom: 1px solid var(--border-default); }
