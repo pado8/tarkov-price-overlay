@@ -2751,6 +2751,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
             kind = (ctn.get(c.get("lootContainer")) or {}).get("normalizedName") or ""
             loot.append([*pt(c["position"]), loot_group(kind), kind])
     # 받은 상자 자료에 구역째 빠진 상자를 채운다(data/containers_fill.json). 받은 상자와 3m 안에 겹치면 받은 것을 쓴다
+    got = list(loot)  # 겹침은 받은 상자하고만 본다(보충 표 안의 줄끼리는 서로 거르지 않는다)
     for c in _containers_fill().get(slug) or []:
         p = c.get("p") if isinstance(c, dict) else None
         if not (isinstance(p, list) and len(p) == 3):
@@ -2759,7 +2760,7 @@ def compact_map_features(m: dict, loc_maps: dict, loc_en: Optional[dict] = None,
             q = [round(float(v), 1) for v in p]
         except (TypeError, ValueError):
             continue
-        if any(abs(o[1] - q[1]) <= 3 and math.hypot(o[0] - q[0], o[2] - q[2]) <= 3 for o in loot):
+        if any(abs(o[1] - q[1]) <= 3 and math.hypot(o[0] - q[0], o[2] - q[2]) <= 3 for o in got):
             continue
         kind = str(c.get("k") or "")
         containers.append(note(q))

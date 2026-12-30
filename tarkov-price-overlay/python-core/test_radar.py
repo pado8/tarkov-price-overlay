@@ -6,6 +6,8 @@ import math
 import time
 
 import radar as r
+
+r._CONTAINERS_FILL = {}  # 가짜 지도로 도는 시험 — 실제 맵용 보충 상자는 섞지 않는다
 r._BOSS_USER = {}  # 사용자가 찍은 보스 구역 파일(data/boss_user.json)이 있어도 아래 시험은 게임 자료 계산만 본다
 r._MAP_USER = {}  # 탈출구·위험 구역 고침 기록(data/map_user.json)도 마찬가지
 

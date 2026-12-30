@@ -35,6 +35,19 @@ def test_shipped_table_fills_the_east_side_of_interchange():
     assert all(r["k"] in kinds for r in radar._containers_fill()["interchange"])
 
 
+def test_shipped_table_fills_the_tents_on_customs():
+    radar._CONTAINERS_FILL = {}
+    radar._map_cache.clear()
+    base = radar.map_features("customs", "ko", "regular")["loot"]
+    radar._CONTAINERS_FILL = None
+    radar._map_cache.clear()
+    loot = radar.map_features("customs", "ko", "regular")["loot"]
+    # 남서쪽 천막 자리에 상자가 늘어난다
+    near = lambda rows: sum(1 for c in rows if math.hypot(c[0] + 267, c[2] + 221) < 12)
+    assert near(loot) - near(base) >= 4
+    assert len(loot) == len(base) + len(radar._containers_fill()["customs"])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
