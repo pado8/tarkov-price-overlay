@@ -2212,15 +2212,19 @@ html, body, #root {
 .overlay.wide.stack.map-top .wide-pane { order: -1; flex: 0 0 auto; height: calc(62vh - 36px); }
 /* 세로 창에서 지도 위: 카드 몫을 따로 비우면 지도가 반 가까이 줄어든다(세로 FHD 776 → 427) → 패널을 창 전체 높이로 두고
    카드를 지도 밑 대상 목록 띠(--side-h)의 왼쪽에 겹쳐 놓는다. 목록은 카드 폭만큼 오른쪽으로 비킨다.
-   카드 위쪽 = 띠 위쪽(창 아래 여백 12 + 패널 안쪽 여백 11 + 띠 높이), 길어지면 띠 높이까지만(그 뒤는 카드 안에서 스크롤) */
+   카드 아래쪽 = 띠 아래쪽(창 아래 여백 12 + 패널 안쪽 여백 11), 길어지면 띠 높이까지만(그 뒤는 카드 안에서 스크롤).
+   띠가 낮으므로 긴 조회 결과는 마우스를 올리면 위로 펼친다 — 지도 크기는 그대로라 흔들리지 않는다 */
 .overlay.wide.stack.map-top.portrait .wide-pane { height: calc(100vh - 24px); }
-.overlay.wide.stack.map-top.portrait > .card:not(.wide-pane) { position: absolute; z-index: 5; left: 27px; top: calc(100vh - 23px - var(--side-h, 28vh)); max-height: var(--side-h, 28vh) !important; }
+.overlay.wide.stack.map-top.portrait > .card:not(.wide-pane) { position: absolute; z-index: 5; left: 27px; top: auto; bottom: 23px; max-height: var(--side-h, 28vh) !important; }
+.overlay.wide.stack.map-top.portrait > .card:not(.wide-pane):hover { max-height: min(33vh, 520px) !important; }
 .overlay.wide.stack.map-top.portrait .radar-side { margin-left: calc(var(--wide-card-w, 280px) + 12px); }
 /* 목록을 접으면(또는 지도 자료가 아직 없으면) 겹쳐 놓을 띠가 없어 카드가 지도·버튼 줄을 덮고, 목록을 다시 펴는 버튼까지 가린다
-   → 그때는 지도 패널을 줄여 카드 자리를 창 맨 아래에 따로 비운다. 접은 뜻(지도 넓게)대로 카드 자리는 목록 띠의 70% */
-.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) { --card-h: calc(var(--side-h, 28vh) * 0.7); }
+   → 그때는 지도 패널을 줄여 카드 자리를 창 맨 아래에 따로 비운다. 접은 뜻(지도 넓게)대로 카드 자리는 목록 띠의 70%,
+   목록을 폈을 때 띠의 최소 높이(300)보다 크지 않게 — 크면 접었을 때 지도가 더 작아진다 */
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) { --card-h: min(calc(var(--side-h, 28vh) * 0.7), 276px); }
 .overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) .wide-pane { height: calc(100vh - 36px - var(--card-h)); }
-.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) > .card:not(.wide-pane) { left: 12px; top: calc(100vh - 12px - var(--card-h)); max-height: var(--card-h) !important; }
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) > .card:not(.wide-pane) { left: 12px; top: auto; bottom: 12px; max-height: var(--card-h) !important; }
+.overlay.wide.stack.map-top.portrait:not(:has(.radar-side)) > .card:not(.wide-pane):hover { max-height: min(33vh, 520px) !important; }
 .overlay.wide.portrait .radar-maprow { flex-direction: column; align-items: stretch; }
 .overlay.wide.portrait .radar-side { flex: 0 0 auto; height: var(--side-h, 28vh); max-height: var(--side-h, 28vh); }
 
