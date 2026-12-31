@@ -221,7 +221,7 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
         tasks = ((tasks_doc.get("data") or {}).get("tasks")) or {}
         import missing_tasks  # tarkov.dev 문서에서 빠진 퀘스트 보충 — 카드의 '필요한 퀘스트'에도
 
-        tasks = missing_tasks.merge_tasks(tasks)
+        tasks = missing_tasks.merge_tasks(tasks, mode)
         t_loc = {**missing_tasks.loc(lang), **(_get_locale(f"{mode}/tasks_{lang}") or {})}
         if lang == "ko":  # 지도·직접 추가 목록과 같은 한국어 보정(영어로 남은 이름 + 게임 화면 표기)
             import quest_ko

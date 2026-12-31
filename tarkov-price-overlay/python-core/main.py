@@ -3053,6 +3053,10 @@ def quests_unknown() -> dict:
             known |= set(radar.all_tasks(radar._doc(f"{gm}/tasks") or {}))
         except Exception:  # noqa: BLE001
             pass
+    try:  # 시즌 문서에만 있는 퀘스트를 '없음'으로 보내지 않게(시즌 사이에는 문서가 없을 수 있다)
+        known |= set(radar.all_tasks(radar._doc_soft("pvp-season/tasks") or {}))
+    except Exception:  # noqa: BLE001
+        pass
     if not known:  # 퀘스트 문서를 못 받았으면 전부 '없음'으로 보일 테니 아무것도 안 낸다
         return {"rows": []}
     return {"rows": quest_unknown_rows(get_tracker().all_entries(), known, time.time())}

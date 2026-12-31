@@ -4691,6 +4691,8 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
                         break
     out: list[dict] = []
     twins = _twin_done(tasks, st, man)
+    # 시즌판 번호가 따로 있는 퀘스트는 시즌 후보에서 일반판 번호를 뺀다
+    twins |= {q["twinOf"] for q in tasks.values() if q.get("twinOf") and jmode in (q.get("gameModes") or [])} - man
     for tid in open_ids:
         if tid in twins:  # 다른 번호로 이미 받은 같은 퀘스트가 한 번 더 나오지 않게
             continue
