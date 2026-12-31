@@ -286,6 +286,8 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
             return None
         return {"id": tid, "name": task_name.get(tid, "")}
 
+    out["task_unlock_ref"] = task_unlock_ref  # 상인 현금 판매(fetch_catalog)도 같은 이름표를 쓴다
+
     # ── barters: offeredItem = what you get, requiredItems = what you pay ──
     try:
         barters = (_get_cached(f"{mode}/barters").get("data")) or []
@@ -353,10 +355,13 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                 continue
             sid = c.get("station")
             station = {"id": sid or "", "name": station_name.get(sid, "?")}
+            unlock = task_unlock_ref(c.get("taskUnlock"))  # 퀘스트를 깨야 열리는 제작
             out["crafts_for"].setdefault(product, []).append({
                 "station": station,
                 "level": c.get("level") or 1,
                 "duration": c.get("duration") or 0,
+                "taskUnlock": unlock,
+                "gameEditions": c.get("gameEditions"),
                 "requiredItems": req,
             })
             # 재료 쪽 역색인(GraphQL craftsUsing과 같은 모양).
@@ -368,6 +373,8 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                     "station": station,
                     "level": c.get("level") or 1,
                     "duration": c.get("duration") or 0,
+                    "taskUnlock": unlock,
+                    "gameEditions": c.get("gameEditions"),
                     "requiredItems": [
                         {"count": ri.get("count") or 1, "item": {"id": ri.get("item")}}
                         for ri in c.get("requiredItems") or [] if ri.get("item")
@@ -636,6 +643,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
                   "crafts_using": {}, "tasks_for": {}, "hideout_index": {},
                   "stations": []}
 
+    unlock_ref = enrich.get("task_unlock_ref")
     out: list[dict] = []
     for iid, it in items.items():
         if not isinstance(it, dict):
@@ -660,6 +668,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
             buy_for.append({
                 "vendor": {"name": trader_name.get(tid, "?"), "minTraderLevel": b.get("minTraderLevel") or 1},
                 "priceRUB": b["priceRUB"],
+                "taskUnlock": unlock_ref(b.get("taskUnlock")) if unlock_ref else None,
             })
 
         # Ammo boxes carry no caliber themselves — the round inside does. Resolve

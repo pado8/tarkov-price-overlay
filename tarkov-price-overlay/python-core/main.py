@@ -435,6 +435,8 @@ class HideoutCraft(BaseModel):
     station_id: str = ""  # hideout station id — matches get_station_list ids
     level: int = 1
     duration_sec: int = 0
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 열리는 제작
+    editions: list[str] | None = None  # 이 게임 에디션에서만 되는 제작
     items: list[BarterRequiredItem] = []
 
 
@@ -444,6 +446,8 @@ class HideoutCraftUsing(BaseModel):
     station_id: str = ""
     level: int = 1
     duration_sec: int = 0
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 열리는 제작
+    editions: list[str] | None = None  # 이 게임 에디션에서만 되는 제작
     # 이 제작에 조회한 아이템이 몇 개 필요한지. 제작 소수(물 필터 0.66 = 내구도
     # 소모)는 실제 값이라 float 그대로.
     need_count: float | None = None
@@ -481,6 +485,7 @@ class BuyOffer(BaseModel):
     name: str  # trader name
     price: int  # RUB
     min_level: int = 1
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 파는 물건
 
 
 class LookupResponse(BaseModel):
@@ -655,7 +660,7 @@ def _build_response(
         current_status = pvp_status
 
     def _unlock_ref(b: dict) -> TaskUnlockRef | None:
-        """Barter's quest gate + the player's progress on it. The quest id
+        """Barter's or craft's quest gate + the player's progress on it. The quest id
         comes straight from tarkov.dev (no normalization) so it indexes the
         same status dicts used_in_tasks already uses."""
         tu = b.get("task_unlock")
@@ -752,6 +757,7 @@ def _build_response(
                 name=b["name"],
                 price=b["price"],
                 min_level=b.get("min_level", 1),
+                task_unlock=_unlock_ref(b),
             )
             for b in price.get("buy_for", [])
         ],
@@ -782,6 +788,8 @@ def _build_response(
                 station_id=c.get("station_id", ""),
                 level=c.get("level", 1),
                 duration_sec=c.get("duration_sec", 0),
+                task_unlock=_unlock_ref(c),
+                editions=c.get("editions"),
                 items=[
                     BarterRequiredItem(
                         name=it["name"],
@@ -799,6 +807,8 @@ def _build_response(
                 station_id=c.get("station_id", ""),
                 level=c.get("level", 1),
                 duration_sec=c.get("duration_sec", 0),
+                task_unlock=_unlock_ref(c),
+                editions=c.get("editions"),
                 need_count=c.get("need_count"),
                 rewards=[
                     BarterRequiredItem(

@@ -731,7 +731,7 @@ def _norm_barter_count(raw) -> tuple[float | int, bool]:
 
 
 def _task_unlock_ref(barter: dict) -> dict | None:
-    """taskUnlock on a barter → {"id", "name"} or None when the barter has
+    """taskUnlock on a barter or craft → {"id", "name"} or None when it has
     no quest gate. The id is passed verbatim to the quest tracker later, so
     no normalization here."""
     tu = barter.get("taskUnlock") or {}
@@ -901,6 +901,7 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
                 "name": vname,
                 "price": b["priceRUB"],
                 "min_level": vendor.get("minTraderLevel") or 1,
+                "task_unlock": _task_unlock_ref(b),
             }
         )
     buy_for.sort(key=lambda e: e["price"])
@@ -930,6 +931,8 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
                 "station_id": station.get("id") or "",
                 "level": c.get("level") or 1,
                 "duration_sec": c.get("duration") or 0,
+                "task_unlock": _task_unlock_ref(c),
+                "editions": [e for e in c.get("gameEditions") or [] if isinstance(e, str)] or None,
                 "items": items_list,
             }
         )
@@ -967,6 +970,8 @@ def _build_cache_entry(item: dict, hideout_idx: dict[str, list[dict]]) -> dict:
                 "station_id": station.get("id") or "",
                 "level": c.get("level") or 1,
                 "duration_sec": c.get("duration") or 0,
+                "task_unlock": _task_unlock_ref(c),
+                "editions": [e for e in c.get("gameEditions") or [] if isinstance(e, str)] or None,
                 "need_count": (
                     (int(need) if need == int(need) else round(need, 2))
                     if need > 0 else None

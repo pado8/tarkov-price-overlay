@@ -1113,6 +1113,26 @@ type TaskUnlockRef = {
   };
 };
 
+// 퀘스트를 깨야 열리는 교환·제작인데 지금 보는 모드에서 아직 안 깬 것
+function questLocked(tu: TaskUnlockRef | null | undefined, mode: "pvp" | "pve" | "season"): boolean {
+  if (!tu) return false;
+  return (tu.status_by_mode ? tu.status_by_mode[mode] : tu.status) !== "completed";
+}
+
+function QuestLock({ tu, mode, lockHint, doneHint }: {
+  tu: TaskUnlockRef | null | undefined; mode: "pvp" | "pve" | "season"; lockHint: string; doneHint: string;
+}) {
+  if (!tu) return null;
+  const locked = questLocked(tu, mode);
+  return (
+    <span className={`barter-quest-lock${locked ? "" : " unlocked"}`} title={locked ? lockHint : doneHint}>
+      <Icon name={locked ? "lock" : "check"} /> {tu.name}
+    </span>
+  );
+}
+
+const editionName = (e: string) => ({ edge_of_darkness: "EoD", eod_tue_edition: "EoD+Unheard" } as Record<string, string>)[e] ?? e.replace(/_/g, " ");
+
 type Barter = {
   trader: string;
   level: number;
@@ -1186,6 +1206,8 @@ type HideoutCraft = {
   station_id: string;
   level: number;
   duration_sec: number;
+  task_unlock?: TaskUnlockRef | null;
+  editions?: string[] | null; // 이 게임 에디션에서만 되는 제작
   items: BarterRequiredItem[];
 };
 
@@ -1196,6 +1218,8 @@ type HideoutCraftUsing = {
   station_id: string;
   level: number;
   duration_sec: number;
+  task_unlock?: TaskUnlockRef | null;
+  editions?: string[] | null; // 이 게임 에디션에서만 되는 제작
   need_count?: number | null;
   rewards: BarterRequiredItem[];
 };
@@ -1233,6 +1257,7 @@ type BuyOffer = {
   name: string;
   price: number;
   min_level: number;
+  task_unlock?: TaskUnlockRef | null;
 };
 
 type LookupResult = {
@@ -10810,15 +10835,18 @@ function App() {
                           lines.push(t.usageHideout.replace("{station}", hOpen[0].station).replace("{level}", String(hOpen[0].level)) +
                             ` ×${hOpen[0].count}` + (hOpen.length > 1 ? ` (+${hOpen.length - 1})` : ""));
                         }
-                        const bu = result.barters_using?.[0];
+                        // 지금 할 수 있는 것을 먼저, 다 잠겨 있으면 여는 퀘스트를 같이 적는다
+                        const questTail = (tu?: TaskUnlockRef | null) => questLocked(tu, questDisplayMode) ? ` · 🔒 ${tu!.name}` : "";
+                        const bu = result.barters_using?.find((b) => !questLocked(b.task_unlock, questDisplayMode)) ?? result.barters_using?.[0];
                         if (bu) {
                           lines.push(t.usageBarter.replace("{trader}", `${bu.trader} LL${bu.level}`)
-                            .replace("{reward}", bu.rewards.map((r) => r.short_name ?? r.name).join(", ")));
+                            .replace("{reward}", bu.rewards.map((r) => r.short_name ?? r.name).join(", ")) + questTail(bu.task_unlock));
                         }
-                        const cu = result.crafts_using?.[0];
+                        const canCraft = (c: HideoutCraftUsing) => !questLocked(c.task_unlock, questDisplayMode) && (!hasLv || !c.station_id || (hideoutLevels[c.station_id] ?? 0) >= c.level);
+                        const cu = result.crafts_using?.find(canCraft) ?? result.crafts_using?.[0];
                         if (cu) {
                           lines.push(t.usageCraft.replace("{station}", `${cu.station} ${cu.level}`)
-                            .replace("{reward}", cu.rewards.map((r) => r.short_name ?? r.name).join(", ")));
+                            .replace("{reward}", cu.rewards.map((r) => r.short_name ?? r.name).join(", ")) + questTail(cu.task_unlock));
                         }
                         for (const u of result.usage ?? []) {
                           lines.push((u as Record<string, string>)[region.lang] || u.en);
@@ -10934,14 +10962,15 @@ ${t.fleaFeeHint}`}
                         <Icon name="store" /> {t.buyFor} ({result.buy_for.length})
                       </summary>
                       <div className="trader-list">
-                        {result.buy_for.map((bo) => (
+                        {result.buy_for.map((bo, idx) => (
                           <div
-                            key={bo.name + bo.min_level}
+                            key={`${bo.name}${bo.min_level}-${idx}`}
                             className="price sub-price"
                           >
                             <span className="label">
                               {bo.name}
                               <span className="vendor-name"> Lv{bo.min_level}</span>
+                              <QuestLock tu={bo.task_unlock} mode={questDisplayMode} lockHint={t.buyQuestLockHint} doneHint={t.buyQuestUnlockedHint} />
                             </span>
                             <span className="value sub-value">{fmt(bo.price)}</span>
                           </div>
@@ -10959,22 +10988,7 @@ ${t.fleaFeeHint}`}
                           <div key={idx} className="barter-row">
                             <div className="barter-trader">
                               {b.trader} <span className="barter-level">Lv{b.level}</span>
-                              {(() => {
-                                const tu = b.task_unlock;
-                                if (!tu) return null;
-                                const st = tu.status_by_mode
-                                  ? tu.status_by_mode[questDisplayMode] ?? null
-                                  : tu.status ?? null;
-                                const done = st === "completed";
-                                return (
-                                  <span
-                                    className={`barter-quest-lock${done ? " unlocked" : ""}`}
-                                    title={done ? t.barterQuestUnlockedHint : t.barterQuestLockHint}
-                                  >
-                                    <Icon name={done ? "check" : "lock"} /> {tu.name}
-                                  </span>
-                                );
-                              })()}
+                              <QuestLock tu={b.task_unlock} mode={questDisplayMode} lockHint={t.barterQuestLockHint} doneHint={t.barterQuestUnlockedHint} />
                             </div>
                             <div className="barter-items">
                               {b.items.map((it, i) => (
@@ -11009,22 +11023,7 @@ ${t.fleaFeeHint}`}
                             <div className="barter-trader">
                               {u.trader}{" "}
                               <span className="barter-level">Lv{u.level}</span>
-                              {(() => {
-                                const tu = u.task_unlock;
-                                if (!tu) return null;
-                                const st = tu.status_by_mode
-                                  ? tu.status_by_mode[questDisplayMode] ?? null
-                                  : tu.status ?? null;
-                                const done = st === "completed";
-                                return (
-                                  <span
-                                    className={`barter-quest-lock${done ? " unlocked" : ""}`}
-                                    title={done ? t.barterQuestUnlockedHint : t.barterQuestLockHint}
-                                  >
-                                    <Icon name={done ? "check" : "lock"} /> {tu.name}
-                                  </span>
-                                );
-                              })()}
+                              <QuestLock tu={u.task_unlock} mode={questDisplayMode} lockHint={t.barterQuestLockHint} doneHint={t.barterQuestUnlockedHint} />
                             </div>
                             <div className="barter-items">
                               {u.need_count != null && (
@@ -11079,7 +11078,7 @@ ${t.fleaFeeHint}`}
                               return (
                                 <div
                                   key={idx}
-                                  className={`barter-row${locked ? " craft-locked" : ""}`}
+                                  className={`barter-row${locked || questLocked(c.task_unlock, questDisplayMode) ? " craft-locked" : ""}`}
                                 >
                                   <div className="barter-trader">
                                     {c.station}{" "}
@@ -11094,6 +11093,8 @@ ${t.fleaFeeHint}`}
                                         <Icon name="lock" /> Lv{c.level} {t.craftLockedBadge}
                                       </span>
                                     )}
+                                    <QuestLock tu={c.task_unlock} mode={questDisplayMode} lockHint={t.craftQuestLockHint} doneHint={t.craftQuestUnlockedHint} />
+                                    {!!c.editions?.length && <span className="barter-level"> {t.craftEditionOnly.replace("{e}", c.editions.map(editionName).join(" / "))}</span>}
                                   </div>
                                   <div className="barter-items">
                                     {c.items.map((it, i) => (
@@ -11137,7 +11138,7 @@ ${t.fleaFeeHint}`}
                               return (
                                 <div
                                   key={idx}
-                                  className={`barter-row${locked ? " craft-locked" : ""}`}
+                                  className={`barter-row${locked || questLocked(c.task_unlock, questDisplayMode) ? " craft-locked" : ""}`}
                                 >
                                   <div className="barter-trader">
                                     {c.station}{" "}
@@ -11152,6 +11153,8 @@ ${t.fleaFeeHint}`}
                                         <Icon name="lock" /> Lv{c.level} {t.craftLockedBadge}
                                       </span>
                                     )}
+                                    <QuestLock tu={c.task_unlock} mode={questDisplayMode} lockHint={t.craftQuestLockHint} doneHint={t.craftQuestUnlockedHint} />
+                                    {!!c.editions?.length && <span className="barter-level"> {t.craftEditionOnly.replace("{e}", c.editions.map(editionName).join(" / "))}</span>}
                                   </div>
                                   <div className="barter-items">
                                     {c.need_count != null && (
