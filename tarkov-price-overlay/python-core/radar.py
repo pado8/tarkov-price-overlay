@@ -490,6 +490,11 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
     return {alias.get(n, n) for n in out}
 
 
+def _exit_keys(ex: dict) -> set:
+    """탈출구의 내부 이름들 — 지금 이름과 옛 이름(altNames). 퀘스트의 exitName 은 옛 이름을 쓰기도 한다."""
+    return {str(n).strip() for n in [ex.get("name"), *(ex.get("altNames") or [])] if n}
+
+
 def exfil_names(slug: str, mode: str = "regular") -> list[str]:
     """이 맵 탈출구의 영어 원문 이름(그 모드 지도의 extracts[].en 과 같은 값)."""
     maps_doc = _mode_maps(mode)
@@ -1867,7 +1872,7 @@ def task_points(maps_doc: dict, task: dict) -> dict:
                     continue
                 s = slug_of(mid)
                 for ex in m.get("extracts") or []:
-                    if s and (ex.get("name") or "").strip() == exit_name and ok(ex.get("position")):
+                    if s and exit_name in _exit_keys(ex) and ok(ex.get("position")):
                         seen.add((s, round(float(ex["position"]["x"])), round(float(ex["position"]["z"]))))
     out: dict = {}
     for k in seen:
@@ -2057,7 +2062,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             # (그라운드 제로 '불타는 바퀴' = Sandbox_VExit. 데이터에 앞 공백 섞인 이름도 있음)
             exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
             if exit_name and (not o.get("maps") or ids & set(o.get("maps") or [])):
-                pts += [ex.get("position") for ex in m.get("extracts") or [] if (ex.get("name") or "").strip() == exit_name]
+                pts += [ex.get("position") for ex in m.get("extracts") or [] if exit_name in _exit_keys(ex)]
                 # '○○로 지역 이동하기'는 이름이 'WOO_TRANSIT_17' 꼴 — 탈출구가 아니라 이 맵의 지역 이동(트랜짓) 번호다
                 tm = re.match(r"^[A-Z]+_TRANSIT_(\d+)$", exit_name)
                 if tm:

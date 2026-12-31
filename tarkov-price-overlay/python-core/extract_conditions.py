@@ -153,7 +153,8 @@ def _item_id(ti: dict | None) -> str | None:
 def conditions(map_name: str, ex: dict) -> tuple[set[str], str | None, dict | None]:
     """(태그, 설명, 제출물) — 제출물은 {"id", "count", "money": 기호 또는 None}. 조건 없으면 (set(), None, None)."""
     base = MAP_BASE.get(map_name, map_name)
-    tags, text = COND.get(f"{base}:{ex.get('name')}", (frozenset(), None))
+    # 시즌 차량 탈출구는 내부 이름이 다르다(ex_customs_pmc_auto → …_UN) — 표에 없으면 옛 이름(altNames)으로
+    tags, text = next((COND[k] for n in [ex.get("name"), *(ex.get("altNames") or [])] if (k := f"{base}:{n}") in COND), (frozenset(), None))
     tags = set(tags)
     ti = ex.get("transferItem")
     give = None

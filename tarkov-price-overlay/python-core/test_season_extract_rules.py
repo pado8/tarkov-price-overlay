@@ -145,6 +145,11 @@ _en = R._doc("regular/maps_en")
 def _tl(s_, md):
     return sorted(x["en"] for x in R.build_targets(R._mode_maps(md), s_, _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=R._mode_loc(md, "en"), mode=md) if x["kind"] == "extract" and "V-Ex" in x["en"])
 eq("탈출구 목록의 차량 탈출구 = 지도", [(s_, md) for s_ in _vx for md in ("regular", "pve", "pvp-season") if _tl(s_, md) != sorted(x["en"] for x in R.map_features(s_, "en", md)["extracts"] if "V-Ex" in x["en"])], [])
+_qd = {"q": {"id": "q", "name": "q", "objectives": [{"id": "o", "type": "extract", "exitName": "vex"}]}}
+_vm = {"m": {"id": "m", "normalizedName": "customs", "extracts": R._with_mode_extracts({"extracts": [_a]}, {"extracts": [_b]})[0]["extracts"]}}
+eq("퀘스트가 옛 내부 이름으로 가리켜도 시즌 탈출구에 점", [(t["x"], t["z"]) for t in R.build_targets(_vm, "customs", {}, _qd, {}, {"q"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}) if t["kind"] == "quest"], [(1.0, 1.0)])
+import extract_conditions as _C
+eq("시즌 차량 탈출구에도 차량 표시", "vex" in _C.conditions("customs", {"name": "ex_customs_pmc_auto_UN", "altNames": ["ex_customs_pmc_auto"]})[0], True)
 eq("시즌 화면의 UN 차량 탈출구 이름을 읽음", R.match_exfils(["EXFIL01 UN Dorms V-Ex"], R.exfil_names("customs", "pvp-season"), R.exfil_aliases("customs", "en", "pvp-season")), {"UN Dorms V-Ex"})
 _bt = lambda md: sorted((x["name"], x["en"]) for x in R.build_targets(R._mode_maps(md), "woods", _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=R._mode_loc(md, "en"), mode=md)
                          if x["kind"] == "extract" and E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
