@@ -992,6 +992,25 @@ def _doc_file(path: str) -> Path:
     return _state_dir() / "mapdata" / (re.sub(r"[^A-Za-z0-9_-]", "_", path.replace("/", "__")) + ".json.gz")
 
 
+def _compact_mapdata(path: str, doc):
+    """Keep only the data used by the radar's map and item lookups."""
+    if not isinstance(doc, dict):
+        return doc
+    kind = path.rsplit("/", 1)[-1]
+    if kind == "maps":
+        # Boss markers come from individual map entries, not the global mob table.
+        doc.pop("mobs", None)
+    elif kind == "items" and isinstance(doc.get("items"), dict):
+        # The price catalog uses its own full documents. Radar and Gunsmith
+        # only need the display names and item types keyed by ID.
+        items = doc["items"]
+        for item_id, item in items.items():
+            if isinstance(item, dict):
+                items[item_id] = {field: item[field] for field in ("name", "shortName", "types") if field in item}
+        return {"items": items}
+    return doc
+
+
 def _doc_fetch(path: str):
     import gzip
 
@@ -1007,7 +1026,7 @@ def _doc_fetch(path: str):
             os.replace(tmp, f)
         except Exception as e:  # noqa: BLE001 — 디스크 사본은 덤
             log.warning("mapdata save failed (%s): %r", path, e)
-    return doc
+    return _compact_mapdata(path, doc)
 
 
 def _doc_refresh_bg(path: str) -> None:
@@ -1130,7 +1149,7 @@ def _doc_raw(path: str):
         try:
             import gzip
 
-            doc = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+            doc = _compact_mapdata(path, json.loads(gzip.decompress(f.read_bytes())))
             if age < _DOC_DISK_MAX_AGE:
                 with _data_lock:
                     _data[path] = (now, doc)
