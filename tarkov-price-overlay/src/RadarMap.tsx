@@ -1224,9 +1224,16 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectMapTarget = (s: MapSelection | null) => {
+    if (sel?.questId && !s?.questId) {
+      setFloor("auto");
+      setHoverQuestId(null);
+    }
+    setSel(s);
+  };
   const pick = (s: MapSelection | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
-    setSel(s);
+    selectMapTarget(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
     if (s?.sw?.length) {
       stat("sws"); // 하루 요약: 스위치 탈출구를 눌러 스위치를 본 횟수
@@ -1304,7 +1311,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     pick({ name: q.name, p: [q.x!, q.y ?? myY, q.z!], questId: questMarkerId(q) });
   };
   const dismissQuest = () => {
-    setSel(null);
+    selectMapTarget(null);
     setHoverQuestId(null);
   };
 
