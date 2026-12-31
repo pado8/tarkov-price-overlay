@@ -1493,8 +1493,8 @@ def _btr_model_loc(model: Optional[dict], m: dict, loc_maps: dict, loc_en: Optio
     캐시된 모델은 바꾸지 않고 사본을 돌려준다."""
     if not model or not m.get("btrStops"):
         return model
-    now_en = {_loc(loc_en or {}, b.get("name")) for b in m.get("btrStops") or []}
-    if now_en - {None, ""} and any(isinstance(st, dict) and st.get("name") and st["name"] not in now_en for st in (model.get("stops") or {}).values()):
+    now = {x.group(1) for b in m.get("btrStops") or [] if (x := re.search(r"/(p\d+)/Name$", str(b.get("name") or "")))}
+    if now and any(isinstance(st, dict) and st.get("name") and pid not in now for pid, st in (model.get("stops") or {}).items()):
         return None  # 게임에서 정류장이 바뀐 맵 — 옛 노선으로 계산한 예상 위치는 틀리므로 내지 않는다
     by_en = {}
     for b in m.get("btrStops") or []:

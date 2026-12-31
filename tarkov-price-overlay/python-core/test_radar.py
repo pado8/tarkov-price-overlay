@@ -765,11 +765,16 @@ eq("Capacity Check: 설치 목표 3개 = 공구 세트(카드 '퀘스트에 필�
 eq("직접 추가: 물건 목표(giveItem·plantItem·findItem)에 items 빈 것 없음", [(k, o["id"]) for k, t in _mtt.items() for o in t["objectives"] if o["type"] in ("giveItem", "plantItem", "findItem") and not o.get("items")], [])
 eq("할로윈(끝난 행사) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
 eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
+import quest_tracker as _qtm  # noqa: E402
+
+_trk = _qtm.get_tracker()
+_trk.all_status = lambda game_mode=None: {}  # 이 PC 의 실제 진행에 따라 결과가 달라지지 않게
 _fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "woods")}
 eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 삼림이면 삼림에서 위로(here)", _fc["ffffffff000000000000050c"]["here"], True)
 eq("직접 추가: 게임에서 없어진 퀘스트·시즌 전용은 일반 후보에 없음", [k for k in _ret + ["6b13ebdbf644adbfe16e57c1", "ffffffff0000000000000506"] if k in _fc], [])
 _fs = {x["id"]: x for x in r.quest_candidates("ko", "pvp-season", "customs")}
 eq("직접 추가: 시즌에서는 심판 퀘스트가 시즌 번호로만", [k in _fs for k in ("6a5e9a5e11ef8ccb6404a18b", "66058cb22cee99303f1ba067", "ffffffff0000000000000506")], [True, False, True])
+del _trk.all_status
 _cc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "customs")}
 eq("직접 추가: 삼림 퀘스트는 세관에서 위로 안 옴", _cc["ffffffff000000000000050c"]["here"], False)
 # 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)

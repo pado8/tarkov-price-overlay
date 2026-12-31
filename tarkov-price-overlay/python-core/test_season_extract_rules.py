@@ -140,6 +140,6 @@ _bz = lambda s_, md: sorted({(z["name"], b["name"], b["chance"]) for z in R.map_
 eq("시즌 보스: 세관 Reshala 는 기숙사에 없음(두 자리 15%), 일반은 세 자리", [[n for n, b, _ in _bz("customs", md) if b == "Reshala"] for md in ("pvp-season", "regular")], [["New Gas Station", "Stronghold"], ["Dorms", "New Gas Station", "Stronghold"]])
 eq("시즌 보스: 시내 Kollontay 는 아카데미에만, 등대 Goons 없음", [[(n, c) for n, b, c in _bz("streets-of-tarkov", "pvp-season") if b == "Kollontay"], [b for _, b, _ in _bz("lighthouse", "pvp-season") if b == "Goons"]], [[("Ministry of the Interior Academy", 0.3)], []])
 eq("등대 Goons: 이름 없는 자리는 그 모드의 확률", [[c for n, b, c in _bz("lighthouse", md) if b == "Goons" and not n] for md in ("regular", "pve")], [[0.2], [0.3]])
-eq("BTR 예상: 정류장이 바뀐 맵은 내지 않고 그대로인 맵은 냄", [bool(R._btr_model_loc({"stops": {"p1": {"name": "A"}, "p2": {"name": "B"}}}, {"btrStops": [{"name": k} for k in ks]}, {"A": "a", "B": "b"}, {"A": "A", "B": "B"})) for ks in ("A", "AB")], [False, True])
+eq("BTR 예상: 정류장이 바뀐 맵은 내지 않고 그대로인 맵은 냄", [bool(R._btr_model_loc({"stops": {"p1": {"name": "A"}, "p2": {"name": "B"}}}, {"btrStops": [{"name": f"X/{k}/Name"} for k in ks]}, {}, None)) for ks in (["p1"], ["p1", "p2"])], [False, True])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)
