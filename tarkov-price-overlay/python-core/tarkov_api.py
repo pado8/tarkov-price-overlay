@@ -1771,6 +1771,8 @@ _CALIBER_SHAPE = re.compile(r"(?<![0-9A-Za-zА-Яа-яЁё.])[0-9oOdDiIl|!zZsSbB
 _AMMO_SPLIT = re.compile(r"[\s()\[\]{}]+")
 _AMMO_COUNT = re.compile(r"[(\[]([^()\[\]]*?)\s*(?:pcs|p[eE]s|rounds|발|штук|шт)", re.IGNORECASE)
 _AMMO_PACK = re.compile(r"\bpack\b|\bammo\b|\bp[ce]s\b|[탄단]약\s*(?:팩|상자)|пачка", re.IGNORECASE)
+_AMMO_COUNT_CUT = re.compile(r"[(\[]\s*[0-9][0-9oOcC]{0,2}(?![0-9A-Za-zА-Яа-яЁё]|\s*[)\]])")  # 뒤가 잘린 개수 '(50 pcs)' → '(5C'
+_PACK_WORDS = ("ammo pack", "пачка патронов", "патронов в")
 _AMMO_NOISE = {_ocr_tie_key(w.translate(_CYR_LOOKALIKE)) for w in ("gzh", "gs", "гж", "гс", "ammo", "pack", "box", "탄약", "팩", "상자", "Пачка", "патронов")}
 _ammo_index_cache: dict[tuple[str, str], tuple[int, int, list[tuple]]] = {}
 
@@ -1800,10 +1802,18 @@ def _near_calibers(text: str) -> set[str]:
     return near or {c for c, k in known.items() if k.split("x")[0] == d.split("x")[0]}  # 없는 구경('5.56x39') — 앞 숫자가 같은 것
 
 
+def _looks_pack(text: str) -> bool:
+    """'ammo pack' 이 깨져 읽힌 글('ammD Dack')도 상자로 본다 — 못 알아보면 낱알 탄으로 나온다."""
+    if _AMMO_PACK.search(text) or _AMMO_COUNT_CUT.search(text):
+        return True
+    ws = [w.lower() for w in _AMMO_SPLIT.split(text) if w]
+    return any(difflib.SequenceMatcher(None, f"{a} {b}", p).ratio() >= 0.7 for a, b in zip(ws, ws[1:]) for p in _PACK_WORDS)
+
+
 def _ammo_parts(name: str) -> tuple[frozenset, bool, str]:
     """(탄 이름 단어들, 상자인가, 상자의 개수) — 구경·gzh·'탄약 팩' 같은 공통 글자는 뺀다."""
     m = _AMMO_COUNT.search(name)
-    pack = bool(_AMMO_PACK.search(name))
+    pack = _looks_pack(name)
     body = _CALIBER_SHAPE.sub(" ", _AMMO_COUNT.sub(" ", name) if m else name, count=1)
     words = frozenset(w for w in map(_ammo_word, _AMMO_SPLIT.split(body)) if w and w not in _AMMO_NOISE)
     return words, pack, _ammo_word(m.group(1)) if m else ""

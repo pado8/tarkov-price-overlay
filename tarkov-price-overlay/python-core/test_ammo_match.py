@@ -49,6 +49,10 @@ for lang, text, want in [
     ("en", "9x38mm BP gs", "9x39mm BP gs"),
     ("en", "5.56x39mm FMJ", "5.56x45mm FMJ"),
     ("en", "46x3Dmm JSP", "4.6x30mm JSP SX"),
+    # 상자 글자가 깨지거나 뒤가 잘려도 낱알 탄으로 바뀌지 않는다
+    ("en", "gxigmm Pst @zh ammD Dack (5C", "9x19mm Pst gzh ammo pack (50 pcs)"),
+    ("en", "9xigmm Pst gzh amrno gack (50", "9x19mm Pst gzh ammo pack (50 pcs)"),
+    ("en", "9xigmm Pst gzh (2)", "9x19mm Pst gzh"),
     # 구경도 이름도 안 맞으면 다른 탄을 보이지 않는다
     ("en", "556x45mm MI pack (50 pcs)", None),
     ("en", "5.45x39mm RIP", None),
