@@ -7,7 +7,7 @@ import type { LootPlan } from "./LootPlan";
 type Strings = { [k: string]: string };
 const COND_KEYS: [string, string][] = [
   ["lever", "radarSwitch"], ["key", "radarKey"], ["flare", "radarFlare"], ["item", "radarItem"], ["paid", "radarPaid"],
-  ["coop", "radarCoop"], ["nobag", "radarNoBag"], ["climb", "radarClimb"], ["time", "radarTime"],
+  ["coop", "radarCoop"], ["nobag", "radarNoBag"], ["climb", "radarClimb"], ["time", "radarTime"], ["sometimes", "radarSometimes"],
 ];
 const clean = (s: string) => s.replace(/^[·\s]+/, "");
 

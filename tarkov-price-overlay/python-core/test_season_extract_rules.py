@@ -149,6 +149,12 @@ _qd = {"q": {"id": "q", "name": "q", "objectives": [{"id": "o", "type": "extract
 _vm = {"m": {"id": "m", "normalizedName": "customs", "extracts": R._with_mode_extracts({"extracts": [_a]}, {"extracts": [_b]})[0]["extracts"]}}
 eq("퀘스트가 옛 내부 이름으로 가리켜도 시즌 탈출구에 점", [(t["x"], t["z"]) for t in R.build_targets(_vm, "customs", {}, _qd, {}, {"q"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}) if t["kind"] == "quest"], [(1.0, 1.0)])
 import extract_conditions as _C
+for _s, _n in (("shoreline", "Pier Boat"), ("woods", "ZB-016"), ("woods", "RUAF Gate"), ("streets-of-tarkov", "E8_yard")):
+    eq(f"{_n}: 조명탄을 챙기라고 하지 않음", _C.conditions(_s, {"name": _n})[0], {"sometimes"})
+eq("쏘는 탈출구는 그대로 조명탄", _C.conditions("woods", {"name": "wood_sniper_exit"})[0], {"flare"})
+_pb = {"m": {"id": "m", "normalizedName": "shoreline", "extracts": [{"name": "Pier Boat", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}}
+for _md, _w in (("regular", ["sometimes"]), ("pvp-season", [])):
+    eq(f"Pier Boat 조건 표시 {_md}", [t["cond"] for t in R.build_targets(_pb, "shoreline", {}, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, mode=_md) if t["kind"] == "extract"], [_w])
 eq("시즌 차량 탈출구에도 차량 표시", "vex" in _C.conditions("customs", {"name": "ex_customs_pmc_auto_UN", "altNames": ["ex_customs_pmc_auto"]})[0], True)
 eq("시즌 화면의 UN 차량 탈출구 이름을 읽음", R.match_exfils(["EXFIL01 UN Dorms V-Ex"], R.exfil_names("customs", "pvp-season"), R.exfil_aliases("customs", "en", "pvp-season")), {"UN Dorms V-Ex"})
 _bt = lambda md: sorted((x["name"], x["en"]) for x in R.build_targets(R._mode_maps(md), "woods", _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=R._mode_loc(md, "en"), mode=md)
