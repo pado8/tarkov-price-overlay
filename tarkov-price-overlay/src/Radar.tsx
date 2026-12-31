@@ -1106,7 +1106,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {fill ? (
         <div className={`radar-maprow${leftW != null ? " capw" : ""}`}>
           <div className="radar-leftcol" style={leftW != null ? { flex: "0 0 auto", width: leftW } : undefined}>
-            <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+            <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
               previewTarget={previewTarget} onSize={pickWideCap} sizeRange={[WIDE_MAP_CAP_MIN, fitSize ?? wideSize]} onWidth={pickWideCapW} widthRange={[WIDE_MAP_CAPW_MIN, fitW ?? WIDE_MAP_CAPW_MIN]} onSizeReset={resetWideMap} extraTools={sideBtns} />
             {!hideUnder && <div className="radar-under">{controls}</div>}
           </div>
@@ -1114,7 +1114,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
         </div>
       ) : (
         <>
-          <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+          <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
             onSize={(px) => { const v = Math.max(RADAR_SIZE_MIN, Math.min(RADAR_SIZE_MAX, px)); if (v !== size) onSize(v); }} sizeRange={[RADAR_SIZE_MIN, RADAR_SIZE_MAX]}
             width={width || undefined} widthRange={[RADAR_WIDTH_MIN, RADAR_WIDTH_MAX]}
             onWidth={onWidth ? (px) => { const v = Math.max(RADAR_WIDTH_MIN, Math.min(RADAR_WIDTH_MAX, px)); if (v !== width) onWidth(v); } : undefined}

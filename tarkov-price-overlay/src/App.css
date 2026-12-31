@@ -2705,7 +2705,53 @@ button, input, select, textarea {
 /* 진영 전용 퀘스트 표시(진영을 모를 때만) */
 .quest-faction { flex: none; white-space: nowrap; margin-left: 4px; font-size: 0.78em; padding: 0 4px; border: 1px solid var(--border, #3a3f4a); border-radius: 3px; color: var(--text-disabled); vertical-align: 1px; }
 /* 다른 층 퀘스트 점 옆 층 이름(지하·2층…) — 점이 흐려도 글씨는 읽히게 진하게 */
-.radar-qfloor { font-size: 10px; font-weight: 700; fill: #ffd27a; stroke: #000; stroke-width: 2.5px; paint-order: stroke; pointer-events: none; }
+.radar-quest-marker { cursor: pointer; }
+.radar-quest-card {
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  bottom: 22px;
+  width: min(320px, calc(100% - 16px));
+  max-height: calc(100% - 56px);
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #17191e;
+  color: var(--text-primary);
+  font-size: var(--card-fs-sm);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.radar-quest-card.is-open {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+  cursor: default;
+  user-select: text;
+}
+.radar-quest-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.radar-quest-card strong { color: var(--gold-light); }
+.radar-quest-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--text-secondary); font-size: var(--card-fs-xs); }
+.radar-quest-meta:empty { display: none; }
+.radar-quest-card p { margin: 6px 0; }
+.radar-quest-card button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 7px;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.radar-quest-card button:hover, .radar-quest-card button[aria-pressed="true"] { border-color: var(--gold-bright); color: var(--gold-light); }
+.radar-quest-card svg { width: 14px; height: 14px; vertical-align: middle; }
 /* 파티원 별명 */
 .party-alias-btn { margin-left: 4px; padding: 0 4px; font-size: 0.85em; line-height: 1.2; background: none; border: 1px solid transparent; border-radius: 3px; color: var(--text-disabled); cursor: pointer; }
 .party-alias-btn:hover { border-color: var(--border, #3a3f4a); color: inherit; }

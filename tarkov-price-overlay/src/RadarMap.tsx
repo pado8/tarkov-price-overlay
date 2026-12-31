@@ -173,6 +173,8 @@ type Props = {
   fixed: boolean; // true = 지도 고정(↻ 90° 회전만) · false = 바라보는 쪽이 위
   keySpawns?: { map: string; pts: Pt[]; floors?: (string | null)[]; fit?: boolean } | null; // 시세로 조회한 열쇠가 바닥에 나올 수 있는 자리(청록 동그라미, 그 맵일 때만)
   focusPin?: { id: string; n: number } | null; // 목록에서 방금 고정한 열쇠 — 그 자리들이 보이게 한 번 맞춘다
+  isQuestPinned?: (quest: RadarTarget) => boolean;
+  onToggleQuestPin?: (quest: RadarTarget) => void;
   pinnedSpawns?: { map: string; ids?: string[]; groups: { id: string; name: string; short: string; color: string; pts: Pt[]; floors?: (string | null)[] }[] } | null; // 지도에 고정한 열쇠들(열쇠별 색 점선 동그라미 + 아이콘 글자)
   highlightKey?: string | null; // 시세로 조회한 열쇠 아이템 id — 이 열쇠로 여는 문을 금색으로 강조(잠긴 문 레이어와 무관)
   bigMe?: boolean; // 내 위치 크게(1.4배·흰 테두리) — 다른 표시와 헷갈리지 않게
@@ -619,7 +621,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
 
 let focusPinDone = 0; // 처리한 '목록 열쇠로 맞추기' 번호(창마다)
 
-export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools, previewTarget }: Props) {
+export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, isQuestPinned, onToggleQuestPin, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools, previewTarget }: Props) {
   const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
@@ -917,7 +919,9 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
   // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(게임 한국어판은 탈출구 이름을 영어로 보여 줌)
-  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null>(null);
+  type MapSelection = { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules; questId?: string };
+  const [sel, setSel] = useState<MapSelection | null>(null);
+  const [hoverQuestId, setHoverQuestId] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
@@ -965,6 +969,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     setRot(loadMapRot(slug, defRot));
     setView(null);
     setSel(null);
+    setHoverQuestId(null);
     setFloorState(floorFor(slug, data.raid_ts));
     const [sp, saved] = loadSpanFor(slug, !!mini);
     setSpan(sp);
@@ -1125,7 +1130,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     const el = wrapRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as Element | null)?.closest?.(".radar-sizeedit, .radar-rh")) return; // 크기 표시·손잡이 위 휠은 지도 확대가 아니다
+      if ((e.target as Element | null)?.closest?.(".radar-sizeedit, .radar-rh, .radar-quest-card")) return; // 크기 표시·손잡이 위 휠은 지도 확대가 아니다
       const cur = vRef.current;
       if (!cur) return;
       e.preventDefault();
@@ -1219,7 +1224,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null) => {
+  const pick = (s: MapSelection | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
@@ -1289,6 +1294,20 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   const objOther = (x: number, y: number, z: number) => floorLayers.length > 0 && objFloorOf(x, y, z) !== viewFloor;
   const objFloorTail = (x: number, y: number, z: number) => (objOther(x, y, z) ? ` · ${floorName(objFloorOf(x, y, z))}` : "");
   const questTargets: RadarTarget[] = (data.targets || []).filter((x) => x.kind === "quest" && x.x != null && x.z != null && !hiddenQuests.has(x.task ?? x.name));
+  const questMarkerId = (q: RadarTarget) => JSON.stringify([q.task ?? q.name, q.objs ?? q.obj, q.x, q.y, q.z, !!q.party]);
+  const activeQuestId = layers.quests && !mini ? (sel?.questId ?? (!dragging ? hoverQuestId : null)) : null;
+  const activeQuest = activeQuestId ? questTargets.find((q) => questMarkerId(q) === activeQuestId) : undefined;
+  const questCardOpen = !!activeQuest && activeQuestId === sel?.questId;
+  const activateQuest = (q: RadarTarget) => {
+    if (movedRef.current || labelMode) return;
+    if (qOtherFloor(q)) setFloor(qFloorOf(q) ?? "base");
+    pick({ name: q.name, p: [q.x!, q.y ?? myY, q.z!], questId: questMarkerId(q) });
+  };
+  const dismissQuest = () => {
+    setSel(null);
+    setHoverQuestId(null);
+  };
+
   // 퀘스트가 하나도 안 찍힐 때 이유 한 줄 — 지도 퀘스트는 게임 로그 추적기의
   // '진행 중'만 쓰고, 사이트 연동과는 별개라 0개면 왜인지 알 길이 없다. active_quests 는 좌표 스크린샷 + 맵 감지 때만 온다.
   const questAll = (data.targets || []).filter((x) => x.kind === "quest" && x.x != null && x.z != null).length;
@@ -1457,14 +1476,6 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
       const s = toScreen(me.x, me.z);
       boxes.push({ x1: s.x - 6, y1: s.y - 7, x2: s.x + 6, y2: s.y + 6 }); // 내 화살표 자리(바로 옆 탈출구의 이름표까지 막지 않게 작게)
     }
-    // 다른 층 퀘스트의 층 칩('지상'·'2층', 점 오른쪽 위)이 이름표 앞 글자를 덮고, 보스 배지(☠ 원)가 지역명 가운데를 덮는다
-    // → 둘 다 그리는 자리를 미리 막는다(아래 렌더와 같은 위치·크기 — 층 칩은 글자 배율을 안 따른다)
-    if (layers.quests)
-      questTargets.forEach((q) => {
-        if (!qOtherFloor(q)) return;
-        const s = toScreen(q.x!, q.z!);
-        boxes.push({ x1: s.x + 6, y1: s.y - 15, x2: s.x + 8 + textW(floorName(qFloorOf(q)), 10, 6.2), y2: s.y - 2 });
-      });
     // 보스 배지는 이름표만 피한다 — 지역명은 배지 위에 그린다(렌더도 배지 다음). 피하게 했더니 배지가 세로로 몰린 시내
     // '클리모프 거리'·'경찰서'는 위·아래로 옮겨도 못 벗어나 통째로 빠졌다. 글자에 검은 테두리가 있어 배지 위에서도 읽힌다.
     const zoneIgnores = new Set<number>();
@@ -1536,7 +1547,12 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
       if (showEx(x)) cands.push({ key: `ex${i}`, text: `${x.name}${exTags(x, t, mini ? 2 : 4)}`, p: x.p, off: 5, pr: x.faction === "scav" ? 2 : 1 });
     });
     // 퀘스트는 이름만(목표 문장은 길어서 다른 이름표를 다 밀어낸다 — 점을 누르면 전문)
-    if (layers.quests) questTargets.forEach((q, i) => q.alt || cands.push({ key: `q${i}`, text: q.party ? `👥 ${q.name}` : q.name, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 }));
+    if (layers.quests) questTargets.forEach((q, i) => {
+      if (q.alt) return;
+      const title = q.party ? "👥 " + q.name : q.name;
+      const text = qOtherFloor(q) ? title + " · " + floorName(qFloorOf(q)) : title;
+      cands.push({ key: "q" + i, text, p: [q.x!, q.y ?? myY, q.z!], off: 6, pr: 0 });
+    });
     let zonesPlaced = false;
     cands
       .map((c) => ({ ...c, d: dist(c.p) }))
@@ -1614,9 +1630,10 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onDoubleClick={centerMe}
+        onKeyDown={(e) => { if (e.key === "Escape" && activeQuest) { e.stopPropagation(); dismissQuest(); } }}
       >
         {doc && v && (
-          <svg className="radar-mapsvg" viewBox={`0 0 ${box.w} ${box.h}`} role="img" aria-label={doc.name} onClick={onSvgClick}>
+          <svg className="radar-mapsvg" viewBox={`0 0 ${box.w} ${box.h}`} role="group" aria-label={doc.name} onClick={onSvgClick}>
             {imgLayer}
             {layers.hazards &&
               doc.hazards.map((x, i) => {
@@ -2034,19 +2051,29 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
             {layers.quests &&
               questTargets.map((q, i) => {
                 const s = toScreen(q.x!, q.z!);
-                const other = qOtherFloor(q);
-                const qf = other ? qFloorOf(q) : null;
+                const id = questMarkerId(q);
+                const floorText = floorLayers.length ? floorName(qFloorOf(q)) : null;
                 return (
                   <g
-                    key={`q${i}`}
-                    onClick={() => {
-                      if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
-                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
+                    key={id}
+                    className="radar-quest-marker"
+                    role={mini ? undefined : "button"}
+                    tabIndex={mini ? undefined : 0}
+                    aria-label={[q.name, floorText, q.objective].filter(Boolean).join(" · ")}
+                    aria-pressed={mini ? undefined : questCardOpen && activeQuestId === id}
+                    onPointerEnter={mini ? undefined : (e) => { if (e.pointerType === "mouse") setHoverQuestId(id); }}
+                    onPointerLeave={mini ? undefined : () => setHoverQuestId((current) => current === id ? null : current)}
+                    onFocus={mini ? undefined : () => setHoverQuestId(id)}
+                    onBlur={mini ? undefined : () => setHoverQuestId((current) => current === id ? null : current)}
+                    onClick={() => activateQuest(q)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" && e.key !== " ") return;
+                      e.preventDefault();
+                      movedRef.current = false;
+                      activateQuest(q);
                     }}
                   >
-                    {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
-                        다른 층 퀘스트는 흐리지 않는다 — 가야 할 곳이 묻히지 않게 또렷이 두고 옆에 층 이름으로 구별 */}
-                    {previewTarget === q && (
+                    {(previewTarget === q || activeQuestId === id) && (
                       <g pointerEvents="none" fill="none">
                         <circle cx={s.x} cy={s.y} r={13} stroke="#000" strokeWidth={4} />
                         <circle cx={s.x} cy={s.y} r={13} stroke="#fff" strokeWidth={2} />
@@ -2062,16 +2089,41 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       )}
                       {label(`q${i}`)}
                     </g>
-                    {/* 다른 층이면 점 옆에 그 층 이름 */}
-                    {other && (
-                      <text x={s.x + 7} y={s.y - 5} className="radar-qfloor">
-                        {floorName(qf)}
-                      </text>
-                    )}
                   </g>
                 );
               })}
           </svg>
+        )}
+        {activeQuest && (
+          <section
+            className={"radar-quest-card" + (questCardOpen ? " is-open" : "")}
+            aria-label={activeQuest.name}
+            tabIndex={questCardOpen ? 0 : undefined}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); dismissQuest(); } }}
+          >
+            <header>
+              <strong>{activeQuest.name}</strong>
+              {questCardOpen && (
+                <button type="button" onClick={dismissQuest} aria-label={t.dismiss} title={t.dismiss}><Icon name="x" /></button>
+              )}
+            </header>
+            <div className="radar-quest-meta">
+              {floorLayers.length > 0 && <span>{floorName(qFloorOf(activeQuest))}</span>}
+              {activeQuest.trader_name && <span>{activeQuest.trader_name}</span>}
+              {activeQuest.party && <span>{t.partyQTag}</span>}
+              {activeQuest.stale && <span>{t.radarStoryStale}</span>}
+            </div>
+            {activeQuest.objective && <p>{activeQuest.objective}</p>}
+            {activeQuest.cand != null && <p>{t.radarCand.replace("{n}", String(activeQuest.cand))}</p>}
+            {activeQuest.keys?.length ? <p><Icon name="key" /> {activeQuest.keys.join(", ")}</p> : null}
+            {questCardOpen && onToggleQuestPin && (
+              <button type="button" aria-pressed={!!isQuestPinned?.(activeQuest)} onClick={() => onToggleQuestPin(activeQuest)}>
+                <Icon name="pin" /> {isQuestPinned?.(activeQuest) ? t.radarUnpinQuest : t.radarPinQuest}
+              </button>
+            )}
+          </section>
         )}
         {!doc && <div className="radar-mapmsg">{err === "nomap" ? t.radarMapNotReady : err ? t.radarMapError : t.radarMapLoading}</div>}
         {/* 지도 자료에 이름만 올라오고 그림도 탈출구도 아직 없는 새 맵 — 빈 화면 대신 알린다 */}
@@ -2250,7 +2302,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           {questModeNote && <div className="radar-note">{questModeNote}</div>}
         </div>
       </div>}
-      {sel && !mini && (
+      {sel && !mini && (!sel.questId || (questCardOpen && planOpen)) && (
         <div className="radar-mapsel">
           <b>{sel.name}</b>
           {sel.en && <span style={{ opacity: 0.7 }}> ({sel.en})</span>}
