@@ -4819,6 +4819,72 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
     return sorted(out, key=lambda r: str(r["name"]))
 
 
+def key_quest_info(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
+    """조회한 열쇠를 쓰는 퀘스트·스토리 챕터(key_quests.py) — {state, quests}.
+    state: used · none(쓰지 않음) · unsure(확인 안 됨) · not_key · nodata(자료를 못 받음 — '쓰지 않음'으로 보이면 안 된다).
+    quests 한 줄: {id, name, slug, guide, trader, uses, need, alts(이름), story}. 진행 상태는 부르는 쪽(main)이 붙인다."""
+    import key_quests
+    import quest_ko
+    jmode = _mode_doc(game_mode)
+    missed0 = _missed_mark()
+    try:
+        key = is_key_item(item_id)
+        own = _doc(f"{jmode}/tasks") or {}
+        reg = own if jmode == "regular" else (_doc("regular/tasks") or {})
+        loc = _jdoc(jmode, f"tasks_{lang}") or {}
+        loc_en = loc if lang == "en" else (_jdoc(jmode, "tasks_en") or {})
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[radar] 열쇠 퀘스트 자료 로드 실패: {e}")
+        return {"state": "nodata", "quests": []}
+    if key is False:
+        return {"state": "not_key", "quests": []}
+    if key is None or not own.get("tasks"):
+        return {"state": "nodata", "quests": []}
+    if lang == "ko":
+        loc = quest_ko.overlay(loc)
+    loc = with_story_loc(loc, lang)
+
+    def mine(doc: dict) -> dict:
+        return {i: t for i, t in all_tasks(doc).items() if not t.get("gameModes") or jmode in t["gameModes"]}
+
+    tasks = mine(own)
+    optional = {(k["task"], k["key"]) for k in optional_keys()}
+    rows = key_quests.find_uses(item_id, tasks, optional)
+    try:
+        traders, tloc = _jdoc(jmode, "traders") or {}, _jdoc(jmode, f"traders_{lang}") or {}
+    except Exception:  # noqa: BLE001 — 상인 이름은 없어도 된다
+        traders, tloc = {}, {}
+    out = []
+    for r in rows:
+        t = tasks.get(r["id"]) or {}
+        tr = traders.get(t.get("trader")) or {}
+        out.append({**r, "name": r.get("name") or _loc(loc, t.get("name")) or _loc(loc_en, t.get("name")) or t.get("name") or r["id"],
+                    "slug": t.get("normalizedName"), "guide": f"quest/{t['normalizedName']}/" if t.get("normalizedName") else None,
+                    "trader": _loc(tloc, tr.get("name")) or "", "min_level": t.get("minPlayerLevel") or 0,
+                    "kappa_required": bool(t.get("kappaRequired")), "story": None})
+    chapters = {c["id"]: c for c in story_doc().get("chapters") or []}
+    for cid, need, alts in key_quests.STORY.get(item_id) or []:
+        c = chapters.get(cid) or {}
+        out.append({"id": c.get("questId"), "uses": ["open"], "need": need, "alts": [a for a in alts if a != item_id],
+                    "name": _loc(loc, f"{c.get('questId')} name", c.get("name") or cid), "slug": None, "guide": f"story/{cid}/",
+                    "trader": {"ko": "스토리", "ru": "Сюжет", "zh": "剧情"}.get(lang, "Story"), "min_level": 0, "kappa_required": False, "story": cid})
+    if any(r["alts"] for r in out):
+        try:
+            items, il, ie = (_jdoc(jmode, "items") or {}).get("items") or {}, _jdoc(jmode, f"items_{lang}") or {}, _jdoc(jmode, "items_en") or {}
+        except Exception:  # noqa: BLE001
+            items, il, ie = {}, {}, {}
+        for r in out:
+            names = [_loc(il, (items.get(a) or {}).get("name")) or _loc(ie, (items.get(a) or {}).get("name")) for a in r["alts"]]
+            r["alts"] = [n for n in names if n]
+    state = key_quests.verdict(item_id, out)
+    if state == "none":
+        if _missed_since(missed0):
+            state = "nodata"  # 뒤로 미룬 문서가 있었다 — 빈 결과를 믿지 않는다
+        elif jmode != "regular" and (not reg.get("tasks") or key_quests.find_uses(item_id, all_tasks(reg), optional)):
+            state = "unsure"  # 일반판 퀘스트에는 쓰는데 이 모드 자료에만 없다
+    return {"state": state, "quests": out}
+
+
 _service: Optional[RadarService] = None
 
 

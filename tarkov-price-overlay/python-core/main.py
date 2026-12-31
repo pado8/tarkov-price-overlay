@@ -2219,6 +2219,39 @@ def radar_keylocks(item_id: str, lang: str = "ko", game_mode: str = "regular") -
     return get_radar().key_locks(item_id, lang, game_mode)
 
 
+@app.get("/radar/keyquests")
+def radar_keyquests(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
+    """조회한 열쇠가 퀘스트에 필요한지 — {state, quests[{…, task_status_by_mode, faction}]}. 카드의 판정 줄과 '퀘스트에 필요' 목록에 쓴다."""
+    from radar import key_quest_info, story_auto_quests
+    out = key_quest_info(item_id, lang, game_mode)
+    if not out["quests"]:
+        return out
+    tracker = get_tracker()
+    on = tracker.is_enabled()
+    status: dict[str, dict] = {}
+    for m, name in (("pvp", "regular"), ("pve", "pve"), ("season", "season")):
+        st = dict(tracker.all_status(name)) if on else {}
+        try:
+            import manual_quests
+
+            for q in manual_quests.get(m):
+                st.setdefault(q, "started")
+        except Exception:  # noqa: BLE001
+            pass
+        status[m] = st
+    story: dict[str, set] = {}
+    if on and any(q["story"] for q in out["quests"]):  # 스토리는 상태 기록이 없어 '진행 중'만 로그로 추정한다
+        cur = "pve" if game_mode == "pve" else "season" if game_mode == "pvp-season" else "pvp"
+        story[cur] = set(story_auto_quests(game_mode))
+    qf = faction.quest_factions()
+    for q in out["quests"]:
+        by = {m: (("started" if q["story"] in story.get(m, ()) else None) if q["story"] else st.get(q["id"] or "")) for m, st in status.items()}
+        q.update({"task_status_by_mode": by, "faction": qf.get(q["id"] or ""), "count": None, "fir": False,
+                  "task_status": by["pve" if game_mode == "pve" else "season" if game_mode == "pvp-season" else "pvp"],
+                  "alternatives": len(q["alts"]) + 1 if q["need"] == "any" else 1})
+    return out
+
+
 @app.get("/radar/map")
 def radar_map(map: str, lang: str = "ko", game_mode: str = "regular") -> dict:
     """전체 지도(2단계)용 정적 좌표: 탈출구·트랜짓·위험 구역(윤곽)·잠긴 문·상자·스폰·고정 무기·스위치.

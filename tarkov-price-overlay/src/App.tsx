@@ -37,6 +37,7 @@ import { cmpVersion } from "./version";
 import { decideUpdate } from "./updatePolicy";
 import { MINI_LABEL, MAPWIN_ON_KEY, MAPWIN_RECT_KEY, type MiniPayload, type MapWinAct } from "./MiniWindow";
 import { PEEK_OFF, peekModRecord, peekStep, type PeekEvent, type PeekMode, type PeekState } from "./miniPeek";
+import { keyMust, keyVerdict, mergeKeyQuests, type KeyMark, type KeyQuests } from "./keyQuests";
 import { sellAdvice, stillNeeded, WEAK_ALTERNATIVES, type AdviceQuest, type AdviceHideout } from "./sellAdvice";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { loadAlarms, saveAlarms, upsertAlarm, removeAlarm, evaluate, type Alarm } from "./priceAlarm";
@@ -757,6 +758,7 @@ function dailyRollover(): void {
   persistDaily();
 }
 /** 기능 사용 1회. key 는 짧게(hist·man·wide·pin·fb·don). */
+const keyVerdictSeen = new WeakSet<object>(); // 열쇠 판정 줄도 조회 결과마다 한 번만
 const sellAdvSeen = new WeakSet<object>(); // 판매 조언 노출을 조회 결과마다 한 번만 세려고
 
 function dailyAdd(key: string, n = 1): void {
@@ -1140,7 +1142,7 @@ type Barter = {
   items: BarterRequiredItem[];
 };
 
-type TaskRef = {
+type TaskRef = KeyMark & {
   id: string | null;
   name: string;
   slug?: string | null; // 가이드 퀘스트 페이지 슬러그
@@ -2777,6 +2779,28 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, result?.item_id, radarEnabled]);
+  // 조회한 아이템이 열쇠면 퀘스트에 필요한지(사이드카 /radar/keyquests) — 카드 판정 줄 + '퀘스트에 필요' 목록에 합침. 지도를 꺼도 쓴다.
+  // 답을 못 받으면 '확인하지 못함'으로 둔다(쓰지 않는다고 보이면 필요한 열쇠를 팔게 된다)
+  const [keyQuestsGot, setKeyQuestsGot] = useState<{ of: string; d: KeyQuests<TaskRef> } | null>(null);
+  const keyQuestsOf = status === "success" && result?.is_key && result.item_id ? `${result.item_id}|${dataLang(region.lang)}|${region.gameMode}` : null;
+  const keyQuests = keyQuestsOf && keyQuestsGot?.of === keyQuestsOf ? keyQuestsGot.d : null;
+  useEffect(() => {
+    if (!keyQuestsOf) return;
+    const [id, lang, mode] = keyQuestsOf.split("|");
+    let dead = false;
+    const put = (d: KeyQuests<TaskRef>) => {
+      if (!dead) setKeyQuestsGot({ of: keyQuestsOf, d });
+    };
+    fetch(`${PYTHON_API}/radar/keyquests?item_id=${encodeURIComponent(id)}&lang=${encodeURIComponent(lang)}&game_mode=${encodeURIComponent(mode)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<KeyQuests<TaskRef>>) : null))
+      .then((d) => put(d ?? { state: "nodata", quests: [] }))
+      .catch(() => put({ state: "nodata", quests: [] }));
+    return () => {
+      dead = true;
+    };
+    // result 자체를 본다 — 같은 열쇠를 다시 조회하면 퀘스트 진행이 바뀌었을 수 있다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyQuestsOf, result]);
   // 열쇠가 바닥에 나올 수 있는 자리(사이드카 /radar/keyspawns, 맵 문서 lootLoose) — 카드 한 줄 + 지도 표시(켜고 끄기)
   type KeySpawns = {
     map: { id: string; name: string } | null;
@@ -10614,18 +10638,30 @@ function App() {
               const doneManual = new Set(manualQuestDone[questDisplayMode] ?? []);
               // 진영: 내 진영이 아닌 진영 전용 퀘스트는 빼고, 진영을 모르면 같은 두 판을 한 줄로(factionQuests.ts)
               const factionRows = filterFactionQuests(
-                result.used_in_tasks ?? [],
+                mergeKeyQuests(result.used_in_tasks ?? [], keyQuests),
                 effectiveFaction(region.faction, result.faction_by_mode?.[questDisplayMode])
               );
-              const adviceQuests: AdviceQuest[] = factionRows.map((q) => {
-                const st = q.task_status_by_mode ? q.task_status_by_mode[questDisplayMode] ?? null : q.task_status;
+              const cardQuestStatus = (q: TaskRef) =>
+                q.id && doneManual.has(q.id) ? "completed" : q.task_status_by_mode ? q.task_status_by_mode[questDisplayMode] ?? null : q.task_status;
+              // 열쇠 판정 — 필요 · 상황에 따라 · 다 끝냄 · 쓰지 않음 · 확인 안 됨
+              const keyV = keyVerdict(
+                factionRows.map((q) => ({ status: cardQuestStatus(q), need: q.need, alternatives: q.alternatives })),
+                keyQuests?.state ?? null
+              );
+              if (region.showQuests && keyV && !keyVerdictSeen.has(result)) {
+                keyVerdictSeen.add(result);
+                dailyAdd("kqs"); // 하루 요약: 열쇠의 퀘스트 판정 줄이 보인 조회
+              }
+              // 꼭 필요하지는 않은 열쇠(필수 아님·고른 길에 따라)는 보관 안내·등급 가산에서 뺀다
+              const adviceQuests: AdviceQuest[] = factionRows.filter((q) => !q.need || keyMust(q)).map((q) => {
                 return {
                   name: q.name,
                   count: q.count,
                   fir: q.fir,
                   kappa: q.kappa_required,
                   alternatives: q.alternatives ?? null,
-                  status: q.id && doneManual.has(q.id) ? "completed" : st,
+                  status: cardQuestStatus(q),
+                  openOnly: !!q.uses && q.uses.every((u) => u === "open"),
                 };
               });
               const adviceHideout: AdviceHideout[] = (result.needed_for_hideout ?? []).map((n) => ({
@@ -10689,6 +10725,16 @@ function App() {
                     </div>
                   )}
                   {staleNote(result, t)}
+                  {region.showQuests && keyV && (
+                    <div className={`key-verdict ${keyV.kind}`} title={keyV.kind === "unsure" ? t.keyQuestUnsureHint : undefined}>
+                      <Icon name={keyV.kind === "none" || keyV.kind === "done" ? "check" : "quests"} />{" "}
+                      {keyV.kind === "need"
+                        ? t.keyQuestNeed.replace("{n}", String(keyV.left)) + (keyV.started ? ` (${t.keyQuestStarted.replace("{n}", String(keyV.started))})` : "")
+                        : keyV.kind === "maybe"
+                          ? t.keyQuestMaybe.replace("{n}", String(keyV.left))
+                          : { done: t.keyQuestDone, none: t.keyQuestNone, unsure: t.keyQuestUnsure, nodata: t.keyQuestNoData }[keyV.kind]}
+                    </div>
+                  )}
                   {/* 설정의 게임 모드와 지금 하는 게임 모드(게임 로그)가 다르면 — 다른 모드 시세를 보고 있다 */}
                   {modeMismatch && result.live_game_mode && (() => {
                     const name = (g: GameMode) => (g === "pve" ? t.gameModePve : g === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
@@ -10826,7 +10872,7 @@ function App() {
                         const lines: string[] = [];
                         const open = adviceQuests
                           .map((q, i) => ({ q, i }))
-                          .filter(({ q }) => q.status !== "completed" && q.status !== "failed" && !((q.alternatives ?? 1) > WEAK_ALTERNATIVES));
+                          .filter(({ q }) => !q.openOnly && q.status !== "completed" && q.status !== "failed" && !((q.alternatives ?? 1) > WEAK_ALTERNATIVES));
                         open.sort((a, b) => (a.q.status === "started" ? 0 : 1) - (b.q.status === "started" ? 0 : 1) || a.i - b.i);
                         if (open[0]) {
                           const q = open[0].q;
@@ -11488,15 +11534,25 @@ ${t.fleaFeeHint}`}
                                       {q.factionTag}
                                     </span>
                                   )}
-                                  {q.slug && (
+                                  {q.uses?.map((u) => (
+                                    <span key={u} className={`quest-use ${u}`}>
+                                      {{ open: t.keyUseOpen, give: t.keyUseGive, plant: t.keyUsePlant, find: t.keyUseFind, sell: t.keyUseSell }[u]}
+                                    </span>
+                                  ))}
+                                  {q.need && q.need !== "required" && (
+                                    <span className="quest-use soft" title={q.need === "any" && q.alts?.length ? t.keyNeedAnyHint.replace("{list}", q.alts.join(", ")) : undefined}>
+                                      {{ any: t.keyNeedAny, maybe: t.keyNeedMaybe, optional: t.keyNeedOptional }[q.need]}
+                                    </span>
+                                  )}
+                                  {(q.guide || q.slug) && (
                                     <button
                                       className="guide-link-btn"
-                                      data-href={guideUrl(region.lang, `quest/${q.slug}/`)}
+                                      data-href={guideUrl(region.lang, q.guide || `quest/${q.slug}/`)}
                                       title={t.guideQuestLink}
                                       aria-label={t.guideQuestLink}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        openGuide(region.lang, `quest/${q.slug}/`);
+                                        openGuide(region.lang, q.guide || `quest/${q.slug}/`);
                                       }}
                                     >
                                       {/* 금색 테두리 아이콘(App.css .quest-row .guide-link-btn) — 회색은 잘 안 보인다.
