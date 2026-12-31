@@ -27,7 +27,7 @@ _CLIMB_GEAR = ("Red Rebel 아이스 바일", "Paracord")
 FACTS: dict[str, dict] = {
     # 세관
     "customs:ex_customs_pmc_zb1013": {"tags": {"lever", "key"}, "lever": ("크레인 야적장 4번 창고", "레버"), "key": "ZB-1013"},
-    "customs:ex_customs_pmc_gasstation": {"tags": {"flare"}, "note": "PMC 만 해당"},
+    "customs:ex_customs_pmc_gasstation": {"tags": {"sometimes"}, "note": "PMC 만 해당"},
     "customs:ex_customs_pmc_flare": {"tags": {"flare"}},
     "customs:ex_customs_coop_boiler": {"tags": {"coop"}},
     "customs:ex_customs_pmc_auto": {"tags": {"vex", "paid"}, "vex": 4},
@@ -81,7 +81,7 @@ FACTS: dict[str, dict] = {
     # 삼림
     "woods:wood_sniper_exit": {"tags": {"flare"}},
     "woods:RUAF Gate": {"tags": {"sometimes"}},
-    "woods:ZB-014": {"tags": {"flare", "key"}, "key": "ZB-014"},
+    "woods:ZB-014": {"tags": {"sometimes", "key"}, "key": "ZB-014"},
     "woods:ZB-016": {"tags": {"sometimes"}},
     "woods:Factory Gate": {"tags": {"coop"}},
     "woods:South V-Ex": {"tags": {"vex", "paid"}, "vex": 4},

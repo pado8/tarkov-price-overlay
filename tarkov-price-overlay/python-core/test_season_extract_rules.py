@@ -151,6 +151,9 @@ eq("퀘스트가 옛 내부 이름으로 가리켜도 시즌 탈출구에 점", 
 import extract_conditions as _C
 for _s, _n in (("shoreline", "Pier Boat"), ("woods", "ZB-016"), ("woods", "RUAF Gate"), ("streets-of-tarkov", "E8_yard")):
     eq(f"{_n}: 조명탄을 챙기라고 하지 않음", _C.conditions(_s, {"name": _n})[0], {"sometimes"})
+eq("Old Gas Station: 조명탄을 챙기라고 하지 않음", _C.conditions("customs", {"name": "ex_customs_pmc_gasstation"})[0], {"sometimes"})
+eq("ZB-014: 열쇠만 챙김", _C.conditions("woods", {"name": "ZB-014"})[0], {"sometimes", "key"})
+eq("쇄빙선 헬기는 쏘는 곳", _C.conditions("icebreaker", {"name": "Heli"})[0], {"flare"})
 eq("쏘는 탈출구는 그대로 조명탄", _C.conditions("woods", {"name": "wood_sniper_exit"})[0], {"flare"})
 _pb = {"m": {"id": "m", "normalizedName": "shoreline", "extracts": [{"name": "Pier Boat", "faction": "pmc", "position": {"x": 1, "y": 0, "z": 1}}]}}
 for _md, _w in (("regular", ["sometimes"]), ("pvp-season", [])):

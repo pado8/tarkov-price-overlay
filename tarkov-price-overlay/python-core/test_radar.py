@@ -640,14 +640,14 @@ _sw_d2 = [w for w in _doc["switches"] if w["id"] in {x["id"] for x in _ex["EXFIL
 eq("D-2 스위치는 D-2 탈출구를 가리킴", [_doc["extracts"][w["ex"]]["name"] for w in _sw_d2], ["EXFIL_Bunker_D2"] * len(_sw_d2))
 eq("D-2 스위치 2개 다 층에 있음", len(_sw_d2), 2)
 
-# 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저여도 PMC 줄의 조명탄이 빠지지 않게
+# 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저여도 PMC 줄의 조건이 빠지지 않게
 _md = (r._doc("regular/maps") or {}).get("maps") or {}
 if _md:
     _men = r._doc("regular/maps_en") or {}
     _bt = r.build_targets(_md, "customs", _men, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=_men)
     _og = [t for t in _bt if t["kind"] == "extract" and "Old Gas" in (t["name"] or "")]
     eq("옛 주유소 한 줄", len(_og), 1)
-    eq("옛 주유소 조명탄 조건", "flare" in (_og[0].get("cond") or []) if _og else None, True)
+    eq("옛 주유소 열리는 판만", "sometimes" in (_og[0].get("cond") or []) if _og else None, True)
 
 # 시즌은 pvp-season 문서를 먼저, 빠진 것은 일반 문서로(시즌 문서 실패 = 일반 그대로)
 _real_doc = r._doc

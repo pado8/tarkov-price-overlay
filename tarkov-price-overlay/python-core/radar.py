@@ -1999,10 +1999,10 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             continue
         # 조건은 extract_conditions 의 사실 자료(우리 문장 틀) — 데이터의 switches 는 맵 전체 스위치가 모든 탈출구에 붙어 있어 쓰면 틀린다
         tags, _text, _give = extract_conditions.conditions(map_slug, ex)
-        if mode == "pvp-season":
-            tags.discard("sometimes")  # 시즌에는 열리는 때가 따로 정해져 있다(season_extract_rules 의 late)
+        if mode == "pvp-season" and "sometimes" in tags and (extract_current.season_rule_for(map_slug, _loc(loc_en or {}, ex.get("name"), ex.get("name"))) or {}).get("late"):
+            tags.discard("sometimes")  # 시즌에는 레이드 도중에 열리는 곳 — '열리는 판만'이 아니라 시간 조건
         if wkey and wkey in seen_ex:
-            # 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 합치지 않으면 PMC 줄에만 있는 조명탄 조건이 빠진다
+            # 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 합치지 않으면 PMC 줄에만 있는 조건이 빠진다
             prev = seen_ex[wkey]
             had_cond = bool(prev.get("cond"))
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
