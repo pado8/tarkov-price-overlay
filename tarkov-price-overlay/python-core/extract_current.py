@@ -86,7 +86,7 @@ def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
 
 _season_rules: Optional[dict] = None
 _season_same: Optional[dict] = None
-_RULE_KEYS = ("untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsure")
+_RULE_KEYS = ("closed", "untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsure")
 
 
 def season_rules(map_slug: str) -> dict[str, dict]:
@@ -129,6 +129,8 @@ def season_rule_for(map_slug: str, en: Optional[str]) -> Optional[dict]:
     """지도 자료의 탈출구 영어 이름에 맞는 시즌 조건. 지도 자료의 이름은 받을 때마다 옛 이름·새 이름이 섞여 온다
     (시내 'UN Primorsky V-Ex' ↔ 'Primorsky Ave Taxi V-Ex') — 어느 쪽으로 와도 같은 탈출구면 같은 조건을 준다."""
     rules = season_rules(map_slug)
+    if en and norm(en).endswith("coop"):
+        return {"closed": True}  # 시즌에는 협동 탈출구가 막혀 있다
     if not rules or not en:
         return None
     if norm(en) in rules:

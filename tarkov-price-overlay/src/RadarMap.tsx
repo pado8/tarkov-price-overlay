@@ -141,9 +141,10 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 // 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
-export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean | "unsure"; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+export type ExRules = { closed?: boolean; untar?: boolean; late_min?: number | string; solo?: boolean | "unsure"; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   const out: string[] = [];
+  if (r.closed) out.push(t.exRuleClosed); // 이번 시즌에는 막힌 협동 탈출구
   if (r.untar) out.push(t.exRuleUntar);
   if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
   else if (r.late) out.push(t.exRuleLateAny);

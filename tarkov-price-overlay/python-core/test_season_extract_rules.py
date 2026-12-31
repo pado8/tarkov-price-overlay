@@ -58,7 +58,7 @@ for slug, want in (("customs", {"crossroads", "dormsvex", "trailerpark", "zb1011
                    ("shoreline", {"roadtonorthvex", "roadtocustoms", "tunnel", "railwaybridge", "pierboat", "pathtolighthouse", "climberstrail"}),
                    ("ground-zero", {"policecordonvex", "meattruckhatch", "nakatanibasementstairs", "emercomcheckpoint"})):
     doc = R.map_features(slug, "en", "pvp-season")
-    eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if _season_only(x)}, want)
+    eq(f"실린 자료가 시즌 {slug} 지도에 붙음", {E.lookup(slug, x["en"])[2] for x in doc["extracts"] if _season_only(x) and not _season_only(x).get("closed")}, want)
     doc = R.map_features(slug, "en", "regular")
     eq(f"일반 {slug} 지도에는 안 붙음", [x["en"] for x in doc["extracts"] if _season_only(x)], [])
 
@@ -85,7 +85,7 @@ try:
     eq("조건 붙음(값 있는 칸만)", got[a], {"untar": True, "late_min": 20})
     eq("여러 칸", {x["en"]: x.get("rules") for x in doc["extracts"]}[b], {"solo": True, "skill": {"name": "Strength", "level": 10}, "pay": {"cur": "EUR", "amount": 150}})
     eq("전부 빈 줄은 조건 없음", got[c], None)
-    eq("조건 있는 탈출구 수", sum(1 for v in got.values() if v), 2)
+    eq("조건 있는 탈출구 수", sum(1 for v in got.values() if v and not v.get("closed")), 2)
     clear()
     eq("일반 모드 지도에는 안 붙음", [x["en"] for x in R.map_features("customs", "en", "regular")["extracts"] if _season_only(x)], [])
     clear()
@@ -128,11 +128,18 @@ _lh = lambda md: [x["en"] for x in R.map_features("lighthouse", "en", md)["extra
 eq("등대 차량 탈출구: 시즌에만 시즌 이름으로, PvE 는 옛 이름, 일반은 없음", [_lh("pvp-season"), _lh("pve"), _lh("regular")], [["UN Road to Reserve V-Ex"], ["Road to Military Base V-Ex"], []])
 eq("등대 차량 탈출구에 UN 조건", next(x.get("rules") for x in R.map_features("lighthouse", "en", "pvp-season")["extracts"] if x["en"] == "UN Road to Reserve V-Ex"), {"untar": True})
 _wd = lambda md: sorted((x["name"], x["en"]) for x in R.map_features("woods", "en", md)["extracts"] if E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
-eq("삼림 북쪽 UN 탈출구: 시즌에는 화면 이름 한 줄(배낭 조건), 일반은 그대로 두 줄", [_wd("pvp-season"), len(_wd("regular"))], [[("Abandoned UN Post", "UN Roadblock North")], 2])
+eq("삼림 북쪽 UN 탈출구: 시즌에는 화면 이름 한 줄(배낭 조건), 일반·PVE 는 원래 이름 한 줄", [_wd("pvp-season"), [e for _, e in _wd("regular")], [e for _, e in _wd("pve")]], [[("Abandoned UN Post", "UN Roadblock North")], ["UN Roadblock North"], ["UN Roadblock North"]])
 _md, _en = R._doc("regular/maps"), R._doc("regular/maps_en")
 _bt = lambda md: sorted((x["name"], x["en"]) for x in R.build_targets((_md.get("data") or _md).get("maps") or _md, "woods", _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=_en, mode=md)
                          if x["kind"] == "extract" and E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
 eq("탈출구 목록도 지도와 같은 줄", [_bt("pvp-season"), _bt("regular"), _bt("pve")], [_wd("pvp-season"), _wd("regular"), _wd("pve")])
 eq("시즌 여는 시각: 해안선 Railway Bridge 10분 · 인터체인지 15분 · 그라운드 제로 15분", [E.season_rule_for(s_, n_) for s_, n_ in (("shoreline", "Railway Bridge"), ("interchange", "Railway Exfil"), ("ground-zero", "Emercom Checkpoint"))], [{"late_min": 10}, {"late_min": 15}, {"late_min": 15}])
+_co = lambda md: {x["en"]: (x.get("rules") or {}).get("closed") for s_ in ("customs", "woods", "reserve", "streets-of-tarkov") for x in R.map_features(s_, "en", md)["extracts"] if E.norm(x["en"]).endswith("coop")}
+eq("협동 탈출구: 시즌에만 막힘 표시", [len(_co("pvp-season")), set(_co("pvp-season").values()), set(_co("regular").values())], [4, {True}, {None}])
+_bz = lambda s_, md: sorted({(z["name"], b["name"], b["chance"]) for z in R.map_features(s_, "en", md)["bosses"] for b in z["bosses"]})
+eq("시즌 보스: 세관 Reshala 는 기숙사에 없음(두 자리 15%), 일반은 세 자리", [[n for n, b, _ in _bz("customs", md) if b == "Reshala"] for md in ("pvp-season", "regular")], [["New Gas Station", "Stronghold"], ["Dorms", "New Gas Station", "Stronghold"]])
+eq("시즌 보스: 시내 Kollontay 는 아카데미에만, 등대 Goons 없음", [[(n, c) for n, b, c in _bz("streets-of-tarkov", "pvp-season") if b == "Kollontay"], [b for _, b, _ in _bz("lighthouse", "pvp-season") if b == "Goons"]], [[("Ministry of the Interior Academy", 0.3)], []])
+eq("등대 Goons: 이름 없는 자리는 그 모드의 확률", [[c for n, b, c in _bz("lighthouse", md) if b == "Goons" and not n] for md in ("regular", "pve")], [[0.2], [0.3]])
+eq("BTR 예상: 정류장이 바뀐 맵은 내지 않고 그대로인 맵은 냄", [bool(R._btr_model_loc({"stops": {"p1": {"name": "A"}, "p2": {"name": "B"}}}, {"btrStops": [{"name": k} for k in ks]}, {"A": "a", "B": "b"}, {"A": "A", "B": "B"})) for ks in ("A", "AB")], [False, True])
 print("실패", fails)
 raise SystemExit(1 if fails else 0)

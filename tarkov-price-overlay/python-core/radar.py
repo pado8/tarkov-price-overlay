@@ -1474,6 +1474,9 @@ def _btr_model_loc(model: Optional[dict], m: dict, loc_maps: dict, loc_en: Optio
     캐시된 모델은 바꾸지 않고 사본을 돌려준다."""
     if not model or not m.get("btrStops"):
         return model
+    now_en = {_loc(loc_en or {}, b.get("name")) for b in m.get("btrStops") or []}
+    if now_en - {None, ""} and any(isinstance(st, dict) and st.get("name") and st["name"] not in now_en for st in (model.get("stops") or {}).values()):
+        return None  # 게임에서 정류장이 바뀐 맵 — 옛 노선으로 계산한 예상 위치는 틀리므로 내지 않는다
     by_en = {}
     for b in m.get("btrStops") or []:
         en, here = _loc(loc_en or {}, b.get("name")), _loc(loc_maps, b.get("name"))
@@ -1916,6 +1919,15 @@ def _merge_season_same(rows: list, base: str) -> None:
             rows[:] = [e for e in rows if e is not dup]
 
 
+def _drop_season_names(rows: list, base: str) -> None:
+    """일반·PVE 에서는 시즌 화면에서만 쓰는 이름의 겹친 줄을 뺀다(같은 자리에 원래 이름의 줄이 있을 때만)."""
+    exs = [e for e in rows if e.get("kind", "extract") == "extract"]
+    keys = {extract_current.lookup(base, e.get("en"))[2] or extract_current.norm(e.get("en")) for e in exs}
+    gone = {shown for shown, key in extract_current.season_same(base).items() if key in keys}
+    if gone:
+        rows[:] = [e for e in rows if e.get("kind", "extract") != "extract" or extract_current.norm(e.get("en")) not in gone]
+
+
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
                   key_names: Optional[dict] = None, lang: str = "", mode: str = "regular",
@@ -1982,6 +1994,8 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
     if (mode or "").lower() == "pvp-season":
         _merge_season_same(out, base)
+    else:
+        _drop_season_names(out, base)
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
@@ -2277,11 +2291,20 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         mk = alias.get(mob, mob)
         if zone:
             return (mk, zone) if (mk, zone) in live else None
-        if mk in named or mk not in locs:
+        if mk not in locs:
             return None
+        if mk in named:  # 이름 있는 구역으로도 찍은 보스 — 나누지 않은 그 보스 확률
+            return (mk, "") if len(locs[mk]) == 1 else None
         if not locs[mk]:
             return (mk, "")
         return (mk, locs[mk][0]) if len(locs[mk]) == 1 else None
+
+    def absent(mob: str, zone: str) -> bool:
+        """시즌에는 나오지 않는 보스이거나 쓰지 않는 구역인가(시즌은 보스 자리가 줄었다). 다른 모드·보스 목록을 못 받았을 때는 False."""
+        mk = alias.get(mob, mob)
+        if not m.get("_season") or not locs:
+            return False
+        return mk not in locs or bool(zone and locs[mk] and (mk, zone) not in live)
 
     # 같은 보스·같은 구역을 여러 모양으로 찍었으면(인터체인지 Center 두 곳) 구역 확률을 그 수로 나눠 두 번 세지 않는다
     dup: dict = {}
@@ -2289,7 +2312,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         for b in z.get("mobs") or []:
             if isinstance(b, dict) and b.get("mob"):
                 k = eff(b["mob"], z.get("zone") or "")
-                if k:
+                if k and (k[1] or not locs[k[0]]):
                     dup[k] = dup.get(k, 0) + 1
     out = []
     for z in rows:
@@ -2299,7 +2322,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
             pts = [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in z.get("pts") or []]
             bosses = [{"name": boss_name(m, b["mob"], loc_maps, loc_en),
                        "chance": (round(live[k] / dup.get(k, 1), 2) if (k := eff(b["mob"], z.get("zone") or "")) else round(float(b.get("chance") or 0), 2))}
-                      for b in z.get("mobs") or [] if b.get("mob")]
+                      for b in z.get("mobs") or [] if b.get("mob") and not absent(b["mob"], z.get("zone") or "")]
             at = [round(float(z["at"][0]), 1), round(float(z["at"][1]), 1)] if z.get("at") else None
         except (TypeError, ValueError, IndexError, KeyError):
             continue
@@ -3866,17 +3889,18 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
                     ex["rules"] = rest
                 else:
                     ex.pop("rules", None)
+    if not season:
+        _drop_season_names(doc.get("extracts") or [], MAP_BASE.get(slug, slug))
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
         s_base = MAP_BASE.get(slug, slug)
         _merge_season_same(doc.get("extracts") or [], s_base)
-        s_rules = extract_current.season_rules(s_base)
-        for ex in (doc.get("extracts") or []) if s_rules else []:
+        for ex in doc.get("extracts") or []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
             r = extract_current.season_rule_for(MAP_BASE.get(slug, slug), ex.get("en"))
             if r:
                 ex["rules"] = {**(ex.get("rules") or {}), **r}
     if m_mode and m_mode is not m and m_mode.get("bosses"):
-        src = dict(m, bosses=m_mode["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
+        src = dict(m, bosses=m_mode["bosses"], _season=season)  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
         doc["bosses"] = boss_zones(src, loc_maps, loc_en)
         doc["cultists"] = boss_zones(src, loc_maps, loc_en, cult=True)
     li = {"ko": 0, "ru": 2}.get(lang, 1)
