@@ -189,6 +189,7 @@ type Props = {
   onWidth?: (px: number) => void;
   widthRange?: [number, number];
   onSizeReset?: () => void; // '원래대로' — 카드 폭·패널에 맞춤
+  questBtns?: (q: RadarTarget, onDone?: () => void) => React.ReactNode; // 누른 퀘스트 줄에 붙일 버튼(가이드·했음)
   extraTools?: React.ReactNode; // 도구 줄 끝에 붙일 버튼(파티·미니맵 모드)
 };
 
@@ -624,7 +625,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
 
 let focusPinDone = 0; // 처리한 '목록 열쇠로 맞추기' 번호(창마다)
 
-export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
+export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools, questBtns }: Props) {
   const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
@@ -922,7 +923,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
   // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(게임 한국어판은 탈출구 이름을 영어로 보여 줌)
-  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null>(null);
+  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules; quest?: RadarTarget } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
@@ -1224,7 +1225,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null) => {
+  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules; quest?: RadarTarget } | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
@@ -2047,7 +2048,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                     key={`q${i}`}
                     onClick={() => {
                       if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
-                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
+                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!], quest: q });
                     }}
                   >
                     {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
@@ -2251,6 +2252,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           {sel.rules && <span className="radar-note"> · ⚠ {exRulesText(sel.rules, t)}</span>}
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
+          {sel.quest && questBtns?.(sel.quest, () => setSel(null))}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
           {sel.keyId && isAutoKey(sel.keyId) && ownKeys.has(sel.keyId) && <span className="radar-note"> · {t.radarMyKeyAuto}</span>}
           {/* 진행 중 퀘스트에 걸렸지만 '필수 아님' 표에 있어 자동 표시에서 뺀 열쇠 — 이유를 같이 보여 준다 */}

@@ -2072,6 +2072,8 @@ html, body, #root {
 .radar-mapwrap .radar-maplabel { opacity: var(--map-alpha, 1); }
 .radar-mapsel { font-size: var(--card-fs-sm); color: var(--text-primary); }
 .radar-mapsel b { color: var(--gold-light); }
+.radar-mapsel .radar-hide { opacity: 1; margin-left: 6px; font-size: var(--card-fs-sm); vertical-align: middle; }
+.radar-mapsel .radar-hide.radar-done-chip { font-size: 11px; padding: 2px 7px; }
 .radar-mapmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: var(--card-fs-sm); pointer-events: none; }
 .radar-sw { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .radar-sw.pmc { background: #6fbf73; }
