@@ -22,6 +22,8 @@ main.py 의 자가 보정이 받는다.
 """
 from __future__ import annotations
 
+import base64
+
 import numpy as np
 
 try:
@@ -175,6 +177,53 @@ def has_tooltip(image: np.ndarray | None) -> bool:
     if image is None or cv2 is None or getattr(image, "size", 0) == 0:
         return True
     return find_panel(image, need_border=True) is not None
+
+
+# 자동 조회에서 '아까 읽은 그 툴팁'인지 글자 모양으로 비교한다. 툴팁은 커서를 따라 움직여도 글자가 같은 픽셀로 그려진다.
+# 실제 캡처: 같은 물건끼리는 다른 점이 거의 0~5개, 한 글자만 다른 물건(M855 와 M856)은 22개부터라 그 사이로 좁게 잡는다.
+# 다르다고 잘못 보면 한 번 더 조회할 뿐이지만, 같다고 잘못 보면 새 물건을 놓친다.
+SIG_DIFF_MAX = 4
+SIG_MIN_PX = 20
+
+
+def text_sig(image: np.ndarray | None) -> str | None:
+    """툴팁 글자 모양을 담은 짧은 글("가로x세로:base64"). 툴팁이 없거나 글자가 너무 적으면 None."""
+    if image is None or cv2 is None or getattr(image, "size", 0) == 0:
+        return None
+    p = find_panel(image, need_border=True)
+    if p is None:
+        return None
+    x, y, w, h = p["x"], p["y"], p["w"], p["h"]
+    m = _gray(image)[y + 2:y + h - 2, x + 2:x + w - 2] > TIP_BRIGHT_MIN
+    ys, xs = np.where(m)
+    if xs.size < SIG_MIN_PX:
+        return None
+    m = m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    return f"{m.shape[1]}x{m.shape[0]}:{base64.b64encode(np.packbits(m).tobytes()).decode()}"
+
+
+def _sig_mask(sig: str) -> np.ndarray | None:
+    try:
+        size, data = sig.split(":", 1)
+        w, h = (int(v) for v in size.split("x"))
+        if not (0 < w <= 4000 and 0 < h <= 1000):
+            return None
+        bits = np.unpackbits(np.frombuffer(base64.b64decode(data), np.uint8))
+        return bits[: w * h].reshape(h, w) if bits.size >= w * h else None
+    except (ValueError, TypeError):
+        return None
+
+
+def same_sig(a: str | None, b: str | None) -> bool:
+    """두 글자 모양이 같은 툴팁인가. 하나라도 없거나 깨졌으면 False(= 새로 조회)."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    ma, mb = _sig_mask(a), _sig_mask(b)
+    if ma is None or mb is None or ma.shape != mb.shape:
+        return False
+    return int((ma != mb).sum()) <= SIG_DIFF_MAX
 
 
 def has_nospace_banner(image: np.ndarray | None) -> bool:

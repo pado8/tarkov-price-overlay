@@ -1766,6 +1766,7 @@ class PeekRequest(BaseModel):
     mirror_x: int | None = None
     cursor_x: int | None = None
     cursor_y: int | None = None
+    prev_sig: str | None = None  # 직전에 자동으로 읽은 툴팁의 글자 모양 — 같으면 same=True
 
 
 @app.post("/autoscan/peek", dependencies=[Depends(_reject_foreign_origin)])
@@ -1776,17 +1777,23 @@ def autoscan_peek(req: PeekRequest):
 
     t0 = _t.perf_counter()
     try:
-        from tooltip_detect import has_tooltip
+        from tooltip_detect import has_tooltip, same_sig, text_sig
 
+        sig = None
         boxes = [(req.x, req.y, req.width, req.height)]
         if req.mirror_x is not None:
             boxes.append((req.mirror_x, req.y, req.width, req.height))
         if req.cursor_x is not None and req.cursor_y is not None:
             boxes = [_clamp_to_monitor(*b, req.cursor_x, req.cursor_y) for b in boxes]
-        hit = any(has_tooltip(capture_region(*b)) for b in boxes)
+        hit = False
+        for b in boxes:
+            image = capture_region(*b)
+            if has_tooltip(image):
+                hit, sig = True, text_sig(image)
+                break
     except Exception as e:  # noqa: BLE001 — 판정 실패는 '없음'(자동 조회만 안 일어남)
         return {"tooltip": False, "error": repr(e)[:160]}
-    return {"tooltip": hit, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+    return {"tooltip": hit, "sig": sig, "same": same_sig(sig, req.prev_sig), "ms": round((_t.perf_counter() - t0) * 1000, 1)}
 
 
 @app.get("/autoscan/status")

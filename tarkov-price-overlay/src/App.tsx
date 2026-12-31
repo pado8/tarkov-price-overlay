@@ -13,6 +13,7 @@ import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
 import { AUTO_MODE_KEY, followTarget, loadAutoMode, manualPickTurnsOff } from "./autoMode";
+import { type AutoRead, skipRepeat } from "./autoRepeat";
 import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
 import { sameModeMembers, showPayload, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
@@ -2048,6 +2049,8 @@ function App() {
   statusRef.current = status;
   const hasResultRef = useRef(false);
   hasResultRef.current = result != null;
+  const cardItemRef = useRef<string | null>(null); // 지금 카드에 있는 아이템(자동 조회가 같은 물건을 또 읽지 않게)
+  cardItemRef.current = result?.item_name ?? null;
   // 같은 키(조회 키를 게임에도 전달)로 마지막에 누른 시각 — 그 누름이 만든 스크린샷이 시세 카드를 덮지 않게(lookupOutcome.shotAction)
   const sharedPressAtRef = useRef(-1e12);
   const toggleAtRef = useRef(-1e12); // 마지막 Shift+F2(숨기기 토글) 시각 — 같은 키면 그 누름도 게임 스크린샷을 만든다
@@ -3338,6 +3341,7 @@ function App() {
       }
     } catch {}
   };
+  const autoReadRef = useRef<AutoRead | null>(null); // 자동 조회가 마지막으로 읽은 툴팁 — 같은 물건 위에서 움직이면 다시 조회하지 않는다
   const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
   const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
   const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
@@ -3525,22 +3529,32 @@ function App() {
         const res = await fetch(`${PYTHON_API}/autoscan/peek`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ x: c.x + r.offsetX, y: c.y + r.offsetY, width: r.width, height: r.height, mirror_x: c.x - r.offsetX - r.width, cursor_x: c.x, cursor_y: c.y }),
+          body: JSON.stringify({ x: c.x + r.offsetX, y: c.y + r.offsetY, width: r.width, height: r.height, mirror_x: c.x - r.offsetX - r.width, cursor_x: c.x, cursor_y: c.y, prev_sig: autoReadRef.current?.sig ?? null }),
         });
-        const j = (await res.json()) as { tooltip?: boolean };
+        const j = (await res.json()) as { tooltip?: boolean; sig?: string | null; same?: boolean };
         if (!j.tooltip) {
           misses++;
+          if (autoReadRef.current) autoReadRef.current.left = true;
           return;
         }
         // 위 await 두 번 사이에 F2 조회가 시작됐으면 물러난다 — 안 그러면 자동 조회가 그 조회를 끊고, 못 읽으면 '조회 중'만 남는다
         if (lookupInFlightRef.current) return;
+        // 같은 물건 위에서 조금 움직인 것이면 조회하지 않는다. 무장은 풀지 않는다 — 앞 물건의 툴팁이 막 사라지는 중이면
+        // 다음 확인에서 새 물건을 읽어야 한다.
+        const cardUp = cardVisibleRef.current && !radarActiveRef.current;
+        if (skipRepeat(autoReadRef.current, { same: j.same === true, lang: getGameLang(r), mode: r.gameMode, at: Date.now(), cardUp, cardItem: cardItemRef.current })) {
+          if (misses === 0) dailyAdd("alr"); // 하루 요약: 같은 물건이라 건너뛴 횟수(멈출 때마다 한 번)
+          if (autoReadRef.current) autoReadRef.current.left = false; // 다시 그 물건 위다
+          misses++;
+          return;
+        }
         armed = false;
         lookedAt = { x: c.x, y: c.y };
         // 멈춘 뒤 툴팁이 보이기까지(0.25초 단위) — EFT 툴팁 지연 실측용. 처음 확인에 이미 있었으면 'already'
         const waited = misses > 0 ? `${Math.round(now - stillSince)}ms` : "already";
         log(`auto: tooltip after stop ${waited}`);
         diag(`auto ${waited}`);
-        await emit("hotkey-lookup", { x: c.x, y: c.y, auto: true });
+        await emit("hotkey-lookup", { x: c.x, y: c.y, auto: true, sig: j.sig ?? null });
       } catch {
       } finally {
         busy = false;
@@ -7139,7 +7153,7 @@ function App() {
 
   useEffect(() => {
     log("React: subscribing to hotkey-lookup");
-    const unlistenPromise = listen<{ x: number; y: number; auto?: boolean }>(
+    const unlistenPromise = listen<{ x: number; y: number; auto?: boolean; sig?: string | null }>(
       "hotkey-lookup",
       async (event) => {
         const r = loadRegion();
@@ -7172,6 +7186,7 @@ function App() {
         if (atPress.reveal) await reveal();
         diag(auto ? "auto lookup" : "f2");
         // 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
+        if (!auto) autoReadRef.current = null; // 직접 누른 조회 뒤에는 처음부터
         if (auto) dailyAdd("als");
         else if (Date.now() - autoShownAtRef.current < 5000) dailyAdd("alf");
         if (!auto) noteF2ForAutoHint();
@@ -7297,6 +7312,8 @@ function App() {
           if (auto) {
             // 자동 조회는 하루 요약으로만(alk 카드가 뜸) — 조회 이벤트·F2 성공률·상자 계측에는 섞지 않는다
             dailyAdd("alk");
+            const sig = event.payload.sig;
+            autoReadRef.current = sig && data.item_name ? { sig, item: data.item_name, lang: getGameLang(r), mode: r.gameMode, at: Date.now(), left: false } : null;
             autoShownAtRef.current = Date.now();
             return;
           }
