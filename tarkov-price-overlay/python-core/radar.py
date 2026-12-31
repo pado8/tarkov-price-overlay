@@ -490,29 +490,33 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
     return {alias.get(n, n) for n in out}
 
 
-def exfil_names(slug: str) -> list[str]:
-    """이 맵 탈출구의 영어 원문 이름(지도 문서 extracts[].en 과 같은 값)."""
-    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc_en = _doc("regular/maps_en") or {}
+def exfil_names(slug: str, mode: str = "regular") -> list[str]:
+    """이 맵 탈출구의 영어 원문 이름(그 모드 지도의 extracts[].en 과 같은 값)."""
+    maps_doc = _mode_maps(mode)
+    loc_en = _mode_loc(mode, "en")
     for m in maps_doc.values():
         if m.get("normalizedName") == slug:
             # 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
-            return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
-                    + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md))))
+            names = [_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
+            keys = {extract_current.norm(n) for n in names}
+            screen = EXFIL_SCREEN_NAMES.get(slug) or {}  # 지도 자료에 다른 이름으로 이미 있으면 그 이름으로 읽는다(exfil_aliases)
+            return names + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md)
+                                              if screen.get(ex["name"]) not in keys))
     return []
 
 
 # 게임 탈출구 목록에 지도 자료와 다른 이름으로 나오는 탈출구: {맵: {화면 이름: 탈출구 표의 이름}}
 EXFIL_SCREEN_NAMES: dict[str, dict[str, str]] = {
     "woods": {"Abandoned UN Post": "northernunroadblock"},
+    "lighthouse": {"Road to Military Base V-Ex": "roadtoreservevex"},
 }
 
 
-def exfil_aliases(slug: str, lang: str) -> dict:
+def exfil_aliases(slug: str, lang: str, mode: str = "regular") -> dict:
     """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 한국어판 O 목록은 ko 자료 문자열
     ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
-    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc_en = _doc("regular/maps_en") or {}
+    maps_doc = _mode_maps(mode)
+    loc_en = _mode_loc(mode, "en")
     out: dict = {}
     screen = EXFIL_SCREEN_NAMES.get(slug) or {}
     for m in maps_doc.values():
@@ -529,7 +533,7 @@ def exfil_aliases(slug: str, lang: str) -> dict:
                     out.setdefault(shown, en)
     if not lang or lang == "en":
         return out
-    loc = _doc(f"regular/maps_{lang}") or {}
+    loc = _mode_loc(mode, lang)
     for m in maps_doc.values():
         if m.get("normalizedName") != slug:
             continue
@@ -1094,10 +1098,12 @@ def _clean_map_extracts(m: dict, loc_en: dict) -> dict:
             out.append(e)
             continue
         ka, kb = known(out[twin]), known(e)
-        if ka and kb:  # 둘 다 표에 있는 이름 = 서로 다른 탈출구
+        if ka and kb and ka != kb:  # 둘 다 표에 있는 이름 = 서로 다른 탈출구
             out.append(e)
             continue
         old_key, new = (ka, e) if ka else (kb, out[twin])  # 표에 없는 쪽이 새 이름
+        if ka and kb and extract_current.norm(_loc(loc_en, e.get("name"), None)) == kb:  # 둘 다 표와 이어지면 표에 적힌 그대로인 쪽이 옛 이름
+            new = out[twin]
         if old_key:
             en = _loc(loc_en, new.get("name"), None)
             if en:
@@ -2009,7 +2015,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             seen_ex[wkey] = out[-1]
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거와 좌표를 적어 더한 줄 — 등대 V-Ex 는 PvE 에서만)
     for ex in extract_current.extra_extracts(map_slug, mode):
-        if extract_current.norm(ex["name"]) not in seen_ex:
+        if extract_current.norm(ex["name"]) not in seen_ex and not _same_place([t for t in out if t["kind"] == "extract"], ex["position"], ex["faction"]):
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
     if (mode or "").lower() == "pvp-season":
         _merge_season_same(out, base)
@@ -3843,10 +3849,56 @@ def _fit_then_unify(doc: dict, slug: str) -> dict:
 
 def _with_mode_extracts(m: dict, m_mode: dict) -> tuple[dict, int]:
     """일반 맵 자료에 그 모드 문서에만 있는 탈출구를 더한 사본과 더한 개수. 같은 탈출구 = 이름 키·진영이 같은 줄.
-    일반 자료 줄은 그대로 둔다(좌표·조건을 손본 기록이 그 줄에 붙어 있다)."""
-    have = {(e.get("name"), e.get("faction")) for e in m.get("extracts") or []}
+    같은 자리에 이름만 다른 줄(차량 탈출구 'Dorms V-Ex' ↔ 'UN Dorms V-Ex')은 그 모드의 줄로 바꾸고 옛 이름은 altNames 에 남긴다.
+    나머지 일반 자료 줄은 그대로 둔다(좌표·조건을 손본 기록이 그 줄에 붙어 있다)."""
+    rows = list(m.get("extracts") or [])
+    have = {(e.get("name"), e.get("faction")) for e in rows}
+    m_have = {(e.get("name"), e.get("faction")) for e in m_mode.get("extracts") or [] if isinstance(e, dict)}
     only = [e for e in m_mode.get("extracts") or [] if isinstance(e, dict) and (e.get("name"), e.get("faction")) not in have]
-    return (dict(m, extracts=list(m.get("extracts") or []) + only), len(only)) if only else (m, 0)
+    for e in only:
+        p = e.get("position") or {}
+        twin = next((i for i, o in enumerate(rows) if o.get("faction") == e.get("faction") and (o.get("name"), o.get("faction")) not in m_have
+                     and p.get("x") is not None and (o.get("position") or {}).get("x") is not None
+                     and math.hypot(o["position"]["x"] - p["x"], o["position"].get("z", 0.0) - p.get("z", 0.0)) <= _EXTRACT_SAME_M), None)
+        if twin is None:
+            rows.append(e)
+        else:
+            rows[twin] = dict(e, altNames=list(e.get("altNames") or []) + list(rows[twin].get("altNames") or []) + [rows[twin].get("name")])
+    return (dict(m, extracts=rows), len(only)) if only else (m, 0)
+
+
+_SEASON_MAPS: list = []  # [일반 문서, 시즌 문서, 합친 맵들]
+
+
+def _mode_maps(mode: str) -> dict:
+    """그 모드의 맵 표({맵 id: 맵}). 시즌은 일반 맵 자료에 시즌에만 있는 탈출구를 얹은 것 — 전체 지도·탈출구 목록·화면 읽기가 같은 줄을 쓴다."""
+    base = _doc("regular/maps") or {}
+    maps = base.get("maps") or {}
+    if mode != "pvp-season":
+        return maps
+    sdoc = _doc_soft("pvp-season/maps") or {}
+    if not sdoc.get("maps"):
+        return maps
+    if not (_SEASON_MAPS and _SEASON_MAPS[0] is base and _SEASON_MAPS[1] is sdoc):
+        by = {x.get("normalizedName"): x for x in sdoc["maps"].values() if isinstance(x, dict)}
+        got = {k: _with_mode_extracts(m, by[m.get("normalizedName")])[0] if m.get("normalizedName") in by else m for k, m in maps.items()}
+        _SEASON_MAPS[:] = [base, sdoc, got]
+    return _SEASON_MAPS[2]
+
+
+def _mode_loc(mode: str, lang: str) -> dict:
+    """맵 이름 번역표. 시즌은 일반 번역에 없는 이름만 시즌 번역으로 채운다."""
+    loc = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
+    return {**(_doc_soft(f"pvp-season/maps_{lang}") or _doc_soft("pvp-season/maps_en") or {}), **loc} if mode == "pvp-season" else loc
+
+
+def _same_place(rows: list, pos: dict, faction: str) -> Optional[dict]:
+    """우리 표에 손으로 더한 차량 탈출구 자리(대략)에 지도 자료의 차량 탈출구가 이미 있으면 그 줄."""
+    for e in rows:
+        p = e.get("p") or [e.get("x"), 0, e.get("z")]
+        if "V-Ex" in (e.get("en") or "") and e.get("faction") == faction and p[0] is not None and math.hypot(p[0] - pos["x"], p[2] - pos["z"]) <= 30.0:
+            return e
+    return None
 
 
 def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional[dict]:
@@ -3876,14 +3928,13 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     loc_en = _doc("regular/maps_en") or {}
     if season and m_mode:
         m, only = _with_mode_extracts(m, m_mode)
-        if only or m is m_mode:  # 일반 번역에 없는 이름만 시즌 번역으로 채운다(일반 번역이 우선)
-            loc_maps = {**(_doc_soft(f"pvp-season/maps_{lang}") or _doc_soft("pvp-season/maps_en") or {}), **loc_maps}
-            loc_en = {**(_doc_soft("pvp-season/maps_en") or {}), **loc_en}
+        if only or m is m_mode:
+            loc_maps, loc_en = _mode_loc(mode, lang), _mode_loc(mode, "en")
     doc = compact_map_features(m, loc_maps, loc_en, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
     have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
     for ex in extract_current.extra_extracts(slug, mode):
-        if extract_current.norm(ex["name"]) not in have:
+        if extract_current.norm(ex["name"]) not in have and not _same_place(doc.get("extracts") or [], ex["position"], ex["faction"]):
             p_ = ex["position"]
             doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
                                                    "faction": ex["faction"], "switch": False, "outline": []})
@@ -4147,7 +4198,8 @@ class RadarService:
                 try:
                     if not hinted_ and not exfil_banner(path_):
                         continue
-                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_), exfil_aliases(slug_, lang_))
+                    mode_ = _mode_doc((getattr(self, "_qmode", None) or ("", "regular"))[1])
+                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_, mode_), exfil_aliases(slug_, lang_, mode_))
                     log.info(f"[radar] 탈출구 목록 사진 {path_.name}{' (O 키 뒤)' if hinted_ else ''}: {slug_} 맞춤 {sorted(got)}")
                     if len(got) < 2:
                         continue  # 탈출구 안 '머무르십시오' 띠(하나만 보임) 등 — 목록으로 안 봄
@@ -4619,8 +4671,8 @@ class RadarService:
                         res["quest_keys_optional"] = quest_key_optional(active, lang, all_tasks(tasks_doc))  # 자동에서 뺀 '필수 아님' 열쇠와 이유
                 except Exception:  # noqa: BLE001
                     pass
-                res["targets"] = build_targets(maps_doc, slug, loc_maps, all_tasks(tasks_doc), loc_tasks,
-                                               active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang,
+                res["targets"] = build_targets(_mode_maps(jmode), slug, _mode_loc(jmode, lang), all_tasks(tasks_doc), loc_tasks,
+                                               active, pose, loc_en=_mode_loc(jmode, "en"), key_names=key_names, lang=lang,
                                                mode=jmode, party=self._party_show_ids(jmode))
                 res["party_quests"] = len({r.get("task") for r in res["targets"] if r.get("party")})  # 이 맵에 얹은 파티원 퀘스트 수
                 if story:

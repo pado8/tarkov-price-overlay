@@ -125,12 +125,28 @@ eq("확인 중 표시는 화면으로 못 본 줄에만: 등대 Passage to Shore
 eq("시내 UN 차량 탈출구는 두 이름 모두 같은 조건", [E.season_rule_for("streets-of-tarkov", n) for n in ("UN Primorsky V-Ex", "Primorsky Ave Taxi V-Ex")], [{"untar": True}, {"untar": True}])
 eq("조건 없는 탈출구·빈 이름은 None", [E.season_rule_for("streets-of-tarkov", n) for n in ("Collapsed Crane", "", None)], [None, None, None])
 _lh = lambda md: [x["en"] for x in R.map_features("lighthouse", "en", md)["extracts"] if "V-Ex" in x["en"]]
-eq("등대 차량 탈출구: 시즌에만 시즌 이름으로, PvE 는 옛 이름, 일반은 없음", [_lh("pvp-season"), _lh("pve"), _lh("regular")], [["UN Road to Reserve V-Ex"], ["Road to Military Base V-Ex"], []])
-eq("등대 차량 탈출구에 UN 조건", next(x.get("rules") for x in R.map_features("lighthouse", "en", "pvp-season")["extracts"] if x["en"] == "UN Road to Reserve V-Ex"), {"untar": True})
+# 지도 자료에 등대 차량 탈출구가 있으면 그 이름 한 줄, 없으면 우리 표의 줄(일반은 표에도 없음)
+_lh_doc = any("V-Ex" in (R._loc(R._doc("regular/maps_en") or {}, e.get("name"), "") or "") for x in ((R._doc("regular/maps") or {}).get("maps") or {}).values() if x.get("normalizedName") == "lighthouse" for e in x.get("extracts") or [])
+eq("등대 차량 탈출구: 모드마다 한 줄", [_lh("pvp-season"), _lh("pve"), _lh("regular")],
+   [["UN Road to Reserve V-Ex"], ["Road to Reserve V-Ex"], ["Road to Reserve V-Ex"]] if _lh_doc else [["UN Road to Reserve V-Ex"], ["Road to Military Base V-Ex"], []])
+_vx = {"customs": "Dorms V-Ex", "woods": "Bridge V-Ex", "shoreline": "Road to North V-Ex", "interchange": "Power Station V-Ex", "ground-zero": "Police Cordon V-Ex", "streets-of-tarkov": "V-Ex", "lighthouse": "V-Ex"}
+eq("차량 탈출구는 모든 맵·모드에서 한 줄, 시즌은 UN 이름", [(s_, md, n_) for s_ in _vx for md in ("regular", "pve", "pvp-season")
+   for n_ in [[x["en"] for x in R.map_features(s_, "en", md)["extracts"] if "V-Ex" in x["en"]]] if len(n_) > 1 or (md == "pvp-season" and not (n_ and n_[0].startswith("UN ")))], [])
+eq("시즌 차량 탈출구에 UN 조건", [s_ for s_ in _vx if not any((x.get("rules") or {}).get("untar") for x in R.map_features(s_, "en", "pvp-season")["extracts"] if "V-Ex" in x["en"])], [])
+_a = {"name": "vex", "faction": "pmc", "position": {"x": 1.0, "y": 0.0, "z": 1.0}}
+_b = {"name": "vex_UN", "faction": "pmc", "position": {"x": 1.0, "y": 0.0, "z": 1.0}}
+_g = {"name": "gate", "faction": "pmc", "position": {"x": 1.0, "y": 0.0, "z": 2.0}}
+eq("모드 자료가 이름만 바꾼 줄은 그 모드 이름 한 줄, 옛 이름은 남김", [(e["name"], e.get("altNames")) for e in R._with_mode_extracts({"extracts": [_a]}, {"extracts": [_b]})[0]["extracts"]], [("vex_UN", ["vex"])])
+eq("모드 자료에도 그대로 있는 줄은 가까워도 합치지 않음", [e["name"] for e in R._with_mode_extracts({"extracts": [_g]}, {"extracts": [_g, _b]})[0]["extracts"]], ["gate", "vex_UN"])
+eq("등대 차량 탈출구에 UN 조건", next(x.get("rules") for x in R.map_features("lighthouse", "en", "pvp-season")["extracts"] if x["en"] == "UN Road to Reserve V-Ex").get("untar"), True)
 _wd = lambda md: sorted((x["name"], x["en"]) for x in R.map_features("woods", "en", md)["extracts"] if E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
 eq("삼림 북쪽 UN 탈출구: 시즌에는 화면 이름 한 줄(배낭 조건), 일반·PVE 는 원래 이름 한 줄", [_wd("pvp-season"), [e for _, e in _wd("regular")], [e for _, e in _wd("pve")]], [[("Abandoned UN Post", "UN Roadblock North")], ["UN Roadblock North"], ["UN Roadblock North"]])
-_md, _en = R._doc("regular/maps"), R._doc("regular/maps_en")
-_bt = lambda md: sorted((x["name"], x["en"]) for x in R.build_targets((_md.get("data") or _md).get("maps") or _md, "woods", _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=_en, mode=md)
+_en = R._doc("regular/maps_en")
+def _tl(s_, md):
+    return sorted(x["en"] for x in R.build_targets(R._mode_maps(md), s_, _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=R._mode_loc(md, "en"), mode=md) if x["kind"] == "extract" and "V-Ex" in x["en"])
+eq("탈출구 목록의 차량 탈출구 = 지도", [(s_, md) for s_ in _vx for md in ("regular", "pve", "pvp-season") if _tl(s_, md) != sorted(x["en"] for x in R.map_features(s_, "en", md)["extracts"] if "V-Ex" in x["en"])], [])
+eq("시즌 화면의 UN 차량 탈출구 이름을 읽음", R.match_exfils(["EXFIL01 UN Dorms V-Ex"], R.exfil_names("customs", "pvp-season"), R.exfil_aliases("customs", "en", "pvp-season")), {"UN Dorms V-Ex"})
+_bt = lambda md: sorted((x["name"], x["en"]) for x in R.build_targets(R._mode_maps(md), "woods", _en, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=R._mode_loc(md, "en"), mode=md)
                          if x["kind"] == "extract" and E.norm(x["en"]) in ("abandonedunpost", "unroadblocknorth"))
 eq("탈출구 목록도 지도와 같은 줄", [_bt("pvp-season"), _bt("regular"), _bt("pve")], [_wd("pvp-season"), _wd("regular"), _wd("pve")])
 eq("시즌 여는 시각: 해안선 Railway Bridge 10분 · 인터체인지 15분 · 그라운드 제로 15분", [E.season_rule_for(s_, n_) for s_, n_ in (("shoreline", "Railway Bridge"), ("interchange", "Railway Exfil"), ("ground-zero", "Emercom Checkpoint"))], [{"late_min": 10}, {"late_min": 15}, {"late_min": 15}])

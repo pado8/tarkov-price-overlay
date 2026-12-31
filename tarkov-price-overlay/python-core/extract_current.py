@@ -20,10 +20,11 @@ from typing import Optional
 ALIASES: dict[str, str] = {}
 # 게임 1.4.0.0 에서 영어 이름이 바뀐 탈출구(맵마다 다르다): {맵: {새 이름: 표의 이름}}. 같은 탈출구라 표의 진영을 그대로 쓴다.
 MAP_ALIASES: dict[str, dict[str, str]] = {
-    "customs": {"uncheckpoint": "crossroads"},
-    "woods": {"unroadblocksouth": "unroadblock", "unroadblocknorth": "northernunroadblock"},
-    "interchange": {"uncheckpoint": "emercomcheckpoint"},
-    "shoreline": {"uncheckpoint": "roadtocustoms"},
+    "customs": {"uncheckpoint": "crossroads", "undormsvex": "dormsvex"},
+    "woods": {"unroadblocksouth": "unroadblock", "unroadblocknorth": "northernunroadblock", "unbridgevex": "bridgevex"},
+    "interchange": {"uncheckpoint": "emercomcheckpoint", "unpowerstationvex": "powerstationvex"},
+    "ground-zero": {"unpolicecordonvex": "policecordonvex"},
+    "shoreline": {"uncheckpoint": "roadtocustoms", "unroadtonorthvex": "roadtonorthvex"},
     "lighthouse": {"uncheckpointnorth": "northerncheckpoint"},
     "streets-of-tarkov": {"unexpocheckpoint": "expocheckpoint", "unprimorskyvex": "primorskyavetaxivex", "cardinalparking": "cardinalapartmentcomplexparking"},
 }
