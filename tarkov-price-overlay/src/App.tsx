@@ -10902,8 +10902,8 @@ ${t.fleaFeeHint}`}
                     </div>
                   )}
                   {region.show24hRange &&
-                    (result.flea_low_24h != null ||
-                      result.flea_high_24h != null) && (
+                    result.flea_low_24h != null &&
+                    result.flea_high_24h != null && (
                       <div className="price sub-price">
                         <span className="label">{t.fleaRange24}</span>
                         <span className="value sub-value">
