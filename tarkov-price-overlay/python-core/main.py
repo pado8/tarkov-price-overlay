@@ -59,7 +59,6 @@ from pydantic import BaseModel, Field
 
 from capture import capture_region
 from ocr import (
-    _get_reader,
     is_price_or_status_line,
     recognize_text_fragments,
     strip_price_tail,
@@ -84,8 +83,6 @@ from tarkov_api import (
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    print("[startup] warming up OCR reader (ko+en)...")
-    _get_reader(("ko", "en"))  # loads models once so first /lookup is fast
     print("[startup] starting price-cache background refresher...")
     start_background_refresher()
     print("[startup] starting quest log watcher...")
@@ -1303,11 +1300,7 @@ def _capture_and_lookup(
     _tm_add("a", 1)
     # Ground labels sit on the game world, not a dark tooltip panel, so the
     # tooltip-background filter would wrongly drop them — skip it for ground.
-    # OCR language set follows the game-client language. The Russian client
-    # shows Cyrillic item names; EasyOCR can't mix Korean + Cyrillic in one
-    # reader, so use ("ru","en") for the RU client and ("ko","en") otherwise
-    # (English client names are Latin and read fine with the ko+en reader).
-    ocr_langs = ("ru", "en") if lang == "ru" else ("ko", "en")
+    ocr_langs = (lang, "en") if lang in ("ko", "ru") else ("en",)
     fragments = recognize_text_fragments(
         image, langs=ocr_langs, skip_bg_filter=(label == "ground"), mag_ratio=mag
     )
@@ -1348,7 +1341,7 @@ def _capture_and_lookup(
         return text, {"name": None}
 
     # Primary attempt: fuzzy-match the joined OCR text. This works whenever
-    # the capture box is tight around the tooltip — EasyOCR returns a few
+    # the capture box is tight around the tooltip — RapidOCR returns a few
     # lines, joining them produces a string very close to the catalog name.
     # allow_cold=False: cache-only — the many probes in this flow must not
     # each pay a GraphQL round trip (that multiplied into ~7s lookups).
@@ -1406,7 +1399,7 @@ def _capture_and_lookup(
     # longest source string wins — which is almost always the actual
     # tooltip text in EFT's layout.
     if price.get("name") is None and len(fragments) > 1:
-        # Original detection order = EasyOCR top-to-bottom, left-to-right,
+        # Original detection order = RapidOCR top-to-bottom, left-to-right,
         # which mirrors EFT's layout (the hovered item's own name line comes
         # first). Used as the tiebreak below. First occurrence wins on dupes.
         order: dict[str, int] = {}

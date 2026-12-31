@@ -413,8 +413,8 @@ def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
         crop = im.crop((x0, y1, w, min(h, y1 + int(h * 0.45))))
     else:
         crop = im.crop((int(w * 0.55), 0, w, int(h * 0.5)))
-    langs = ("ko", "en") if lang == "ko" else ("en",)  # ko+en 은 앱 시작 때 이미 올라와 있다(main.py)
-    res = ocr._get_reader(langs).readtext(np.asarray(crop), detail=1, paragraph=False)
+    langs = ("ko", "en") if lang == "ko" else ("en",)
+    res = ocr.read_boxes(np.asarray(crop)[:, :, ::-1].copy(), langs)
     return _join_rows(res)
 
 
