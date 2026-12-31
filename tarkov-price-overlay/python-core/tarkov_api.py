@@ -1441,6 +1441,7 @@ def _finish_install(lang: str, game_mode: str, by_name: dict[str, dict], source:
     """정규화 색인을 만들고 메모리 캐시에 설치. 네트워크 갱신(_install_catalog)과 디스크 복원(load_snapshots)이 같이 쓴다."""
     # 별칭표(data/item_alias.json): 게임 툴팁 표기가 카탈로그 이름과 다른 아이템('Wires 전선' ↔ '전선 묶음 (Bundle of
     # wires)'). 두 경로가 다 여기를 지나므로 스냅샷 복원 때도 붙는다. 기존 이름(전체·짧은 이름)은 절대 덮지 않는다.
+    _ammo_index_cache.pop((lang, game_mode), None)
     aliases = _item_aliases().get(lang) or {}
     if aliases:
         by_id = {e.get("id"): e for e in by_name.values() if e.get("id")}
@@ -1751,6 +1752,143 @@ def _prefix_candidates(item_name: str, cache: dict, lang: str, game_mode: str) -
     return [n for n in cache if n not in half_keys and n.lower().startswith(prefix_lower) and len(prefix_lower) >= 0.3 * len(n)]
 
 
+# ── 탄약 이름 맞추기 ─────────────────────────────────────────────
+# 탄 이름은 짧고 서로 비슷해 글자 수만 세는 퍼지로는 옆 칸 글자가 섞였을 때 다른 탄이 뽑힌다
+# ('특수 슬릇 9xigmm Pst (M62 GPS gzh' → 9x18mm PM PSO). 구경과 탄 이름 단어를 따로 견준다.
+_AMMO_CALIBERS = ("5.45x39", "5.56x45", "7.62x25", "7.62x39", "7.62x51", "7.62x54", "9x18", "9x19", "9x21", "9x39", "4.6x30",
+                  "5.7x28", "5.8x42", "6.8x51", "9.3x64", "12.7x55", "12.7x33", "12.7x99", "20x1", "23x75", "26x75", "40x46")
+_OCR_DIGIT = {"0": "0oOdD", "1": "1iIl|!", "2": "2zZ", "3": "3", "4": "4", "5": "5sS", "6": "6bG", "7": "7", "8": "8Bg", "9": "9gq"}
+
+
+def _caliber_re(cal: str) -> re.Pattern:
+    body = "".join("[.,]?" if ch == "." else "[xXхХ×]" if ch == "x" else f"[{re.escape(_OCR_DIGIT[ch])}]" for ch in cal)
+    return re.compile(rf"(?<![0-9A-Za-zА-Яа-яЁё.]){body}(?=\s?(?:mm|мм))")
+
+
+_CALIBER_RES = {c: _caliber_re(c) for c in _AMMO_CALIBERS}
+_CALIBER_SHAPE = re.compile(r"(?<![0-9A-Za-zА-Яа-яЁё.])[0-9oOdDiIl|!zZsSbBgGq.,]{1,5}[xXхХ×][0-9oOdDiIl|!zZsSbBgGq]{1,2}\s?(?:mm|мм)"
+                            r"(?:(?<=4mm)\s?R|(?<=4мм)\s?[RР])?")  # 7.62x54mm R 의 R 은 뒤 글자에 붙어 읽힌다('RT-46M')
+_AMMO_SPLIT = re.compile(r"[\s()\[\]{}]+")
+_AMMO_COUNT = re.compile(r"[(\[]([^()\[\]]*?)\s*(?:pcs|p[eE]s|rounds|발|штук|шт)", re.IGNORECASE)
+_AMMO_PACK = re.compile(r"\bpack\b|\bammo\b|\bp[ce]s\b|[탄단]약\s*(?:팩|상자)|пачка", re.IGNORECASE)
+_AMMO_NOISE = {_ocr_tie_key(w.translate(_CYR_LOOKALIKE)) for w in ("gzh", "gs", "гж", "гс", "ammo", "pack", "box", "탄약", "팩", "상자", "Пачка", "патронов")}
+_ammo_index_cache: dict[tuple[str, str], tuple[int, int, list[tuple]]] = {}
+
+
+def _ammo_word(w: str) -> str:
+    return _ocr_tie_key(w.translate(_CYR_LOOKALIKE))
+
+
+def _text_calibers(text: str) -> set[str]:
+    """글에서 읽히는 구경들 — 'g' 는 8·9 둘 다로 읽히므로('9xigmm') 여럿일 수 있다."""
+    return {c for c, r in _CALIBER_RES.items() if r.search(text)}
+
+
+_CALIBER_FOLD = str.maketrans("oOdDiIl|!zZsSbBGgqXхХ×", "0000" "11111" "22" "55" "88" "6" "99" "xxxx")
+
+
+def _near_calibers(text: str) -> set[str]:
+    """글의 구경과 숫자가 한 자리만 다르거나 같은 구경들. 숫자가 빠져 길이가 다르면 가릴 수 없어 전부."""
+    m = _CALIBER_SHAPE.search(text)
+    if not m:
+        return set(_AMMO_CALIBERS)
+    d = re.sub(r"[^0-9x]", "", m.group(0).translate(_CALIBER_FOLD))
+    known = {c: c.replace(".", "") for c in _AMMO_CALIBERS}
+    if not any(len(k) == len(d) for k in known.values()):
+        return set(_AMMO_CALIBERS)
+    near = {c for c, k in known.items() if len(k) == len(d) and sum(x != y for x, y in zip(k, d)) <= 1}
+    return near or {c for c, k in known.items() if k.split("x")[0] == d.split("x")[0]}  # 없는 구경('5.56x39') — 앞 숫자가 같은 것
+
+
+def _ammo_parts(name: str) -> tuple[frozenset, bool, str]:
+    """(탄 이름 단어들, 상자인가, 상자의 개수) — 구경·gzh·'탄약 팩' 같은 공통 글자는 뺀다."""
+    m = _AMMO_COUNT.search(name)
+    pack = bool(_AMMO_PACK.search(name))
+    body = _CALIBER_SHAPE.sub(" ", _AMMO_COUNT.sub(" ", name) if m else name, count=1)
+    words = frozenset(w for w in map(_ammo_word, _AMMO_SPLIT.split(body)) if w and w not in _AMMO_NOISE)
+    return words, pack, _ammo_word(m.group(1)) if m else ""
+
+
+def _ammo_index(cache: dict, lang: str, game_mode: str) -> list[tuple]:
+    """[(이름, 구경, 단어들, 상자인가, 개수)] — 목록이 새로 설치되면 다시 만든다."""
+    got = _ammo_index_cache.get((lang, game_mode))
+    if got and got[:2] == (id(cache), len(cache)):
+        return got[2]
+    rows = []
+    for n, e in list(cache.items()):
+        if not e.get("caliber"):
+            continue
+        cals = _text_calibers(n)
+        if len(cals) == 1:
+            words, pack, count = _ammo_parts(n)
+            if words:
+                rows.append((n, next(iter(cals)), words, pack, count))
+    _ammo_index_cache[(lang, game_mode)] = (id(cache), len(cache), rows)
+    return rows
+
+
+def _ammo_run(text: str) -> frozenset:
+    """구경 바로 뒤에 이어지는 단어들(gzh·괄호 앞까지) — 뒤에 섞인 옆 칸 글자를 뺀 탄 이름."""
+    m = _CALIBER_SHAPE.search(text)
+    out = []
+    for w in re.split(r"[(\[{]", text[m.end():])[0].split() if m else ():
+        k = _ammo_word(w)
+        if k in _AMMO_NOISE:
+            break
+        out.append(k)
+    return frozenset(out)
+
+
+def _ammo_fit(rows: list[tuple], cals: set[str], words: frozenset, pack: bool, count: str) -> tuple | None:
+    """구경이 cals 안이고 탄 이름 단어가 words 에 모두 있는 것 중 가장 많이 맞는 하나. 없으면 None, 여럿이라 못 가르면 ()."""
+    fit = [r for r in rows if r[1] in cals and r[3] == pack and r[2] <= words]
+    size = max((sum(map(len, r[2])) for r in fit), default=0)
+    fit = [r for r in fit if sum(map(len, r[2])) == size]
+    if pack and len(fit) > 1:
+        fit = [r for r in fit if r[4] == count]
+    elif not fit:
+        return None
+    return fit[0] if len(fit) == 1 else ()
+
+
+def _ammo_pick(text: str, rows: list[tuple], cals: set[str]) -> str | None:
+    """글에 단어가 그대로 다 있는 탄. 구경 한 자리만 다른 쪽이 단어를 더 많이 설명하면 그쪽
+    ('9x19mm PM PSO' → 9x18mm PM PSO: 9x19 에는 PM 이 없다)."""
+    if not cals:
+        return None
+    words, pack, count = _ammo_parts(text)
+    near = _near_calibers(text) | cals
+    for ws in (_ammo_run(text), words):
+        got = _ammo_fit(rows, cals, ws, pack, count)
+        wide = _ammo_fit(rows, near, ws, pack, count)
+        if got and wide and got[2] < wide[2]:
+            return wide[0]
+        if got is not None:
+            return got[0] if got else None
+    return None
+
+
+def _ammo_supported(text: str, row: tuple) -> bool:
+    """탄 이름 단어가 하나하나 글에 (한두 글자 틀리게라도) 있는가. 글이 이름의 앞부분뿐이면 있는 것으로 본다."""
+    words = _ammo_parts(text)[0]
+    if words and words <= row[2]:
+        return True
+    return all(any(difflib.SequenceMatcher(None, w, t).ratio() >= 0.5 for t in words) for w in row[2])
+
+
+def _ammo_check(text: str, hit: str, rows: list[tuple], cals: set[str]) -> str | None:
+    """퍼지가 고른 이름 확인. 구경이 다르거나 글에 없는 단어가 든 탄이면 한 자리만 다른 구경에서 다시 찾고, 없으면 None."""
+    row = next((r for r in rows if r[0] == hit), None)
+    if row is None:
+        return None if cals and _AMMO_PACK.search(hit) else hit
+    near = _near_calibers(text)
+    if row[1] in (cals or near) and _ammo_supported(text, row):
+        return hit
+    words, pack, count = _ammo_parts(text)
+    got = _ammo_fit(rows, near, _ammo_run(text), pack, count) or _ammo_fit(rows, near, words, pack, count)
+    return got[0] if got else None
+
+
 def _cache_lookup(
     item_name: str, lang: str, game_mode: str, matched_from: str | None
 ) -> dict | None:
@@ -1800,6 +1938,17 @@ def _cache_lookup(
         if entry is not None:
             print(f"[cache] token-set: {item_name!r} -> {entry['name']!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "f"}  # 정규화(단어 묶음)
+
+    ammo_rows: list[tuple] = []
+    ammo_cals: set[str] = set()
+    if _CALIBER_SHAPE.search(item_name):  # '9x19mm' 처럼 mm 가 붙은 구경 = 탄 이름(총·탄창 이름에는 mm 가 없다)
+        ammo_rows = _ammo_index(cache, lang, game_mode)
+        ammo_cals = _text_calibers(item_name)
+        hit = _ammo_pick(item_name, ammo_rows, ammo_cals)
+        entry = cache.get(hit) if hit else None
+        if entry is not None:
+            print(f"[cache] ammo: {item_name!r} -> {hit!r}")
+            return {**entry, "matched_from": matched_from or item_name, "match_kind": "p"}
 
     # Fuzzy match against cached names. Re-use the pre-built names list
     # populated by _refresh_one() so we don't rebuild list(cache.keys())
@@ -1862,14 +2011,17 @@ def _cache_lookup(
         print(f"[cache] fuzzy too long for {matches[0]!r}: {item_name!r}")
         matches = []
     if matches:
-        hit = matches[0]
+        hit = _ammo_check(item_name, matches[0], ammo_rows, ammo_cals) if ammo_rows else matches[0]
         # cache.get (not cache[hit]): the names list and the price cache can
         # drift out of sync across a refresh generation — names is published
         # with the full catalog while a cold-path lookup backfills only one
         # price entry, so fuzzy can hit a name not yet in `cache`. A bare
         # subscript would KeyError → /lookup 500 (and poison every fuzzy
         # lookup until the next refresh). Miss → fall through to prefix/cold.
-        entry = cache.get(hit)
+        entry = cache.get(hit) if hit else None
+        if entry is None and ammo_rows:
+            print(f"[cache] ammo rejected: {item_name!r} -> {matches[0]!r}")
+            return None
         if entry is not None:
             print(f"[cache] fuzzy: {item_name!r} -> {hit!r}")
             return {**entry, "matched_from": matched_from or item_name, "match_kind": "p"}  # 퍼지
@@ -1879,6 +2031,8 @@ def _cache_lookup(
     # 엄격하게: 단어 2개 이상·8자 이상만, 기준 0.8, 1·2등이 0.05 안이면 모호해서 안 고른다.
     if n_chars >= 8 and len(item_name.split()) >= 2:
         hit = _token_sort_match(item_name, names)
+        if hit is not None and ammo_rows:
+            hit = _ammo_check(item_name, hit, ammo_rows, ammo_cals)
         if hit is not None:
             entry = cache.get(hit)
             if entry is not None:
