@@ -1267,6 +1267,8 @@ type LookupResult = {
   raw_text: string;
   item_id: string | null;
   timing?: LookupTiming | null; // 단계별 시간(ms): w 툴팁 대기·c 캡처·o OCR·m 매칭·a 읽은 상자 수
+  tip_seen?: boolean | null; // 판정이 꺼진 PC 에서 고정 대기 동안 툴팁을 봤는지
+  tip_bg?: number | null; // 읽었는데 판정이 놓친 툴팁의 바탕 밝기(0~255)
   tooltip_wait?: string | null; // F2 툴팁 대기 결과(사이드카) — 'waited_none' 인데 성공 = 판정이 놓쳐 0.6초 손해
   mon?: number[] | null; // 조회 때 커서가 있는 모니터 [가로, 세로](물리 픽셀) — 상자 어긋남 통계(bxm·bxf)
   scan?: { found: number; dx?: number; dy?: number; w?: number; h?: number; blk?: number; wm?: string; over?: number } | null; // 상자가 빗나갔을 때 커서 주변에서 툴팁을 찾은 결과·실패 원인
@@ -7352,6 +7354,7 @@ function App() {
               setRegion((prev) => ({ ...prev, ...box }));
             }
           }
+          if (data.tooltip_wait === "off" && data.tip_seen) dailyAdd("tws"); // 판정이 꺼진 상태인데 툴팁을 본 조회 — 이어서 3번이면 다시 켜진다
           if (data.item_name == null) {
             // "share_" = 게임 스크린샷 키와 공유 중인 누름 — 인벤토리 밖에서 누른 게 대부분이라
             // 대시보드의 '캡처 영역 빗나감(empty)' 비율에 섞이지 않게 따로 표시
@@ -7393,6 +7396,7 @@ function App() {
             dailyStages(data.timing);
             if (data.tooltip_wait === "waited_none") dailyAdd("twn"); // 툴팁이 떠 있었는데 판정이 놓쳐 끝까지 기다린 성공 조회
             if (data.tooltip_wait === "off") dailyAdd("two"); // 이 PC 에선 판정이 계속 빗나가 대기를 끈 상태의 성공 조회(자가 보정)
+            if (typeof data.tip_bg === "number") dailySample("tbg", data.tip_bg); // 판정이 놓친 툴팁의 바탕 밝기(중앙값) — 판정 기준이 안 맞는 화면을 가린다
             if (data.tooltip_wait === "nospace") dailyAdd("tns"); // '공간 부족 (아이템)' 띠에서 바로 찾은 조회(툴팁 대기 없이)
           }
         } catch (e) {

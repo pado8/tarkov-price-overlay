@@ -59,14 +59,19 @@ export function shotAction(o: { wideMode: boolean; passthrough: boolean; lookupI
 /** 못 찾음 통계 분류(lookup_nomatch detail) — 대시보드가 '캡처 빗나감'과 '읽었는데 매칭 실패'를 가르는 기준.
  *   empty    = 아무 글자도 못 읽음(캡처 영역이 툴팁을 벗어남·툴팁 없는 곳에서 누름)
  *   junk     = 글자 조각만(3자 미만·문자 없음) — 캡처가 툴팁 가장자리만 스침
+ *   not_item = 게임이 띄운 안내 글(퀘스트에 필요한 아이템 표시·구매 확인·조건 안내 등) — 아이템 이름이 아니라 찾을 수 없는 게 맞다
  *   no_match = 이름으로 보이는 글자를 읽었지만 카탈로그에 없음(오독·별칭 누락·새 아이템)
  * 라틴·한글만 '글자'로 치면 러시아어 클라(키릴)·중국어 클라(한자)에서 읽은 이름이 전부 junk 로 떨어진다 —
  *   진짜 오독이 '캡처 영역 문제'로 잘못 집계된다. 키릴(U+0400~04FF)·한자(U+4E00~9FFF)도 글자로 본다.
  *   한자 이름은 2자(钥匙 등)도 흔해 최소 길이를 2 로 둔다. */
+// 아이템 이름에는 나오지 않는 안내 문장만(받침이 틀리게 읽힌 꼴 포함). 한 낱말짜리('보상' 등)는 아이템과 헷갈릴 수 있어 넣지 않는다.
+const NOT_ITEM = /레이\s*드\s*(안\s*)?에\s*서\s*발\s*견|조건이 충족|구매하시|재입고|아이템[을올]? ?(구매|받게)|제한[됨독]:|일 미만 남음|초 남음|found in raid|conditions? (are|is) not met|locked items can|pinned items will/i;
+
 export function nomatchCategory(raw?: string | null): string {
   const t = (raw || "").trim();
   if (!t) return "empty";
   if (isUnexaminedText(t)) return "unexamined";
+  if (NOT_ITEM.test(t)) return "not_item";
   const minLen = /[一-鿿]/.test(t) ? 2 : 3;
   if (t.length < minLen || !/[a-zA-Z가-힣Ѐ-ӿ一-鿿]/.test(t)) return "junk";
   return "no_match";
