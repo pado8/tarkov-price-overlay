@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { syncManualStarted, onManualStartedChange, clearManualStarted } from "./manualStarted";
 import { QUEST_IDS_RENAMED_EVT } from "./questIdRename";
 import { PYTHON_API, enginePort, DEFAULT_ENGINE_PORT } from "./engine";
@@ -3041,6 +3041,8 @@ function App() {
       localStorage.setItem(RADAR_MAP_ALPHA_KEY, String(v));
     } catch {}
   };
+  const [mapOnly, setMapOnly] = useState(false);
+  const wideRectKey = mapOnly ? "tarkov.mapOnly.rect" : WIDE_RECT_KEY;
   const [wideMode, setWideMode] = useState<boolean>(() => localStorage.getItem(WIDE_KEY) === "1");
   // 나란히 보기를 켜고 끌 때(앱을 나란히로 시작할 때 포함) 창 크기가 바뀔 때까지 내용을 감춘다 — 감추지 않으면 창이 아직
   // 작은 카드 크기(세로가 더 김)일 때 한 프레임이 '세로 모니터용 위아래 배치'로 그려졌다가 바뀌어 번쩍인다.
@@ -3084,6 +3086,12 @@ function App() {
     if (pipActive) miniReturnRef.current = false; // 작은 지도로 돌아옴(또는 스크린샷으로 다시 열림)
     if (pipActive) miniAutoHiddenRef.current = false; // 어떤 길로든 미니맵이 다시 떴으면 '우리가 숨긴 것' 표시를 푼다
   }, [pipActive]);
+  const [objectiveHost, setObjectiveHost] = useState<HTMLDivElement | null>(null);
+  const objectiveRef = useRef<HTMLDivElement | null>(null);
+  const mountObjectives = useCallback((el: HTMLDivElement | null) => {
+    objectiveRef.current = el;
+    setObjectiveHost(el);
+  }, []);
   const paneRef = useRef<HTMLDivElement>(null);
   const wideResizeRef = useRef<HTMLDivElement>(null);
   // 세로 모니터(높이 > 폭)에서 나란히 모드 = 카드 위·지도 아래 전체 폭·목록은 지도 밑
@@ -4494,7 +4502,8 @@ function App() {
     const cardEl = cardRef.current;
     if (!cardEl) return false;
     const rect = cardEl.getBoundingClientRect();
-    if (!(rect.width > 0 && rect.height > 0)) return false;
+    if (!paneRef.current && !(rect.width > 0 && rect.height > 0)) return false;
+    const objectiveRect = objectiveRef.current?.getBoundingClientRect();
     const paneRect = paneRef.current?.getBoundingClientRect() ?? null; // 지도 나란히 패널도 클릭을 받아야 한다
     const resizeRect = wideResizeRef.current?.getBoundingClientRect() ?? null;
     const g = winGeomRef.current;
@@ -4520,7 +4529,8 @@ function App() {
       cursor.x < winPos.x + Math.ceil((r.left + r.width) * dpr) + EDGE_PAD &&
       cursor.y >= winPos.y + Math.floor(r.top * dpr) - EDGE_PAD &&
       cursor.y < winPos.y + Math.ceil((r.top + r.height) * dpr) + EDGE_PAD;
-    const over = hit(rect) ||
+    const over = (rect.width > 0 && hit(rect)) ||
+      (!!objectiveRect && objectiveRect.height > 0 && hit(objectiveRect)) ||
       (!!paneRect && paneRect.width > 0 && hit(paneRect)) ||
       (!!resizeRect && resizeRect.width > 0 && hit(resizeRect));
     // 카드 위에서 누른 채 끄는 중이면 판정이 잠깐 '밖'으로 흔들려도 카드 위로 본다(모니터 넘겨 끌 때 창이 사라지지 않게)
@@ -4844,7 +4854,7 @@ function App() {
   }, [pipActive, miniSize]);
   // 나란히 보기와 함께 띄우는 미니맵 창 — 켜지면 저장한 미니맵 자리(없으면 나란히 창이 없는 모니터 오른쪽 위)에 포커스 없이 띄우고
   // 지도 데이터를 이벤트로 넘긴다(미니맵 창은 사이드카를 따로 부르지 않음). 꺼지면 숨김
-  const companionOn = (IS_MAIN_WINDOW && wideMode && miniWithWide && radarEnabled) || detachedOn;
+  const companionOn = (IS_MAIN_WINDOW && wideMode && !mapOnly && miniWithWide && radarEnabled) || detachedOn;
   const companionOnRef = useRef(companionOn);
   companionOnRef.current = companionOn;
   // 미니맵을 잠깐 가리는 단축키: 본 창 미니맵·나란히와 함께 띄운 미니맵 창의 그림만 감춘다(창·자동 숨김 상태는 그대로).
@@ -5168,14 +5178,14 @@ function App() {
             const pt = filled && mons.some((m) => m.position.x === filled.x && m.position.y === filled.y) ? filled : (JSON.parse(prevRaw) as { x: number; y: number });
             mon = mons.find((m) => pt.x >= m.position.x && pt.x < m.position.x + m.size.width && pt.y >= m.position.y && pt.y < m.position.y + m.size.height) ?? null;
           } catch {}
-          if (!mon) mon = await currentMonitor();
+          if (mapOnly || !mon) mon = await currentMonitor();
           if (dead) return;
           wideSaveArmedAtRef.current = Date.now() + 1500; // 켜는 순간의 이동·크기 변경은 '사용자가 바꾼 크기'가 아니다
           await win.setMinSize(new LogicalSize(WIDE_MIN_W, WIDE_MIN_H)).catch(() => {});
           // 나란히에서만 최대화 허용 — 모니터 위로 끌어 올리는 Windows 스냅이 '모니터 채우기'가 된다(아래 save 가 받음).
           // 보통 모드는 tauri.conf maximizable=false(최대화되면 내용 높이 로직이 되돌려 커졌다 줄어드는 현상)
           await invoke("set_maximizable_keep_visible", { maximizable: true }).catch(() => {}); // F2 로 띄운 창이 숨지 않게 셸이 다시 보이게 한다
-          const saved = await savedWideRect();
+          const saved = mapOnly ? null : await savedWideRect();
           if (dead) return;
           if (saved) {
             await win.setPosition(new PhysicalPosition(saved.x, saved.y));
@@ -5183,8 +5193,9 @@ function App() {
             log(`wide: on (saved ${saved.w}x${saved.h} @ ${saved.x},${saved.y})`);
           } else {
             if (mon) {
-              await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
-              await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
+              const area = mon.workArea ?? mon;
+              await win.setPosition(new PhysicalPosition(area.position.x, area.position.y));
+              await win.setSize(new PhysicalSize(area.size.width, area.size.height));
             }
             log(`wide: on (monitor ${mon?.name ?? "?"} ${mon?.size.width}x${mon?.size.height})`);
           }
@@ -5226,7 +5237,7 @@ function App() {
   const wideSaveArmedAtRef = useRef(0);
   const savedWideRect = async (): Promise<{ x: number; y: number; w: number; h: number } | null> => {
     try {
-      const r = JSON.parse(localStorage.getItem(WIDE_RECT_KEY) || "null");
+      const r = JSON.parse(localStorage.getItem(wideRectKey) || "null");
       if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite) || r.w < 200 || r.h < 150) return null;
       const mons = await availableMonitors();
       // 모니터 작업 영역(작업표시줄 제외) 안으로 맞춘다 — 창을 모니터 끝 너머로 끌어 저장하면(예: 1920 모니터에 폭 1951)
@@ -5240,18 +5251,39 @@ function App() {
       const { x, y, w, h } = fit;
       if (x !== r.x || y !== r.y || w !== r.w || h !== r.h) {
         log(`wide: saved rect ${r.w}x${r.h} @ ${r.x},${r.y} → clamped ${w}x${h} @ ${x},${y}`);
-        localStorage.setItem(WIDE_RECT_KEY, JSON.stringify({ x, y, w, h }));
+        localStorage.setItem(wideRectKey, JSON.stringify({ x, y, w, h }));
       }
       return { x, y, w, h };
     } catch {
       return null;
     }
   };
+  const [wideFilled, setWideFilled] = useState(false);
+  const readWideGeometry = async () => {
+    const win = getCurrentWindow();
+    const [mon, pos, size] = await Promise.all([currentMonitor(), win.outerPosition(), win.outerSize()]);
+    if (!mon || !wideModeRef.current) return;
+    const full = { x: mon.position.x, y: mon.position.y, w: mon.size.width, h: mon.size.height };
+    const wa = mon.workArea ?? mon;
+    const area = { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height };
+    const current = { x: pos.x, y: pos.y, w: size.width, h: size.height };
+    return { current, area, filled: rectFillsMonitor(current, [full, area], 8) };
+  };
   useEffect(() => {
     if (!wideMode) return;
     const win = getCurrentWindow();
     let timer = 0;
+    let iconTimer = 0;
+    const updateIcon = () => {
+      window.clearTimeout(iconTimer);
+      iconTimer = window.setTimeout(async () => {
+        const geometry = await readWideGeometry().catch(() => null);
+        if (geometry) setWideFilled(geometry.filled);
+      }, 100);
+    };
+    updateIcon();
     const save = () => {
+      updateIcon();
       if (Date.now() < wideSaveArmedAtRef.current) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(async () => {
@@ -5266,7 +5298,7 @@ function App() {
             return;
           }
           const [pos, size] = await Promise.all([win.outerPosition(), win.outerSize()]);
-          localStorage.setItem(WIDE_RECT_KEY, JSON.stringify({ x: pos.x, y: pos.y, w: size.width, h: size.height }));
+          localStorage.setItem(wideRectKey, JSON.stringify({ x: pos.x, y: pos.y, w: size.width, h: size.height }));
           // 모니터 작업 영역 밖으로 늘리거나 옮겼으면 바로 안쪽으로(손잡이가 화면 밖으로 나가지 않게)
           const c = await savedWideRect();
           if (c && (c.x !== pos.x || c.y !== pos.y || c.w !== size.width || c.h !== size.height)) {
@@ -5289,7 +5321,7 @@ function App() {
       scaleTimer = window.setTimeout(async () => {
         if (!wideModeRef.current) return;
         try {
-          const raw = JSON.parse(localStorage.getItem(WIDE_RECT_KEY) || "null");
+          const raw = JSON.parse(localStorage.getItem(wideRectKey) || "null");
           const mons = await availableMonitors();
           const areas = mons.flatMap((m) => {
             const wa = m.workArea ?? { position: m.position, size: m.size };
@@ -5313,6 +5345,7 @@ function App() {
     return () => {
       window.clearTimeout(timer);
       window.clearTimeout(scaleTimer);
+      window.clearTimeout(iconTimer);
       unMoved.then((f) => f()).catch(() => {});
       unResized.then((f) => f()).catch(() => {});
       unScale.then((f) => f()).catch(() => {});
@@ -5333,16 +5366,43 @@ function App() {
         log(`wide: resize drag failed ${String(err)}`);
       });
   };
+  const previousWide = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const toggleWideFill = async () => {
+    if (pinned || !wideModeRef.current) return;
+    try {
+      const win = getCurrentWindow();
+      const geometry = await readWideGeometry();
+      if (!geometry) return;
+      const { current, area, filled } = geometry;
+      if (!filled) {
+        previousWide.current = current;
+        await resetWideRect();
+        return;
+      }
+      const prev = previousWide.current;
+      const target = (prev && fitWideRect(prev, [area])) ?? {
+        x: area.x + Math.round(area.w * 0.1), y: area.y + Math.round(area.h * 0.1),
+        w: Math.round(area.w * 0.8), h: Math.round(area.h * 0.8),
+      };
+      wideSaveArmedAtRef.current = Date.now() + 400;
+      await win.setSize(new PhysicalSize(target.w, target.h));
+      await win.setPosition(new PhysicalPosition(target.x, target.y));
+      localStorage.setItem(wideRectKey, JSON.stringify(target));
+    } catch (err) {
+      log(`wide: toggle fill failed ${String(err)}`);
+    }
+  };
   const resetWideRect = async () => {
-    localStorage.removeItem(WIDE_RECT_KEY);
+    localStorage.removeItem(wideRectKey);
     wideSaveArmedAtRef.current = Date.now() + 1500;
     try {
       const win = getCurrentWindow();
       const mon = await currentMonitor();
       if (mon) {
         localStorage.setItem(WIDE_MON_KEY, JSON.stringify({ x: mon.position.x, y: mon.position.y }));
-        await win.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
-        await win.setSize(new PhysicalSize(mon.size.width, mon.size.height));
+        const area = mon.workArea ?? mon;
+        await win.setPosition(new PhysicalPosition(area.position.x, area.position.y));
+        await win.setSize(new PhysicalSize(area.size.width, area.size.height));
         log(`wide: reset to monitor ${mon.size.width}x${mon.size.height}`);
       }
     } catch {}
@@ -5367,7 +5427,21 @@ function App() {
     read();
     return () => ro.disconnect();
   }, [wideMode, sideWant, wideMapSide]);
+  const openMapOnly = () => {
+    if (radarMini || tourStep !== null) {
+      void openRadar(false);
+      return;
+    }
+    setShowSettings(false);
+    setHistoryVisible(false);
+    setWideSettling(true);
+    previousWide.current = null;
+    setMapOnly(true);
+    setWideMode(true);
+    reportEvent("radar_open");
+  };
   const toggleWide = () => {
+    setMapOnly(false);
     setWideSettling(true);
     setWideMode((v) => {
       try {
@@ -7847,7 +7921,7 @@ function App() {
     if ((e.target as Element).closest("button, input, select, a, textarea")) return;
     if (e.detail === 2) {
       // 더블클릭: 나란히 = 이 모니터 채우기(모서리 더블클릭과 같음) / 보통 = 카드 크기 초기화
-      if (wideModeRef.current) void resetWideRect();
+      if (wideModeRef.current) void toggleWideFill();
       else resetCardSize();
       return;
     }
@@ -7910,10 +7984,47 @@ function App() {
   // 지도가 열려 있으면 카드 폭을 지도 크기 + 카드 안쪽 여백(14×2 + 테두리 2)에 맞춰 넓힌다(사용자가 더 넓혔으면 그대로)
   // 설정이 열려 있으면 최소 360px — 긴 라벨·셀렉트·버튼 묶음이 좁은 카드에서 서로 밀어내지 않게
   // 미니맵 모드는 지도 크기 그대로(카드 기본 폭·사용자가 넓힌 폭 무시 — 카드 최소 폭에 막혀 미니맵이 안 줄어들지 않게)
-  const cardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
-  const stacked = wideMode && wideStacked(wideMapSide, portrait);
+  const standardCardW = miniOn ? `${miniSize}px` : `${Math.min(CARD_W_MAX, Math.max(cardWidth ?? Math.round((280 * region.fontSize) / FONT_DEFAULT), radarActive && !showSettings ? (radarWidth > 0 ? radarWidth : radarSize) + 30 : 0, showSettings ? 360 : 0))}px`; // 12-09: 최소 폭을 글자 크기에 비례시켰더니(16px → 443px) 설정창이 안 줄어듦 → 360 고정, 탭 이름은 줄바꿈(.settings-tabs)
+  const minimizeButton = (
+    <button
+      className="settings-btn"
+      aria-label={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
+      onClick={() => {
+        // Tear down React state before invoking the native hide so
+        // the preview-rect polling loop (which checks cardVisible
+        // & showSettings on every tick) stops *before* the Rust
+        // side hides its windows. Otherwise an in-flight tick can
+        // call show_preview_rect right after Rust hid them and the
+        // rectangles pop back into view. Reset showSettings too so
+        // a future re-show doesn't land in mid-edit state.
+        setCardVisible(false);
+        userLoweredRef.current = true;
+        loweredInRaidRef.current = raidStateRef.current === "raid";
+        setShowSettings(false);
+        setCaptureModalOpen(false);
+        // '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
+        if (showInTaskbar) {
+          dailyAdd("tbm");
+          window.setTimeout(() => invoke("hide_to_taskbar").catch(() => {}), 180); // 카드가 투명해진 뒤에
+        } else {
+          hideToTray();
+        }
+      }}
+      title={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
+      data-tour="hide"
+    >
+      {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로 */}
+      <Icon name="minimize" />
+    </button>
+  );
+  const stacked = wideMode && !mapOnly && wideStacked(wideMapSide, portrait);
+  // Match the 421px rail at 2560px, leaving room for the map on smaller displays.
+  const railWidth = cardWidth == null ? "clamp(300px, calc(240px + 7.07vw), 421px)" : standardCardW;
+  const cardW = wideMode && !stacked
+    ? `min(max(${showSettings ? 360 : CARD_W_MIN}px, ${railWidth}), 100vw - 360px)`
+    : standardCardW;
   return (
-    <div className={`overlay${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
+    <div className={`overlay${mapOnly ? " map-only" : ""}${wideMode ? " wide" : ""}${wideMode && wideMapSide === "left" ? " map-left" : ""}${stacked ? " stack" : ""}${stacked && wideMapOnTop(wideMapSide) ? " map-top" : ""}${wideMode && portrait ? " portrait" : ""}${pipActive ? " pip" : ""}${pipActive && peek.hidden ? " peeked" : ""}${dodging ? " dodge" : ""}${wideSettling ? " settling" : ""}`}
       // 세로 창 + 지도 위: 카드를 대상 목록 띠 왼쪽에 놓는 데 쓰는 값(App.css .map-top.portrait)
       style={wideMode ? ({ ["--wide-card-w" as string]: cardW, ["--side-h" as string]: sideH ? `${sideH}px` : undefined } as React.CSSProperties) : undefined}
     >
@@ -8038,7 +8149,7 @@ function App() {
                 className={`settings-btn${radarActive ? " active" : ""}`}
                 onClick={() => {
                   if (radarActive) setRadarActive(false);
-                  else void openRadar(false);
+                  else openMapOnly();
                 }}
                 title={t.radarOpen}
                 data-tour="map"
@@ -8085,36 +8196,7 @@ function App() {
                 <Icon name="pin" />
               </span>
             ) : (
-              <button
-                className="settings-btn"
-                aria-label={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
-                onClick={() => {
-                  // Tear down React state before invoking the native hide so
-                  // the preview-rect polling loop (which checks cardVisible
-                  // & showSettings on every tick) stops *before* the Rust
-                  // side hides its windows. Otherwise an in-flight tick can
-                  // call show_preview_rect right after Rust hid them and the
-                  // rectangles pop back into view. Reset showSettings too so
-                  // a future re-show doesn't land in mid-edit state.
-                  setCardVisible(false);
-                  userLoweredRef.current = true;
-                  loweredInRaidRef.current = raidStateRef.current === "raid";
-                  setShowSettings(false);
-                  setCaptureModalOpen(false);
-                  // '작업표시줄에 표시'를 따른다 — 켜져 있으면 작업표시줄에 남기고, 꺼져 있으면 트레이로
-                  if (showInTaskbar) {
-                    dailyAdd("tbm");
-                    window.setTimeout(() => invoke("hide_to_taskbar").catch(() => {}), 180); // 카드가 투명해진 뒤에
-                  } else {
-                    hideToTray();
-                  }
-                }}
-                title={showInTaskbar ? t.hideToTaskbarTitle : t.hideToTrayTitle}
-                data-tour="hide"
-              >
-                {/* 창 내리기(트레이) — 빨간 ✕ 는 '종료'로 읽혀서 최소화 기호 + 다른 버튼과 같은 금색으로 */}
-                <Icon name="minimize" />
-              </button>
+              !wideMode && minimizeButton
             )}
           </div>
         </div>
@@ -10207,6 +10289,7 @@ function App() {
               } catch {}
               void loadRadar();
             }}
+            headExtra={!miniOn && tourStep === null && <button className="settings-btn" title={t.mapWindowFill} aria-label={t.mapWindowFill} onClick={openMapOnly}><Icon name="expand" /></button>}
             onClose={() => setRadarActive(false)}
             size={radarSize}
             mini={miniOn}
@@ -10581,7 +10664,7 @@ function App() {
                 {!wideMode && !detachedOn && !radarActive && (
                   <button
                     className="link-btn"
-                    onClick={() => void openRadar(false)}
+                    onClick={openMapOnly}
                   >
                     {t.keyLocksShow}
                   </button>
@@ -11714,9 +11797,17 @@ ${t.fleaFeeHint}`}
           />
         )}
       </div>
+      {wideMode && !mapOnly && !stacked && (
+        <div ref={mountObjectives} className={`card objective-host${cardVisible ? "" : " card-hidden"}`}
+          style={{ "--card-fs": `${region.fontSize}px`, "--card-bg-alpha": region.bgOpacity / 100,
+            opacity: cardVisible ? Math.max(region.opacity, RADAR_MIN_OPACITY) / 100 : undefined } as React.CSSProperties} />
+      )}
       {wideMode && (
         <div
           ref={paneRef}
+          onMouseDown={(e) => {
+            if ((e.target as Element).closest(".radar-head") && !(e.target as Element).closest(".party")) onHeaderDown(e);
+          }}
           className={`card wide-pane${cardVisible ? "" : " card-hidden"}`} // 카드를 숨기면(토글·트레이) 패널도 함께
           style={{
             "--card-fs": `${region.fontSize}px`,
@@ -11754,6 +11845,22 @@ ${t.fleaFeeHint}`}
               } catch {}
               void loadRadar();
             }}
+            mapOnly={mapOnly}
+            onMini={mapOnly ? () => {
+              toggleWide();
+              pickRadarMini(true);
+              setRadarActive(true);
+            } : undefined}
+            capKeys={mapOnly ? ["tarkov.mapOnly.cap", "tarkov.mapOnly.capW"] : undefined}
+            objectiveHost={mapOnly ? undefined : stacked ? null : objectiveHost}
+            headExtra={!pinned && (
+              <>
+                {minimizeButton}
+                <button type="button" className="settings-btn" title={t.mapWindowFill} aria-label={t.mapWindowFill} onClick={() => void toggleWideFill()}>
+                  <Icon name={wideFilled ? "shrink" : "expand"} />
+                </button>
+              </>
+            )}
             onClose={toggleWide}
             size={paneSize}
             highlightKey={keyLocks ? result?.item_id ?? null : null}

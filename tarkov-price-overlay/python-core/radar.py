@@ -4678,9 +4678,19 @@ class RadarService:
                         res["quest_keys_optional"] = quest_key_optional(active, lang, all_tasks(tasks_doc))  # 자동에서 뺀 '필수 아님' 열쇠와 이유
                 except Exception:  # noqa: BLE001
                     pass
-                res["targets"] = build_targets(_mode_maps(jmode), slug, _mode_loc(jmode, lang), all_tasks(tasks_doc), loc_tasks,
+                tasks = all_tasks(tasks_doc)
+                res["targets"] = build_targets(_mode_maps(jmode), slug, _mode_loc(jmode, lang), tasks, loc_tasks,
                                                active, pose, loc_en=_mode_loc(jmode, "en"), key_names=key_names, lang=lang,
                                                mode=jmode, party=self._party_show_ids(jmode))
+                if any(r.get("task") for r in res["targets"]):
+                    mode = "pve" if jmode == "pve" else "regular"
+                    names = _doc_soft(f"{mode}/traders_{lang}") or {}
+                    if not names and lang != "en":
+                        names = _doc_soft(f"{mode}/traders_en") or {}
+                    for target in res["targets"]:
+                        trader = (tasks.get(target.get("task")) or {}).get("trader")
+                        if trader and isinstance(names, dict):
+                            target["trader_name"] = names.get(f"{trader} Nickname") or ""
                 res["party_quests"] = len({r.get("task") for r in res["targets"] if r.get("party")})  # 이 맵에 얹은 파티원 퀘스트 수
                 if story:
                     auto = story_auto_quests(game_mode) if story == "auto" else None
