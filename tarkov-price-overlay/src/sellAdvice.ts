@@ -76,6 +76,8 @@ export type AdviceQuest = {
   kappa: boolean;
   status: "started" | "completed" | "failed" | null;
   alternatives?: number | null;
+  /** 건네주지 않고 문만 여는 열쇠 — '퀘스트 제출' 줄에서 뺀다 */
+  openOnly?: boolean;
 };
 
 const isOpen = (q: AdviceQuest) =>

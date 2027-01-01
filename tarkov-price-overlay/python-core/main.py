@@ -435,6 +435,8 @@ class HideoutCraft(BaseModel):
     station_id: str = ""  # hideout station id — matches get_station_list ids
     level: int = 1
     duration_sec: int = 0
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 열리는 제작
+    editions: list[str] | None = None  # 이 게임 에디션에서만 되는 제작
     items: list[BarterRequiredItem] = []
 
 
@@ -444,6 +446,8 @@ class HideoutCraftUsing(BaseModel):
     station_id: str = ""
     level: int = 1
     duration_sec: int = 0
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 열리는 제작
+    editions: list[str] | None = None  # 이 게임 에디션에서만 되는 제작
     # 이 제작에 조회한 아이템이 몇 개 필요한지. 제작 소수(물 필터 0.66 = 내구도
     # 소모)는 실제 값이라 float 그대로.
     need_count: float | None = None
@@ -481,6 +485,7 @@ class BuyOffer(BaseModel):
     name: str  # trader name
     price: int  # RUB
     min_level: int = 1
+    task_unlock: TaskUnlockRef | None = None  # 퀘스트를 깨야 파는 물건
 
 
 class LookupResponse(BaseModel):
@@ -488,6 +493,8 @@ class LookupResponse(BaseModel):
     # F2 경로의 툴팁 대기 결과(present·waited_ok·waited_none·label·superseded·skip). 앱이 '끝까지 기다렸는데 성공'
     # (툴팁 판정이 놓쳐 0.6초 손해)을 하루 요약 twn 으로 센다 — 해상도별 판정 실패·응답 시간 상승 근거.
     tooltip_wait: str | None = None
+    tip_seen: bool | None = None  # 판정이 꺼진 PC(off)에서 고정 대기 동안 툴팁을 봤는지
+    tip_bg: int | None = None  # 읽었는데 판정이 놓친 툴팁의 바탕 밝기(0~255)
     # 통계: 응답 시간 단계별(ms) — w 툴팁 대기 · c 캡처 · o OCR · m 매칭 · a 읽은 상자 수. 앱이 하루 요약에 단계별 중앙값으로 싣는다
     timing: dict[str, int] | None = None
     # 통계: 조회 때 커서가 있는 모니터 크기 [가로, 세로](물리 픽셀). 앱이 저장된 캡처 상자가 이 모니터에 맞는지 하루 요약에
@@ -655,7 +662,7 @@ def _build_response(
         current_status = pvp_status
 
     def _unlock_ref(b: dict) -> TaskUnlockRef | None:
-        """Barter's quest gate + the player's progress on it. The quest id
+        """Barter's or craft's quest gate + the player's progress on it. The quest id
         comes straight from tarkov.dev (no normalization) so it indexes the
         same status dicts used_in_tasks already uses."""
         tu = b.get("task_unlock")
@@ -752,6 +759,7 @@ def _build_response(
                 name=b["name"],
                 price=b["price"],
                 min_level=b.get("min_level", 1),
+                task_unlock=_unlock_ref(b),
             )
             for b in price.get("buy_for", [])
         ],
@@ -782,6 +790,8 @@ def _build_response(
                 station_id=c.get("station_id", ""),
                 level=c.get("level", 1),
                 duration_sec=c.get("duration_sec", 0),
+                task_unlock=_unlock_ref(c),
+                editions=c.get("editions"),
                 items=[
                     BarterRequiredItem(
                         name=it["name"],
@@ -799,6 +809,8 @@ def _build_response(
                 station_id=c.get("station_id", ""),
                 level=c.get("level", 1),
                 duration_sec=c.get("duration_sec", 0),
+                task_unlock=_unlock_ref(c),
+                editions=c.get("editions"),
                 need_count=c.get("need_count"),
                 rewards=[
                     BarterRequiredItem(
@@ -1128,18 +1140,17 @@ TOOLTIP_WAIT_MAX_SEC = 0.6
 # = 판정이 놓침. 최근 12번(창) 중 마지막 4번이 전부 놓침이거나 8번 이상 중 3/4 이상이 놓침이면 이 PC 에선 판정을 쓰지 않는다
 # (상태 'off': 판정 대신 TOOLTIP_OFF_FIXED_SEC 만 고정으로 기다림 — 대기의 목적(툴팁 전에 눌러 칸 글자를 읽는 오독 방지)을
 # 절반쯤 지키면서 0.6초 상한은 피한다. 기다려서 뜨는 툴팁은 보통 0.3초쯤). 창을 쓰는 이유: 모니터를 바꾼 사용자가 예전 '맞음'
-# 누적 때문에 오래 못 끄지 않게. 꺼진 뒤에도 30번마다 한 번 판정만 돌려(기다리진 않음) 3번 맞으면 다시 켠다. 상태 폴더 tooltip_wait.json
-# 에 남겨 다음 실행도 바로 적용(TW_CALIB_VERSION 이 바뀌면 처음부터).
+# 누적 때문에 오래 못 끄지 않게. 꺼진 뒤에도 고정 대기 동안 판정을 돌려 보고, 툴팁이 보이면 바로 읽는다. 놓침 없이 3번 이어서 보이면
+# 다시 켠다(횟수도 저장 — 앱을 껐다 켜도 이어진다). 상태 폴더 tooltip_wait.json 에 남겨 다음 실행도 바로 적용(TW_CALIB_VERSION 이 바뀌면 처음부터).
 TW_CALIB_VERSION = 3  # 3 = 판정기 문턱 넓힘(tooltip_detect) — 예전 판정으로 배운 '끔'은 버리고 다시 배운다
 TW_WINDOW = 12
 TW_OFF_STREAK = 4
 TW_OFF_MIN_N = 8
 TW_OFF_RATIO = 0.75
-TW_PROBE_EVERY = 30
 TW_ON_HITS = 3
 TOOLTIP_OFF_FIXED_SEC = 0.3
 _tw_lock = threading.Lock()
-_tw = {"loaded": False, "off": False, "hist": "", "n_off": 0, "probe_hits": 0}  # hist = 최근 결과('h' 맞음·'m' 놓침), 오래된 것부터
+_tw = {"loaded": False, "off": False, "hist": "", "probe_hits": 0, "seen": None}  # hist = 최근 결과('h' 맞음·'m' 놓침), 오래된 것부터
 
 
 def _tw_path():
@@ -1157,6 +1168,7 @@ def _tw_load() -> None:
         if d.get("calib") == TW_CALIB_VERSION:
             _tw["off"] = bool(d.get("off"))
             _tw["hist"] = "".join(c for c in str(d.get("hist") or "") if c in "hm")[-TW_WINDOW:]
+            _tw["probe_hits"] = min(max(int(d.get("hits") or 0), 0), TW_ON_HITS - 1)
     except Exception:  # noqa: BLE001 — 없거나 깨졌으면 켜진 상태에서 시작
         pass
     if _tw["off"]:
@@ -1167,7 +1179,7 @@ def _tw_save() -> None:
     try:
         p = _tw_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(p, json.dumps({"calib": TW_CALIB_VERSION, "off": _tw["off"], "hist": _tw["hist"], "ts": int(time.time())}))
+        atomic_write_text(p, json.dumps({"calib": TW_CALIB_VERSION, "off": _tw["off"], "hist": _tw["hist"], "hits": _tw["probe_hits"], "ts": int(time.time())}))
         _tw["saved_hist"] = _tw["hist"]
     except Exception as e:  # noqa: BLE001
         print(f"[tooltip] calib save failed: {e!r}")
@@ -1179,11 +1191,21 @@ def _tw_is_off() -> bool:
         return _tw["off"]
 
 
+def _tw_seen() -> bool | None:
+    """판정이 꺼진 동안의 마지막 대기에서 툴팁을 봤는지."""
+    with _tw_lock:
+        return _tw["seen"]
+
+
 def _tw_learn(tip_state: str, found: bool, attempt: str | None) -> None:
     """조회가 끝난 뒤 판정이 맞았는지 배운다(응답 조립 _tw 에서 호출)."""
     with _tw_lock:
         _tw_load()
         if _tw["off"]:
+            # 읽었는데 판정은 못 봤으면 놓침 — 이어서 맞은 횟수를 처음부터
+            if tip_state == "off" and _tw["seen"] is False and found and attempt in ("primary", "mirror") and _tw["probe_hits"]:
+                _tw["probe_hits"] = 0
+                _tw_save()
             return
         if tip_state in ("present", "waited_ok"):
             _tw["hist"] = (_tw["hist"] + "h")[-TW_WINDOW:]
@@ -1197,7 +1219,6 @@ def _tw_learn(tip_state: str, found: bool, attempt: str | None) -> None:
         if h.endswith("m" * TW_OFF_STREAK) or (n >= TW_OFF_MIN_N and miss / n >= TW_OFF_RATIO):
             _tw["off"] = True
             _tw["probe_hits"] = 0
-            _tw["n_off"] = 0
             print(f"[tooltip] detector missed {miss}/{n} recent lookups on this PC - using a fixed {TOOLTIP_OFF_FIXED_SEC}s wait instead")
             _tw_save()
         elif n % 6 == 0 and h != _tw.get("saved_hist"):
@@ -1205,24 +1226,43 @@ def _tw_learn(tip_state: str, found: bool, attempt: str | None) -> None:
             _tw_save()
 
 
-def _tw_probe(tooltip_now) -> None:
-    """꺼진 동안 30번에 한 번 판정만 돌려 본다(기다리지 않음). 3번 맞으면 다시 켠다."""
-    with _tw_lock:
-        _tw["n_off"] += 1
-        if _tw["n_off"] % TW_PROBE_EVERY:
-            return
+def _tip_bg_level(box) -> int | None:
+    """상자에서 가장 넓은 어두운 밝기 — 판정이 놓친 툴팁의 바탕이 얼마나 밝은지 숫자 하나로 남긴다(그림·글자는 남기지 않음)."""
+    if box is None:
+        return None
     try:
-        seen = bool(tooltip_now())
-    except Exception:  # noqa: BLE001
-        return
+        import numpy as np
+
+        g = np.asarray(capture_region(*box))[..., :3].mean(axis=2).astype(np.uint8)
+        return int(np.bincount(g[g < 80], minlength=80).argmax()) if (g < 80).any() else None
+    except Exception:  # noqa: BLE001 — 통계용이라 실패해도 조회에는 영향 없음
+        return None
+
+
+def _tw_off_wait(tooltip_now, client_seq) -> str:
+    """판정이 꺼진 PC 의 대기 — 최대 TOOLTIP_OFF_FIXED_SEC. 그 안에 툴팁이 보이면 바로 읽고, 이어서 TW_ON_HITS 번 보이면 판정을 다시 켠다."""
+    deadline = time.perf_counter() + TOOLTIP_OFF_FIXED_SEC
+    seen = False
+    while True:
+        try:
+            seen = bool(tooltip_now())
+        except Exception:  # noqa: BLE001 — 판정이 안 되면 고정 대기만
+            pass
+        left = deadline - time.perf_counter()
+        if seen or left <= 0:
+            break
+        time.sleep(min(TOOLTIP_POLL_SEC, left))
+        if _lookup_superseded(client_seq):
+            return "superseded"
     with _tw_lock:
-        if not seen:
-            return
-        _tw["probe_hits"] += 1
-        if _tw["probe_hits"] >= TW_ON_HITS:
-            _tw.update(off=False, hist="", probe_hits=0)
-            print("[tooltip] detector sees tooltips again - wait back ON")
+        _tw["seen"] = seen
+        if seen:
+            _tw["probe_hits"] += 1
+            if _tw["probe_hits"] >= TW_ON_HITS:
+                _tw.update(off=False, hist="", probe_hits=0)
+                print("[tooltip] detector sees tooltips again - wait back ON")
             _tw_save()
+    return "off"
 
 
 def _wait_for_tooltip(attempts: list, client_seq) -> str:
@@ -1243,9 +1283,7 @@ def _wait_for_tooltip(attempts: list, client_seq) -> str:
         return any(has_tooltip(capture_region(*b)) for b in inv)
 
     if _tw_is_off():
-        _tw_probe(tooltip_now)  # 30번에 한 번만 캡처 1~2장(기다리진 않음)
-        time.sleep(TOOLTIP_OFF_FIXED_SEC)  # 판정 없이 짧게 고정 대기
-        return "off"
+        return _tw_off_wait(tooltip_now, client_seq)
 
     try:
         if tooltip_now():
@@ -1728,6 +1766,7 @@ class PeekRequest(BaseModel):
     mirror_x: int | None = None
     cursor_x: int | None = None
     cursor_y: int | None = None
+    prev_sig: str | None = None  # 직전에 자동으로 읽은 툴팁의 글자 모양 — 같으면 same=True
 
 
 @app.post("/autoscan/peek", dependencies=[Depends(_reject_foreign_origin)])
@@ -1738,17 +1777,23 @@ def autoscan_peek(req: PeekRequest):
 
     t0 = _t.perf_counter()
     try:
-        from tooltip_detect import has_tooltip
+        from tooltip_detect import has_tooltip, same_sig, text_sig
 
+        sig = None
         boxes = [(req.x, req.y, req.width, req.height)]
         if req.mirror_x is not None:
             boxes.append((req.mirror_x, req.y, req.width, req.height))
         if req.cursor_x is not None and req.cursor_y is not None:
             boxes = [_clamp_to_monitor(*b, req.cursor_x, req.cursor_y) for b in boxes]
-        hit = any(has_tooltip(capture_region(*b)) for b in boxes)
+        hit = False
+        for b in boxes:
+            image = capture_region(*b)
+            if has_tooltip(image):
+                hit, sig = True, text_sig(image)
+                break
     except Exception as e:  # noqa: BLE001 — 판정 실패는 '없음'(자동 조회만 안 일어남)
         return {"tooltip": False, "error": repr(e)[:160]}
-    return {"tooltip": hit, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+    return {"tooltip": hit, "sig": sig, "same": same_sig(sig, req.prev_sig), "ms": round((_t.perf_counter() - t0) * 1000, 1)}
 
 
 @app.get("/autoscan/status")
@@ -1960,7 +2005,12 @@ def _lookup_impl(req: CaptureRequest) -> LookupResponse:
         resp.scan = scan_info
         d = getattr(_tm, "d", None) or {}
         resp.timing = {"w": tip_ms, **{k: round(d.get(k, 0.0) * 1000) for k in ("c", "o", "m")}, "a": int(d.get("a", 0))}
-        _tw_learn(tip_state, resp.item_name is not None, resp.attempt)
+        found = resp.item_name is not None
+        if tip_state == "off":
+            resp.tip_seen = _tw_seen()
+        if found and resp.attempt in ("primary", "mirror") and (tip_state == "waited_none" or (tip_state == "off" and _tw_seen() is False)):
+            resp.tip_bg = _tip_bg_level(next((a[1:] for a in attempts if a[0] == resp.attempt), None))
+        _tw_learn(tip_state, found, resp.attempt)
         return resp
 
     # 공유 키(스크린샷 키와 같은 키)로 누른 것인데 툴팁·바닥 이름표가 없다 = 대부분 레이드 중 지도용 스크린샷. 여기서
@@ -2174,6 +2224,39 @@ def radar_keyspawns(item_id: str, lang: str = "ko", game_mode: str = "regular", 
 def radar_keylocks(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
     """시세로 조회한 아이템이 열쇠면 지금 맵에서 그 열쇠로 여는 잠긴 문·트렁크(거리·방향). 아니면 locks 빈 목록."""
     return get_radar().key_locks(item_id, lang, game_mode)
+
+
+@app.get("/radar/keyquests")
+def radar_keyquests(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
+    """조회한 열쇠가 퀘스트에 필요한지 — {state, quests[{…, task_status_by_mode, faction}]}. 카드의 판정 줄과 '퀘스트에 필요' 목록에 쓴다."""
+    from radar import key_quest_info, story_auto_quests
+    out = key_quest_info(item_id, lang, game_mode)
+    if not out["quests"]:
+        return out
+    tracker = get_tracker()
+    on = tracker.is_enabled()
+    status: dict[str, dict] = {}
+    for m, name in (("pvp", "regular"), ("pve", "pve"), ("season", "season")):
+        st = dict(tracker.all_status(name)) if on else {}
+        try:
+            import manual_quests
+
+            for q in manual_quests.get(m):
+                st.setdefault(q, "started")
+        except Exception:  # noqa: BLE001
+            pass
+        status[m] = st
+    story: dict[str, set] = {}
+    if on and any(q["story"] for q in out["quests"]):  # 스토리는 상태 기록이 없어 '진행 중'만 로그로 추정한다
+        cur = "pve" if game_mode == "pve" else "season" if game_mode == "pvp-season" else "pvp"
+        story[cur] = set(story_auto_quests(game_mode))
+    qf = faction.quest_factions()
+    for q in out["quests"]:
+        by = {m: (("started" if q["story"] in story.get(m, ()) else None) if q["story"] else st.get(q["id"] or "")) for m, st in status.items()}
+        q.update({"task_status_by_mode": by, "faction": qf.get(q["id"] or ""), "count": None, "fir": False,
+                  "task_status": by["pve" if game_mode == "pve" else "season" if game_mode == "pvp-season" else "pvp"],
+                  "alternatives": len(q["alts"]) + 1 if q["need"] == "any" else 1})
+    return out
 
 
 @app.get("/radar/map")
@@ -3043,6 +3126,10 @@ def quests_unknown() -> dict:
             known |= set(radar.all_tasks(radar._doc(f"{gm}/tasks") or {}))
         except Exception:  # noqa: BLE001
             pass
+    try:  # 시즌 문서에만 있는 퀘스트를 '없음'으로 보내지 않게(시즌 사이에는 문서가 없을 수 있다)
+        known |= set(radar.all_tasks(radar._doc_soft("pvp-season/tasks") or {}))
+    except Exception:  # noqa: BLE001
+        pass
     if not known:  # 퀘스트 문서를 못 받았으면 전부 '없음'으로 보일 테니 아무것도 안 낸다
         return {"rows": []}
     return {"rows": quest_unknown_rows(get_tracker().all_entries(), known, time.time())}

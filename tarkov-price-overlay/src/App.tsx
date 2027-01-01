@@ -13,6 +13,7 @@ import { readBackupData, applyBackupData, restorableCount, planProgress, BACKUP_
 import { QRCodeSVG } from "qrcode.react";
 import { T, dataLang, type Lang, type GameLang, type GameMode } from "./i18n";
 import { AUTO_MODE_KEY, followTarget, loadAutoMode, manualPickTurnsOff } from "./autoMode";
+import { type AutoRead, skipRepeat } from "./autoRepeat";
 import { useParty, setPartyRemoteOff, type PartyRec } from "./party";
 import { sameModeMembers, showPayload, type QuestList } from "./partyQuests";
 import { setStatSink, stat } from "./statBus";
@@ -37,6 +38,7 @@ import { cmpVersion } from "./version";
 import { decideUpdate } from "./updatePolicy";
 import { MINI_LABEL, MAPWIN_ON_KEY, MAPWIN_RECT_KEY, type MiniPayload, type MapWinAct } from "./MiniWindow";
 import { PEEK_OFF, peekModRecord, peekStep, type PeekEvent, type PeekMode, type PeekState } from "./miniPeek";
+import { keyMust, keyVerdict, mergeKeyQuests, type KeyMark, type KeyQuests } from "./keyQuests";
 import { sellAdvice, stillNeeded, WEAK_ALTERNATIVES, type AdviceQuest, type AdviceHideout } from "./sellAdvice";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { loadAlarms, saveAlarms, upsertAlarm, removeAlarm, evaluate, type Alarm } from "./priceAlarm";
@@ -757,6 +759,7 @@ function dailyRollover(): void {
   persistDaily();
 }
 /** 기능 사용 1회. key 는 짧게(hist·man·wide·pin·fb·don). */
+const keyVerdictSeen = new WeakSet<object>(); // 열쇠 판정 줄도 조회 결과마다 한 번만
 const sellAdvSeen = new WeakSet<object>(); // 판매 조언 노출을 조회 결과마다 한 번만 세려고
 
 function dailyAdd(key: string, n = 1): void {
@@ -1113,6 +1116,26 @@ type TaskUnlockRef = {
   };
 };
 
+// 퀘스트를 깨야 열리는 교환·제작인데 지금 보는 모드에서 아직 안 깬 것
+function questLocked(tu: TaskUnlockRef | null | undefined, mode: "pvp" | "pve" | "season"): boolean {
+  if (!tu) return false;
+  return (tu.status_by_mode ? tu.status_by_mode[mode] : tu.status) !== "completed";
+}
+
+function QuestLock({ tu, mode, lockHint, doneHint }: {
+  tu: TaskUnlockRef | null | undefined; mode: "pvp" | "pve" | "season"; lockHint: string; doneHint: string;
+}) {
+  if (!tu) return null;
+  const locked = questLocked(tu, mode);
+  return (
+    <span className={`barter-quest-lock${locked ? "" : " unlocked"}`} title={locked ? lockHint : doneHint}>
+      <Icon name={locked ? "lock" : "check"} /> {tu.name}
+    </span>
+  );
+}
+
+const editionName = (e: string) => ({ edge_of_darkness: "EoD", eod_tue_edition: "EoD+Unheard" } as Record<string, string>)[e] ?? e.replace(/_/g, " ");
+
 type Barter = {
   trader: string;
   level: number;
@@ -1120,7 +1143,7 @@ type Barter = {
   items: BarterRequiredItem[];
 };
 
-type TaskRef = {
+type TaskRef = KeyMark & {
   id: string | null;
   name: string;
   slug?: string | null; // 가이드 퀘스트 페이지 슬러그
@@ -1186,6 +1209,8 @@ type HideoutCraft = {
   station_id: string;
   level: number;
   duration_sec: number;
+  task_unlock?: TaskUnlockRef | null;
+  editions?: string[] | null; // 이 게임 에디션에서만 되는 제작
   items: BarterRequiredItem[];
 };
 
@@ -1196,6 +1221,8 @@ type HideoutCraftUsing = {
   station_id: string;
   level: number;
   duration_sec: number;
+  task_unlock?: TaskUnlockRef | null;
+  editions?: string[] | null; // 이 게임 에디션에서만 되는 제작
   need_count?: number | null;
   rewards: BarterRequiredItem[];
 };
@@ -1233,6 +1260,7 @@ type BuyOffer = {
   name: string;
   price: number;
   min_level: number;
+  task_unlock?: TaskUnlockRef | null;
 };
 
 type LookupResult = {
@@ -1242,6 +1270,8 @@ type LookupResult = {
   raw_text: string;
   item_id: string | null;
   timing?: LookupTiming | null; // 단계별 시간(ms): w 툴팁 대기·c 캡처·o OCR·m 매칭·a 읽은 상자 수
+  tip_seen?: boolean | null; // 판정이 꺼진 PC 에서 고정 대기 동안 툴팁을 봤는지
+  tip_bg?: number | null; // 읽었는데 판정이 놓친 툴팁의 바탕 밝기(0~255)
   tooltip_wait?: string | null; // F2 툴팁 대기 결과(사이드카) — 'waited_none' 인데 성공 = 판정이 놓쳐 0.6초 손해
   mon?: number[] | null; // 조회 때 커서가 있는 모니터 [가로, 세로](물리 픽셀) — 상자 어긋남 통계(bxm·bxf)
   scan?: { found: number; dx?: number; dy?: number; w?: number; h?: number; blk?: number; wm?: string; over?: number } | null; // 상자가 빗나갔을 때 커서 주변에서 툴팁을 찾은 결과·실패 원인
@@ -2019,6 +2049,8 @@ function App() {
   statusRef.current = status;
   const hasResultRef = useRef(false);
   hasResultRef.current = result != null;
+  const cardItemRef = useRef<string | null>(null); // 지금 카드에 있는 아이템(자동 조회가 같은 물건을 또 읽지 않게)
+  cardItemRef.current = result?.item_name ?? null;
   // 같은 키(조회 키를 게임에도 전달)로 마지막에 누른 시각 — 그 누름이 만든 스크린샷이 시세 카드를 덮지 않게(lookupOutcome.shotAction)
   const sharedPressAtRef = useRef(-1e12);
   const toggleAtRef = useRef(-1e12); // 마지막 Shift+F2(숨기기 토글) 시각 — 같은 키면 그 누름도 게임 스크린샷을 만든다
@@ -2029,13 +2061,15 @@ function App() {
   const [modeHintSwitched, setModeHintSwitched] = useState<GameMode | null>(null);
   const modeHintCountedRef = useRef(false);
   // 게임 모드에 맞춰 조회한 응답(mode_followed_from)은 아래에서 설정을 바꾸므로 '모드 다름' 안내 대상이 아니다
-  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !modeHintClosed;
   // 시세 모드를 지금 하는 게임 모드에 맞추기 — 엔진이 그 모드로 조회했다고 알려 오면 설정도 바꾸고 카드에 한 줄(되돌리면 꺼짐)
   const [autoMode, setAutoMode] = useState<boolean>(loadAutoMode);
   useEffect(() => {
     localStorage.setItem(AUTO_MODE_KEY, String(autoMode));
   }, [autoMode]);
   const [autoSwitch, setAutoSwitch] = useState<{ res: LookupResult; from: GameMode; to: GameMode; undone?: boolean } | null>(null);
+  // 방금 되돌린 카드에는 '되돌렸어요' 한 줄만 — 일부러 고른 모드라 '모드 다름' 안내를 겹쳐 띄우지 않는다
+  const justUndone = !!autoSwitch?.undone && autoSwitch.res === result;
+  const modeMismatch = !!result?.live_game_mode && result.live_game_mode !== region.gameMode && !result.mode_followed_from && !justUndone && !modeHintClosed;
   useEffect(() => {
     const to = followTarget(result, region.gameMode) as GameMode | null;
     if (!to || !result) return;
@@ -2748,6 +2782,28 @@ function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, result?.item_id, radarEnabled]);
+  // 조회한 아이템이 열쇠면 퀘스트에 필요한지(사이드카 /radar/keyquests) — 카드 판정 줄 + '퀘스트에 필요' 목록에 합침. 지도를 꺼도 쓴다.
+  // 답을 못 받으면 '확인하지 못함'으로 둔다(쓰지 않는다고 보이면 필요한 열쇠를 팔게 된다)
+  const [keyQuestsGot, setKeyQuestsGot] = useState<{ of: string; d: KeyQuests<TaskRef> } | null>(null);
+  const keyQuestsOf = status === "success" && result?.is_key && result.item_id ? `${result.item_id}|${dataLang(region.lang)}|${region.gameMode}` : null;
+  const keyQuests = keyQuestsOf && keyQuestsGot?.of === keyQuestsOf ? keyQuestsGot.d : null;
+  useEffect(() => {
+    if (!keyQuestsOf) return;
+    const [id, lang, mode] = keyQuestsOf.split("|");
+    let dead = false;
+    const put = (d: KeyQuests<TaskRef>) => {
+      if (!dead) setKeyQuestsGot({ of: keyQuestsOf, d });
+    };
+    fetch(`${PYTHON_API}/radar/keyquests?item_id=${encodeURIComponent(id)}&lang=${encodeURIComponent(lang)}&game_mode=${encodeURIComponent(mode)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<KeyQuests<TaskRef>>) : null))
+      .then((d) => put(d ?? { state: "nodata", quests: [] }))
+      .catch(() => put({ state: "nodata", quests: [] }));
+    return () => {
+      dead = true;
+    };
+    // result 자체를 본다 — 같은 열쇠를 다시 조회하면 퀘스트 진행이 바뀌었을 수 있다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyQuestsOf, result]);
   // 열쇠가 바닥에 나올 수 있는 자리(사이드카 /radar/keyspawns, 맵 문서 lootLoose) — 카드 한 줄 + 지도 표시(켜고 끄기)
   type KeySpawns = {
     map: { id: string; name: string } | null;
@@ -3293,6 +3349,7 @@ function App() {
       }
     } catch {}
   };
+  const autoReadRef = useRef<AutoRead | null>(null); // 자동 조회가 마지막으로 읽은 툴팁 — 같은 물건 위에서 움직이면 다시 조회하지 않는다
   const autoMissAtRef = useRef(0); // 자동 조회가 마지막으로 이름을 못 읽은 시각(Date.now, 같은 자리 재시도용)
   const autoShownAtRef = useRef(0); // 자동 조회로 카드가 마지막으로 뜬 시각(Date.now) — 뜬 뒤 F2·바로 숨김 계측
   const [autoTipOff, setAutoTipOff] = useState(false); // 이 PC 에서 툴팁 판정이 꺼짐 → 자동 조회가 거의 안 뜬다(설정 안내)
@@ -3480,22 +3537,32 @@ function App() {
         const res = await fetch(`${PYTHON_API}/autoscan/peek`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ x: c.x + r.offsetX, y: c.y + r.offsetY, width: r.width, height: r.height, mirror_x: c.x - r.offsetX - r.width, cursor_x: c.x, cursor_y: c.y }),
+          body: JSON.stringify({ x: c.x + r.offsetX, y: c.y + r.offsetY, width: r.width, height: r.height, mirror_x: c.x - r.offsetX - r.width, cursor_x: c.x, cursor_y: c.y, prev_sig: autoReadRef.current?.sig ?? null }),
         });
-        const j = (await res.json()) as { tooltip?: boolean };
+        const j = (await res.json()) as { tooltip?: boolean; sig?: string | null; same?: boolean };
         if (!j.tooltip) {
           misses++;
+          if (autoReadRef.current) autoReadRef.current.left = true;
           return;
         }
         // 위 await 두 번 사이에 F2 조회가 시작됐으면 물러난다 — 안 그러면 자동 조회가 그 조회를 끊고, 못 읽으면 '조회 중'만 남는다
         if (lookupInFlightRef.current) return;
+        // 같은 물건 위에서 조금 움직인 것이면 조회하지 않는다. 무장은 풀지 않는다 — 앞 물건의 툴팁이 막 사라지는 중이면
+        // 다음 확인에서 새 물건을 읽어야 한다.
+        const cardUp = cardVisibleRef.current && !radarActiveRef.current;
+        if (skipRepeat(autoReadRef.current, { same: j.same === true, lang: getGameLang(r), mode: r.gameMode, at: Date.now(), cardUp, cardItem: cardItemRef.current })) {
+          if (misses === 0) dailyAdd("alr"); // 하루 요약: 같은 물건이라 건너뛴 횟수(멈출 때마다 한 번)
+          if (autoReadRef.current) autoReadRef.current.left = false; // 다시 그 물건 위다
+          misses++;
+          return;
+        }
         armed = false;
         lookedAt = { x: c.x, y: c.y };
         // 멈춘 뒤 툴팁이 보이기까지(0.25초 단위) — EFT 툴팁 지연 실측용. 처음 확인에 이미 있었으면 'already'
         const waited = misses > 0 ? `${Math.round(now - stillSince)}ms` : "already";
         log(`auto: tooltip after stop ${waited}`);
         diag(`auto ${waited}`);
-        await emit("hotkey-lookup", { x: c.x, y: c.y, auto: true });
+        await emit("hotkey-lookup", { x: c.x, y: c.y, auto: true, sig: j.sig ?? null });
       } catch {
       } finally {
         busy = false;
@@ -7160,7 +7227,7 @@ function App() {
 
   useEffect(() => {
     log("React: subscribing to hotkey-lookup");
-    const unlistenPromise = listen<{ x: number; y: number; auto?: boolean }>(
+    const unlistenPromise = listen<{ x: number; y: number; auto?: boolean; sig?: string | null }>(
       "hotkey-lookup",
       async (event) => {
         const r = loadRegion();
@@ -7193,6 +7260,7 @@ function App() {
         if (atPress.reveal) await reveal();
         diag(auto ? "auto lookup" : "f2");
         // 하루 요약: als 자동 조회 시작 · alf 자동 카드가 뜨고 5초 안에 F2(자동 카드가 부족했다는 신호)
+        if (!auto) autoReadRef.current = null; // 직접 누른 조회 뒤에는 처음부터
         if (auto) dailyAdd("als");
         else if (Date.now() - autoShownAtRef.current < 5000) dailyAdd("alf");
         if (!auto) noteF2ForAutoHint();
@@ -7318,6 +7386,8 @@ function App() {
           if (auto) {
             // 자동 조회는 하루 요약으로만(alk 카드가 뜸) — 조회 이벤트·F2 성공률·상자 계측에는 섞지 않는다
             dailyAdd("alk");
+            const sig = event.payload.sig;
+            autoReadRef.current = sig && data.item_name ? { sig, item: data.item_name, lang: getGameLang(r), mode: r.gameMode, at: Date.now(), left: false } : null;
             autoShownAtRef.current = Date.now();
             return;
           }
@@ -7399,6 +7469,7 @@ function App() {
               setRegion((prev) => ({ ...prev, ...box }));
             }
           }
+          if (data.tooltip_wait === "off" && data.tip_seen) dailyAdd("tws"); // 판정이 꺼진 상태인데 툴팁을 본 조회 — 이어서 3번이면 다시 켜진다
           if (data.item_name == null) {
             // "share_" = 게임 스크린샷 키와 공유 중인 누름 — 인벤토리 밖에서 누른 게 대부분이라
             // 대시보드의 '캡처 영역 빗나감(empty)' 비율에 섞이지 않게 따로 표시
@@ -7440,6 +7511,7 @@ function App() {
             dailyStages(data.timing);
             if (data.tooltip_wait === "waited_none") dailyAdd("twn"); // 툴팁이 떠 있었는데 판정이 놓쳐 끝까지 기다린 성공 조회
             if (data.tooltip_wait === "off") dailyAdd("two"); // 이 PC 에선 판정이 계속 빗나가 대기를 끈 상태의 성공 조회(자가 보정)
+            if (typeof data.tip_bg === "number") dailySample("tbg", data.tip_bg); // 판정이 놓친 툴팁의 바탕 밝기(중앙값) — 판정 기준이 안 맞는 화면을 가린다
             if (data.tooltip_wait === "nospace") dailyAdd("tns"); // '공간 부족 (아이템)' 띠에서 바로 찾은 조회(툴팁 대기 없이)
           }
         } catch (e) {
@@ -7654,8 +7726,10 @@ function App() {
     setRegion((r) => ({ ...r, [key]: value }));
 
   // Direct-name lookup (skips capture+OCR). Used by recent-history re-lookup.
-  const lookupByName = async (name: string, itemId?: string | null) => {
-    const r = loadRegion();
+  // undoTo: 자동으로 바뀐 시세 모드를 되돌릴 때 — 그 모드로 다시 조회해 카드의 가격까지 되돌린다(직접 조회 횟수에는 안 넣음)
+  const lookupByName = async (name: string, itemId?: string | null, undoTo?: GameMode) => {
+    const saved = loadRegion();
+    const r = undoTo ? { ...saved, gameMode: undoTo } : saved;
     showCard();
     setStatus("loading");
     setError("");
@@ -7675,7 +7749,7 @@ function App() {
       height: 1,
       lang: getGameLang(r),
       game_mode: r.gameMode,
-      follow_live_mode: loadAutoMode(),
+      follow_live_mode: !undoTo && loadAutoMode(),
       override_text: name,
       // 게임 언어를 바꾼 뒤 예전 기록을 누르면 그 이름이 지금 목록에 없다 — 사이드카가 id 로 지금 언어 이름을 찾게
       item_id: itemId ?? null,
@@ -7683,7 +7757,7 @@ function App() {
       // supersedes any F2 capture still running in the sidecar.
       client_seq: seq,
     });
-    dailyAdd("man"); // 직접 입력·기록 재조회 횟수(하루 요약)
+    if (!undoTo) dailyAdd("man"); // 직접 입력·기록 재조회 횟수(하루 요약)
     try {
       const res = await fetchWithRetryOnce(`${PYTHON_API}/lookup`, {
         method: "POST",
@@ -7701,8 +7775,10 @@ function App() {
       countLookupMeta(data);
       if (seq !== lookupSeqRef.current) return; // stale — a newer lookup won
       setResult(data);
+      if (undoTo) setAutoSwitch((a) => (a ? { ...a, res: data, undone: true } : a)); // '되돌렸어요' 한 줄을 새 카드로 옮긴다
       setStatus("success");
       setHistory(addToHistory(data));
+      if (undoTo) return;
       if (loadSoundOn()) playDing(data.item_name != null);
       // Same outcome telemetry as the F2 path — manual ("직접 입력") and
       // history re-lookups were previously invisible to the dashboard, which
@@ -10662,18 +10738,30 @@ function App() {
               const doneManual = new Set(manualQuestDone[questDisplayMode] ?? []);
               // 진영: 내 진영이 아닌 진영 전용 퀘스트는 빼고, 진영을 모르면 같은 두 판을 한 줄로(factionQuests.ts)
               const factionRows = filterFactionQuests(
-                result.used_in_tasks ?? [],
+                mergeKeyQuests(result.used_in_tasks ?? [], keyQuests),
                 effectiveFaction(region.faction, result.faction_by_mode?.[questDisplayMode])
               );
-              const adviceQuests: AdviceQuest[] = factionRows.map((q) => {
-                const st = q.task_status_by_mode ? q.task_status_by_mode[questDisplayMode] ?? null : q.task_status;
+              const cardQuestStatus = (q: TaskRef) =>
+                q.id && doneManual.has(q.id) ? "completed" : q.task_status_by_mode ? q.task_status_by_mode[questDisplayMode] ?? null : q.task_status;
+              // 열쇠 판정 — 필요 · 상황에 따라 · 다 끝냄 · 쓰지 않음 · 확인 안 됨
+              const keyV = keyVerdict(
+                factionRows.map((q) => ({ status: cardQuestStatus(q), need: q.need, alternatives: q.alternatives })),
+                keyQuests?.state ?? null
+              );
+              if (region.showQuests && keyV && !keyVerdictSeen.has(result)) {
+                keyVerdictSeen.add(result);
+                dailyAdd("kqs"); // 하루 요약: 열쇠의 퀘스트 판정 줄이 보인 조회
+              }
+              // 꼭 필요하지는 않은 열쇠(필수 아님·고른 길에 따라)는 보관 안내·등급 가산에서 뺀다
+              const adviceQuests: AdviceQuest[] = factionRows.filter((q) => !q.need || keyMust(q)).map((q) => {
                 return {
                   name: q.name,
                   count: q.count,
                   fir: q.fir,
                   kappa: q.kappa_required,
                   alternatives: q.alternatives ?? null,
-                  status: q.id && doneManual.has(q.id) ? "completed" : st,
+                  status: cardQuestStatus(q),
+                  openOnly: !!q.uses && q.uses.every((u) => u === "open"),
                 };
               });
               const adviceHideout: AdviceHideout[] = (result.needed_for_hideout ?? []).map((n) => ({
@@ -10710,7 +10798,7 @@ function App() {
                   ? computeLootTier(rubPerSlot, hasQuestOrHideout, hasKappa, false)
                   : null;
               const bestTraderName =
-                result.sell_for[0]?.name ?? null;
+                result.sell_for?.[0]?.name ?? null;
               // Untradeable item (e.g. new quest keycards/items from a patch):
               // no flea AND no trader price. Show a clear notice instead of
               // two empty "—" rows that read like a malfunction.
@@ -10737,6 +10825,16 @@ function App() {
                     </div>
                   )}
                   {staleNote(result, t)}
+                  {region.showQuests && keyV && (
+                    <div className={`key-verdict ${keyV.kind}`} title={keyV.kind === "unsure" ? t.keyQuestUnsureHint : undefined}>
+                      <Icon name={keyV.kind === "none" || keyV.kind === "done" ? "check" : "quests"} />{" "}
+                      {keyV.kind === "need"
+                        ? t.keyQuestNeed.replace("{n}", String(keyV.left)) + (keyV.started ? ` (${t.keyQuestStarted.replace("{n}", String(keyV.started))})` : "")
+                        : keyV.kind === "maybe"
+                          ? t.keyQuestMaybe.replace("{n}", String(keyV.left))
+                          : { done: t.keyQuestDone, none: t.keyQuestNone, unsure: t.keyQuestUnsure, nodata: t.keyQuestNoData }[keyV.kind]}
+                    </div>
+                  )}
                   {/* 설정의 게임 모드와 지금 하는 게임 모드(게임 로그)가 다르면 — 다른 모드 시세를 보고 있다 */}
                   {modeMismatch && result.live_game_mode && (() => {
                     const name = (g: GameMode) => (g === "pve" ? t.gameModePve : g === "pvp-season" ? t.gameModeSeason : t.gameModePvp);
@@ -10828,6 +10926,7 @@ function App() {
                                 setAutoMode(false);
                                 setAutoSwitch({ ...autoSwitch, undone: true });
                                 dailyAdd("gmr"); // 하루 요약: 자동으로 바꾼 것을 되돌린 횟수
+                                if (result.item_name) void lookupByName(result.item_name, result.item_id, autoSwitch.from);
                               }}
                             >
                               {t.autoModeUndo}
@@ -10873,7 +10972,7 @@ function App() {
                         const lines: string[] = [];
                         const open = adviceQuests
                           .map((q, i) => ({ q, i }))
-                          .filter(({ q }) => q.status !== "completed" && q.status !== "failed" && !((q.alternatives ?? 1) > WEAK_ALTERNATIVES));
+                          .filter(({ q }) => !q.openOnly && q.status !== "completed" && q.status !== "failed" && !((q.alternatives ?? 1) > WEAK_ALTERNATIVES));
                         open.sort((a, b) => (a.q.status === "started" ? 0 : 1) - (b.q.status === "started" ? 0 : 1) || a.i - b.i);
                         if (open[0]) {
                           const q = open[0].q;
@@ -10886,15 +10985,18 @@ function App() {
                           lines.push(t.usageHideout.replace("{station}", hOpen[0].station).replace("{level}", String(hOpen[0].level)) +
                             ` ×${hOpen[0].count}` + (hOpen.length > 1 ? ` (+${hOpen.length - 1})` : ""));
                         }
-                        const bu = result.barters_using?.[0];
+                        // 지금 할 수 있는 것을 먼저, 다 잠겨 있으면 여는 퀘스트를 같이 적는다
+                        const questTail = (tu?: TaskUnlockRef | null) => questLocked(tu, questDisplayMode) ? ` · 🔒 ${tu!.name}` : "";
+                        const bu = result.barters_using?.find((b) => !questLocked(b.task_unlock, questDisplayMode)) ?? result.barters_using?.[0];
                         if (bu) {
                           lines.push(t.usageBarter.replace("{trader}", `${bu.trader} LL${bu.level}`)
-                            .replace("{reward}", bu.rewards.map((r) => r.short_name ?? r.name).join(", ")));
+                            .replace("{reward}", bu.rewards.map((r) => r.short_name ?? r.name).join(", ")) + questTail(bu.task_unlock));
                         }
-                        const cu = result.crafts_using?.[0];
+                        const canCraft = (c: HideoutCraftUsing) => !questLocked(c.task_unlock, questDisplayMode) && (!hasLv || !c.station_id || (hideoutLevels[c.station_id] ?? 0) >= c.level);
+                        const cu = result.crafts_using?.find(canCraft) ?? result.crafts_using?.[0];
                         if (cu) {
                           lines.push(t.usageCraft.replace("{station}", `${cu.station} ${cu.level}`)
-                            .replace("{reward}", cu.rewards.map((r) => r.short_name ?? r.name).join(", ")));
+                            .replace("{reward}", cu.rewards.map((r) => r.short_name ?? r.name).join(", ")) + questTail(cu.task_unlock));
                         }
                         for (const u of result.usage ?? []) {
                           lines.push((u as Record<string, string>)[region.lang] || u.en);
@@ -10946,8 +11048,8 @@ ${t.fleaFeeHint}`}
                     </div>
                   )}
                   {region.show24hRange &&
-                    (result.flea_low_24h != null ||
-                      result.flea_high_24h != null) && (
+                    result.flea_low_24h != null &&
+                    result.flea_high_24h != null && (
                       <div className="price sub-price">
                         <span className="label">{t.fleaRange24}</span>
                         <span className="value sub-value">
@@ -11010,14 +11112,15 @@ ${t.fleaFeeHint}`}
                         <Icon name="store" /> {t.buyFor} ({result.buy_for.length})
                       </summary>
                       <div className="trader-list">
-                        {result.buy_for.map((bo) => (
+                        {result.buy_for.map((bo, idx) => (
                           <div
-                            key={bo.name + bo.min_level}
+                            key={`${bo.name}${bo.min_level}-${idx}`}
                             className="price sub-price"
                           >
                             <span className="label">
                               {bo.name}
                               <span className="vendor-name"> Lv{bo.min_level}</span>
+                              <QuestLock tu={bo.task_unlock} mode={questDisplayMode} lockHint={t.buyQuestLockHint} doneHint={t.buyQuestUnlockedHint} />
                             </span>
                             <span className="value sub-value">{fmt(bo.price)}</span>
                           </div>
@@ -11035,22 +11138,7 @@ ${t.fleaFeeHint}`}
                           <div key={idx} className="barter-row">
                             <div className="barter-trader">
                               {b.trader} <span className="barter-level">Lv{b.level}</span>
-                              {(() => {
-                                const tu = b.task_unlock;
-                                if (!tu) return null;
-                                const st = tu.status_by_mode
-                                  ? tu.status_by_mode[questDisplayMode] ?? null
-                                  : tu.status ?? null;
-                                const done = st === "completed";
-                                return (
-                                  <span
-                                    className={`barter-quest-lock${done ? " unlocked" : ""}`}
-                                    title={done ? t.barterQuestUnlockedHint : t.barterQuestLockHint}
-                                  >
-                                    <Icon name={done ? "check" : "lock"} /> {tu.name}
-                                  </span>
-                                );
-                              })()}
+                              <QuestLock tu={b.task_unlock} mode={questDisplayMode} lockHint={t.barterQuestLockHint} doneHint={t.barterQuestUnlockedHint} />
                             </div>
                             <div className="barter-items">
                               {b.items.map((it, i) => (
@@ -11085,22 +11173,7 @@ ${t.fleaFeeHint}`}
                             <div className="barter-trader">
                               {u.trader}{" "}
                               <span className="barter-level">Lv{u.level}</span>
-                              {(() => {
-                                const tu = u.task_unlock;
-                                if (!tu) return null;
-                                const st = tu.status_by_mode
-                                  ? tu.status_by_mode[questDisplayMode] ?? null
-                                  : tu.status ?? null;
-                                const done = st === "completed";
-                                return (
-                                  <span
-                                    className={`barter-quest-lock${done ? " unlocked" : ""}`}
-                                    title={done ? t.barterQuestUnlockedHint : t.barterQuestLockHint}
-                                  >
-                                    <Icon name={done ? "check" : "lock"} /> {tu.name}
-                                  </span>
-                                );
-                              })()}
+                              <QuestLock tu={u.task_unlock} mode={questDisplayMode} lockHint={t.barterQuestLockHint} doneHint={t.barterQuestUnlockedHint} />
                             </div>
                             <div className="barter-items">
                               {u.need_count != null && (
@@ -11155,7 +11228,7 @@ ${t.fleaFeeHint}`}
                               return (
                                 <div
                                   key={idx}
-                                  className={`barter-row${locked ? " craft-locked" : ""}`}
+                                  className={`barter-row${locked || questLocked(c.task_unlock, questDisplayMode) ? " craft-locked" : ""}`}
                                 >
                                   <div className="barter-trader">
                                     {c.station}{" "}
@@ -11170,6 +11243,8 @@ ${t.fleaFeeHint}`}
                                         <Icon name="lock" /> Lv{c.level} {t.craftLockedBadge}
                                       </span>
                                     )}
+                                    <QuestLock tu={c.task_unlock} mode={questDisplayMode} lockHint={t.craftQuestLockHint} doneHint={t.craftQuestUnlockedHint} />
+                                    {!!c.editions?.length && <span className="barter-level"> {t.craftEditionOnly.replace("{e}", c.editions.map(editionName).join(" / "))}</span>}
                                   </div>
                                   <div className="barter-items">
                                     {c.items.map((it, i) => (
@@ -11213,7 +11288,7 @@ ${t.fleaFeeHint}`}
                               return (
                                 <div
                                   key={idx}
-                                  className={`barter-row${locked ? " craft-locked" : ""}`}
+                                  className={`barter-row${locked || questLocked(c.task_unlock, questDisplayMode) ? " craft-locked" : ""}`}
                                 >
                                   <div className="barter-trader">
                                     {c.station}{" "}
@@ -11228,6 +11303,8 @@ ${t.fleaFeeHint}`}
                                         <Icon name="lock" /> Lv{c.level} {t.craftLockedBadge}
                                       </span>
                                     )}
+                                    <QuestLock tu={c.task_unlock} mode={questDisplayMode} lockHint={t.craftQuestLockHint} doneHint={t.craftQuestUnlockedHint} />
+                                    {!!c.editions?.length && <span className="barter-level"> {t.craftEditionOnly.replace("{e}", c.editions.map(editionName).join(" / "))}</span>}
                                   </div>
                                   <div className="barter-items">
                                     {c.need_count != null && (
@@ -11557,15 +11634,25 @@ ${t.fleaFeeHint}`}
                                       {q.factionTag}
                                     </span>
                                   )}
-                                  {q.slug && (
+                                  {q.uses?.map((u) => (
+                                    <span key={u} className={`quest-use ${u}`}>
+                                      {{ open: t.keyUseOpen, give: t.keyUseGive, plant: t.keyUsePlant, find: t.keyUseFind, sell: t.keyUseSell }[u]}
+                                    </span>
+                                  ))}
+                                  {q.need && q.need !== "required" && (
+                                    <span className="quest-use soft" title={q.need === "any" && q.alts?.length ? t.keyNeedAnyHint.replace("{list}", q.alts.join(", ")) : undefined}>
+                                      {{ any: t.keyNeedAny, maybe: t.keyNeedMaybe, optional: t.keyNeedOptional }[q.need]}
+                                    </span>
+                                  )}
+                                  {(q.guide || q.slug) && (
                                     <button
                                       className="guide-link-btn"
-                                      data-href={guideUrl(region.lang, `quest/${q.slug}/`)}
+                                      data-href={guideUrl(region.lang, q.guide || `quest/${q.slug}/`)}
                                       title={t.guideQuestLink}
                                       aria-label={t.guideQuestLink}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        openGuide(region.lang, `quest/${q.slug}/`);
+                                        openGuide(region.lang, q.guide || `quest/${q.slug}/`);
                                       }}
                                     >
                                       {/* 금색 테두리 아이콘(App.css .quest-row .guide-link-btn) — 회색은 잘 안 보인다.

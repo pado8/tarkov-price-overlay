@@ -2148,6 +2148,8 @@ button, input, select, textarea {
 .radar-mapwrap .radar-maplabel { opacity: var(--map-alpha, 1); }
 .radar-mapsel { font-size: var(--card-fs-sm); color: var(--text-primary); }
 .radar-mapsel b { color: var(--gold-light); }
+.radar-mapsel .radar-hide { opacity: 1; margin-left: 6px; font-size: var(--card-fs-sm); vertical-align: middle; }
+.radar-mapsel .radar-hide.radar-done-chip { font-size: 11px; padding: 2px 7px; }
 .radar-mapmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: var(--card-fs-sm); pointer-events: none; }
 .radar-sw { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .radar-sw.pmc { background: #6fbf73; }
@@ -2493,6 +2495,13 @@ button, input, select, textarea {
 .radar-keyring { animation: radar-keyring 1.4s ease-in-out infinite; }
 @keyframes radar-keyring { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .key-locks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 2px; font-size: var(--card-fs-sm); color: var(--gold-bright); }
+/* 조회한 열쇠가 퀘스트에 필요한지 — 필요(금색) · 쓰지 않음·끝냄(흐리게) · 확인 안 됨(주황) */
+.key-verdict { margin: 4px 0; padding: 2px 6px; border-left: 3px solid var(--gold-text); font-size: var(--card-fs-sm); font-weight: 600; color: var(--gold-bright); word-break: keep-all; overflow-wrap: anywhere; }
+.key-verdict.none, .key-verdict.done, .key-verdict.maybe { border-left-color: var(--border-default); color: var(--text-muted); font-weight: 400; }
+.key-verdict.unsure, .key-verdict.nodata { border-left-color: var(--warning); color: var(--warning); font-weight: 400; }
+.quest-use { flex: none; white-space: nowrap; font-size: var(--card-fs-xxs); padding: 0 4px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-primary); }
+.quest-use.give, .quest-use.plant, .quest-use.sell { color: var(--warning); }
+.quest-use.soft { color: var(--text-muted); border-style: dashed; }
 .key-locks .link-btn { background: none; border: 1px solid var(--border-default); color: var(--gold-text); border-radius: var(--radius-md); padding: 0 6px; font-size: var(--card-fs-xs); line-height: 18px; cursor: pointer; }
 .key-locks .link-btn:hover { color: var(--text-primary); border-color: var(--gold-text); }
 .key-locks .link-btn.on { color: #4dd0e1; border-color: #4dd0e1; }

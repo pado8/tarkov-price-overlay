@@ -59,7 +59,7 @@ def test_extra_extracts_mode():
     """표에 손으로 더한 탈출구(등대 V-Ex, PvE 에서만 확인) — PvE 에서만 나오고 PvP·시즌에선 안 나온다."""
     pve = [e["name"] for e in ec.extra_extracts("lighthouse", "pve")]
     assert "Road to Military Base V-Ex" in pve, pve
-    assert ec.extra_extracts("lighthouse", "pve")[0]["position"]["z"] == -809.5
+    assert ec.extra_extracts("lighthouse", "pve")[0]["position"]["z"] == -784.4
     assert not [e for e in ec.extra_extracts("lighthouse", "regular") if "Military" in e["name"]]
     assert not [e for e in ec.extra_extracts("lighthouse", "pvp-season") if "Military" in e["name"]]
     assert ec.extra_extracts("customs", "pve") == []

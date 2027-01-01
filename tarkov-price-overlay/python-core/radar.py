@@ -490,29 +490,38 @@ def match_exfils(lines: list[str], names: list[str], alias: Optional[dict] = Non
     return {alias.get(n, n) for n in out}
 
 
-def exfil_names(slug: str) -> list[str]:
-    """이 맵 탈출구의 영어 원문 이름(지도 문서 extracts[].en 과 같은 값)."""
-    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc_en = _doc("regular/maps_en") or {}
+def _exit_keys(ex: dict) -> set:
+    """탈출구의 내부 이름들 — 지금 이름과 옛 이름(altNames). 퀘스트의 exitName 은 옛 이름을 쓰기도 한다."""
+    return {str(n).strip() for n in [ex.get("name"), *(ex.get("altNames") or [])] if n}
+
+
+def exfil_names(slug: str, mode: str = "regular") -> list[str]:
+    """이 맵 탈출구의 영어 원문 이름(그 모드 지도의 extracts[].en 과 같은 값)."""
+    maps_doc = _mode_maps(mode)
+    loc_en = _mode_loc(mode, "en")
     for m in maps_doc.values():
         if m.get("normalizedName") == slug:
             # 우리 표에 손으로 더한 탈출구도(O 목록에 나오면 '열린 탈출구'로 잡히게 — 모드와 상관없이, 화면이 고른다)
-            return ([_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
-                    + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md))))
+            names = [_loc(loc_en, ex.get("name"), ex.get("name")) for ex in m.get("extracts") or []]
+            keys = {extract_current.norm(n) for n in names}
+            screen = EXFIL_SCREEN_NAMES.get(slug) or {}  # 지도 자료에 다른 이름으로 이미 있으면 그 이름으로 읽는다(exfil_aliases)
+            return names + list(dict.fromkeys(ex["name"] for md in ("regular", "pve", "pvp-season") for ex in extract_current.extra_extracts(slug, md)
+                                              if screen.get(ex["name"]) not in keys))
     return []
 
 
 # 게임 탈출구 목록에 지도 자료와 다른 이름으로 나오는 탈출구: {맵: {화면 이름: 탈출구 표의 이름}}
 EXFIL_SCREEN_NAMES: dict[str, dict[str, str]] = {
     "woods": {"Abandoned UN Post": "northernunroadblock"},
+    "lighthouse": {"Road to Military Base V-Ex": "roadtoreservevex"},
 }
 
 
-def exfil_aliases(slug: str, lang: str) -> dict:
+def exfil_aliases(slug: str, lang: str, mode: str = "regular") -> dict:
     """{게임 화면(lang) 탈출구 이름: 영어 이름} — 영어판과 글자가 다른 것만. 한국어판 O 목록은 ko 자료 문자열
     ('Scav checkpoint'·'Warehouse 17')을 그대로 보여 준다. 영어 화면이면 빈 표."""
-    maps_doc = (_doc("regular/maps") or {}).get("maps") or {}
-    loc_en = _doc("regular/maps_en") or {}
+    maps_doc = _mode_maps(mode)
+    loc_en = _mode_loc(mode, "en")
     out: dict = {}
     screen = EXFIL_SCREEN_NAMES.get(slug) or {}
     for m in maps_doc.values():
@@ -529,7 +538,7 @@ def exfil_aliases(slug: str, lang: str) -> dict:
                     out.setdefault(shown, en)
     if not lang or lang == "en":
         return out
-    loc = _doc(f"regular/maps_{lang}") or {}
+    loc = _mode_loc(mode, lang)
     for m in maps_doc.values():
         if m.get("normalizedName") != slug:
             continue
@@ -992,6 +1001,25 @@ def _doc_file(path: str) -> Path:
     return _state_dir() / "mapdata" / (re.sub(r"[^A-Za-z0-9_-]", "_", path.replace("/", "__")) + ".json.gz")
 
 
+def _compact_mapdata(path: str, doc):
+    """Keep only the data used by the radar's map and item lookups."""
+    if not isinstance(doc, dict):
+        return doc
+    kind = path.rsplit("/", 1)[-1]
+    if kind == "maps":
+        # Boss markers come from individual map entries, not the global mob table.
+        doc.pop("mobs", None)
+    elif kind == "items" and isinstance(doc.get("items"), dict):
+        # The price catalog uses its own full documents. Radar and Gunsmith
+        # only need the display names and item types keyed by ID.
+        items = doc["items"]
+        for item_id, item in items.items():
+            if isinstance(item, dict):
+                items[item_id] = {field: item[field] for field in ("name", "shortName", "types") if field in item}
+        return {"items": items}
+    return doc
+
+
 def _doc_fetch(path: str):
     import gzip
 
@@ -1007,7 +1035,7 @@ def _doc_fetch(path: str):
             os.replace(tmp, f)
         except Exception as e:  # noqa: BLE001 — 디스크 사본은 덤
             log.warning("mapdata save failed (%s): %r", path, e)
-    return doc
+    return _compact_mapdata(path, doc)
 
 
 def _doc_refresh_bg(path: str) -> None:
@@ -1075,10 +1103,12 @@ def _clean_map_extracts(m: dict, loc_en: dict) -> dict:
             out.append(e)
             continue
         ka, kb = known(out[twin]), known(e)
-        if ka and kb:  # 둘 다 표에 있는 이름 = 서로 다른 탈출구
+        if ka and kb and ka != kb:  # 둘 다 표에 있는 이름 = 서로 다른 탈출구
             out.append(e)
             continue
         old_key, new = (ka, e) if ka else (kb, out[twin])  # 표에 없는 쪽이 새 이름
+        if ka and kb and extract_current.norm(_loc(loc_en, e.get("name"), None)) == kb:  # 둘 다 표와 이어지면 표에 적힌 그대로인 쪽이 옛 이름
+            new = out[twin]
         if old_key:
             en = _loc(loc_en, new.get("name"), None)
             if en:
@@ -1130,7 +1160,7 @@ def _doc_raw(path: str):
         try:
             import gzip
 
-            doc = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+            doc = _compact_mapdata(path, json.loads(gzip.decompress(f.read_bytes())))
             if age < _DOC_DISK_MAX_AGE:
                 with _data_lock:
                     _data[path] = (now, doc)
@@ -1474,6 +1504,9 @@ def _btr_model_loc(model: Optional[dict], m: dict, loc_maps: dict, loc_en: Optio
     캐시된 모델은 바꾸지 않고 사본을 돌려준다."""
     if not model or not m.get("btrStops"):
         return model
+    now = {x.group(1) for b in m.get("btrStops") or [] if (x := re.search(r"/(p\d+)/Name$", str(b.get("name") or "")))}
+    if now and any(isinstance(st, dict) and st.get("name") and pid not in now for pid, st in (model.get("stops") or {}).items()):
+        return None  # 게임에서 정류장이 바뀐 맵 — 옛 노선으로 계산한 예상 위치는 틀리므로 내지 않는다
     by_en = {}
     for b in m.get("btrStops") or []:
         en, here = _loc(loc_en or {}, b.get("name")), _loc(loc_maps, b.get("name"))
@@ -1839,7 +1872,7 @@ def task_points(maps_doc: dict, task: dict) -> dict:
                     continue
                 s = slug_of(mid)
                 for ex in m.get("extracts") or []:
-                    if s and (ex.get("name") or "").strip() == exit_name and ok(ex.get("position")):
+                    if s and exit_name in _exit_keys(ex) and ok(ex.get("position")):
                         seen.add((s, round(float(ex["position"]["x"])), round(float(ex["position"]["z"]))))
     out: dict = {}
     for k in seen:
@@ -1916,6 +1949,15 @@ def _merge_season_same(rows: list, base: str) -> None:
             rows[:] = [e for e in rows if e is not dup]
 
 
+def _drop_season_names(rows: list, base: str) -> None:
+    """일반·PVE 에서는 시즌 화면에서만 쓰는 이름의 겹친 줄을 뺀다(같은 자리에 원래 이름의 줄이 있을 때만)."""
+    exs = [e for e in rows if e.get("kind", "extract") == "extract"]
+    keys = {extract_current.lookup(base, e.get("en"))[2] or extract_current.norm(e.get("en")) for e in exs}
+    gone = {shown for shown, key in extract_current.season_same(base).items() if key in keys}
+    if gone:
+        rows[:] = [e for e in rows if e.get("kind", "extract") != "extract" or extract_current.norm(e.get("en")) not in gone]
+
+
 def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, loc_tasks: dict,
                   active: set[str], pose: dict, loc_en: Optional[dict] = None,
                   key_names: Optional[dict] = None, lang: str = "", mode: str = "regular",
@@ -1957,8 +1999,10 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             continue
         # 조건은 extract_conditions 의 사실 자료(우리 문장 틀) — 데이터의 switches 는 맵 전체 스위치가 모든 탈출구에 붙어 있어 쓰면 틀린다
         tags, _text, _give = extract_conditions.conditions(map_slug, ex)
+        if mode == "pvp-season" and "sometimes" in tags and (extract_current.season_rule_for(map_slug, _loc(loc_en or {}, ex.get("name"), ex.get("name"))) or {}).get("late"):
+            tags.discard("sometimes")  # 시즌에는 레이드 도중에 열리는 곳 — '열리는 판만'이 아니라 시간 조건
         if wkey and wkey in seen_ex:
-            # 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 합치지 않으면 PMC 줄에만 있는 조명탄 조건이 빠진다
+            # 두 줄의 조건은 합친다 — 세관 옛 주유소는 스캐브 줄이 먼저라 합치지 않으면 PMC 줄에만 있는 조건이 빠진다
             prev = seen_ex[wkey]
             had_cond = bool(prev.get("cond"))
             prev["cond"] = sorted(set(prev.get("cond") or []) | set(tags))
@@ -1978,10 +2022,12 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             seen_ex[wkey] = out[-1]
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거와 좌표를 적어 더한 줄 — 등대 V-Ex 는 PvE 에서만)
     for ex in extract_current.extra_extracts(map_slug, mode):
-        if extract_current.norm(ex["name"]) not in seen_ex:
+        if extract_current.norm(ex["name"]) not in seen_ex and not _same_place([t for t in out if t["kind"] == "extract"], ex["position"], ex["faction"]):
             add("extract", ex["name"], ex["position"], en=ex["name"], faction=ex["faction"], switch=False, paid=False, cond=[])
     if (mode or "").lower() == "pvp-season":
         _merge_season_same(out, base)
+    else:
+        _drop_season_names(out, base)
     for tr in m.get("transits") or []:
         dest = tr.get("map")
         dest_id = dest.get("id") if isinstance(dest, dict) else dest
@@ -2018,7 +2064,7 @@ def build_targets(maps_doc: dict, map_slug: str, loc_maps: dict, tasks: dict, lo
             # (그라운드 제로 '불타는 바퀴' = Sandbox_VExit. 데이터에 앞 공백 섞인 이름도 있음)
             exit_name = (o.get("exitName") or "").strip() if o.get("type") == "extract" else ""
             if exit_name and (not o.get("maps") or ids & set(o.get("maps") or [])):
-                pts += [ex.get("position") for ex in m.get("extracts") or [] if (ex.get("name") or "").strip() == exit_name]
+                pts += [ex.get("position") for ex in m.get("extracts") or [] if exit_name in _exit_keys(ex)]
                 # '○○로 지역 이동하기'는 이름이 'WOO_TRANSIT_17' 꼴 — 탈출구가 아니라 이 맵의 지역 이동(트랜짓) 번호다
                 tm = re.match(r"^[A-Z]+_TRANSIT_(\d+)$", exit_name)
                 if tm:
@@ -2277,11 +2323,20 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         mk = alias.get(mob, mob)
         if zone:
             return (mk, zone) if (mk, zone) in live else None
-        if mk in named or mk not in locs:
+        if mk not in locs:
             return None
+        if mk in named:  # 이름 있는 구역으로도 찍은 보스 — 나누지 않은 그 보스 확률
+            return (mk, "") if len(locs[mk]) == 1 else None
         if not locs[mk]:
             return (mk, "")
         return (mk, locs[mk][0]) if len(locs[mk]) == 1 else None
+
+    def absent(mob: str, zone: str) -> bool:
+        """시즌에는 나오지 않는 보스이거나 쓰지 않는 구역인가(시즌은 보스 자리가 줄었다). 다른 모드·보스 목록을 못 받았을 때는 False."""
+        mk = alias.get(mob, mob)
+        if not m.get("_season") or not locs:
+            return False
+        return mk not in locs or bool(zone and locs[mk] and (mk, zone) not in live)
 
     # 같은 보스·같은 구역을 여러 모양으로 찍었으면(인터체인지 Center 두 곳) 구역 확률을 그 수로 나눠 두 번 세지 않는다
     dup: dict = {}
@@ -2289,7 +2344,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
         for b in z.get("mobs") or []:
             if isinstance(b, dict) and b.get("mob"):
                 k = eff(b["mob"], z.get("zone") or "")
-                if k:
+                if k and (k[1] or not locs[k[0]]):
                     dup[k] = dup.get(k, 0) + 1
     out = []
     for z in rows:
@@ -2299,7 +2354,7 @@ def _user_boss_zones(m: dict, loc_maps: dict, loc_en: Optional[dict], cult: bool
             pts = [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in z.get("pts") or []]
             bosses = [{"name": boss_name(m, b["mob"], loc_maps, loc_en),
                        "chance": (round(live[k] / dup.get(k, 1), 2) if (k := eff(b["mob"], z.get("zone") or "")) else round(float(b.get("chance") or 0), 2))}
-                      for b in z.get("mobs") or [] if b.get("mob")]
+                      for b in z.get("mobs") or [] if b.get("mob") and not absent(b["mob"], z.get("zone") or "")]
             at = [round(float(z["at"][0]), 1), round(float(z["at"][1]), 1)] if z.get("at") else None
         except (TypeError, ValueError, IndexError, KeyError):
             continue
@@ -3801,10 +3856,56 @@ def _fit_then_unify(doc: dict, slug: str) -> dict:
 
 def _with_mode_extracts(m: dict, m_mode: dict) -> tuple[dict, int]:
     """일반 맵 자료에 그 모드 문서에만 있는 탈출구를 더한 사본과 더한 개수. 같은 탈출구 = 이름 키·진영이 같은 줄.
-    일반 자료 줄은 그대로 둔다(좌표·조건을 손본 기록이 그 줄에 붙어 있다)."""
-    have = {(e.get("name"), e.get("faction")) for e in m.get("extracts") or []}
+    같은 자리에 이름만 다른 줄(차량 탈출구 'Dorms V-Ex' ↔ 'UN Dorms V-Ex')은 그 모드의 줄로 바꾸고 옛 이름은 altNames 에 남긴다.
+    나머지 일반 자료 줄은 그대로 둔다(좌표·조건을 손본 기록이 그 줄에 붙어 있다)."""
+    rows = list(m.get("extracts") or [])
+    have = {(e.get("name"), e.get("faction")) for e in rows}
+    m_have = {(e.get("name"), e.get("faction")) for e in m_mode.get("extracts") or [] if isinstance(e, dict)}
     only = [e for e in m_mode.get("extracts") or [] if isinstance(e, dict) and (e.get("name"), e.get("faction")) not in have]
-    return (dict(m, extracts=list(m.get("extracts") or []) + only), len(only)) if only else (m, 0)
+    for e in only:
+        p = e.get("position") or {}
+        twin = next((i for i, o in enumerate(rows) if o.get("faction") == e.get("faction") and (o.get("name"), o.get("faction")) not in m_have
+                     and p.get("x") is not None and (o.get("position") or {}).get("x") is not None
+                     and math.hypot(o["position"]["x"] - p["x"], o["position"].get("z", 0.0) - p.get("z", 0.0)) <= _EXTRACT_SAME_M), None)
+        if twin is None:
+            rows.append(e)
+        else:
+            rows[twin] = dict(e, altNames=list(e.get("altNames") or []) + list(rows[twin].get("altNames") or []) + [rows[twin].get("name")])
+    return (dict(m, extracts=rows), len(only)) if only else (m, 0)
+
+
+_SEASON_MAPS: list = []  # [일반 문서, 시즌 문서, 합친 맵들]
+
+
+def _mode_maps(mode: str) -> dict:
+    """그 모드의 맵 표({맵 id: 맵}). 시즌은 일반 맵 자료에 시즌에만 있는 탈출구를 얹은 것 — 전체 지도·탈출구 목록·화면 읽기가 같은 줄을 쓴다."""
+    base = _doc("regular/maps") or {}
+    maps = base.get("maps") or {}
+    if mode != "pvp-season":
+        return maps
+    sdoc = _doc_soft("pvp-season/maps") or {}
+    if not sdoc.get("maps"):
+        return maps
+    if not (_SEASON_MAPS and _SEASON_MAPS[0] is base and _SEASON_MAPS[1] is sdoc):
+        by = {x.get("normalizedName"): x for x in sdoc["maps"].values() if isinstance(x, dict)}
+        got = {k: _with_mode_extracts(m, by[m.get("normalizedName")])[0] if m.get("normalizedName") in by else m for k, m in maps.items()}
+        _SEASON_MAPS[:] = [base, sdoc, got]
+    return _SEASON_MAPS[2]
+
+
+def _mode_loc(mode: str, lang: str) -> dict:
+    """맵 이름 번역표. 시즌은 일반 번역에 없는 이름만 시즌 번역으로 채운다."""
+    loc = _doc(f"regular/maps_{lang}") or _doc("regular/maps_en") or {}
+    return {**(_doc_soft(f"pvp-season/maps_{lang}") or _doc_soft("pvp-season/maps_en") or {}), **loc} if mode == "pvp-season" else loc
+
+
+def _same_place(rows: list, pos: dict, faction: str) -> Optional[dict]:
+    """우리 표에 손으로 더한 차량 탈출구 자리(대략)에 지도 자료의 차량 탈출구가 이미 있으면 그 줄."""
+    for e in rows:
+        p = e.get("p") or [e.get("x"), 0, e.get("z")]
+        if "V-Ex" in (e.get("en") or "") and e.get("faction") == faction and p[0] is not None and math.hypot(p[0] - pos["x"], p[2] - pos["z"]) <= 30.0:
+            return e
+    return None
 
 
 def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional[dict]:
@@ -3834,14 +3935,13 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
     loc_en = _doc("regular/maps_en") or {}
     if season and m_mode:
         m, only = _with_mode_extracts(m, m_mode)
-        if only or m is m_mode:  # 일반 번역에 없는 이름만 시즌 번역으로 채운다(일반 번역이 우선)
-            loc_maps = {**(_doc_soft(f"pvp-season/maps_{lang}") or _doc_soft("pvp-season/maps_en") or {}), **loc_maps}
-            loc_en = {**(_doc_soft("pvp-season/maps_en") or {}), **loc_en}
+        if only or m is m_mode:
+            loc_maps, loc_en = _mode_loc(mode, lang), _mode_loc(mode, "en")
     doc = compact_map_features(m, loc_maps, loc_en, lang)  # 탈출구 이름은 게임 표기 그대로 · 손으로 고친 이름은 그 뒤 apply_map_user 가 덮음
     # tarkov.dev 에 없지만 게임에 있는 탈출구(우리 표에 근거·좌표를 적어 더한 줄, 확인한 모드에서만 — 등대 V-Ex = PvE)
     have = {extract_current.norm(e.get("en")) for e in doc.get("extracts") or []}
     for ex in extract_current.extra_extracts(slug, mode):
-        if extract_current.norm(ex["name"]) not in have:
+        if extract_current.norm(ex["name"]) not in have and not _same_place(doc.get("extracts") or [], ex["position"], ex["faction"]):
             p_ = ex["position"]
             doc.setdefault("extracts", []).append({"name": ex["name"], "en": ex["name"], "p": [p_["x"], p_["y"], p_["z"]],
                                                    "faction": ex["faction"], "switch": False, "outline": []})
@@ -3866,17 +3966,18 @@ def map_features(slug: str, lang: str = "ko", mode: str = "regular") -> Optional
                     ex["rules"] = rest
                 else:
                     ex.pop("rules", None)
+    if not season:
+        _drop_season_names(doc.get("extracts") or [], MAP_BASE.get(slug, slug))
     if season:  # 시즌에만 걸리는 탈출구 조건(자료에 적힌 것만)
         s_base = MAP_BASE.get(slug, slug)
         _merge_season_same(doc.get("extracts") or [], s_base)
-        s_rules = extract_current.season_rules(s_base)
-        for ex in (doc.get("extracts") or []) if s_rules else []:
+        for ex in doc.get("extracts") or []:
             # 자료의 영어 이름이 바뀐 탈출구는 표의 이름으로도 찾는다
             r = extract_current.season_rule_for(MAP_BASE.get(slug, slug), ex.get("en"))
             if r:
                 ex["rules"] = {**(ex.get("rules") or {}), **r}
     if m_mode and m_mode is not m and m_mode.get("bosses"):
-        src = dict(m, bosses=m_mode["bosses"])  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
+        src = dict(m, bosses=m_mode["bosses"], _season=season)  # 구역 좌표·이름표는 일반 자료(같은 맵), 보스 목록·확률만 그 모드 것
         doc["bosses"] = boss_zones(src, loc_maps, loc_en)
         doc["cultists"] = boss_zones(src, loc_maps, loc_en, cult=True)
     li = {"ko": 0, "ru": 2}.get(lang, 1)
@@ -4104,7 +4205,8 @@ class RadarService:
                 try:
                     if not hinted_ and not exfil_banner(path_):
                         continue
-                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_), exfil_aliases(slug_, lang_))
+                    mode_ = _mode_doc((getattr(self, "_qmode", None) or ("", "regular"))[1])
+                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_, mode_), exfil_aliases(slug_, lang_, mode_))
                     log.info(f"[radar] 탈출구 목록 사진 {path_.name}{' (O 키 뒤)' if hinted_ else ''}: {slug_} 맞춤 {sorted(got)}")
                     if len(got) < 2:
                         continue  # 탈출구 안 '머무르십시오' 띠(하나만 보임) 등 — 목록으로 안 봄
@@ -4577,8 +4679,8 @@ class RadarService:
                 except Exception:  # noqa: BLE001
                     pass
                 tasks = all_tasks(tasks_doc)
-                res["targets"] = build_targets(maps_doc, slug, loc_maps, tasks, loc_tasks,
-                                               active, pose, loc_en=_doc("regular/maps_en") or {}, key_names=key_names, lang=lang,
+                res["targets"] = build_targets(_mode_maps(jmode), slug, _mode_loc(jmode, lang), tasks, loc_tasks,
+                                               active, pose, loc_en=_mode_loc(jmode, "en"), key_names=key_names, lang=lang,
                                                mode=jmode, party=self._party_show_ids(jmode))
                 if any(r.get("task") for r in res["targets"]):
                     mode = "pve" if jmode == "pve" else "regular"
@@ -4638,6 +4740,31 @@ def manual_live(game_mode: str, st: dict) -> set[str]:
     return {q for q in man if st.get(q) not in ("completed", "failed")}
 
 
+def _twin_done(tasks: dict, st: dict, man: set) -> set[str]:
+    """같은 퀘스트가 번호 둘로 자료에 있을 때, 한쪽을 이미 받았거나 끝냈으면 뺄 나머지 번호.
+    보충 표의 퀘스트끼리 상인과 넘길 아이템이 모두 같을 때만 같은 퀘스트로 본다(개수는 자료마다 달라 보지 않는다)."""
+    import missing_tasks
+
+    def sig(t: dict):
+        objs = t.get("objectives") or []
+        if not objs or any(o.get("type") != "giveItem" or not o.get("items") for o in objs):
+            return None
+        items = lambda o: tuple(sorted(str(i.get("id") if isinstance(i, dict) else i) for i in o["items"]))
+        return t.get("trader"), tuple(sorted(items(o) for o in objs))
+
+    by: dict = {}
+    for tid in missing_tasks.tasks():
+        k = sig(tasks.get(tid) or {})
+        if k:
+            by.setdefault(k, []).append(tid)
+    out: set[str] = set()
+    for ids in by.values():
+        known = {i for i in ids if st.get(i) or i in man}
+        if known:
+            out |= set(ids) - known
+    return out
+
+
 def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None = None) -> list[dict]:
     """직접 추가할 수 있는 퀘스트 목록 — 아직 끝내지 않았고
     (완료·실패 아님) 게임 로그에 받은 기록도 없는 퀘스트 전부 + 이미 직접 추가한 것. 맵과 상관없이 모두 넣고, 이 맵에 목표 자리가
@@ -4675,7 +4802,12 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
                         here.add(tid)
                         break
     out: list[dict] = []
+    twins = _twin_done(tasks, st, man)
+    # 시즌판 번호가 따로 있는 퀘스트는 시즌 후보에서 일반판 번호를 뺀다
+    twins |= {q["twinOf"] for q in tasks.values() if q.get("twinOf") and jmode in (q.get("gameModes") or [])} - man
     for tid in open_ids:
+        if tid in twins:  # 다른 번호로 이미 받은 같은 퀘스트가 한 번 더 나오지 않게
+            continue
         # 로그로 이미 받은(진행 중) 퀘스트는 빼고, 직접 추가해 둔 것은 그대로 보인다(끄려면 여기서)
         if st.get(tid) == "started" and tid not in man:
             continue
@@ -4695,6 +4827,72 @@ def quest_candidates(lang: str, game_mode: str, slug: str, faction: str | None =
             "manual": tid in man,
         })
     return sorted(out, key=lambda r: str(r["name"]))
+
+
+def key_quest_info(item_id: str, lang: str = "ko", game_mode: str = "regular") -> dict:
+    """조회한 열쇠를 쓰는 퀘스트·스토리 챕터(key_quests.py) — {state, quests}.
+    state: used · none(쓰지 않음) · unsure(확인 안 됨) · not_key · nodata(자료를 못 받음 — '쓰지 않음'으로 보이면 안 된다).
+    quests 한 줄: {id, name, slug, guide, trader, uses, need, alts(이름), story}. 진행 상태는 부르는 쪽(main)이 붙인다."""
+    import key_quests
+    import quest_ko
+    jmode = _mode_doc(game_mode)
+    missed0 = _missed_mark()
+    try:
+        key = is_key_item(item_id)
+        own = _doc(f"{jmode}/tasks") or {}
+        reg = own if jmode == "regular" else (_doc("regular/tasks") or {})
+        loc = _jdoc(jmode, f"tasks_{lang}") or {}
+        loc_en = loc if lang == "en" else (_jdoc(jmode, "tasks_en") or {})
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[radar] 열쇠 퀘스트 자료 로드 실패: {e}")
+        return {"state": "nodata", "quests": []}
+    if key is False:
+        return {"state": "not_key", "quests": []}
+    if key is None or not own.get("tasks"):
+        return {"state": "nodata", "quests": []}
+    if lang == "ko":
+        loc = quest_ko.overlay(loc)
+    loc = with_story_loc(loc, lang)
+
+    def mine(doc: dict) -> dict:
+        return {i: t for i, t in all_tasks(doc).items() if not t.get("gameModes") or jmode in t["gameModes"]}
+
+    tasks = mine(own)
+    optional = {(k["task"], k["key"]) for k in optional_keys()}
+    rows = key_quests.find_uses(item_id, tasks, optional)
+    try:
+        traders, tloc = _jdoc(jmode, "traders") or {}, _jdoc(jmode, f"traders_{lang}") or {}
+    except Exception:  # noqa: BLE001 — 상인 이름은 없어도 된다
+        traders, tloc = {}, {}
+    out = []
+    for r in rows:
+        t = tasks.get(r["id"]) or {}
+        tr = traders.get(t.get("trader")) or {}
+        out.append({**r, "name": r.get("name") or _loc(loc, t.get("name")) or _loc(loc_en, t.get("name")) or t.get("name") or r["id"],
+                    "slug": t.get("normalizedName"), "guide": f"quest/{t['normalizedName']}/" if t.get("normalizedName") else None,
+                    "trader": _loc(tloc, tr.get("name")) or "", "min_level": t.get("minPlayerLevel") or 0,
+                    "kappa_required": bool(t.get("kappaRequired")), "story": None})
+    chapters = {c["id"]: c for c in story_doc().get("chapters") or []}
+    for cid, need, alts in key_quests.STORY.get(item_id) or []:
+        c = chapters.get(cid) or {}
+        out.append({"id": c.get("questId"), "uses": ["open"], "need": need, "alts": [a for a in alts if a != item_id],
+                    "name": _loc(loc, f"{c.get('questId')} name", c.get("name") or cid), "slug": None, "guide": f"story/{cid}/",
+                    "trader": {"ko": "스토리", "ru": "Сюжет", "zh": "剧情"}.get(lang, "Story"), "min_level": 0, "kappa_required": False, "story": cid})
+    if any(r["alts"] for r in out):
+        try:
+            items, il, ie = (_jdoc(jmode, "items") or {}).get("items") or {}, _jdoc(jmode, f"items_{lang}") or {}, _jdoc(jmode, "items_en") or {}
+        except Exception:  # noqa: BLE001
+            items, il, ie = {}, {}, {}
+        for r in out:
+            names = [_loc(il, (items.get(a) or {}).get("name")) or _loc(ie, (items.get(a) or {}).get("name")) for a in r["alts"]]
+            r["alts"] = [n for n in names if n]
+    state = key_quests.verdict(item_id, out)
+    if state == "none":
+        if _missed_since(missed0):
+            state = "nodata"  # 뒤로 미룬 문서가 있었다 — 빈 결과를 믿지 않는다
+        elif jmode != "regular" and (not reg.get("tasks") or key_quests.find_uses(item_id, all_tasks(reg), optional)):
+            state = "unsure"  # 일반판 퀘스트에는 쓰는데 이 모드 자료에만 없다
+    return {"state": state, "quests": out}
 
 
 _service: Optional[RadarService] = None

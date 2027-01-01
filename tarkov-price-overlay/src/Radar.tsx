@@ -207,7 +207,7 @@ function ago(sec: number, t: Strings): string {
 // 탈출구 조건 태그 → 짧은 표시. vex(차량)는 유료와 겹쳐 따로 안 쓴다. 옛 사이드카(cond 없음)는 switch/paid로
 const COND_KEYS: [string, keyof Strings][] = [
   ["lever", "radarSwitch"], ["key", "radarKey"], ["flare", "radarFlare"], ["item", "radarItem"], ["paid", "radarPaid"],
-  ["coop", "radarCoop"], ["nobag", "radarNoBag"], ["climb", "radarClimb"], ["time", "radarTime"],
+  ["coop", "radarCoop"], ["nobag", "radarNoBag"], ["climb", "radarClimb"], ["time", "radarTime"], ["sometimes", "radarSometimes"],
 ];
 function condLabels(x: RadarTarget, t: Strings): string[] {
   const tags = x.cond ?? [...(x.switch ? ["lever"] : []), ...(x.paid ? ["paid"] : [])];
@@ -768,6 +768,30 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       </span>
     ));
   };
+  // 가이드 열기·'했음' — 목록 줄과 지도에서 누른 퀘스트 줄(RadarMap)이 같은 버튼을 쓴다. onDone = 표시한 뒤 지도의 선택을 푸는 일
+  const questBtns = (x: RadarTarget, onDone?: () => void) => x.kind !== "quest" ? null : (
+    <>
+      {x.slug && (
+        <button
+          type="button"
+          className="radar-hide radar-guide"
+          onClick={() => {
+            stat("gq");
+            void openUrl(guideQuestUrl(lang, x.slug!)).catch(() => {});
+          }}
+          title={t.radarOpenGuide}
+          aria-label={t.radarOpenGuide}
+        >
+          <Icon name="book" />
+        </button>
+      )}
+      {(x.obj || x.objs?.length) && (
+        <button type="button" className="radar-hide radar-done radar-done-chip" onClick={() => { markObjDone(x); onDone?.(); }} title={t.radarObjDone} aria-label={t.radarObjDone}>
+          {fill && <Icon name="check" />} {t.radarObjDoneShort}
+        </button>
+      )}
+    </>
+  );
   const previewTarget = preview && !hideSide ? visible.find((x) =>
     x.x === preview.x && x.z === preview.z && questKey(x) === questKey(preview) && x.objective === preview.objective
   ) : undefined;
@@ -798,25 +822,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
                 onClick={() => toggleQuestPin(x)}>
                 <Icon name="pin" />
               </button>
-              {x.kind === "quest" && x.slug && (
-                <button
-                  type="button"
-                  className="radar-hide radar-guide"
-                  onClick={() => {
-                    stat("gq");
-                    void openUrl(guideQuestUrl(lang, x.slug!)).catch(() => {});
-                  }}
-                  title={t.radarOpenGuide}
-                  aria-label={t.radarOpenGuide}
-                >
-                  <Icon name="book" />
-                </button>
-              )}
-              {x.kind === "quest" && (x.obj || x.objs?.length) && (
-                <button type="button" className="radar-hide radar-done radar-done-chip" onClick={() => markObjDone(x)} title={t.radarObjDone} aria-label={t.radarObjDone}>
-                  {fill && <Icon name="check" />} {t.radarObjDoneShort}
-                </button>
-              )}
+              {questBtns(x)}
               {x.kind === "quest" && (
                 <button type="button" className="radar-hide" onClick={() => hideQuest(x)} title={t.radarHideQuest} aria-label={t.radarHideQuest}>
                   <Icon name="x" />
@@ -1106,7 +1112,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
       {fill ? (
         <div className={`radar-maprow${leftW != null ? " capw" : ""}`}>
           <div className="radar-leftcol" style={leftW != null ? { flex: "0 0 auto", width: leftW } : undefined}>
-            <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+            <RadarMap questBtns={questBtns} focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={wideSize} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
               previewTarget={previewTarget} onSize={pickWideCap} sizeRange={[WIDE_MAP_CAP_MIN, fitSize ?? wideSize]} onWidth={pickWideCapW} widthRange={[WIDE_MAP_CAPW_MIN, fitW ?? WIDE_MAP_CAPW_MIN]} onSizeReset={resetWideMap} extraTools={sideBtns} />
             {!hideUnder && <div className="radar-under">{controls}</div>}
           </div>
@@ -1114,7 +1120,7 @@ export function RadarPanel({ data, loading, t, lang, showScav, onToggleScav, onP
         </div>
       ) : (
         <>
-          <RadarMap focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
+          <RadarMap questBtns={questBtns} focusPin={focusPin} data={dataView!} lang={lang} t={t} showScav={showScav} onToggleScav={onToggleScav} layers={layers} onToggleLayer={toggleLayer} hiddenQuests={hiddenSet} size={size} fixed={fixed} highlightKey={highlightKey} keySpawns={keySpawns} pinnedSpawns={pinnedSpawns} isQuestPinned={isPinned} onToggleQuestPin={toggleQuestPin} bigMe={bigMe} mapAlpha={mapAlpha / 100} friends={friendsHere}
             onSize={(px) => { const v = Math.max(RADAR_SIZE_MIN, Math.min(RADAR_SIZE_MAX, px)); if (v !== size) onSize(v); }} sizeRange={[RADAR_SIZE_MIN, RADAR_SIZE_MAX]}
             width={width || undefined} widthRange={[RADAR_WIDTH_MIN, RADAR_WIDTH_MAX]}
             onWidth={onWidth ? (px) => { const v = Math.max(RADAR_WIDTH_MIN, Math.min(RADAR_WIDTH_MAX, px)); if (v !== width) onWidth(v); } : undefined}

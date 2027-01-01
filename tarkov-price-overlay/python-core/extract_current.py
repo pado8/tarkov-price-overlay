@@ -20,10 +20,11 @@ from typing import Optional
 ALIASES: dict[str, str] = {}
 # 게임 1.4.0.0 에서 영어 이름이 바뀐 탈출구(맵마다 다르다): {맵: {새 이름: 표의 이름}}. 같은 탈출구라 표의 진영을 그대로 쓴다.
 MAP_ALIASES: dict[str, dict[str, str]] = {
-    "customs": {"uncheckpoint": "crossroads"},
-    "woods": {"unroadblocksouth": "unroadblock", "unroadblocknorth": "northernunroadblock"},
-    "interchange": {"uncheckpoint": "emercomcheckpoint"},
-    "shoreline": {"uncheckpoint": "roadtocustoms"},
+    "customs": {"uncheckpoint": "crossroads", "undormsvex": "dormsvex"},
+    "woods": {"unroadblocksouth": "unroadblock", "unroadblocknorth": "northernunroadblock", "unbridgevex": "bridgevex"},
+    "interchange": {"uncheckpoint": "emercomcheckpoint", "unpowerstationvex": "powerstationvex"},
+    "ground-zero": {"unpolicecordonvex": "policecordonvex"},
+    "shoreline": {"uncheckpoint": "roadtocustoms", "unroadtonorthvex": "roadtonorthvex"},
     "lighthouse": {"uncheckpointnorth": "northerncheckpoint"},
     "streets-of-tarkov": {"unexpocheckpoint": "expocheckpoint", "unprimorskyvex": "primorskyavetaxivex", "cardinalparking": "cardinalapartmentcomplexparking"},
 }
@@ -86,7 +87,7 @@ def extra_extracts(map_slug: str, mode: str = "regular") -> list[dict]:
 
 _season_rules: Optional[dict] = None
 _season_same: Optional[dict] = None
-_RULE_KEYS = ("untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsure")
+_RULE_KEYS = ("closed", "untar", "late_min", "late", "solo", "skill", "gear", "pay", "unsure")
 
 
 def season_rules(map_slug: str) -> dict[str, dict]:
@@ -129,6 +130,8 @@ def season_rule_for(map_slug: str, en: Optional[str]) -> Optional[dict]:
     """지도 자료의 탈출구 영어 이름에 맞는 시즌 조건. 지도 자료의 이름은 받을 때마다 옛 이름·새 이름이 섞여 온다
     (시내 'UN Primorsky V-Ex' ↔ 'Primorsky Ave Taxi V-Ex') — 어느 쪽으로 와도 같은 탈출구면 같은 조건을 준다."""
     rules = season_rules(map_slug)
+    if en and norm(en).endswith("coop"):
+        return {"closed": True}  # 시즌에는 협동 탈출구가 막혀 있다
     if not rules or not en:
         return None
     if norm(en) in rules:
