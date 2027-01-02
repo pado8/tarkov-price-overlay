@@ -58,6 +58,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from capture import capture_region
+import numpy as np
 from ocr import (
     is_price_or_status_line,
     recognize_text_fragments,
@@ -1288,13 +1289,14 @@ def _capture_and_lookup(
     rescue_pool: list[str] | None = None,
     mag: float = 1.5,
     nospace_only: bool = False,
+    frame: np.ndarray | None = None,
 ) -> tuple[str, dict]:
     """nospace_only(가운데 상자): '공간 부족 (아이템)' 문구에서 꺼낸 이름일 때만 결과로 받는다 — 그 밖의 글자는 화면 가운데
     인벤토리 칸의 짧은 이름일 수 있어(빈 곳에서 F2 → 칸 글자 'Tri-Zip' 으로 Camelbak Tri-Zip 군장) 버리고 구제 후보에도 안 넣는다."""
     import time
 
     t0 = time.perf_counter()
-    image = capture_region(x, y, width, height)
+    image = capture_region(x, y, width, height) if frame is None else frame
     t1 = time.perf_counter()
     _tm_add("c", t1 - t0)
     _tm_add("a", 1)
@@ -1699,8 +1701,11 @@ def _scan_for_tooltip(
         if _lookup_superseded(client_seq):
             break
         px, py = sx + p["x"], sy + p["y"]
+        # Read the panel we actually detected, even if the cursor has moved.
+        panel = wide[p["y"]:p["y"] + p["h"], p["x"]:p["x"] + p["w"]]
         text, price = _capture_and_lookup(
             px, py, p["w"], p["h"], lang, game_mode, "scan", corrections, rescue_pool=rescue_pool, mag=mag,
+            frame=panel,
         )
         if price.get("name") is not None:
             info.update(dx=px - cursor_x, dy=py - cursor_y, w=p["w"], h=p["h"])

@@ -17,12 +17,19 @@ def model_path(lang: str) -> Path:
     name, digest = MODELS[lang]
     path = Path(__file__).parent / "models" / "rapidocr" / (name + ".onnx")
     if path.exists() or getattr(sys, "frozen", False):
-        data = path.read_bytes()
-    else:
-        import requests
-        response = requests.get(BASE + name + "_rec_mobile.onnx", timeout=60)
-        response.raise_for_status()
-        data = response.content
+        # Verify bundled weights without holding a second model-sized buffer.
+        checksum = hashlib.sha256()
+        with path.open("rb") as model:
+            for block in iter(lambda: model.read(256 * 1024), b""):
+                checksum.update(block)
+        if checksum.hexdigest() != digest:
+            raise ValueError(f"OCR model checksum mismatch: {path}")
+        return path
+
+    import requests
+    response = requests.get(BASE + name + "_rec_mobile.onnx", timeout=60)
+    response.raise_for_status()
+    data = response.content
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"OCR model checksum mismatch: {path}")
     if not path.exists():

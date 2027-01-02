@@ -27,6 +27,9 @@ def _engine_for(langs):
         if _engine is None:
             _engine = RapidOCR(rec_model_path=path, use_cls=False,
                                det_limit_type="max", det_limit_side_len=1280, **threads)
+            # RapidOCR 1.4.4 creates this ONNX session even with use_cls=False.
+            # All game text is upright and this adapter never enables rotation.
+            _engine.text_cls = None
             _recognizers[lang] = _engine.text_rec
         else:
             _recognizers[lang] = TextRecognizer(dict(
@@ -273,15 +276,10 @@ def recognize_text_fragments(
     # Ground loot: no tooltip background to test against — keep all text.
     if skip_bg_filter:
         return [t.strip() for _bbox, t, _conf in results if (t or "").strip()]
-    # Convert to HSV once for background sampling. mss captures BGRA; cv2
-    # has no direct BGRA→HSV so we bridge through BGR first.
+    # COLOR_BGR2HSV accepts both BGR and BGRA, ignoring alpha.
     hsv = None
     if image.ndim == 3:
-        if image.shape[-1] == 4:
-            bgr = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
-        else:
-            bgr = image
-        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     kept: list[str] = []
     rejected: list[str] = []
     for bbox, text, _conf in results:
