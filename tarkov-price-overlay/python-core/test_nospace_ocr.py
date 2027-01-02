@@ -2,14 +2,8 @@
 실행: PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe test_nospace_ocr.py
 """
 import sys
-import types
 
-if "easyocr" not in sys.modules:  # OCR 모델 없이 문자열 처리만 본다
-    stub = types.ModuleType("easyocr")
-    stub.Reader = object
-    sys.modules["easyocr"] = stub
-
-import ocr  # noqa: E402
+import ocr
 
 fails = 0
 

@@ -68,9 +68,6 @@ if shots:
     k.GetCurrentProcess.restype = ctypes.c_void_p
     k.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     k.SetPriorityClass(k.GetCurrentProcess(), 0x40)  # 게임보다 늘 뒤
-    import torch
-
-    torch.set_num_threads(2)
     truth = {"Courtyard", "Primorsky Ave Taxi V-Ex", "Crash Site", "Damaged House", "Klimov Street (Flare)", "Pinewood Basement (Co-Op)"}
     all_names = radar.exfil_names("streets-of-tarkov")
     alias = radar.exfil_aliases("streets-of-tarkov", "ko")  # 앱과 같은 길 — 사진 속 옛 이름은 지도 자료의 새 이름으로 읽힌다

@@ -1,15 +1,4 @@
-"""One-off benchmark: EasyOCR detection params vs EFT-tooltip-like images.
-
-Goal: the production failure data says 78% of nomatch is "empty" (zero usable
-detections), so we tune DETECTION sensitivity (mag_ratio / low_text), not
-recognition. Synthetic images approximate EFT tooltips: dark panel, small
-light-grey text, ko/en real item names, some low-contrast / tiny-font cases.
-
-Honest limit: synthetic fonts (Malgun Gothic / Arial) aren't EFT's font, so
-absolute numbers don't transfer — only the RELATIVE effect of params does.
-
-Run:  .venv\\Scripts\\python.exe bench_ocr.py
-"""
+"""Compare tooltip preprocessing on synthetic names with the production engine."""
 import time
 
 import numpy as np
@@ -48,13 +37,7 @@ VARIANTS = [
     (11, 110, 35),
 ]
 
-CONFIGS = {
-    "current(defaults)": {},
-    "mag1.5": {"mag_ratio": 1.5},
-    "mag2.0": {"mag_ratio": 2.0},
-    "mag1.5+low_text0.3": {"mag_ratio": 1.5, "low_text": 0.3},
-    "mag2.0+low_text0.3": {"mag_ratio": 2.0, "low_text": 0.3},
-}
+CONFIGS = {"native": {"mag_ratio": 1.0}, "scaled": {"mag_ratio": 1.5}}
 
 
 def make_img(text: str, px: int, fg: int, bg: int) -> np.ndarray:
@@ -85,9 +68,8 @@ def close_enough(got: str, want: str) -> bool:
 
 
 def main() -> None:
-    import easyocr
+    from ocr import recognize_text_fragments
 
-    reader = easyocr.Reader(["ko", "en"], gpu=False)
     cases = [(n, v) for n in NAMES for v in VARIANTS]
     print(f"cases: {len(cases)} (names {len(NAMES)} x variants {len(VARIANTS)})")
     print(f"{'config':<22} {'detected':>9} {'read-ok':>8} {'empty':>6} {'avg_ms':>7}")
@@ -97,7 +79,7 @@ def main() -> None:
         for name, (px, fg, bg) in cases:
             img = make_img(name, px, fg, bg)
             t0 = time.perf_counter()
-            res = reader.readtext(img, detail=0, paragraph=False, **kw)
+            res = recognize_text_fragments(img, ("en",) if name.isascii() else ("ko", "en"), **kw)
             total_ms += (time.perf_counter() - t0) * 1000
             joined = " ".join(res).strip()
             if res:

@@ -2,7 +2,9 @@ fastapi==0.115.0
 uvicorn[standard]==0.32.0
 mss==9.0.2
 Pillow==13.0.0
-easyocr==1.7.2
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.32.0
+numpy==2.4.6
 opencv-python==4.10.0.84
 requests==2.34.2
 pydantic==2.9.2

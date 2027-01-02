@@ -347,27 +347,33 @@ EXFIL_GREEN_MIN = 0.02
 
 
 def exfil_banner(path: Path) -> bool:
-    import numpy as np
     from PIL import Image
 
-    im = np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
-    h, w, _ = im.shape
-    c = im[: int(h * 0.25), int(w * 0.55):]
+    with Image.open(path) as im:
+        return _has_banner(_green_mask(im), im.width)
+
+
+def _green_mask(im):
+    import numpy as np
+
+    w, h = im.size
+    corner = im.crop((int(w * 0.45), 0, w, int(h * 0.25)))
+    c = np.asarray(corner.convert("RGB"), dtype=np.int16)
     r, g, b = c[..., 0], c[..., 1], c[..., 2]
-    m = (g > 150) & (g - r > 25) & (g - b > 70) & (r > 90)
-    return float(m.mean()) >= EXFIL_GREEN_MIN
+    return (g > 150) & (g - r > 25) & (g - b > 70) & (r > 90)
 
 
-def exfil_list_box(im) -> Optional[tuple[int, int]]:
+def _has_banner(mask, width: int) -> bool:
+    region = mask[:, int(width * 0.55) - int(width * 0.45):]
+    return bool(region.size and region.mean() >= EXFIL_GREEN_MIN)
+
+
+def exfil_list_box(mask, width: int) -> Optional[tuple[int, int]]:
     """탈출구 목록 머리(라임 초록 띠)의 왼쪽 x·아래 y — 목록 열만 잘라 읽으려고. 띠를 못 찾으면 None."""
     import numpy as np
 
-    a = np.asarray(im, dtype=np.int16)
-    h, w, _ = a.shape
-    x_off = int(w * 0.45)
-    top = a[: int(h * 0.25), x_off:]
-    r, g, b = top[..., 0], top[..., 1], top[..., 2]
-    ys, xs = np.nonzero((g > 150) & (g - r > 25) & (g - b > 70) & (r > 90))
+    x_off = int(width * 0.45)
+    ys, xs = np.nonzero(mask)
     if len(xs) < 50:
         return None
     return int(np.percentile(xs, 1)) + x_off, int(np.percentile(ys, 99))
@@ -396,7 +402,7 @@ def _join_rows(res: list, tol: Optional[float] = None) -> list[str]:
     return [" ".join(t for _, t in sorted(r[1])) for r in rows]
 
 
-def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
+def read_exfil_lines(path: Path, lang: str = "en", *, require_banner: bool = False) -> list[str]:
     """탈출구 목록 사진 → 줄 글자들. 화면 오른쪽 위를 통째로 영어로 읽던 것(시내 6개 중 4개) → 초록 띠 아래 목록 열만,
     한국어 게임이면 한국어+영어로('탈출지점05 Klimov Street (조명탄 탈출구)' 처럼 한글이 섞인 줄을 영어 전용은 버렸다),
     같은 높이 조각은 한 줄로. 띠를 못 찾으면 예전 영역."""
@@ -405,16 +411,21 @@ def read_exfil_lines(path: Path, lang: str = "en") -> list[str]:
 
     import ocr
 
-    im = Image.open(path).convert("RGB")
-    w, h = im.size
-    box = exfil_list_box(im)
-    if box:
-        x0, y1 = box
-        crop = im.crop((x0, y1, w, min(h, y1 + int(h * 0.45))))
-    else:
-        crop = im.crop((int(w * 0.55), 0, w, int(h * 0.5)))
-    langs = ("ko", "en") if lang == "ko" else ("en",)  # ko+en 은 앱 시작 때 이미 올라와 있다(main.py)
-    res = ocr._get_reader(langs).readtext(np.asarray(crop), detail=1, paragraph=False)
+    with Image.open(path) as im:
+        w, h = im.size
+        mask = _green_mask(im)
+        if require_banner and not _has_banner(mask, w):
+            return []
+        box = exfil_list_box(mask, w)
+        if box:
+            x0, y1 = box
+            bounds = (x0, y1, w, min(h, y1 + int(h * 0.45)))
+        else:
+            bounds = (int(w * 0.55), 0, w, int(h * 0.5))
+        frame = np.asarray(im.crop(bounds).convert("RGB"))[:, :, ::-1].copy()
+    im.close()  # Release decoded pixels before ONNX inference.
+    langs = ("ko", "en") if lang == "ko" else ("en",)
+    res = ocr.read_boxes(frame, langs)
     return _join_rows(res)
 
 
@@ -4203,10 +4214,11 @@ class RadarService:
                     # 가장 새 사진부터 — O 를 한 번만 누른 첫 장(탈출구 하나)을 먼저 읽으면 목록이 다 나온 다음 장이 늦는다
                     path_, slug_, raid_, lang_, hinted_ = self._exfil_queue.pop()
                 try:
-                    if not hinted_ and not exfil_banner(path_):
+                    lines = read_exfil_lines(path_, lang_, require_banner=not hinted_)
+                    if not lines:
                         continue
                     mode_ = _mode_doc((getattr(self, "_qmode", None) or ("", "regular"))[1])
-                    got = match_exfils(read_exfil_lines(path_, lang_), exfil_names(slug_, mode_), exfil_aliases(slug_, lang_, mode_))
+                    got = match_exfils(lines, exfil_names(slug_, mode_), exfil_aliases(slug_, lang_, mode_))
                     log.info(f"[radar] 탈출구 목록 사진 {path_.name}{' (O 키 뒤)' if hinted_ else ''}: {slug_} 맞춤 {sorted(got)}")
                     if len(got) < 2:
                         continue  # 탈출구 안 '머무르십시오' 띠(하나만 보임) 등 — 목록으로 안 봄

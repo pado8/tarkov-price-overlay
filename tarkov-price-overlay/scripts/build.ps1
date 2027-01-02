@@ -75,7 +75,7 @@ $pyHashFile = "$staged\.pybuild-hash"
 # 옛 묶음을 재사용한다.
 $pyInputs = @(Get-ChildItem "$root\python-core\*.py" -Exclude "bench_*.py" -ErrorAction SilentlyContinue) +
             @(Get-ChildItem "$root\python-core\data" -Recurse -File -ErrorAction SilentlyContinue) +
-            @(Get-Item "$root\tarkov-server.spec", "$root\runtime-hook-torch.py",
+            @(Get-Item "$root\tarkov-server.spec",
                        "$root\python-core\requirements.txt" -ErrorAction SilentlyContinue)
 $pyHash = (($pyInputs | Sort-Object FullName | ForEach-Object {
     (Get-FileHash $_.FullName -Algorithm SHA256).Hash
@@ -119,9 +119,12 @@ if ($SkipPython) {
         & $venvPython -m pip install -r "$root\python-core\requirements.txt"
         if ($LASTEXITCODE -ne 0) { throw "[build] pip install -r requirements.txt failed (exit $LASTEXITCODE)" }
         & $venvPython -m pip install pyinstaller
-        & $venvPython -c "import PIL.Image, requests, easyocr"
+        & $venvPython -c "import PIL.Image, requests, rapidocr_onnxruntime"
         if ($LASTEXITCODE -ne 0) { throw "[build] python deps import check failed after pip install" }
     }
+
+    & $venvPython "$root\python-core\ocr_models.py"
+    if ($LASTEXITCODE -ne 0) { throw "OCR model staging failed" }
 
     # 2) PyInstaller bundle
     Write-Host "[build] running PyInstaller..."

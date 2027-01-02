@@ -1,73 +1,87 @@
 import os
 import re
-import shutil
-import sys
+import threading
+import time
 
 import cv2
-import easyocr
 import numpy as np
-import torch
 
-# torch 기본 스레드(코어 수만큼)로 OCR 이 돌면 그 순간 여러 코어를 써서 게임(메인 스레드에 묶임)과
-# 다투고 프레임이 떨어진다. 작은 조각 OCR 은 4스레드 넘게 줘도 거의 안 빨라진다.
-# 반대로 2스레드로 떨어지면 크게 느려져(툴팁 조각 1장: 2스레드 457ms · 3 → 347 · 4 → 313 · 8 → 260)
-# 논리 코어의 절반, 최소 3·최대 4.
-OCR_THREADS = max(3, min(4, (os.cpu_count() or 8) // 2))
-try:
-    torch.set_num_threads(OCR_THREADS)
-    torch.set_num_interop_threads(1)
-except Exception:  # noqa: BLE001 — 이미 병렬 작업이 시작됐으면 interop 은 못 바꾼다(무시)
-    pass
+from ocr_models import model_path
+
+_lock = threading.Lock()
+_engine = None
+_recognizers = {}
+_last_used = {}
+_UNUSED_LANGUAGE_SECONDS = 300
+_THREADS = min(4, os.cpu_count() or 1)
 
 
-def _resource_base() -> str:
-    """Return the directory that holds bundled resources.
-    - dev / source run: this file's directory (python-core/)
-    - PyInstaller frozen: sys._MEIPASS (onedir => <app>/_internal)
-    """
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        return sys._MEIPASS  # type: ignore[attr-defined]
-    return os.path.dirname(os.path.abspath(__file__))
+def _engine_for(langs):
+    """Keep the detector and active language warm across pauses."""
+    global _engine
+    lang = "ru" if "ru" in langs else "ko" if "ko" in langs else "en"
+    now = time.monotonic()
+    # Sweep on demand, without a timer or unloading the requested script.
+    for other in tuple(_recognizers):
+        if other != lang and now - _last_used.get(other, now) >= _UNUSED_LANGUAGE_SECONDS:
+            del _recognizers[other]
+            _last_used.pop(other, None)
+    if lang not in _recognizers:
+        from rapidocr_onnxruntime import RapidOCR
+        from rapidocr_onnxruntime.ch_ppocr_rec import TextRecognizer
+
+        path = str(model_path(lang))
+        threads = dict(intra_op_num_threads=_THREADS, inter_op_num_threads=1)
+        if _engine is None:
+            # RapidOCR 1.4.4 selects detector buckets up to 2000 in max mode.
+            # Bound the input before detection and keep normalization in float32.
+            half = np.full(3, 0.5, dtype=np.float32)
+            _engine = RapidOCR(rec_model_path=path, use_cls=False,
+                               det_limit_type="max", max_side_len=1440,
+                               det_mean=half, det_std=half, rec_batch_num=3, **threads)
+            # RapidOCR 1.4.4 creates this ONNX session even with use_cls=False.
+            # All game text is upright and this adapter never enables rotation.
+            _engine.text_cls = None
+            _recognizers[lang] = _engine.text_rec
+        else:
+            _recognizers[lang] = TextRecognizer(dict(
+                model_path=path, rec_img_shape=[3, 48, 320], rec_batch_num=3, **threads
+            ))
+    _engine.text_rec = _recognizers[lang]
+    _last_used[lang] = now
+    return _engine
 
 
-# Bundle EasyOCR models with the project rather than the user-global
-# ~/.EasyOCR cache so the app is self-contained.
-MODEL_DIR = os.path.join(_resource_base(), "models", "easyocr")
-os.makedirs(MODEL_DIR, exist_ok=True)
+def read_boxes(image: np.ndarray, langs: tuple[str, ...], *, mag_ratio=None):
+    # A queued lookup should not hold another enlarged copy during inference.
+    with _lock:
+        return _read_boxes_locked(image, langs, mag_ratio)
 
 
-def _migrate_legacy_models() -> None:
-    """One-time copy from the user-global ~/.EasyOCR/model into the
-    project-local MODEL_DIR so we don't re-download on first run."""
-    legacy = os.path.expanduser("~/.EasyOCR/model")
-    if not os.path.isdir(legacy):
-        return
-    moved = 0
-    for fname in os.listdir(legacy):
-        src = os.path.join(legacy, fname)
-        dst = os.path.join(MODEL_DIR, fname)
-        if os.path.isfile(src) and not os.path.exists(dst):
-            shutil.copy2(src, dst)
-            moved += 1
-    if moved:
-        print(f"[ocr] migrated {moved} EasyOCR model file(s) to {MODEL_DIR}")
-
-
-_migrate_legacy_models()
-
-_readers: dict[tuple[str, ...], easyocr.Reader] = {}
-
-
-def _get_reader(langs: tuple[str, ...]) -> easyocr.Reader:
-    if langs not in _readers:
-        print(f"[ocr] loading reader langs={langs} from {MODEL_DIR}")
-        _readers[langs] = easyocr.Reader(
-            list(langs),
-            gpu=False,
-            model_storage_directory=MODEL_DIR,
-        )
-        print(f"[ocr] reader ready for langs={langs}")
-    return _readers[langs]
+def _read_boxes_locked(image, langs, mag_ratio):
+    """Return quadrilaterals in original capture coordinates, text and score."""
+    start = time.perf_counter()
+    try:
+        h, w = image.shape[:2]
+        if not h or not w:
+            return []
+        frame = image
+        if mag_ratio is not None:
+            gray = _to_gray(image)
+            frame = cv2.addWeighted(gray, 1.2, gray, 0, -12)
+            if h <= 240 and mag_ratio > 1:
+                frame = cv2.resize(frame, None, fx=mag_ratio, fy=mag_ratio,
+                                   interpolation=cv2.INTER_CUBIC)
+        rows, _ = _engine_for(langs)(frame)
+        if not rows:
+            return []
+        if frame.shape[:2] == (h, w):
+            return rows
+        sx, sy = w / frame.shape[1], h / frame.shape[0]
+        return [([[x * sx, y * sy] for x, y in box], text, score)
+                for box, text, score in rows]
+    finally:
+        print(f"[ocr] RapidOCR read {(time.perf_counter() - start) * 1000:.1f} ms", flush=True)
 
 
 def _to_gray(image: np.ndarray) -> np.ndarray:
@@ -102,7 +116,7 @@ def _has_tooltip_background(hsv: np.ndarray, bbox) -> bool:
     that's actually painted onto an inventory item icon — e.g. "RatCola"
     on a green soda-can icon next to the hovered item.
 
-    bbox is EasyOCR's 4-corner format: [[x0,y0],[x1,y1],[x2,y2],[x3,y3]].
+    bbox is RapidOCR's 4-corner format: [[x0,y0],[x1,y1],[x2,y2],[x3,y3]].
     Samples 4 thin strips just outside the bbox (skipping the immediate
     1–2 pixel halo where text anti-aliasing bleeds into the background).
     """
@@ -262,7 +276,7 @@ def recognize_text_fragments(
     inventory item icons (RatCola, etc.) that polluted the joined OCR
     string and was causing false-positive matches.
 
-    EasyOCR returns fragments in detection order (top-to-bottom, left-to-
+    RapidOCR returns fragments in detection order (top-to-bottom, left-to-
     right), which matches EFT tooltip layout (item name at the top).
     Falls back to unfiltered fragments when the filter rejects everything
     so we never break tooltips with unusual backgrounds (e.g. raid menus,
@@ -274,31 +288,16 @@ def recognize_text_fragments(
     concrete, sky), so the filter would reject the real label as "not a
     tooltip". For ground we keep every non-empty fragment and let the
     length-based candidate scoring downstream pick the item name."""
-    reader = _get_reader(langs)
-    gray = _to_gray(image)
-    # detail=1 returns (bbox, text, confidence) so we can sample the
-    # surrounding pixels per text region. paragraph=False keeps each
-    # detection separate so we can filter individually.
-    # mag_ratio=1.5: game tooltip text is small (~12-16px); upscaling the
-    # detector input reads it more accurately (synthetic bench: 75→78/80
-    # names read correctly, +23ms on a tooltip-sized box — see bench_ocr.py).
-    # 4K 화면(글자가 이미 1440p 의 1.5배)은 호출부가 1.0 을 넘긴다 — 그 크기 글자는 1.0 이어도
-    # 정확도가 같고(98.7% vs 98.0%) OCR 이 빠르다(965→552ms). 1440p 크기 글자엔 1.0 이 손해(99.3→97.3%)라 기본값은 그대로 1.5.
-    results = reader.readtext(gray, detail=1, paragraph=False, mag_ratio=mag_ratio)
+    results = read_boxes(image, langs, mag_ratio=mag_ratio)
     if not results:
         return []
     # Ground loot: no tooltip background to test against — keep all text.
     if skip_bg_filter:
         return [t.strip() for _bbox, t, _conf in results if (t or "").strip()]
-    # Convert to HSV once for background sampling. mss captures BGRA; cv2
-    # has no direct BGRA→HSV so we bridge through BGR first.
+    # COLOR_BGR2HSV accepts both BGR and BGRA, ignoring alpha.
     hsv = None
     if image.ndim == 3:
-        if image.shape[-1] == 4:
-            bgr = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
-        else:
-            bgr = image
-        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     kept: list[str] = []
     rejected: list[str] = []
     for bbox, text, _conf in results:
