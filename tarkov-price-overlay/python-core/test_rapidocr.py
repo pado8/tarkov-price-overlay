@@ -8,6 +8,21 @@ import ocr
 
 
 class RapidTests(unittest.TestCase):
+    def test_idle_language_eviction(self):
+        with patch.object(ocr, "_engine", None), patch.object(ocr, "_recognizers", {}), \
+                patch.object(ocr, "_last_used", {}), patch("ocr.time.monotonic") as clock, \
+                patch("ocr.model_path", return_value="test.onnx"), \
+                patch("rapidocr_onnxruntime.RapidOCR") as factory, \
+                patch("rapidocr_onnxruntime.ch_ppocr_rec.TextRecognizer") as recognizer:
+            clock.return_value = 0
+            ocr._engine_for(("ko", "en"))
+            active = ocr._engine_for(("en",)).text_rec
+            clock.return_value = 301
+            self.assertIs(ocr._engine_for(("en",)).text_rec, active)
+            self.assertEqual(list(ocr._recognizers), ["en"])
+            factory.assert_called_once()
+            recognizer.assert_called_once()
+
     def test_reuse(self):
         with patch.object(ocr, "_engine", None), patch.object(ocr, "_recognizers", {}), \
                 patch("ocr.model_path", return_value="test.onnx"), \

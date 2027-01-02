@@ -11,13 +11,21 @@ from ocr_models import model_path
 _lock = threading.Lock()
 _engine = None
 _recognizers = {}
+_last_used = {}
+_UNUSED_LANGUAGE_SECONDS = 300
 _THREADS = min(4, os.cpu_count() or 1)
 
 
 def _engine_for(langs):
-    """Called under _lock. Share detection and load each script only once."""
+    """Keep the detector and active language warm across pauses."""
     global _engine
     lang = "ru" if "ru" in langs else "ko" if "ko" in langs else "en"
+    now = time.monotonic()
+    # Sweep on demand, without a timer or unloading the requested script.
+    for other in tuple(_recognizers):
+        if other != lang and now - _last_used.get(other, now) >= _UNUSED_LANGUAGE_SECONDS:
+            del _recognizers[other]
+            _last_used.pop(other, None)
     if lang not in _recognizers:
         from rapidocr_onnxruntime import RapidOCR
         from rapidocr_onnxruntime.ch_ppocr_rec import TextRecognizer
@@ -25,21 +33,32 @@ def _engine_for(langs):
         path = str(model_path(lang))
         threads = dict(intra_op_num_threads=_THREADS, inter_op_num_threads=1)
         if _engine is None:
+            # RapidOCR 1.4.4 selects detector buckets up to 2000 in max mode.
+            # Bound the input before detection and keep normalization in float32.
+            half = np.full(3, 0.5, dtype=np.float32)
             _engine = RapidOCR(rec_model_path=path, use_cls=False,
-                               det_limit_type="max", det_limit_side_len=1280, **threads)
+                               det_limit_type="max", max_side_len=1440,
+                               det_mean=half, det_std=half, rec_batch_num=3, **threads)
             # RapidOCR 1.4.4 creates this ONNX session even with use_cls=False.
             # All game text is upright and this adapter never enables rotation.
             _engine.text_cls = None
             _recognizers[lang] = _engine.text_rec
         else:
             _recognizers[lang] = TextRecognizer(dict(
-                model_path=path, rec_img_shape=[3, 48, 320], rec_batch_num=6, **threads
+                model_path=path, rec_img_shape=[3, 48, 320], rec_batch_num=3, **threads
             ))
     _engine.text_rec = _recognizers[lang]
+    _last_used[lang] = now
     return _engine
 
 
 def read_boxes(image: np.ndarray, langs: tuple[str, ...], *, mag_ratio=None):
+    # A queued lookup should not hold another enlarged copy during inference.
+    with _lock:
+        return _read_boxes_locked(image, langs, mag_ratio)
+
+
+def _read_boxes_locked(image, langs, mag_ratio):
     """Return quadrilaterals in original capture coordinates, text and score."""
     start = time.perf_counter()
     try:
@@ -53,8 +72,7 @@ def read_boxes(image: np.ndarray, langs: tuple[str, ...], *, mag_ratio=None):
             if h <= 240 and mag_ratio > 1:
                 frame = cv2.resize(frame, None, fx=mag_ratio, fy=mag_ratio,
                                    interpolation=cv2.INTER_CUBIC)
-        with _lock:
-            rows, _ = _engine_for(langs)(frame)
+        rows, _ = _engine_for(langs)(frame)
         if not rows:
             return []
         if frame.shape[:2] == (h, w):
