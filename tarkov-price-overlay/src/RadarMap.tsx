@@ -141,9 +141,10 @@ export type MapDoc = {
 
 // poly = 사용자가 찍은 점을 그대로 이은 다각형(없으면 점 둘레를 감싼 윤곽) · round = 그 다각형 모서리 둥글기(m) · at = 아이콘 자리(없으면 점들의 가운데) — data/boss_user.json
 // 시즌 모드 탈출구 조건(엔진 자료에 적힌 것만 온다)
-export type ExRules = { untar?: boolean; late_min?: number | string; solo?: boolean | "unsure"; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
+export type ExRules = { closed?: boolean; untar?: boolean; late_min?: number | string; solo?: boolean | "unsure"; skill?: { name: string; level: number }; late?: boolean; unsure?: boolean; gear?: string; pay?: { cur: string; amount: number }; need?: { name: string; n: number } };
 export function exRulesText(r: ExRules, t: { [k: string]: string }): string {
   const out: string[] = [];
+  if (r.closed) out.push(t.exRuleClosed); // 이번 시즌에는 막힌 협동 탈출구
   if (r.untar) out.push(t.exRuleUntar);
   if (r.late_min != null) out.push(typeof r.late_min === "number" ? t.exRuleLate.replace("{n}", String(r.late_min)) : r.late_min);
   else if (r.late) out.push(t.exRuleLateAny);
@@ -188,6 +189,7 @@ type Props = {
   onWidth?: (px: number) => void;
   widthRange?: [number, number];
   onSizeReset?: () => void; // '원래대로' — 카드 폭·패널에 맞춤
+  questBtns?: (q: RadarTarget, onDone?: () => void) => React.ReactNode; // 누른 퀘스트 줄에 붙일 버튼(가이드·했음)
   extraTools?: React.ReactNode; // 도구 줄 끝에 붙일 버튼(파티·미니맵 모드)
 };
 
@@ -325,10 +327,15 @@ export const MY_KEYS_KEY = "tarkov.radar.myKeys"; // 내가 가진 열쇠(아이
 const lockLootText = (l: Record<string, number> | undefined, t: Strings): string =>
   l ? LOOT_ORDER.filter((g) => l[g]).map((g) => `${lootName(g, t)} ${l[g]}`).join(", ") : ""; // 마지막으로 띄운 루팅 계획 id
 export const LOOT_ORDER = ["w", "t", "m", "v", "j", "s", "f", "c", "b", "d"] as const;
-export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#4fc3f7", m: "#81c784", v: "#ffd54f", j: "#f48fb1", s: "#4db6ac", f: "#d4e157", c: "#b39ddb", b: "#bcaaa4", d: "#90a4ae" };
+export const LOOT_COLOR: Record<string, string> = { w: "#ff8a65", t: "#20262e", m: "#81c784", v: "#ffd54f", j: "#f48fb1", s: "#4db6ac", f: "#d4e157", c: "#b39ddb", b: "#bcaaa4", d: "#90a4ae" };
 const LOOT_DEFAULT: Record<string, boolean> = { w: true, t: true, m: true, v: true, j: true, s: true, f: true, c: true, b: true, d: true }; // 처음엔 전부 켬, 사용자가 고른 것은 LOOT_KEY 에 저장
 const lootName = (g: string, t: Strings): string => t[`radarLoot_${g}`] ?? t.radarLayerLoot;
-const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(묶음 색이 모두 밝다)
+const LOOT_INK = "#11151b"; // 아이콘 안 그림 색(어두운 바탕인 '기술·공구'만 아래에서 따로)
+// 기술·공구는 검은 바탕 + 흰 그림·흰 테두리 — 파란 배틀 패스 문서 표식과 헷갈리지 않게. 멀리서 찍는 점은 어두운 지도에서도 보이게 흰색
+const LOOT_LIGHT = "#ffffff";
+const lootInk = (g: string): string => (g === "t" ? LOOT_LIGHT : LOOT_INK);
+const lootEdge = (g: string): string => (g === "t" ? LOOT_LIGHT : "#0b0e12");
+const lootDot = (g: string): string => (g === "t" ? LOOT_LIGHT : LOOT_COLOR[g] ?? "#bbb");
 // 배틀 패스 문서 표식: 다른 지도 배지와 같은 둥근 네모 틀 + 안에 문서 그림(모서리가 접힌 종이와 글줄)
 const BP_DOC_COLOR = "#4f9bf0";
 const BP_DOC_PATH = "M6 2h8l5 5v15H6zM13.4 3.6v4h4zM9 11h7v1.7H9zM9 14.4h7v1.7H9zM9 17.8h4.6v1.7H9z";
@@ -340,8 +347,8 @@ const BpDocChipIcon = () => (
 );
 const LootChipIcon = ({ g, kind }: { g: string; kind?: string }) => (
   <svg className="radar-lootbadge" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
-    <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />
-    <path d={LOOT_ICON_PATH[kind ? lootIconOf(kind, g) : LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={LOOT_INK} fillRule="evenodd" />
+    {g === "t" ? <rect x={1} y={1} width={22} height={22} rx={5} fill={LOOT_COLOR[g]} stroke={lootEdge(g)} strokeWidth={2} /> : <rect width={24} height={24} rx={6} fill={LOOT_COLOR[g]} />}
+    <path d={LOOT_ICON_PATH[kind ? lootIconOf(kind, g) : LOOT_GROUP_ICON[g]]} transform="translate(3 3) scale(0.75)" fill={lootInk(g)} fillRule="evenodd" />
   </svg>
 );
 
@@ -618,7 +625,7 @@ function BtrGuessLayer({ m, end, total, deps, toScreen, t, mini, onPick }: { m: 
 
 let focusPinDone = 0; // 처리한 '목록 열쇠로 맞추기' 번호(창마다)
 
-export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools }: Props) {
+export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, layers, onToggleLayer, hiddenQuests, size, fixed, highlightKey, keySpawns, pinnedSpawns, bigMe, mini, mapAlpha = 1, friends, onSize, sizeRange, width, onWidth, widthRange, onSizeReset, extraTools, questBtns }: Props) {
   const ts = useMapTextScale(); // 지도 글자 배율(1 = 100%)
   // 친구 경과 시간·반짝임·흐림 — 그릴 때마다 지금 시각으로 계산하고, 친구가 있으면 1초마다 다시 그린다
   // (시각을 상태로 들고 있으면 처음 그린 시각에 멈춘 채 시작해 경과 시간이 짧게 나온다)
@@ -916,7 +923,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   // 보기: null = 내 위치 중심(기억한 배율) · 값 = 끌거나 '전체'로 옮긴 중심과 축척(px/m)
   const [view, setView] = useState<{ cx: number; cz: number; s: number } | null>(null);
   // en = 탈출구의 게임 표기(영어) — 표시 이름이 한국어로 바뀐 것만(게임 한국어판은 탈출구 이름을 영어로 보여 줌)
-  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null>(null);
+  const [sel, setSel] = useState<{ name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules; quest?: RadarTarget } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const movedRef = useRef(false); // 끌고 난 뒤 따라오는 click 은 선택으로 치지 않는다
   const [dragging, setDragging] = useState(false);
@@ -1218,7 +1225,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
     keyDoorDoneRef.current = sig;
     fitTo(keyDoorSig.split(";").map((s) => s.split(",").map(Number) as [number, number]));
   }, [keyDoorSig, slug, boxReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules } | null) => {
+  const pick = (s: { name: string; en?: string; p: Pt; keyId?: string; labelIdx?: number; sw?: SwitchStep[]; rules?: ExRules; quest?: RadarTarget } | null) => {
     if (movedRef.current) return; // 끌기 끝의 click
     setSel(s);
     // 레버·전원 탈출구를 누르면 탈출구와 스위치가 한 화면에 들어오게(세관 ZB-1013 의 레버는 150m 넘게 떨어져 있다)
@@ -1265,14 +1272,15 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
   const viewFloor = floor === "auto" ? myFloor : floor === "base" ? null : floor;
   // 배틀 패스 문서가 나온 자리(battlePassDocs.ts, szepiz CC0). 층은 자료에 적힌 지도 층 id(null = 지상)로 나눈다 —
   // 높이(y)가 없어 지도 층 범위로 다시 잴 수 없다. 보고 있는 층과 다르면 흐리게 + 층 이름.
-  const bpDocs = mini ? [] : bpDocsForMap(slug);
+  // 층 자료는 미니맵이라고 비우지 않는다 — 큰 지도에서 켠 층은 미니맵에도 그대로 나온다.
+  const bpDocs = bpDocsForMap(slug);
   const bpSeenRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    // 하루 요약 bpv: 문서 자리가 있는 맵을 지도에서 봄(칩이 보임, 앱 한 번 켤 때 맵마다 1번) — 노출
-    if (!slug || bpDocs.length === 0 || bpSeenRef.current.has(slug)) return;
+    // 하루 요약 bpv: 문서 자리가 있는 맵을 지도에서 봄(칩이 보임, 앱 한 번 켤 때 맵마다 1번) — 노출. 칩이 없는 미니맵은 세지 않는다
+    if (mini || !slug || bpDocs.length === 0 || bpSeenRef.current.has(slug)) return;
     bpSeenRef.current.add(slug);
     stat("bpv");
-  }, [slug, bpDocs.length]);
+  }, [mini, slug, bpDocs.length]);
   const qFloorOf = (q: RadarTarget) => (floorLayers.length ? autoFloor(floorLayers, q.x!, q.y ?? myY, q.z!) : null);
   const qOtherFloor = (q: RadarTarget) => floorLayers.length > 0 && qFloorOf(q) !== viewFloor;
   // 루팅 상자·잠긴 문·열쇠 문도 퀘스트처럼 **보고 있는 층** 기준으로 나눈다.
@@ -1772,7 +1780,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                       <rect width={size} height={size} rx={size * 0.24} fill={BP_DOC_COLOR} stroke="#0b0e12" strokeWidth={0.8} />
                       <path d={BP_DOC_PATH} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
                     </g>
-                    {other && (
+                    {other && !mini && (
                       <text x={s.x + size / 2 + 3} y={s.y + 3.5} fontSize={10} fontWeight={700} fill={BP_DOC_COLOR} stroke="rgba(0,0,0,0.85)" strokeWidth={2.6} paintOrder="stroke">
                         {floorName(f)}
                       </text>
@@ -1848,14 +1856,14 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                 if (!size) return (
                   <g key={`lt${i}`} onClick={onPick} opacity={lop}>
                     <circle cx={s.x} cy={s.y} r={6} fill="transparent" />
-                    <rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} rx={1} fill={color} stroke="#000" strokeWidth={0.3} />
+                    <rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} rx={1} fill={lootDot(x[3])} stroke="#000" strokeWidth={0.3} />
                   </g>
                 );
                 return (
                   <g key={`lt${i}`} className="radar-lootmark" data-loot={x[4] || x[3]} onClick={onPick} opacity={lop} transform={`translate(${s.x - size / 2} ${s.y - size / 2})`}>
                     <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="transparent" />
-                    <rect width={size} height={size} rx={size * 0.24} fill={color} stroke="#0b0e12" strokeWidth={0.8} />
-                    <path d={LOOT_ICON_PATH[lootIconOf(x[4], x[3])]} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={LOOT_INK} fillRule="evenodd" />
+                    <rect width={size} height={size} rx={size * 0.24} fill={color} stroke={lootEdge(x[3])} strokeWidth={0.8} />
+                    <path d={LOOT_ICON_PATH[lootIconOf(x[4], x[3])]} transform={`translate(${size * 0.12} ${size * 0.12}) scale(${(size * 0.76) / 24})`} fill={lootInk(x[3])} fillRule="evenodd" />
                   </g>
                 );
               })}
@@ -2040,7 +2048,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
                     key={`q${i}`}
                     onClick={() => {
                       if (other) setFloor(qf ?? "base"); // 다른 층 퀘스트를 누르면 그 층 지도로
-                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!] });
+                      pick({ name: `${q.name}${q.stale ? ` (${t.radarStoryStale})` : ""}${other ? " · " + floorName(qf) : ""}${q.objective ? " · " + q.objective : ""}${q.cand ? " · " + t.radarCand.replace("{n}", String(q.cand)) : ""}${q.keys?.length ? " · 🔑 " + q.keys.join(", ") : ""}`, p: [q.x!, q.y ?? myY, q.z!], quest: q });
                     }}
                   >
                     {/* stale = 스토리 지금 단계의 목표 자료가 없어 앞 단계 목표를 낸 것 → 흐리게.
@@ -2244,6 +2252,7 @@ export function RadarMap({ focusPin, data, lang, t, showScav, onToggleScav, laye
           {sel.rules && <span className="radar-note"> · ⚠ {exRulesText(sel.rules, t)}</span>}
           {me && <> · {Math.round(dist(sel.p))}m</>}
           {me && Math.abs(sel.p[1] - myY) >= 2.5 && <> · {sel.p[1] > myY ? "▲" : "▼"}{Math.round(Math.abs(sel.p[1] - myY))}m</>}
+          {sel.quest && questBtns?.(sel.quest, () => setSel(null))}
           {sel.labelIdx != null && slug && <button type="button" className="radar-planadd" onClick={() => { saveLabels({ ...myLabels, [slug]: (myLabels[slug] ?? []).filter((_, k) => k !== sel.labelIdx) }); setSel(null); }}>{t.radarLabelDel}</button>}
           {sel.keyId && isAutoKey(sel.keyId) && ownKeys.has(sel.keyId) && <span className="radar-note"> · {t.radarMyKeyAuto}</span>}
           {/* 진행 중 퀘스트에 걸렸지만 '필수 아님' 표에 있어 자동 표시에서 뺀 열쇠 — 이유를 같이 보여 준다 */}

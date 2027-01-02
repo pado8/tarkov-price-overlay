@@ -314,10 +314,8 @@ const PINS_S2: Readonly<Record<string, readonly BpDocPin[]>> = {
     [-187.3, 133.5, null, "Technical"],
     [-504.4, 250.3, null, "Test"],
     [-165.3, -146.6, null, "Test"],
-    [-639.2, -641.1, null, "Test"],
     [-152.8, -289, null, "Test"],
     [-248.6, 169.6, null, "Test"],
-    [-645.5, -630.3, null, "Test"],
     [-249.7, 163.7, null, "Test"],
   ],
   "woods": [

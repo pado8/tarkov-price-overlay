@@ -53,11 +53,13 @@ def aliases() -> dict:
     return a if isinstance(a, dict) else {}
 
 
-def merge_tasks(got: dict) -> dict:
-    """받은 {id: 퀘스트}에 빠진 보충 퀘스트를 더한 사본(받은 것이 이긴다). 받은 것이 비면 그대로(문서를 못 받은 것)."""
+def merge_tasks(got: dict, mode: str | None = None) -> dict:
+    """받은 {id: 퀘스트}에 빠진 보충 퀘스트를 더한 사본(받은 것이 이긴다). 받은 것이 비면 그대로(문서를 못 받은 것).
+    게임에서 없어진 퀘스트(retired)는 더하지 않는다. mode 를 주면 그 모드에 없는 퀘스트(gameModes)도 뺀다."""
     if not got:
         return got
-    add = {k: v for k, v in tasks().items() if k not in got and isinstance(v, dict)}
+    add = {k: v for k, v in tasks().items() if k not in got and isinstance(v, dict) and not v.get("retired")
+           and (not mode or not v.get("gameModes") or mode in v["gameModes"])}
     if not add:
         return got
     out = dict(got)

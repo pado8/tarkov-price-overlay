@@ -8,6 +8,7 @@ tarkov.dev 데이터의 extract.switches 는 조건이 아니다: 세관은 탈�
 키 = "<맵>:<탈출구 내부 이름>" (내부 이름은 데이터의 extract.name, 번역 전 값). 맵 변형은 MAP_BASE로 묶는다.
 태그: lever(레버·전원·스위치) flare(초록 조명탄) key(열쇠·키카드) item(아이템 제출) paid(돈) coop(스캐브+PMC 협동)
       nobag(배낭 금지) climb(등반 장비) time(시간 조건) vex(차량 탈출)
+      sometimes(열리는 판만 — 초록 조명탄은 열렸다는 신호이지 쏘는 것이 아니다. 쏘는 곳은 게임 이름에 (조명탄 탈출구)가 붙는다)
 """
 from __future__ import annotations
 
@@ -20,13 +21,13 @@ MONEY_IDS = {"5449016a4bdc2d6f028b456f": "₽", "569668774bdc2da2298b4568": "€
 # 위키 문장(CC BY-NC-SA)은 옮겨 쓰지 않는다. 자료는 태그·장소 이름·열쇠 이름·시간·인원 같은 사실만 두고,
 # 문장은 아래 _render 의 틀로 만든다. 사실 근거 = 게임 안 표시·공식 패치 노트·직접 확인(위키 문장은 근거로 쓰지 않음).
 # 자료 칸: lever=(어디서, 무엇을) · key=열쇠 이름 · steps=[순서대로 할 일] · vex=최대 인원 · train=(도착 시작 분, 도착 끝 분, 머무는 분)
-#          after=레이드 시작 뒤 몇 분 · note=덧붙일 짧은 사실 · flare_only_sometimes=True 면 '항상 열려 있지 않음'
+#          after=레이드 시작 뒤 몇 분 · note=덧붙일 짧은 사실
 _CLIMB_GEAR = ("Red Rebel 아이스 바일", "Paracord")
 
 FACTS: dict[str, dict] = {
     # 세관
     "customs:ex_customs_pmc_zb1013": {"tags": {"lever", "key"}, "lever": ("크레인 야적장 4번 창고", "레버"), "key": "ZB-1013"},
-    "customs:ex_customs_pmc_gasstation": {"tags": {"flare"}, "note": "PMC 만 해당"},
+    "customs:ex_customs_pmc_gasstation": {"tags": {"sometimes"}, "note": "PMC 만 해당"},
     "customs:ex_customs_pmc_flare": {"tags": {"flare"}},
     "customs:ex_customs_coop_boiler": {"tags": {"coop"}},
     "customs:ex_customs_pmc_auto": {"tags": {"vex", "paid"}, "vex": 4},
@@ -59,11 +60,11 @@ FACTS: dict[str, dict] = {
     # 해안선
     "shoreline:RedRebel_alp": {"tags": {"climb"}},
     "shoreline:Alpinist": {"tags": {"climb"}},
-    "shoreline:Pier Boat": {"tags": {"flare"}, "flare_only_sometimes": True},
+    "shoreline:Pier Boat": {"tags": {"sometimes"}},
     "shoreline:Smugglers_Trail_coop": {"tags": {"coop"}},
     "shoreline:Shorl_V-Ex": {"tags": {"vex", "paid"}, "vex": 5},
     # 타르코프 시내
-    "streets-of-tarkov:E8_yard": {"tags": {"flare"}, "flare_only_sometimes": True},
+    "streets-of-tarkov:E8_yard": {"tags": {"sometimes"}},
     "streets-of-tarkov:E9_sniper": {"tags": {"flare"}},
     "streets-of-tarkov:Exit_E10_coop": {"tags": {"coop"}},
     "streets-of-tarkov:E7_car": {"tags": {"vex", "paid"}, "vex": 4},
@@ -79,9 +80,9 @@ FACTS: dict[str, dict] = {
     "the-labyrinth:labir_exit": {"tags": {"time"}, "after": 15},
     # 삼림
     "woods:wood_sniper_exit": {"tags": {"flare"}},
-    "woods:RUAF Gate": {"tags": {"flare"}, "flare_only_sometimes": True},
-    "woods:ZB-014": {"tags": {"flare", "key"}, "key": "ZB-014"},
-    "woods:ZB-016": {"tags": {"flare"}, "flare_only_sometimes": True},
+    "woods:RUAF Gate": {"tags": {"sometimes"}},
+    "woods:ZB-014": {"tags": {"sometimes", "key"}, "key": "ZB-014"},
+    "woods:ZB-016": {"tags": {"sometimes"}},
     "woods:Factory Gate": {"tags": {"coop"}},
     "woods:South V-Ex": {"tags": {"vex", "paid"}, "vex": 4},
 }
@@ -99,7 +100,9 @@ def _render(f: dict) -> str:
     if "key" in t and f.get("key"):
         parts.append(f"필요한 열쇠: {f['key']}")
     if "flare" in t:
-        parts.append("탈출 지점에서 초록 조명탄 발사" + (" — 평소엔 닫혀 있음" if f.get("flare_only_sometimes") else ""))
+        parts.append("탈출 지점에서 초록 조명탄 발사")
+    if "sometimes" in t:
+        parts.append("열리지 않는 판도 있음 · 초록 조명탄이 켜져 있으면 열린 것")
     if "coop" in t:
         parts.append("협동 탈출: 스캐브와 PMC 가 함께 있어야 함")
     if "vex" in t:
@@ -153,7 +156,8 @@ def _item_id(ti: dict | None) -> str | None:
 def conditions(map_name: str, ex: dict) -> tuple[set[str], str | None, dict | None]:
     """(태그, 설명, 제출물) — 제출물은 {"id", "count", "money": 기호 또는 None}. 조건 없으면 (set(), None, None)."""
     base = MAP_BASE.get(map_name, map_name)
-    tags, text = COND.get(f"{base}:{ex.get('name')}", (frozenset(), None))
+    # 시즌 차량 탈출구는 내부 이름이 다르다(ex_customs_pmc_auto → …_UN) — 표에 없으면 옛 이름(altNames)으로
+    tags, text = next((COND[k] for n in [ex.get("name"), *(ex.get("altNames") or [])] if (k := f"{base}:{n}") in COND), (frozenset(), None))
     tags = set(tags)
     ti = ex.get("transferItem")
     give = None

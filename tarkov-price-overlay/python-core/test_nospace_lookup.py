@@ -79,7 +79,7 @@ def run(center_img, shared, tw_off=False):
     main._capture_and_lookup = fake_cal
     main._scan_for_tooltip = fake_scan
     main._tw_is_off = lambda: tw_off
-    main._tw_probe = lambda fn: None
+    main._tw_save = lambda: None
     main.TOOLTIP_OFF_FIXED_SEC = 0.0
     req = main.CaptureRequest(
         x=CUR[0] + 20, y=CUR[1] - 100, width=400, height=93, mirror_x=CUR[0] - 420,
@@ -110,6 +110,7 @@ resp, read, scans, dt = run(GREY, False)
 eq("따로 키 + 띠 없음 → 예전 순서(가운데는 마지막·그 전에 넓게 찾기)", (read, scans), (["primary", "mirror", "ground", "center", "wide"], 1))
 resp, read, scans, dt = run(GREY, True, tw_off=True)
 eq("판정 꺼진 PC + 공유 키 + 띠 없음 → 예전처럼 셋만", (resp.tooltip_wait, read), ("off", ["primary", "mirror", "ground"]))
+eq("판정 꺼진 PC: 툴팁을 못 봤다고 응답에 실림(통계용)", resp.tip_seen, False)
 
 print("\n" + ("전부 통과" if not fails else f"{fails}건 실패"))
 sys.exit(1 if fails else 0)

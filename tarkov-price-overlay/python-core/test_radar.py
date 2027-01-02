@@ -640,14 +640,14 @@ _sw_d2 = [w for w in _doc["switches"] if w["id"] in {x["id"] for x in _ex["EXFIL
 eq("D-2 스위치는 D-2 탈출구를 가리킴", [_doc["extracts"][w["ex"]]["name"] for w in _sw_d2], ["EXFIL_Bunker_D2"] * len(_sw_d2))
 eq("D-2 스위치 2개 다 층에 있음", len(_sw_d2), 2)
 
-# 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저여도 PMC 줄의 조명탄이 빠지지 않게
+# 같은 탈출구 PMC·스캐브 두 줄의 조건 합치기 — 세관 옛 주유소: 스캐브 줄(조건 없음)이 먼저여도 PMC 줄의 조건이 빠지지 않게
 _md = (r._doc("regular/maps") or {}).get("maps") or {}
 if _md:
     _men = r._doc("regular/maps_en") or {}
     _bt = r.build_targets(_md, "customs", _men, {}, {}, set(), {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None}, loc_en=_men)
     _og = [t for t in _bt if t["kind"] == "extract" and "Old Gas" in (t["name"] or "")]
     eq("옛 주유소 한 줄", len(_og), 1)
-    eq("옛 주유소 조명탄 조건", "flare" in (_og[0].get("cond") or []) if _og else None, True)
+    eq("옛 주유소 열리는 판만", "sometimes" in (_og[0].get("cond") or []) if _og else None, True)
 
 # 시즌은 pvp-season 문서를 먼저, 빠진 것은 일반 문서로(시즌 문서 실패 = 일반 그대로)
 _real_doc = r._doc
@@ -698,16 +698,23 @@ eq("시계 안 보냄: 지난 레이드 줄", r.raid_clock_for({"ts": _now - 900
 # tarkov.dev 문서에서 빠진 메카닉 퀘스트 보충(받은 문서에 있으면 받은 것)
 import missing_tasks as _mt
 _mtt = _mt.tasks()
-eq("보충: 65개(빠진 메카닉 17 + 새 빛을 향하여 10 + 진짜 id 2 + 공략 사이트 19 + 시즌 3 + 시즌 공략 글 4 + 새 퀘스트 9 + 이벤트 1)", len(_mtt), 65)
+_ret = [k for k, t in _mtt.items() if t.get("retired")]
+eq("보충: 82개, 그중 게임에서 없어진 것 16개", (len(_mtt), len(_ret)), (82, 16))
 eq("보충: 받은 문서가 비면 그대로(문서를 못 받은 것)", _mt.merge_tasks({}), {})
-_got = {"625d6ffaf7308432be1d44c5": {"id": "625d6ffaf7308432be1d44c5", "name": "받은 것"}, "X": {"id": "X"}}
+_got = {"626148251ed3bb5bcc5bd9ed": {"id": "626148251ed3bb5bcc5bd9ed", "name": "받은 것"}, "X": {"id": "X"}}
 _mg = _mt.merge_tasks(_got)
-eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["625d6ffaf7308432be1d44c5"]["name"], "받은 것")
-eq("보충: 없는 것만 더함", len(_mg), 1 + 65)
+eq("보충: 받은 문서에 있는 id 는 받은 것이 이김", _mg["626148251ed3bb5bcc5bd9ed"]["name"], "받은 것")
+eq("보충: 없는 것만 더하고 없어진 퀘스트는 뺌", (len(_mg), [k for k in _ret if k in _mg]), (1 + 82 - 16, []))
+_mr = _mt.merge_tasks(_got, "regular")
+eq("보충: 모드를 주면 시즌 전용은 시즌에서만", ("6b13ebdbf644adbfe16e57c1" in _mr, "6b13ebdbf644adbfe16e57c1" in _mt.merge_tasks(_got, "pvp-season"), "626148251ed3bb5bcc5bd9ed" in _mr), (False, True, True))
+eq("시즌판 심판 퀘스트: 게임 번호·앞 퀘스트·시즌에서만", [(_mt.loc("ko").get(k + " name"), _mtt[k]["gameModes"], [q["task"] for q in _mtt[k]["taskRequirements"]]) for k in ("6a5e9a5e11ef8ccb6404a18b", "6a5e9c2d9dd9659e63089e7d")], [("손쉬운 돈벌이 - 파트 1", ["pvp-season"], []), ("손쉬운 돈벌이 - 파트 2", ["pvp-season"], ["6a5e9a5e11ef8ccb6404a18b"])])
 eq("새 퀘스트: 크리스마스 저녁은 모드마다 다른 번호(시즌 / 일반·PVE)", (_mtt["6b23950e626dbe7e720e00a7"]["gameModes"], _mtt["6b25cc79c2a8fe1c4a0c3054"]["gameModes"]), (["pvp-season"], ["regular", "pve"]))
+_x1, _x2 = "6b23950e626dbe7e720e00a7", "6b25cc79c2a8fe1c4a0c3054"
+eq("새 퀘스트: 한 번호로 받았으면 같은 퀘스트의 다른 번호는 추가 목록에서 뺌", [r._twin_done(_mtt, {_x2: "started"}, set()), r._twin_done(_mtt, {_x1: "completed"}, set()), r._twin_done(_mtt, {}, {_x1}), r._twin_done(_mtt, {}, set())], [{_x1}, {_x2}, {_x2}, set()])
 _newq = [k for k in _mtt if k[:8] in ("6b23950e", "6b25cc79", "6afff818", "6b15df60")]
+_qk = __import__("quest_ko").overlay(_mt.loc("ko"))
 eq("새 퀘스트: 9개, 목표 번호가 서로 겹치지 않음", (len(_newq), len({o["id"] for k in _newq for o in _mtt[k]["objectives"]})), (9, sum(len(_mtt[k]["objectives"]) for k in _newq)))
-eq("새 퀘스트: 목표마다 영어·한국어 문구", [o["id"] for k in ("6afff81825e7cd0e1237ed7f", "6afff81825e7cd0e1237ebd3", "6afff81825e7cd0e1237ebe4") for o in _mtt[k]["objectives"] if not (_mt.loc("en").get(o["description"]) and _mt.data()["loc"]["ko"].get(o["description"]))], [])
+eq("새 퀘스트: 목표마다 영어·한국어 문구", [o["id"] for k in ("6afff81825e7cd0e1237ed7f", "6afff81825e7cd0e1237ebd3", "6afff81825e7cd0e1237ebe4") for o in _mtt[k]["objectives"] if not (_mt.loc("en").get(o["description"]) and any("가" <= c <= "힣" for c in _qk.get(o["description"], "")))], [])
 eq("새 퀘스트: 앞 퀘스트가 자료에 있는 번호", [q["task"] for k in ("6afff81825e7cd0e1237ebbb", "6afff81825e7cd0e1237ebd3", "6b15df609298d1d930024d69") for q in _mtt[k]["taskRequirements"] if q["task"] not in _mtt], [])
 # 맵을 직접 골랐을 때 내 위치 없이 그 맵만 볼지
 eq("직접 고른 맵: 스크린샷 없음 → 맵만", r.browse_only("customs", None, None, _now), True)
@@ -733,13 +740,18 @@ eq("자리 표: 자리 없는 목표에만 붙임", [o["zones"][0]["position"]["
 eq("자리 모르는 목표: 다른 맵에서는 그 맵 것만", [x.get("obj") for x in r.build_targets(_ns_maps, "woods", {}, _ns_tasks, {"o3 d": "셋"}, {"T"}, {"x": 0.0, "y": 0.0, "z": 0.0, "heading": None})], ["o3"])
 eq("보충 문구: 한국어 이름 있으면 한국어", _mt.loc("ko").get("625d6ff5ddc94657c21a1625 name"), "네트워크 제공자 - 파트 1")
 eq("보충 문구: 한국어 없으면 영어", _mt.loc("ko").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
-eq("보충 문구: 러시아어는 영어로", _mt.loc("ru").get("625d700cc48e6c62a440fab5 name"), "Getting Acquainted")
+eq("보충 문구: 러시아어가 없으면 영어로", _mt.loc("ru").get("625d6ffcaa168e51321d69d7 name"), "Assessment - Part 1")
 eq("새 빛을 향하여: 임시 id 는 24자리 16진수(엔진 id 검사 통과)", all(len(k) == 24 and int(k, 16) >= 0 for k in _mtt), True)
-eq("새 빛을 향하여: 한국어 이름", _mt.loc("ko").get("ffffffff000000000000042a name"), "빛을 향하여 - 첫 인사")
+eq("새 빛을 향하여: 한국어 이름", _mt.loc("ko").get("625d700cc48e6c62a440fab5 name"), "빛을 향하여 - 첫 인사")
 eq("새 빛을 향하여: 중국어 이름 있음", bool(_mt.loc("zh").get("6a880acc9216d0f5aa078305 name")), True)
-eq("새 빛을 향하여: 앞 퀘스트 연결(게임 번호로 옮긴 것)", _mtt["ffffffff000000000000042a"]["taskRequirements"][0]["task"], "6a88255e8636c03a2d09ba37")
+eq("새 빛을 향하여: 앞 퀘스트 연결(게임 번호로 옮긴 것)", _mtt["625d700cc48e6c62a440fab5"]["taskRequirements"][0]["task"], "6a88255e8636c03a2d09ba37")
 _al = _mt.aliases()
-eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (14, [], []))
+eq("번호 옮김: 옛 임시 id 는 표에만 남고 새 번호로 들어 있음", (len(_al), [k for k in _al if k in _mtt], [v for v in _al.values() if v not in _mtt]), (16, [], []))
+eq("치고 빠지기: 게임 번호·스키어·한국어 이름", (_mtt["6b153bb222aeb3a13ef81306"]["trader"], _mt.loc("ko").get("6b153bb222aeb3a13ef81306 name")), ("58330581ace78e27b8b10cee", "[UNTAR Control] 치고 빠지기"))
+_hr = [[(q["x"], q["z"]) for l in o.get("possibleLocations") or [] for q in l["positions"]] for o in _mtt["ffffffff0000000000000416"]["objectives"]]
+eq("솔직한 리뷰: 정찰 자리 세 목표(하수 처리장은 후보 두 곳), 은신처·대화 목표는 자리 없음", [len(v) for v in _hr], [1, 1, 2, 0, 0])
+_hs = __import__("json").loads((_P(r.__file__).parent / "data" / "btr_model.json").read_text(encoding="utf-8"))["maps"]["lighthouse"]["stops"]
+eq("솔직한 리뷰: 자리가 BTR 정류장과 같음", _hr[:3], [[(_hs[k]["x"], _hs[k]["z"]) for k in ks] for ks in (("p4",), ("p6",), ("p3", "p2"))])
 eq("번호 옮김: 옮긴 뒤에도 이름·목표 문구가 나옴", (_mt.loc("ko").get(_mtt["6a880f5d9438980c42076efe"]["name"]), bool(_mt.loc("en").get(_mtt["6a880f5d9438980c42076efe"]["objectives"][0]["description"]))), ("빛을 향하여 - 거짓된 연락", True))
 eq("번호 옮김: 앞 퀘스트가 없는 번호를 가리키지 않음", [(k, q["task"]) for k, t in _mtt.items() for q in t.get("taskRequirements") or [] if isinstance(q.get("task"), str) and q["task"].startswith("ffffffff") and q["task"] not in _mtt], [])
 import manual_quests as _mq
@@ -753,10 +765,18 @@ eq("Capacity Check: 설치 목표 3개 = 공구 세트(카드 '퀘스트에 필�
 eq("직접 추가: 물건 목표(giveItem·plantItem·findItem)에 items 빈 것 없음", [(k, o["id"]) for k, t in _mtt.items() for o in t["objectives"] if o["type"] in ("giveItem", "plantItem", "findItem") and not o.get("items")], [])
 eq("할로윈(끝난 행사) 퀘스트는 안 넣음", any("Halloween" in v or "Rumors" == v for v in _mt.loc("en").values()), False)
 eq("스토리 장(Boreas)은 앞 퀘스트로 안 씀", _mtt["ffffffff0000000000000360"]["taskRequirements"], [])
-_fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "factory")}
-eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 공장이면 공장에서 위로(here)", (_fc["669fa394e0c9f9fafa082897"]["here"], _fc["669fa3a1c26f13bd04030f37"]["here"]), (True, True))
+import quest_tracker as _qtm  # noqa: E402
+
+_trk = _qtm.get_tracker()
+_trk.all_status = lambda game_mode=None: {}  # 이 PC 의 실제 진행에 따라 결과가 달라지지 않게
+_fc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "woods")}
+eq("직접 추가: 좌표 없는 보충 퀘스트도 목표 맵이 삼림이면 삼림에서 위로(here)", _fc["ffffffff000000000000050c"]["here"], True)
+eq("직접 추가: 게임에서 없어진 퀘스트·시즌 전용은 일반 후보에 없음", [k for k in _ret + ["6b13ebdbf644adbfe16e57c1", "ffffffff0000000000000506"] if k in _fc], [])
+_fs = {x["id"]: x for x in r.quest_candidates("ko", "pvp-season", "customs")}
+eq("직접 추가: 시즌에서는 심판 퀘스트가 시즌 번호로만", [k in _fs for k in ("6a5e9a5e11ef8ccb6404a18b", "66058cb22cee99303f1ba067", "ffffffff0000000000000506")], [True, False, True])
+del _trk.all_status
 _cc = {x["id"]: x for x in r.quest_candidates("ko", "regular", "customs")}
-eq("직접 추가: 공장 퀘스트는 세관에서 위로 안 옴", _cc["669fa394e0c9f9fafa082897"]["here"], False)
+eq("직접 추가: 삼림 퀘스트는 세관에서 위로 안 옴", _cc["ffffffff000000000000050c"]["here"], False)
 # 진행 중 퀘스트 열쇠 → 앱 '내 열쇠' 자동(대체 열쇠·neededKeys 포함, 진행 중 아닌 퀘스트는 빼고)
 _qt = {"T1": {"objectives": [{"requiredKeys": [["K1", "K2"], ["K3"]]}, {"requiredKeys": []}], "neededKeys": [{"keys": [{"id": "K4"}]}]},
        "T2": {"objectives": [{"requiredKeys": [["K9"]]}]}}

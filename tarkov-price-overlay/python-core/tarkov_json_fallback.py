@@ -221,7 +221,7 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
         tasks = ((tasks_doc.get("data") or {}).get("tasks")) or {}
         import missing_tasks  # tarkov.dev 문서에서 빠진 퀘스트 보충 — 카드의 '필요한 퀘스트'에도
 
-        tasks = missing_tasks.merge_tasks(tasks)
+        tasks = missing_tasks.merge_tasks(tasks, mode)
         t_loc = {**missing_tasks.loc(lang), **(_get_locale(f"{mode}/tasks_{lang}") or {})}
         if lang == "ko":  # 지도·직접 추가 목록과 같은 한국어 보정(영어로 남은 이름 + 게임 화면 표기)
             import quest_ko
@@ -285,6 +285,8 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
         if not tid:
             return None
         return {"id": tid, "name": task_name.get(tid, "")}
+
+    out["task_unlock_ref"] = task_unlock_ref  # 상인 현금 판매(fetch_catalog)도 같은 이름표를 쓴다
 
     # ── barters: offeredItem = what you get, requiredItems = what you pay ──
     try:
@@ -353,10 +355,13 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                 continue
             sid = c.get("station")
             station = {"id": sid or "", "name": station_name.get(sid, "?")}
+            unlock = task_unlock_ref(c.get("taskUnlock"))  # 퀘스트를 깨야 열리는 제작
             out["crafts_for"].setdefault(product, []).append({
                 "station": station,
                 "level": c.get("level") or 1,
                 "duration": c.get("duration") or 0,
+                "taskUnlock": unlock,
+                "gameEditions": c.get("gameEditions"),
                 "requiredItems": req,
             })
             # 재료 쪽 역색인(GraphQL craftsUsing과 같은 모양).
@@ -368,6 +373,8 @@ def _build_enrichments(mode: str, lang: str, en_loc: dict, item_loc: dict,
                     "station": station,
                     "level": c.get("level") or 1,
                     "duration": c.get("duration") or 0,
+                    "taskUnlock": unlock,
+                    "gameEditions": c.get("gameEditions"),
                     "requiredItems": [
                         {"count": ri.get("count") or 1, "item": {"id": ri.get("item")}}
                         for ri in c.get("requiredItems") or [] if ri.get("item")
@@ -469,15 +476,23 @@ _FLEA_KEYS = ("avg24hPrice", "low24hPrice", "high24hPrice", "lastLowPrice")
 _FLEA_OPEN_MIN = 20  # 상인 줄이 대부분인 자료에서 플레이어 매물로 볼 값이 이보다 적으면 플리마켓이 닫힌 것으로 본다
 
 
-def _is_trader_echo(it: dict) -> bool:
+_ECHO_NEAR = 0.03  # 상인의 유로·달러 가격은 환율을 따라 조금씩 바뀐다 — 수집한 때와 지금의 차이로 볼 폭
+
+
+def _is_trader_echo(it: dict, near: bool = False) -> bool:
     """이 아이템의 '플리 값'이 실제로는 상인의 판매 줄인가 — 평균과 마지막 최저가가 같고 상인이 파는 값과 똑같다.
-    시즌 플리마켓이 플레이어에게 아직 닫혀 있을 때 수집기가 상인 매물만 보고 이런 값을 올린다."""
+    시즌 플리마켓이 플레이어에게 아직 닫혀 있을 때 수집기가 상인 매물만 보고 이런 값을 올린다.
+    near=True 면 값이 조금 다른 것(_ECHO_NEAR 안이거나 1 차이)도 상인 줄로 본다. 플레이어가 상인 값 근처에 올린 매물과
+    구별되지 않으므로 '플리마켓이 닫혀 있나'를 판단할 때만 쓴다."""
     avg = it.get("avg24hPrice")
     if not isinstance(avg, (int, float)) or not avg:
         return False
     if it.get("lastLowPrice") not in (None, avg):  # 24시간 최저·최고에는 지난 시즌 값이 남아 있을 수 있어 보지 않는다
         return False
-    return any(isinstance(b_, dict) and b_.get("price") == avg for b_ in it.get("buyFromTrader") or [])
+    prices = [b_["price"] for b_ in it.get("buyFromTrader") or [] if isinstance(b_, dict) and isinstance(b_.get("price"), (int, float))]
+    if near:
+        return any(abs(p - avg) <= max(1, avg * _ECHO_NEAR) for p in prices)
+    return avg in prices
 
 
 def _drop_trader_echo(mode: str, items: dict) -> dict:
@@ -489,9 +504,10 @@ def _drop_trader_echo(mode: str, items: dict) -> dict:
         return items
     out = dict(items)
     # 상인 줄을 빼고 남는 값이 한 줌이면(플레이어 매물이 사실상 없음) 그것도 시세로 쓰지 않는다 — 플리마켓이 닫힌 상태로 본다
-    rest = [k for k, it in items.items() if isinstance(it, dict) and it.get("avg24hPrice") and k not in set(echo)]
-    if len(echo) >= FLEA_EUR_MIN_SAMPLES and len(rest) < _FLEA_OPEN_MIN:
-        echo = echo + rest
+    priced = [k for k, it in items.items() if isinstance(it, dict) and it.get("avg24hPrice")]
+    players = sum(1 for k in priced if not _is_trader_echo(items[k], near=True))
+    if len(priced) - players >= FLEA_EUR_MIN_SAMPLES and players < _FLEA_OPEN_MIN:
+        echo = priced
     for k in echo:
         out[k] = dict(items[k], **{f: None for f in _FLEA_KEYS})
     print(f"[fallback] {mode}: {len(echo)} flea values are trader offers, dropped")
@@ -636,6 +652,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
                   "crafts_using": {}, "tasks_for": {}, "hideout_index": {},
                   "stations": []}
 
+    unlock_ref = enrich.get("task_unlock_ref")
     out: list[dict] = []
     for iid, it in items.items():
         if not isinstance(it, dict):
@@ -660,6 +677,7 @@ def fetch_catalog(lang: str, game_mode: str) -> tuple[list[dict], dict, list[dic
             buy_for.append({
                 "vendor": {"name": trader_name.get(tid, "?"), "minTraderLevel": b.get("minTraderLevel") or 1},
                 "priceRUB": b["priceRUB"],
+                "taskUnlock": unlock_ref(b.get("taskUnlock")) if unlock_ref else None,
             })
 
         # Ammo boxes carry no caliber themselves — the round inside does. Resolve

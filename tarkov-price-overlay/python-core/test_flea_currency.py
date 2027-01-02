@@ -111,6 +111,11 @@ eq("상인 줄뿐이고 남는 매물이 한 줌 → 전부 비움(플리마켓 
 eq("원본은 안 바뀜", _mix["e1"]["avg24hPrice"], 101)
 _open = dict(_echo, **{f"p{i}": _it(500 + i, 480, 100) for i in range(30)})
 eq("플레이어 매물이 충분하면 상인 줄만 비움", sum(1 for v in F._drop_trader_echo("pvp-season", _open).values() if v.get("avg24hPrice")), 30)
+# 환율이 바뀌어 상인 값이 조금 달라진 뒤에도 닫힘으로 본다
+_drift = {f"d{i}": _it(100 + i, 100 + i, 99 + i if i % 2 else 100 + i) for i in range(200)}
+eq("환율로 조금 달라진 상인 줄 = 닫힘", sum(1 for v in F._drop_trader_echo("pvp-season", dict(_drift, p1=_it(1263, 1263, 172))).values() if v.get("avg24hPrice")), 0)
+_near = dict(_drift, **{f"p{i}": _it(500 + i, 480, 100) for i in range(30)})
+eq("열린 뒤에는 상인 값과 똑같은 것만 비움", sum(1 for v in F._drop_trader_echo("pvp-season", _near).values() if v.get("avg24hPrice")), 130)
 eq("다른 모드는 손대지 않음", F._drop_trader_echo("regular", _mix) is _mix, True)
 # 조회 응답을 만드는 쪽(main)이 같은 판정을 실제로 받아 가는지 — 이름을 못 찾아 늘 꺼져 있던 적이 있다
 import main as _M

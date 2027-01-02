@@ -63,11 +63,11 @@ SHARED: dict[str, dict[str, str]] = {
 # 근처 목록·전체 지도·O 목록 읽기가 extract_current.extra_extracts 로 이 줄을 얹는다. {맵: [{name, faction, p, modes, evidence}]}
 ADDED: dict[str, list[dict]] = {
     "lighthouse": [
-        {"name": "Road to Military Base V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pve"],
+        {"name": "Road to Military Base V-Ex", "faction": "pmc", "p": [-328.9, 16.7, -784.4], "modes": ["pve"],
          "evidence": "게임에서 확인: PvE 등대 O 키 탈출구 목록 스크린샷 34장 중 25장에 이 줄(PMC) · "
-                     "게임 장면의 차량 탈출 물체(CarExtraction) 위치 · 걸은 좌표 15 m 안 31개. PvP 는 확인 못 함 · 비용·조건 모름"},
-        {"name": "UN Road to Reserve V-Ex", "faction": "pmc", "p": [-99.2, -11.7, -809.5], "modes": ["pvp-season"],
-         "evidence": "게임에서 확인: 시즌 등대 탈출구 목록에 이 줄(UN군과 적대 상태 아님) · 등대의 차량 탈출 물체는 하나뿐이라 같은 자리로 봄 · 비용 모름"},
+                     "자리는 지도 자료의 탈출 구역(게임 장면의 차량 물체는 탈출 구역과 떨어져 있어 쓰지 않는다)"},
+        {"name": "UN Road to Reserve V-Ex", "faction": "pmc", "p": [-328.9, 16.7, -784.4], "modes": ["pvp-season"],
+         "evidence": "게임에서 확인: 시즌 등대 탈출구 목록에 이 줄(UN군과 적대 상태 아님) · PvE 차량 탈출구와 같은 자리"},
     ],
 }
 
